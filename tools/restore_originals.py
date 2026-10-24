@@ -4,15 +4,32 @@ from pathlib import Path,PurePosixPath
 import zstandard as zstd
 
 def main():
-    ap=argparse.ArgumentParser();ap.add_argument('--index',required=True);ap.add_argument('--key',required=True);ap.add_argument('--age',default='age');ap.add_argument('--destination',required=True);ap.add_argument('--verify-only',action='store_true');ap.add_argument('--report',required=True)
+    ap=argparse.ArgumentParser();ap.add_argument('--index',required=True);ap.add_argument('--key',required=True);ap.add_argument('--age',default='age');ap.add_argument('--destination',required=True);ap.add_argument('--verify-only',action='store_true');ap.add_argument('--wait-for-parts',action='store_true');ap.add_argument('--report',required=True)
     args=ap.parse_args();indexpath=Path(args.index);index=json.loads(indexpath.read_text(encoding='utf-8'));dest=Path(args.destination).resolve()
-    if not args.verify_only:dest.mkdir(parents=True,exist_ok=False)
+    if not args.verify_only:
+        dest.mkdir(parents=True,exist_ok=False)
+        if os.name=='nt':
+            account=os.environ.get('USERDOMAIN','')+'\\'+os.environ['USERNAME']
+            acl=subprocess.run(['icacls',str(dest),'/inheritance:r','/grant:r',account+':(OI)(CI)F','*S-1-5-18:(OI)(CI)F'],capture_output=True)
+            if acl.returncode:raise RuntimeError('Unable to restrict recovered sensitive data directory permissions')
     errors=[];observed={};manifest=[];started=time.time()
     proc=subprocess.Popen([args.age,'--decrypt','--identity',args.key],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
     def feed():
         try:
             for part in index['parts']:
                 p=indexpath.parent/part['name'];h=hashlib.sha256();size=0
+                if args.wait_for_parts:
+                    deadline=time.time()+7200
+                    while True:
+                        ready=False
+                        if p.is_file() and p.stat().st_size==part['size']:
+                            check=hashlib.sha256()
+                            with open(p,'rb') as f:
+                                for block in iter(lambda:f.read(1024*1024),b''):check.update(block)
+                            ready=check.hexdigest()==part['sha256']
+                        if ready:break
+                        if time.time()>deadline:raise RuntimeError('Timed out waiting for independently downloaded part: '+part['name'])
+                        time.sleep(5)
                 with open(p,'rb') as f:
                     for block in iter(lambda:f.read(1024*1024),b''):
                         h.update(block);size+=len(block);proc.stdin.write(block)
