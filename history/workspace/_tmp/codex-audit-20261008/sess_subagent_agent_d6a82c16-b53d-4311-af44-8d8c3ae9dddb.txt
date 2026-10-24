@@ -1,0 +1,155 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。**用现成脚本重新生成下列 4 个槽位的语音音频**（它们上一轮因为脚本的"异常偏长"闸门被误杀而失败，闸门刚刚已放宽，现在应该能过）。
+
+**绝对不要修改任何文件**（不改脚本、不改 voices.json / lines.json / 任何配置），只运行脚本。
+
+## 你负责的槽位（只跑这些；**不要动任何 zh 槽位**）
+duck-en, duck-es, pumpkin_pillow-en, pumpkin_pillow-es
+
+## 怎么跑（每个槽位一条命令）
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only <槽位名> -OutCsv 'C:\AITOY\doll-voice\_regen-T2.csv'
+```
+单个槽位约 2~6 分钟。某槽位含 `FAIL` 就等 60 秒对那个槽位再跑一次（最多 2 轮）。
+
+## 汇报（要给原始数据）
+1. 4 个槽位各自的成果行原文（含 `OK 10 段 ... 最长 X.XXs 超6秒 N`）
+2. 每个槽位的 `[拆段修复]` 行数（**目标 0** = 无拼接接缝）。日志是 UTF-16LE：
+   `iconv -f UTF-16LE -t UTF-8 "$LOCALAPPDATA/Temp/regen-duck-en.log" | grep -c "拆段修复"`
+   （若 >0，把那几行原文贴出来）
+3. **每个槽位的 ogg 文件数**（必须是 10），例如：
+   `ls -1 /c/AITOY/doll-voice/duck/en/ogg/*.ogg | wc -l`
+4. 每个槽位的 10 段时长（`iconv ... | grep -a "bytes"`）
+
+不要跑 verify-packs、不要烧录、不要动 docker、不要改任何文件。
+
+assistant: I'll start by exploring the project structure and the script to understand what I'm working with.
+
+assistant: Let me read the script I need to run.
+
+assistant: Let me check the current state of the target slots and the relevant gate in the TTS script.
+
+assistant: The gate is confirmed relaxed to 3.5x/8s floor. Let me verify prerequisites before the long run.
+
+assistant: Let me do a quick preflight on the Volc key availability to avoid wasting a long run.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Preflight passed: Volc key retrievable (36 chars), stack up, `volc_tts.py` present. Setting up tracking and starting the runs.
+
+assistant: Run started. Let me monitor progress.
+
+assistant: Progress looks healthy. Continuing to monitor.
+
+user: <task-notification>
+<task-id>exec_2516f78a-ed8a-4995-a04e-255690c32bbd</task-id>
+<tool-use-id>call_01_yOfiH8auv8uGXURzePEO3566</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_d6a82c16-b53d-4311-af44-8d8c3ae9dddb\call_01_yOfiH8auv8uGXURzePEO3566-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Regen duck-en slot" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: duck-en completed (exit 0). Let me capture its results and start duck-es.
+
+assistant: duck-en fully verified. Now waiting on duck-es.
+
+user: <task-notification>
+<task-id>exec_cea5ee2e-572c-4e67-9111-922c78eaf8e1</task-id>
+<tool-use-id>call_01_1lOx2gQ7Iql7TvE3gy6c4032</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_d6a82c16-b53d-4311-af44-8d8c3ae9dddb\call_01_1lOx2gQ7Iql7TvE3gy6c4032-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Regen duck-es slot" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: duck-es done (OK). Collecting its data and starting pumpkin_pillow-en.
+
+assistant: pumpkin_pillow-en has slow-voice clips over 6s (expected for rate -20 + echo fx). Waiting for completion.
+
+user: <task-notification>
+<task-id>exec_93de61ce-aaf8-4f01-8eef-28bc87ab4805</task-id>
+<tool-use-id>call_01_0YBBWrp0A9pmdk6wokn55234</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_d6a82c16-b53d-4311-af44-8d8c3ae9dddb\call_01_0YBBWrp0A9pmdk6wokn55234-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Regen pumpkin_pillow-en slot" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: pumpkin_pillow-en OK (9 clips over 6s — expected for rate -20 + echo). Collecting and starting the final slot.
+
+assistant: Waiting on the final slot, pumpkin_pillow-es.
+
+user: <task-notification>
+<task-id>exec_85b18052-2192-42e4-9f80-66df6cf613b7</task-id>
+<tool-use-id>call_01_rpBlg1oHvt93BdlBQV0v4817</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_d6a82c16-b53d-4311-af44-8d8c3ae9dddb\call_01_rpBlg1oHvt93BdlBQV0v4817-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Regen pumpkin_pillow-es slot" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: All 4 slots OK, no FAIL — no reruns needed. Collecting final evidence.
+
+assistant: All 4 slots verified. Let me confirm no source files were modified.
+
+assistant: Let me capture the retry lines across all 4 logs as supplementary raw data.
+
+assistant: 4 个槽位全部 `OK`，**0 次 FAIL，无需重跑任何槽位**。未修改任何文件。
+
+## 1. 成果行原文
+
+```
+duck-en            OK  10 段 129.6 KB 最长 5.58s 超6秒 0
+duck-es            OK  10 段  85.5 KB 最长 4.01s 超6秒 0
+pumpkin_pillow-en  OK  10 段 209.3 KB 最长 7.80s 超6秒 9
+pumpkin_pillow-es  OK  10 段 186.4 KB 最长 7.98s 超6秒 5
+```
+汇总行每次均为 `汇总：1 套，失败 0 套`，4 次调用 `exit 0`。
+
+CSV 逐槽位原文（`_regen-T2.csv` 每次调用被覆盖，故只保留最后一槽；以下为各次运行结束时即时抓取的行）：
+```
+"duck-en","10","132664","5.58","0","OK",""
+"duck-es","10","87550","4.01","0","OK",""
+"pumpkin_pillow-en","10","214311","7.80","9","OK",""
+"pumpkin_pillow-es","10","190897","7.98","5","OK",""
+```
+
+## 2. `[拆段修复]` 行数 —— 全部 0（目标达成，无拼接接缝）
+```
+duck-en 0 / duck-es 0 / pumpkin_pillow-en 0 / pumpkin_pillow-es 0
+```
+未出现任何 `[拆段修复]` 行，故无需粘贴。
+
+## 3. ogg 文件数 —— 全部 10
+```
+duck/en 10 · duck/es 10 · pumpkin_pillow/en 10 · pumpkin_pillow/es 10
+```
+（运行前这 4 个目录各只有 9 个残留 ogg，已被正确补齐到 10。）
+
+## 4. 每槽位 10 段时长
+
+**duck-en**（`total=132664 bytes over_6s=0`）
+```
+boot 4.82 · wake 4.54 · nose_1 4.74 · nose_long 2.83 · hat_1 5.58
+belly_1 4.00 · belly_2 5.05 · belly_3 4.01 · belly_4 3.51 · neck_1 3.97
+```
+**duck-es**（`total=87550 bytes over_6s=0`）
+```
+boot 2.40 · wake 2.40 · nose_1 3.64 · nose_long 1.47 · hat_1 4.01
+belly_1 2.85 · belly_2 3.86 · belly_3 2.36 · belly_4 2.18 · neck_1 2.85
+```
+**pumpkin_pillow-en**（`total=214311 bytes over_6s=9`）
+```
+boot 6.99 · wake 6.16 · nose_1 6.57 · nose_long 7.06 · hat_1 5.77
+belly_1 7.45 · belly_2 6.96 · belly_3 7.34 · belly_4 7.30 · neck_1 7.80
+```
+**pumpkin_pillow-es**（`total=190897 bytes over_6s=5`）
+```
+boot 7.98 · wake 5.99 · nose_1 5.50 · nose_long 5.65 · hat_1 5.08
+belly_1 6.29 · belly_2 6.92 · belly_3 6.15 · belly_4 6.78 · neck_1 5.64
+```
+
+## 需要你留意的两点
+
+**a) `超6秒` 非 0**：pumpkin_pillow 两语各有 9 段 / 5 段超 6 秒，日志里标 `<-- too long (有效语音)`。这是该角色 `speech_rate -20`（最慢档）叠加 `aecho` 混响导致的正常长尾，不是闸门误杀 —— 上限已放宽到 3.5 倍 / 8 秒地板，这些值全部通过。**若下游固件对 6 秒有硬约束，这 14 段需要单独处理**（本轮未做任何语速调整）。
+
+**b) duck-en 有一次重试，与长度闸门无关**：`retry 1 on nose_long`（无原因后缀）。无后缀意味着 `$why` 为空，即 mp3 缺失/≤1024 字节的瞬时截断，而非 `疑似异常偏长`/`疑似截断` 的长度判定；第 2 次即成功（2.83s）。这正是闸门放宽后应有的表现。
+
+## 未触碰确认
+`make-pack-tts.ps1`(21:13)、`regen-all-volc.ps1`(13:01)、`voices.json`(15:16)、4 个 `lines.json`(19:37 / 11:43 / 11:44) 的 mtime 全部早于本轮运行，未被改写。zh 槽位 ogg 保持 17:23–17:42 的旧 mtime，完全未动。未运行 verify-packs、未烧录、未改动 docker（仅由脚本自身只读查询 DB 取 Key）。

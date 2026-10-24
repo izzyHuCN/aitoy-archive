@@ -1,0 +1,26 @@
+feat(B7+B8): 皇家卫兵三语音色定稿落地（18 号候选）+ 单次回复上限 500 字 + 菜单入口修真 + 重录脚本门槛修复
+
+B7 音色（用户 2026-10-07 点号：zh 最后一个 / en 倒数第二个 / es 第三个）
+- doll-voice\voices.json 的 bear_r33 三行：zh `saturn_zh_male_tiancaitongzhuo_tob` -6/1.0（原 qingcang -10/0.92）、
+  en `ICL_uranus_en_male_noah_tob` -6/0.96（原 michael）、es `en_male_fernando-martinez_uranus_bigtts` -8/0.94（原 marcus）；
+  三把嗓子均独占，不撞任何角色
+- 三套语音已用新音色重录（regen-all-volc.ps1 -Only bear_r33-zh,en,es）；三个资源包重打：
+  bear_r33-zh 3,089,595 B / -en 3,239,735 B / -es 3,198,584 B；`verify-pack-contents.py` 全量 150/150 ALL OK
+- 云端同步：`tools\loadtest\apply-voice-matrix.ps1`（-WhatIf 先预演，只有这 3 个智能体需要改）
+  → ag_bear_r33_zh / _en / _es 的 tts_voice_id + tts_rate + tts_pitch 已改，缓存已清、服务已重启
+- 修 regen-all-volc.ps1 的过期门槛：每套现在是 16 段（2026-09-28 起），脚本还写 10 ⇒ 把 3 套成功的重录全判 FAIL
+
+单次回复上限（用户 2026-10-07）
+- MySQL `sys_params 105 device_max_output_size`：12000 -> **500**（改前真值另存 `b3-db-before-20261007-160518.json`）
+- `b3-apply-server-params.py` 的期望值同步改 500；`patches\agent-base-prompt.txt` 的 <brevity_directive> 补上
+  「设备把单条回复截在 500 字」并重新生成（新 md5 `2a792cd3fa5dd1547c60bf364e8c21fd`，容器内一致）
+- `patches\README.md` 更新 md5 行与 105 行；Redis 已清（server:config / sys_params / model:data* / 提示词缓存）
+
+菜单与文档
+- ESP-Spot测试菜单.bat：第 8 项改调 `docker compose -f docker-compose.full.yml up -d`、第 14 项改调
+  `flash-idf55.bat + monitor-idf55.bat`（原来指向根本不存在的 start-server.bat / run-test.bat，点了必失败）；
+  flash-idf55.bat 注释里的旧引用同步去掉
+- docs\STATUS.md：铁律 22 的口径 0.22 -> 0.180 订正；新增铁律 24（灵敏度口径 + 门禁）/ 25（菜单 18/19 项）/ 26（改源码必须全量重编 22 份）
+- docs\真源索引.md：新增 4 行真源（板子台账 / 打断优先级 / 唤醒链路 / 灵敏度口径）；4 个缩略路径改完整路径
+  ⇒ `check-docs-consistency` 从 FAIL 1 回到 **PASS 4 / FAIL 0 / SKIP 3**
+- `135套验收清单.md`（397 KB，21/135 套时代）移入 `_archive\老文档\`

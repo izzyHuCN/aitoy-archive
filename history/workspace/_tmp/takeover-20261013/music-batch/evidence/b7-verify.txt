@@ -1,0 +1,11 @@
+[A] 输入：B6 与 B7 候选逐字节冻结（sha/字节/LF 三项），B7 行数 5191
+[B] 增量：B6 -> B7 恰好 3 个插入组、0 删除、0 替换、+57 行
+[C] 三组内容与落点：常量（PAUSE_ACK_BOUND 之后）/ _await_playback_tail / 调用点（_put_last_action 之后）
+[D] 尾部持有：有界（硬顶 30s，env 可调）+ 纯等待（不写 state、不删文件、不投音频）+ 两段等待都复核 _delivery_state
+[E] B6 侧不变量：音乐记录清理计数不变（3 -> 3）、pause 兜底行在、LAST 仍只发一次、无 verified=False
+[F] 五套件逐套反向替换后与 B6 套件逐字节相同
+[G] 清单：每行 sha 与字节数在盘上复算一致，交付集齐全
+[H] 证据链：B6 核对器（420/0 PASS）、冻结的 b6-to-b7.diff、本文件、五份交付文档
+
+B7_VERIFY_CHECKS=81 FAILURES=0
+B7_VERIFY_RESULT=PASS

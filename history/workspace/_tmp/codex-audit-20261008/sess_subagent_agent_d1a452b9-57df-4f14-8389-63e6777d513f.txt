@@ -1,0 +1,197 @@
+user: Explore the ESP-Spot test tooling in C:\AITOY to understand how to add a new end-to-end acceptance test flow for 21 doll voice variants (7 characters × 3 languages: zh/en/es). Search breadth: medium.
+
+Read and report on these files (and any other .bat/.ps1 in C:\AITOY root that they call):
+- C:\AITOY\ESP-Spot测试菜单.bat  (the numbered menu; what each option does, how it invokes other scripts, how it handles the "each test needs a fresh window" constraint)
+- C:\AITOY\run-doll-ai.bat (implementation of menu items 7 and 8: activate env, wait for serial, flash, monitor)
+- C:\AITOY\run-test.bat (generic runner: env activation, serial wait, flash, monitor, retry)
+- C:\AITOY\flash-idf55.bat and C:\AITOY\monitor-idf55.bat (how they flash/monitor and how they clear stale idf_monitor processes)
+- C:\AITOY\build-doll-selfhosted.bat
+- C:\AITOY\doll-voice\build-pack.ps1 and C:\AITOY\doll-voice\show-pack.py (already known: build-pack.ps1 produces packs/<role>-<lang>-assets.bin from the variant's ogg folder + wake word config; show-pack.py audits them)
+
+Specifically report:
+1. Exact structure of ESP-Spot测试菜单.bat: how the menu is printed, how user choice is read, which menu numbers exist and what each launches, and the exact conventions used (e.g. `start` new window, `call`, exit handling, echo of acceptance criteria).
+2. How run-doll-ai.bat handles: environment activation (IDF 5.5), waiting for the serial port COM5, choosing which sdkconfig variant to build/flash, and what it prints as acceptance hints. Quote the key lines.
+3. How flash-idf55.bat clears stale idf_monitor processes and what arguments it takes (project path, COM port).
+4. Whether any existing script flashes only a partition (esptool write_flash with an offset) — I need to know if flashing just the assets partition (offset 0x800000 per partitions/v2/16m.csv) is already scripted anywhere, and what esptool invocation style/paths are used (esptool.py path, baud rate, COM port).
+5. The partition table facts: read C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\partitions\v2\16m.csv and report the assets partition offset/size.
+6. Any existing test-result logging or CSV/report writing convention in these scripts.
+
+Report file paths with line numbers for the key logic, and quote exact command lines so they can be reused in a new script. Be concrete; do not review or judge code quality.
+
+assistant: I'll explore the ESP-Spot test tooling systematically. Let me start by listing the root and reading the key files in parallel.
+
+assistant: Now let me search for esptool usage, partition flashing, and read the doll-voice scripts.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Findings below. All paths absolute; line numbers from the current files.
+
+## 1. `C:\AITOY\ESP-Spot测试菜单.bat` (whole file is 39 lines, GBK + CRLF, name contains non-ASCII)
+
+Structure:
+- L1-3 `@echo off` / `setlocal` / `title ESP-Spot 测试菜单`
+- L4 `:menu` label -> L5 `cls` -> L6-8 banner (states "串口固定 COM5") -> L10-18 item list (`echo    1. ...` through `echo    9. ...`) -> L20 `echo    0. 退出` -> L22-25 the fresh-window contract that is printed on every redraw:
+```
+echo ------------------------------------------------------------
+echo   选一项后会打开一个新窗口运行测试（本菜单保持打开）
+echo   测试窗口里按提示操作；退出监视器按 Ctrl+]
+echo ------------------------------------------------------------
+```
+- L27 reads the choice: `set /p choice=请输入数字后回车: ` (no `choice` command, no validation, no `choice` reset before dispatch)
+- L29-38 dispatch, one line per item, exact convention `start "<window title>" cmd /c "<absolute script> <args>"`:
+```bat
+if "%choice%"=="1" start "深睡唤醒测试" cmd /c "C:\AITOY\run-test.bat 61 C:\AITOY\esp-spot\example\any_wake_deepsleep"
+if "%choice%"=="2" start "手势测试"     cmd /c "C:\AITOY\run-test.bat 61 C:\AITOY\bmi220_demo"
+if "%choice%"=="3" start "触摸测试"     cmd /c "C:\AITOY\run-test.bat 55 C:\AITOY\esp-spot\example\simple_touch"
+if "%choice%"=="4" start "音频测试"     cmd /c "C:\AITOY\run-test.bat 55 C:\AITOY\esp-spot\example\adf\touch_play_mp3"
+if "%choice%"=="5" start "灯环测试"     cmd /c "C:\AITOY\run-test.bat 61 C:\AITOY\esp-spot\example\espnow_ctrl_demo\gesture_ctrl_led_strip\rotate_ctrl"
+if "%choice%"=="6" start "小智对话测试" cmd /c "C:\AITOY\run-test.bat 55 C:\AITOY\esp-spot\example\xiaozhi_wakeword_up"
+if "%choice%"=="7" start "小智 AI 演示" cmd /c "C:\AITOY\run-doll-ai.bat 1"
+if "%choice%"=="8" start "自建 AI 演示" cmd /c "C:\AITOY\run-doll-ai.bat 2"
+if "%choice%"=="9" start "圣诞音效切换" cmd /c "C:\AITOY\run-christmas.bat"
+if "%choice%"=="0" exit /b 0
+```
+- L39 `goto menu` (fall-through for anything else, including invalid input)
+- Fresh-window rule: nothing runs inline; every item is `start ... cmd /c`. The menu itself never activates IDF, never flashes, never `pause`s. Reason documented in `run-doll-ai.bat:11-13` and `run-test.bat:2-3`: each test must own a fresh cmd process because calling `export.bat` twice in one session breaks PATH (`rich_click` import failure). New item must follow the same `start "<title>" cmd /c "<abs path> <args>"` shape, and `0` must stay the exit.
+
+Sibling menu files (same style, prompt-then-act): `C:\AITOY\run-doll-ai.bat` (own sub-menu when `%1` empty), `C:\AITOY\run-christmas.bat` (voice-pack sub-menu 1/2/3/0), `C:\AITOY\doll-voice\make-all-packs.bat` (role list via `%*`).
+
+## 2. `C:\AITOY\run-doll-ai.bat` (menu items 7/8 implementation)
+
+- L15-17 prologue: `setlocal enabledelayedexpansion` / `title 玩偶 AI 演示` / `cd /d "%~dp0"`
+- L19-33 route selection: `set ROUTE=%~1`; if empty it prints its own numbered menu and prompts `set /p ROUTE=请输入数字后回车: `
+- L35 `set XZ=C:\AITOY\esp-spot\example\xiaozhi_wakeword_up`
+- L37-49 route mapping (this is the "which sdkconfig variant" logic):
+```bat
+if "%ROUTE%"=="1" ( set BUILD_DIR=%XZ%\build            set EXTRA_ENV=            goto :show )
+if "%ROUTE%"=="2" ( set BUILD_DIR=%XZ%\build-selfhosted  set SDKCONFIG_DEFAULTS=%XZ%\sdkconfig.defaults;%XZ%\sdkconfig.defaults.esp32s3;%XZ%\sdkconfig.defaults.selfhosted  goto :show )
+```
+  (`EXTRA_ENV` at L39 is set but never referenced again; `SDKCONFIG_DEFAULTS` is a plain env var, not the load-bearing one)
+- L51-82 `:show` — per-route acceptance hints ("演示看点") printed before flashing; L61-64 items 1-4 for route 1, L71-74 for route 2. L78-79 the operative hints:
+```bat
+echo   烧录中：板子在深睡时，看到"等待串口"就敲板子 / 按 KEY / 拔插电池
+echo   退出监视器：按 Ctrl+]
+```
+- L68 route-2 server preflight (single line, `2>nul`):
+```bat
+powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 'http://192.168.0.103:8003/xiaozhi/ota/'; Write-Host ('   [OK] OTA 接口可访问') } catch { Write-Host '   [警告] 连不上 192.168.0.103:8003 —— 请先启动 Docker Desktop，并在 C:\AITOY\xiaozhi-server 执行 docker compose up -d' }" 2>nul
+```
+- L82 `ping -n 3 127.0.0.1 >nul` (the house delay idiom; used everywhere instead of `timeout`)
+- L84-95 env activation (identical block in `run-test.bat:5-18`, `flash-idf55.bat:8-17`, `monitor-idf55.bat:4-13`, `build-doll-selfhosted.bat:5-14`):
+```bat
+set MSYSTEM=
+set IDF_SKIP_TOOLS_CHECK=1
+set IDF_SKIP_CHECK_SUBMODULES=1
+set IDF_PATH=C:\AITOY\esp-idf-5.5
+set PATH=C:\Espressif\tools\idf-python\3.11.2;C:\Espressif\tools\idf-git\2.44.0\cmd;%PATH%
+call C:\AITOY\esp-idf-5.5\export.bat
+if errorlevel 1 ( echo [ERROR] ESP-IDF 5.5 环境激活失败 / pause / exit /b 1 )
+```
+- L98 stale-monitor cleanup (see section 3)
+- L100 `cd /d %XZ%`
+- L105-106 sdkconfig variant passed as a CMake variable (comment L102-104 explains why the env var form does not work):
+```bat
+set SDKCONFIG_ARG=
+if "%ROUTE%"=="2" set SDKCONFIG_ARG=-DSDKCONFIG="%XZ%\sdkconfig.selfhosted"
+```
+- L109-119 serial-port wait loop (unbounded; retries forever) using `list-ports.ps1`:
+```bat
+:wp
+set PORTS=
+for /f "usebackq tokens=*" %%p in (`powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\list-ports.ps1`) do set PORTS=%%p
+if not defined PORTS ( echo   等待串口出现（板子可能在深睡：敲板子 / 按 KEY / 拔插电池）... / ping -n 2 127.0.0.1 >nul / goto :wp )
+```
+- L120-125 flash + retry-on-failure by re-entering the wait loop:
+```bat
+idf.py %SDKCONFIG_ARG% -B "%BUILD_DIR%" -p !PORTS! flash
+if errorlevel 1 ( echo   烧录失败，继续等待串口（板子可能又睡了）。请再次敲板子/按 KEY... / goto :wp )
+```
+- L129-132 monitor then terminal pause:
+```bat
+idf.py %SDKCONFIG_ARG% -B "%BUILD_DIR%" -p !PORTS! monitor
+echo   监视器已退出。按任意键关闭窗口。
+pause >nul
+```
+`C:\AITOY\list-ports.ps1` is 2 lines: `Get-CimInstance Win32_SerialPort` → `($p.DeviceID -join ',')` (empty output = no port). `C:\AITOY\check-com-port.ps1` is the 4-section human diagnostic (Win32_SerialPort, PnP COM-named devices, VID_303A Espressif devices, error-code!=0 devices).
+
+## 3. `C:\AITOY\flash-idf55.bat` / `C:\AITOY\monitor-idf55.bat`
+
+- `flash-idf55.bat:7` usage `flash-idf55.bat <project-dir> [COM port]`; L18-20 `set PROJ=%1`, `set PORT=%2`, `if "%PORT%"=="" set PORT=COM5`
+- Stale-monitor kill, L22-25 (identical string in `run-doll-ai.bat:98`):
+```bat
+rem A leftover "idf.py monitor" from an earlier session keeps the port open and
+rem makes the flash fail with a port error. Clear such processes first.
+powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'python.exe' -and $_.CommandLine -match 'idf_monitor' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }" >nul 2>nul
+ping -n 3 127.0.0.1 >nul
+```
+- L27-30 flash + exit code line (no monitor, no set-target, so existing `sdkconfig` is kept):
+```bat
+cd /d %PROJ%
+echo === IDF 5.5 build + flash in %CD%  (port %PORT%) ===
+idf.py -p %PORT% flash
+echo === exit code %errorlevel% ===
+```
+- `monitor-idf55.bat:14-20` same activation, `cd /d %PROJ%`, `echo === monitor on %PORT% (quit with Ctrl+]) ===`, `idf.py -p %PORT% monitor`, `echo === monitor closed ===`.
+- Related: `build-idf55.bat` runs `idf.py set-target esp32s3` + `idf.py build` (destroys sdkconfig); `rebuild-idf55.bat` runs only `idf.py build`; `build-doll-selfhosted.bat:22` builds the variant with `idf.py -DSDKCONFIG="%XZ%\sdkconfig.selfhosted" -B "%XZ%\build-selfhosted" build` and, with the literal argument `flash`, `idf.py -DSDKCONFIG="..." -B "..." -p COM5 flash` (L24-28).
+
+## 4. Partition-only flashing: not scripted anywhere
+
+Grepping every `.bat`/`.ps1`/`.py`/`.md` in `C:\AITOY` (excluding `esp-idf-5.5/`, `esp-adf/`, `xiaozhi-server/`) for `esptool|write_flash|0x800000`: no project script performs a raw partition flash. There is **no** `esptool write_flash 0x800000 packs\<role>-<lang>-assets.bin` anywhere; the assets partition is only ever written via the build system:
+
+- `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\CMakeLists.txt:419-433` — the existing mechanism:
+```cmake
+partition_table_get_partition_info(size "--partition-name assets" "size")
+partition_table_get_partition_info(offset "--partition-name assets" "offset")
+if ("${size}" AND "${offset}")
+    if(CONFIG_FLASH_DEFAULT_ASSETS)
+        build_default_assets_bin()
+        esptool_py_flash_to_partition(flash "assets" "${GENERATED_ASSETS_LOCAL_FILE}")
+    elseif(CONFIG_FLASH_CUSTOM_ASSETS)
+        get_assets_local_file("${CONFIG_CUSTOM_ASSETS_FILE}" ASSETS_LOCAL_FILE)
+        esptool_py_flash_to_partition(flash "assets" "${ASSETS_LOCAL_FILE}")
+    elseif(CONFIG_FLASH_NONE_ASSETS)
+```
+  i.e. the offset is resolved from the partition table by CMake (nothing hardcodes 0x800000 in scripts), the image is appended to `idf.py flash`, and `GENERATED_ASSETS_BIN` is `${CMAKE_BINARY_DIR}/generated_assets.bin` (`CMakeLists.txt:311`), built from `main/doll_voice_pack/` + sdkconfig. Current state: `sdkconfig:607` and `sdkconfig.selfhosted:607` both `CONFIG_FLASH_DEFAULT_ASSETS=y`; `CONFIG_FLASH_CUSTOM_ASSETS` is not set; the alternative `CONFIG_CUSTOM_ASSETS_FILE` (Kconfig `main/Kconfig.projbuild:23-29`, prompt "Custom Assets File", default `"assets.bin"`, accepts a local path relative to the project dir or a URL) is the supported way to point flash at `packs\<role>-<lang>-assets.bin`.
+- The only other partition-targeted flash in the tree is the ADF example: `C:\AITOY\esp-spot\example\adf\touch_play_mp3\CMakeLists.txt:12` `esptool_py_flash_to_partition(flash "flash_tone" "${CMAKE_CURRENT_LIST_DIR}/tools/audio_tone.bin")` (documented at `ESP-Spot交接文档.md:130`).
+
+esptool invocation facts for a new script:
+- Vendored script: `C:\AITOY\esp-idf-5.5\components\esptool_py\esptool\esptool.py` (esptool 4.12.0); the IDF 5.5 venv also ships a console entry point `C:\Espressif\python_env\idf5.5_py3.11_env\Scripts\esptool.exe` (esptool 4.12.0) and `...\Scripts\python.exe -m esptool` works. `C:\AITOY\esp-idf-5.5\export.bat` puts that venv on PATH, so after the standard activation block plain `esptool` / `python -m esptool` resolves.
+- Baud/port: `sdkconfig` sets `CONFIG_ESPTOOLPY_MONITOR_BAUD=115200` and does **not** set `CONFIG_ESPTOOLPY_BAUD` in either `sdkconfig` or `sdkconfig.selfhosted`, so `idf.py` passes no `-b` and esptool's own default applies; flash mode/freq/size are `CONFIG_ESPTOOLPY_FLASHMODE="dio"`, `CONFIG_ESPTOOLPY_FLASHFREQ="80m"`, `CONFIG_ESPTOOLPY_FLASHSIZE="16MB"` (`sdkconfig:558-577`); chip is esp32s3, port COM5.
+- The only write_flash style precedent in the tree is in ADF example READMEs (e.g. `esp-adf\examples\display\led_pixels\README_CN.md:247`: `$IDF_PATH/components/esptool_py/esptool/esptool.py -p PORT -b 460800 --before default_reset --after hard_reset --chip esp32c3 write_flash --flash_mode dio --flash_size detect --flash_freq 40m 0x0 bin/...`). It is documentation, not a project script.
+
+## 5. Partition table facts
+
+`C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\partitions\v2\16m.csv` (8 lines):
+```
+nvs,      data, nvs,     0x9000,    0x4000,
+otadata,  data, ota,     0xd000,    0x2000,
+phy_init, data, phy,     0xf000,    0x1000,
+ota_0,    app,  ota_0,   0x20000,   0x3f0000,
+ota_1,    app,  ota_1,   ,          0x3f0000,
+assets,   data, spiffs,  0x800000,  8M
+```
+- **assets: offset `0x800000`, size `8M` (8 MiB = 0x800000)** — data/spiffs, row 8 of the file.
+- Selection: `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\sdkconfig.defaults:14-16` (`CONFIG_PARTITION_TABLE_CUSTOM=y`, `CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions/v2/16m.csv"`, `CONFIG_PARTITION_TABLE_OFFSET=0x8000`), mirrored in `sdkconfig:595` and `sdkconfig.selfhosted:595-598`. `partitions/v2/16m_c3.csv` also places assets at `0x800000` but size `4000K`.
+- Pack size context (`C:\AITOY\doll-voice\README.md:268-270`): one variant pack is about 2.8 MB (MultiNet model + 10 ogg + index.json), fits 8 MB with room to spare.
+
+## 6. Test-result logging / CSV / report conventions: none exist
+
+- No `>>`/`>` redirect, `Out-File`, `Add-Content`, `Export-Csv`, `tee`, or any results file in any root `.bat`/`.ps1`. Menus and runners print to the console only; the sole machine-readable signals are process exit codes (`exit /b 0|1|2`, `echo === exit code %errorlevel% ===`).
+- The only persisted artifacts are two manually captured raw monitor dumps: `C:\AITOY\christmas-assets\monitor-doll-1.log` (15 KB) and `C:\AITOY\christmas-assets\monitor-selfhosted.log` (55 KB). They begin with the `Activating ESP-IDF 5.5` banner and the `--- esp-idf-monitor 1.10.0 on \\.\COM5 115200` header, i.e. a full transcript of an `idf.py ... monitor` session. Nothing in the repo writes them automatically.
+- Pass/fail reporting style that does exist (PowerShell, console table + non-zero exit, worth copying for a 21-variant runner):
+  - `C:\AITOY\doll-voice\verify-packs.ps1:32-33` prints a fixed-width table header `pack                 clips   total     longest  state` + dashed rule, one row per `<role>/<lang>` via `Write-Host ("{0,-20} {1,5}   {2,7}K  {3,6:N2}s  {4}" -f ...)` (L61), accumulates `$problems`, and ends with `PROBLEMS:` list + `exit 1` (L98-104) or `all packs OK` + `exit 0`.
+  - `C:\AITOY\doll-voice\build-pack.ps1` prints `OK    <bytes>  ->  <bin>` (L106) and `throw`s on failure (L91, L104); `-Lang` is `[ValidateSet("zh","en","es")]`, `-Role` validated `^[a-z0-9_]{1,24}$`, output name `packs\{0}-{1}-assets.bin` (L67).
+  - `C:\AITOY\doll-voice\show-pack.py:105-110` prints `N problem(s) found` / `all packs look usable` and returns 1/0; it reads only `packs/` next to itself matching `^[a-z_]{1,24}-(zh|en|es)-assets\.bin$` (L30), parses the pack format documented in its docstring (L13-16), and asserts every `.ogg` starts with `OggS` (L81), `index.json` parses (L91), and prints `language`, `threshold`, each `wake word -> display`, `srmodels`.
+
+## Facts relevant to the new 21-variant (7 x zh/en/es) e2e flow
+
+- Variant matrix source of truth: `C:\AITOY\doll-voice\voices.json` (7 roles x 3 langs; each entry has `voice/rate/pitch/name/wake/wake_display/lang_code`). Roles: `santa, child, bear, reindeer, duck, pumpkin_pillow, pumpkin_monster`. es variants reuse the `en` MultiNet model (`lang_code: "en"`) — no Spanish model exists.
+- Pack builder contract: `<role>\<lang>\ogg\*.ogg` + `voices.json` → `packs\<role>-<lang>-assets.bin`; usage line at `build-pack.ps1:4-5`: `powershell -NoProfile -ExecutionPolicy Bypass -File build-pack.ps1 -Role reindeer -Lang en`. Only 3 packs exist so far: `pumpkin_monster-es-assets.bin`, `pumpkin_monster-zh-assets.bin`, `santa-en-assets.bin` (`C:\AITOY\doll-voice\packs\`), so a 21-variant flow must build the other 18 first (`make-all-packs.bat` builds ogg; `build-pack.ps1` builds bins).
+- App/asset split (README §1): firmware is variant-independent; switching character = flashing the assets partition only. Pre-existing alternative route that changes the shared app instead: `make-pack-tts.ps1 -Role X -Lang Y -Install` copies 10 ogg into `main\doll_voice_pack` (L106-113), then `build/generated_assets.bin` must be deleted before rebuild (README:72, README:299).
+- Per-variant acceptance log lines to grep (source of truth in firmware, mirrored in `ESP-Spot开发指南.md:42-43` and `ESP-Spot玩偶项目交接文档.md:254-261`):
+  - `esp-spot/example/xiaozhi_wakeword_up/main/application.cc:147` → `I (...) Application: OTA server in use: %s` (route A official vs route B `http://192.168.0.103:8003/...`)
+  - `main/doll_voice.cc:125` → `I (...) DollVoice: voice pack: %d/%d clips present` (expect `10/10`); `main/doll_voice.cc:62` warns `clip %s is not in this doll's voice pack`
+  - `main/audio/wake_words/custom_wake_word.cc:77` → `Command: %s, Text: %s, Action: %s` (wake word registration, e.g. `Command: nan gua guai, Text: 南瓜怪, Action: wake`); `:170` → `Custom wake word detected: command_id=%d, string=%s, prob=%f`
+  - touch playback (from `ESP-Spot开发指南.md:39`) `touch event nose:` / `touch: nose_1.ogg` + `DollVoice: play nose_1.ogg`
+- Serial facts: port COM5 fixed in the scripts (default in `flash-idf55.bat:20`, `monitor-idf55.bat:16`, hint text in menus), board MAC `d0:cf:13:31:64:4c`, board deep-sleeps and drops COM5 (that is the reason for the wait loops and the "敲板子 / 按 KEY / 拔插电池" prompts).
+- Known operational landmine to preserve in any new script (`ESP-Spot玩偶项目交接文档.md:113`, `ESP-Spot开发指南.md:109`): a leftover `idf_monitor` python process holds the port; every flash path must run the L22-25 kill block, and the monitor must be exited with Ctrl+].

@@ -1,0 +1,105 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。用现成脚本重新生成下列 8 个槽位的语音音频。
+
+**绝对不要修改任何文件**（不改脚本、不改 voices.json / lines.json / 任何配置），只运行脚本。
+
+## 你负责的槽位（只跑这些）
+snowman-es, rabbit-zh, rabbit-en, rabbit-es, cookie-zh, cookie-en, cookie-es, beard-es
+
+## 怎么跑（每个槽位一条命令，避免单次命令超时）
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only <槽位名> -OutCsv 'C:\AITOY\doll-voice\_regen-Q5.csv'
+```
+单个槽位约 2~6 分钟。8 个约 25~45 分钟，**必须一个槽位一条命令**。
+
+- 某槽位输出含 `FAIL`：等 60 秒对**那个槽位**再跑一次，最多 2 轮。
+- 每跑完一个用 `tail -3` 看输出行。
+
+## 汇报
+1. 8 个槽位各自的成果行原文
+2. 哪些 FAIL 过、重试后是否成功
+3. 每个槽位跑完后额外读一次它的逐段日志，把 10 行的「时长」列汇总成一行给我，命令示例：
+   `grep -a "bytes" "$LOCALAPPDATA/Temp/regen-rabbit-en.log" | sed 's/  */ /g'`
+
+不要跑 verify-packs、不要烧录、不要动 docker、不要改任何文件。
+
+assistant: I'll start by exploring the project structure to understand the scripts and logs before running anything.
+
+assistant: Let me examine the regeneration script to understand its parameters and log output.
+
+assistant: All 8 slots map to valid roles. Let me inspect a previous log to learn the output format before starting.
+
+assistant: The log is UTF-16LE with 10 clip lines. Let me verify the inner script's parameters before launching.
+
+assistant: All 8 slots are configured with the volc engine, and roles/langs resolve correctly. Let me set up tracking and start the runs.
+
+assistant: Starting slot 1 of 8 (snowman-es).
+
+assistant: Slot 1 succeeded. Let me capture its CSV row and per-clip durations.
+
+assistant: Slot 1 done: OK, 10 clips. Now slot 2 (rabbit-zh).
+
+assistant: Slot 2 OK. Capturing its row and durations.
+
+assistant: Slot 2 done. Now slot 3 (rabbit-en).
+
+assistant: Slot 3 done. Now slot 4 (rabbit-es).
+
+assistant: Halfway. Now slot 5 (cookie-zh).
+
+assistant: Slot 5 done. Now slot 6 (cookie-en).
+
+assistant: Slot 6 done. Now slot 7 (cookie-es).
+
+assistant: Slot 7 done. Now the final slot 8 (beard-es).
+
+assistant: All 8 slots passed on the first attempt. Let me verify the output files were freshly written.
+
+assistant: Config files are untouched. Let me check the actual output artifact format in those directories.
+
+assistant: Outputs are OGG files. Let me verify all 8 slots freshly written.
+
+assistant: 8/8 槽位全部一次通过，无 FAIL、无重试。未修改任何文件（配置类文件 mtime 均早于我开工的 17:21）。
+
+## 1. 各槽位成果行原文（脚本 stdout）
+
+```
+[1] snowman-es ...  OK  10 段 121.7 KB 最长 4.78s 超6秒 0
+[1] rabbit-zh  ...  OK  10 段 79.9 KB 最长 2.86s 超6秒 0
+[1] rabbit-en  ...  OK  10 段 75.7 KB 最长 3.14s 超6秒 0
+[1] rabbit-es  ...  OK  10 段 76.2 KB 最长 2.81s 超6秒 0
+[1] cookie-zh  ...  OK  10 段 77.8 KB 最长 3.03s 超6秒 0
+[1] cookie-en  ...  OK  10 段 90.2 KB 最长 4.40s 超6秒 0
+[1] cookie-es  ...  OK  10 段 80.4 KB 最长 2.94s 超6秒 0
+[1] beard-es   ...  OK  10 段 108.8 KB 最长 4.23s 超6秒 0
+```
+
+每个槽位均以 `汇总：1 套，失败 0 套` 结束，退出码 0。
+
+## 2. FAIL / 重试情况
+
+无。8 个槽位首轮全部 OK（片段=10、超6秒=0），没有触发任何重试。
+
+## 3. 逐段「时长」列汇总（10 段一行）
+
+顺序均为 boot / wake / nose_1 / nose_long / hat_1 / belly_1 / belly_2 / belly_3 / belly_4 / neck_1：
+
+```
+snowman-es  3.71 4.76 4.00 4.09 3.45 4.65 4.41 2.51 4.17 4.78   合计 40.53s  最短 2.51 最长 4.78
+rabbit-zh   2.86 2.78 2.53 2.61 2.30 2.04 2.36 1.80 2.28 2.22   合计 23.78s  最短 1.80 最长 2.86
+rabbit-en   1.63 1.57 2.53 3.14 2.03 2.57 2.17 1.66 2.59 2.27   合计 22.16s  最短 1.57 最长 3.14
+rabbit-es   2.74 2.42 2.33 2.80 2.20 2.10 2.00 2.16 2.81 2.25   合计 23.81s  最短 2.00 最长 2.81
+cookie-zh   2.82 2.18 2.31 2.68 2.48 1.37 3.03 2.81 2.97 2.61   合计 25.26s  最短 1.37 最长 3.03
+cookie-en   3.43 4.40 2.12 3.80 2.67 2.72 2.29 2.95 2.18 2.67   合计 29.23s  最短 2.12 最长 4.40
+cookie-es   2.85 2.47 2.46 2.94 2.31 2.23 2.46 2.35 2.42 2.18   合计 24.67s  最短 2.18 最长 2.94
+beard-es    4.23 4.07 3.53 3.64 2.52 3.23 3.86 3.31 4.21 2.61   合计 35.21s  最短 2.52 最长 4.23
+```
+
+每包尾部均为 `tail_bad=0  pad=0.50s`，无异常尾音。含 0.5s 尾垫的总时长：snowman-es 47.82s、rabbit-zh 32.85s、rabbit-en 31.60s、rabbit-es 33.23s、cookie-zh 32.16s、cookie-en 37.24s、cookie-es 34.53s、beard-es 43.55s。
+
+## 关键说明（两条，影响你后续用数据）
+
+1. **`_regen-Q5.csv` 只有最后一行。** `regen-all-volc.ps1` 每次调用都用 `Export-Csv` 覆盖 `-OutCsv`（第 63 行），所以 8 次单槽位运行后该文件里只剩 `beard-es` 一行。上面第 3 节各槽位的字节数/最长秒是我在每轮跑完立刻读回该 CSV 记录的，顺序为 snowman-es 124579/4.78、rabbit-zh 81779/2.86、rabbit-en 77514/3.14、rabbit-es 78015/2.81、cookie-zh 79624/3.03、cookie-en 92333/4.40、cookie-es 82327/2.94、beard-es 111449/4.23，8 行全部 `状态=OK`。若要 8 行齐全的汇总表，得改用默认 `-OutCsv` 路径跑整批，或每槽位给不同文件名。
+
+2. **日志是 UTF-16LE，`grep -a "bytes"` 匹配不到。** `$LOCALAPPDATA/Temp/regen-<槽位>.log` 由 PowerShell 重定向写成 UTF-16LE（"bytes" 实为 `b\x00y\x00t\x00…`），你给的那条 grep 示例在这批日志上会零命中。我改用 UTF-16 解码后正则提取，才拿到上面 10 行时长。同样原因，脚本第 46/49 行的正则之所以能跑通，是因为 PowerShell 读进来时已解码为字符串。
+
+产物核对：8 个槽位的 `C:\AITOY\doll-voice\<角色>\<语言>\ogg\` 各 10 个文件，mtime 落在 17:23–17:39 本次运行窗口内；配置类文件未被触碰（`regen-all-volc.ps1` 13:01、`voices.json` 15:16、`make-pack-tts.ps1` 16:53，均早于 17:21）。未跑 verify-packs、未烧录、未动 docker。

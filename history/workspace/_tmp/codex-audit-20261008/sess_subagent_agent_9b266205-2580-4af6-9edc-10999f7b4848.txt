@@ -1,0 +1,53 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + cmd + PowerShell）。任务：**按真机反馈改灵敏度并编新档固件**——用户原话："除了 hat，其他的触摸按键都要同步提高灵敏度"，且 **hat 触发最少、要更灵**；另外**摇晃太容易触发，要降敏**。
+
+## 现状（已核实，直接用）
+- 触摸：**全局单一阈值** `DOLL_TOUCH_THRESHOLD`（`main\boards\esp-spot\config.h` 约 `:115`；Kconfig `ESP_SPOT_TOUCH_THRESHOLD_MILLI` 默认 60=0.06，另有 `ESP_SPOT_TOUCH_CHARGE_TIMES`(234)/`ESP_SPOT_TOUCH_SAMPLE_PERIOD_MS`(11) 等）；初始化在 `main\boards\esp-spot\esp_spot_board_push.cc:614` `.channel_threshold = DOLL_TOUCH_THRESHOLD`
+- 五通道：**IO3 鼻 / IO9 帽 / IO13 手 / IO14 脚 / IO7 音乐**
+- 已编好的档：`build-test`(0.06) / `build-test-s2`(0.035) / `-s3`(0.015) / `-s4`(0.008)，入口 `build-test-sens.bat <档>`；读数工具（菜单第 14 项）已能打印 5 通道 `raw/base/delta%` + 四档判定
+- **摇晃**：`esp_spot_board_push.cc` 的 `OnMotionEvent`（约 `:106-123`）只处理 `MOTION_EVT_PUSH`(`X+`)/`PULL`(`X-`) → 触发上行唤醒（假唤醒词 `҉up`，播 `wake.ogg` 进聆听）；冷却约 1s（约 `:307`）；灵敏度参数在自定义组件 `components\motion_detect\`（事件表 `include\motion_detect.h:19-33`）
+- **设备纪律**：串口 `COM7`、新板 `d0:cf:13:31:64:48`；**旧板 `d0:cf:13:31:64:4c` 一律不许动**；**本任务不烧录、不碰串口**
+
+## 要做的
+### A. 触摸：**所有通道统一提敏 + hat 额外更低**
+1. 查触摸组件是否支持**每通道阈值**：
+   - 支持 → 5 个通道各一个 Kconfig（`ESP_SPOT_TOUCH_THRESHOLD_MILLI_NOSE/HAT/HAND/FOOT/BGM`），默认=现值
+   - 不支持 → 若组件暴露每通道 raw/smooth/benchmark（读数工具就是靠它），**在板级代码里做二级判定**（每通道独立阈值 + 去抖后交给现有回调），并报告 CPU/内存代价
+2. **新档默认值**（写进 Kconfig 默认，别只写在文档里）：
+   - `build-test-v2`：**鼻/手/脚/音乐 = 0.035**，**hat = 0.02**，摇晃降敏
+   - `build-test-v2s`（更猛一档，供对比）：**其余 = 0.02**，**hat = 0.012**，摇晃降敏
+   - 若走二级判定，等价地按这些 delta% 值配
+3. 读数工具表头显示**每通道自己的阈值**（用户据此继续微调）
+
+### B. 摇晃降敏
+1. 读 `components\motion_detect`：列出所有影响"多容易判成 PUSH/PULL"的参数（阈值/轴向/去抖/冷却/采样）→ **文件:行 + 现值**
+2. 做成 Kconfig（默认=现值），并把**默认降敏一档**（例如判定阈值 ×2、冷却 1s→3s；按实际参数定），目标：**轻轻碰/拿起来不触发，明显摇一下才触发**
+3. 加一条启动日志打印摇晃参数（便于自检/核对）
+
+### C. 编档（独立 build 目录，不覆盖现有 5 个档）
+`build-test-v2\`、`build-test-v2s\`；`build-test-sens.bat` 支持 `v2`/`v2s`（**GBK+CRLF**）；编完自检 bin 里能 grep 到 hat/其他通道阈值与摇晃参数日志，缺则非零退出
+
+### D. 更新 `C:\AITOY\触摸灵敏度调试.md`：加"真机反馈后的调整"一节（本次两个默认改动、每通道阈值怎么继续调、摇晃参数在哪）
+
+## 验证（**不烧录、不碰串口、不动旧板**）
+1. 两档编过：编译原文 + bin 大小 + 分区余量
+2. bin 内 grep 到各通道阈值 + 摇晃参数日志（贴原文）
+3. **零影响**：`build`/`build-en`/`build-console`/`build-console-en`/`build-test`/`-s2`/`-s3`/`-s4` 的 bin mtime/size/md5 未变（贴对比）；生产四份 sdkconfig 未变
+4. `.bat` GBK+CRLF；`.ps1` AST 0 错误
+5. `ai_device` 两行**只读回读**未变（贴原文）
+6. 若改了触摸读取路径：给 `idf.py size` 前后对比
+
+## 汇报
+1. 每通道阈值的实现路径（per-channel 支持与否 / 二级判定的代价）
+2. 摇晃参数（文件:行 + 旧→新）
+3. 两档编译结果 + 自检
+4. 零影响+设备未变证据
+5. **用户操作顺序**（烧哪档、第 14 项读什么、连按 10 次 ≥8 次 + 静放 3 分钟 0 误触发的验收线、怎么再微调）
+6. 一句话结论
+
+## 硬约束
+- **不烧录、不碰串口、不 `erase-flash`**；不改 `doll-voice\`/资源包/云端；**不改旧板数据**
+- **临时文件只放 `C:\AITOY\_tmp\`；绝对不在 `C:\AITOY` 之外新建任何文件**
+- `.bat` **GBK + CRLF**；`.ps1` 保持各自编码与换行
+- 不编造数据
+
+assistant: I'll start by exploring the project structure and the key files mentioned in the task.

@@ -1,0 +1,165 @@
+5d20490434bdcc8f2f2c054312cbedb6393fdde57198cf720702f922a27ebc3d  /tmp/r27c-scripts.sh
+== LS_SCRIPTS
+-rwxr-xr-x 1 ecs-user ecs-user 2457 Oct 10 18:44 /opt/xiaozhi/scripts/14-watchdog.sh
+-rwxr-xr-x 1 ecs-user ecs-user 3223 Oct 11 11:52 /opt/xiaozhi/scripts/35-mem-guard.sh
+== SHA
+70684ed9dc854331450291f18f3676ad1b948de5a49e34b49ba91d6f62f6bb30  /opt/xiaozhi/scripts/14-watchdog.sh
+8789ce4d26a188269b5f9d6aa7fb9326364decc4ce96be16a843a38eca1f42a3  /opt/xiaozhi/scripts/35-mem-guard.sh
+== WATCHDOG_BODY
+#!/usr/bin/env bash
+# 14-watchdog.sh — 容器健康看门狗（由 systemd timer 每 60s 调用一次）
+# 目的：满足「Java 运行后崩溃也要能被监测并恢复」。compose 的 restart:always 只在容器退出时生效，
+# 容器 Up 但进程崩溃（或不健康）时它不会动作，所以这里显式做：
+#   - 容器 health=unhealthy 连续 2 次 -> docker restart，并把 health 详情写进日志
+#   - 容器不在运行 -> docker start
+#   - 恢复正常时记一行 recovered
+# 日志：/opt/xiaozhi/logs/watchdog.log（时间线可作验收证据）
+set -uo pipefail
+LOG=/opt/xiaozhi/logs/watchdog.log
+STATE_DIR=/opt/xiaozhi/logs/watchdog-state
+mkdir -p "$(dirname "$LOG")" "$STATE_DIR" 2>/dev/null || true
+say() { echo "[$(date -Is)] $*" | tee -a "$LOG"; }
+
+CHECK_TIMEOUT=20
+DOCKER="sudo -n docker"
+
+health_of() {
+  local c=$1 st
+  st=$($DOCKER inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$c" 2>/dev/null) || { echo "missing"; return; }
+  echo "$st"
+}
+running_of() {
+  local c=$1 st
+  st=$($DOCKER inspect -f '{{.State.Running}}' "$c" 2>/dev/null) || { echo "missing"; return; }
+  echo "$st"
+}
+
+for c in xiaozhi-esp32-server-web xiaozhi-esp32-server; do
+  run=$(running_of "$c")
+  if [ "$run" != "true" ]; then
+    if [ "$run" = "missing" ]; then say "$c MISSING (容器不存在，跳过)"; continue; fi
+    say "$c NOT RUNNING (running=$run) -> docker start"
+    $DOCKER start "$c" >>"$LOG" 2>&1 && say "$c start ok" || say "$c start FAILED"
+    continue
+  fi
+  st=$(health_of "$c")
+  failfile="$STATE_DIR/$c.fail"
+  case "$st" in
+    unhealthy|starting)
+      # starting 只在 start_period 内出现，不计入失败
+      if [ "$st" = "starting" ]; then say "$c health=starting (启动宽限期内)"; continue; fi
+      n=$(( $(cat "$failfile" 2>/dev/null || echo 0) + 1 ))
+      echo "$n" > "$failfile"
+      say "$c health=unhealthy 连续失败=$n"
+      if [ "$n" -ge 2 ]; then
+        say "$c RESTART 触发；最近一次 health 详情："
+        $DOCKER inspect -f '{{json .State.Health}}' "$c" >>"$LOG" 2>&1
+        $DOCKER restart "$c" >>"$LOG" 2>&1
+        say "$c restart rc=$?"
+        rm -f "$failfile"
+      fi
+      ;;
+    healthy)
+      if [ -f "$failfile" ]; then rm -f "$failfile"; say "$c 恢复正常 health=healthy"; fi
+      ;;
+    none)
+      say "$c health=none（该容器未配 healthcheck）"
+      ;;
+    *)
+      say "$c health=$st"
+      ;;
+  esac
+done
+== MEMGUARD_BODY
+#!/usr/bin/env bash
+# 35-mem-guard.sh [--apply] —— 语音服务内存看门狗（两级）
+# 背景：实测 xiaozhi-esp32-server 容器内存随对话回合单调增长（≈0.34-0.43MB/回合；10 路持续对话 ≈0.8-1GB/h），
+#       连接断开不释放、空闲不增长；宿主机 7.5GB 无 swap，逼近上限会被 OOM kill。
+# 两级策略：
+#   SOFT(默认 4600MiB)：超过且当前 8000 端口已建立连接数=0 → 趁空档重启（对展会无感）
+#   HARD(默认 5300MiB)：无条件重启（保命，避免 OOM kill）
+# 防抖：10 分钟内不重复重启。不加 --apply 只报告、不动作。
+set -u
+SOFT=4600; HARD=5300; APPLY=0
+for a in "$@"; do case "$a" in --apply) APPLY=1;; --soft=*) SOFT="${a#*=}";; --hard=*) HARD="${a#*=}";; esac; done
+C=xiaozhi-esp32-server
+TS=$(date +%F_%T)
+LOG=/opt/xiaozhi/logs/mem-guard.log
+STAMP=/opt/xiaozhi/logs/.mem-guard-last-restart
+TRIG=/opt/xiaozhi/logs/mem-guard-triggers.log
+say() { echo "[$TS] $*" | sudo -n tee -a "$LOG" >/dev/null 2>&1 || echo "[$TS] $*"; echo "[$TS] $*"; }
+RAW=$(sudo -n docker stats --no-stream --format '{{.MemUsage}}' "$C" 2>/dev/null | head -1)
+[ -z "${RAW:-}" ] && { say "mem-guard: 容器 $C 未运行，跳过"; exit 0; }
+USED="${RAW%%/*}"
+MIB=$(awk -v x="$USED" 'BEGIN{ if (x ~ /GiB/) printf "%d", (x+0)*1024; else if (x ~ /KiB/) printf "%d", (x+0)/1024; else printf "%d", (x+0) }')
+HOSTAVAIL=$(awk '/MemAvailable/{printf "%d", $2/1024}' /proc/meminfo)
+CONN=$(ss -Htn state established '( sport = :8000 )' 2>/dev/null | wc -l)
+if [ "$MIB" -lt "$SOFT" ]; then say "mem-guard: used=${USED} ${MIB}MiB 阈值soft=${SOFT}/hard=${HARD} 连接=${CONN} 宿主机可用=${HOSTAVAIL}MiB → 未超阈值"; exit 0; fi
+LAST=$(cat "$STAMP" 2>/dev/null || echo 0); NOW=$(date +%s)
+if [ $((NOW - LAST)) -lt 600 ]; then say "mem-guard: 超阈值(${MIB}MiB) 但 $((NOW-LAST))s 前刚重启过，跳过"; exit 0; fi
+REASON=""
+if [ "$MIB" -ge "$HARD" ]; then REASON="hard(>=${HARD}MiB)"; elif [ "$CONN" -eq 0 ]; then REASON="soft 且无在线会话"; fi
+if [ -z "$REASON" ]; then say "mem-guard: used=${USED} ${MIB}MiB 超 soft 但仍有 ${CONN} 条在线会话，暂不重启（等空档；到 hard=${HARD} 会强制重启）"; exit 0; fi
+if [ "$APPLY" != "1" ]; then say "mem-guard: [预览] 命中 ${REASON} → 应重启 $C（未加 --apply）"; exit 0; fi
+say "mem-guard: 命中 ${REASON}，重启 $C（在线会话断开，设备需再次叫名）"
+printf '%s\t%s\tmem=%s\tconn=%s\tsoft=%s\thard=%s\n' "$TS" "$REASON" "${MIB}MiB" "$CONN" "$SOFT" "$HARD" | sudo -n tee -a "$TRIG" >/dev/null
+date +%s | sudo -n tee "$STAMP" >/dev/null
+T0=$(date +%s)
+sudo -n docker restart "$C" >/dev/null 2>&1 && say "mem-guard: 已发出 restart"
+for i in $(seq 1 90); do
+  H=$(sudo -n docker inspect -f '{{.State.Health.Status}}' "$C" 2>/dev/null || echo unknown)
+  [ "$H" = "healthy" ] && break
+  sleep 1
+done
+T1=$(date +%s)
+AFTER=$(sudo -n docker stats --no-stream --format '{{.MemUsage}}' "$C" 2>/dev/null | head -1)
+say "mem-guard: 恢复 state=${H:-?} 用时 $((T1-T0))s，内存 ${AFTER:-?}"
+printf '%s\tRESTART_DONE\tstate=%s\t用时=%ss\tmem_after=%s\n' "$TS" "${H:-?}" "$((T1-T0))" "${AFTER:-?}" | sudo -n tee -a "$TRIG" >/dev/null
+== MEMGUARD_LOG_TAIL
+[2026-10-16_02:35:49] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4639MiB → 未超阈值
+[2026-10-16_02:36:54] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4625MiB → 未超阈值
+[2026-10-16_02:37:59] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4630MiB → 未超阈值
+[2026-10-16_02:38:59] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4625MiB → 未超阈值
+[2026-10-16_02:40:04] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4632MiB → 未超阈值
+[2026-10-16_02:41:09] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4634MiB → 未超阈值
+[2026-10-16_02:42:14] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4636MiB → 未超阈值
+[2026-10-16_02:43:19] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4642MiB → 未超阈值
+[2026-10-16_02:44:24] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4633MiB → 未超阈值
+[2026-10-16_02:45:29] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4643MiB → 未超阈值
+[2026-10-16_02:46:34] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4644MiB → 未超阈值
+[2026-10-16_02:47:35] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4615MiB → 未超阈值
+== WATCHDOG_LOG_LS
+total 1876
+drwxr-xr-x  4 ecs-user ecs-user   4096 Oct 13 13:21 .
+drwxr-xr-x 20 ecs-user ecs-user   4096 Oct 16 00:35 ..
+-rw-rw-r--  1 ecs-user ecs-user  10904 Oct 11 12:32 81-finalize-mem.log
+-rw-rw-r--  1 ecs-user ecs-user   6063 Oct 11 12:55 85-malloc-ab-driver-20261011-125425.log
+-rw-rw-r--  1 ecs-user ecs-user   8005 Oct 11 13:53 85-malloc-ab-driver-20261011-125935.log
+-rw-r--r--  1 ecs-user ecs-user    347 Oct 10 19:13 addr-backup-20261010-191300.sql
+-rw-rw-r--  1 ecs-user ecs-user  43082 Oct 12 16:21 clean-wave.log
+-rw-rw-r--  1 ecs-user ecs-user  37970 Oct 12 22:23 container-log-before-probe-20261012-222321.log
+-rw-r--r--  1 root     root      12288 Oct 13 11:38 cost-usage-before-round2-20261013-113901.sqlite3
+-rw-r--r--  1 root     root      12288 Oct 13 11:52 cost-usage-round2-mid-20261013-115238.sqlite3
+-rw-r--r--  1 root     root       1847 Oct 12 13:02 cross-variant.log
+-rw-rw-r--  1 ecs-user ecs-user   1847 Oct 12 13:02 cross-variant-stdout.log
+-rw-r--r--  1 ecs-user ecs-user   7399 Oct 10 19:13 deploy-20261010-191221.log
+-rw-rw-r--  1 ecs-user ecs-user   9403 Oct 11 12:33 deploy-guards-v2-2026-10-11_123308.log
+-rw-rw-r--  1 ecs-user ecs-user  51624 Oct 13 13:21 diagA-window.log
+-rw-rw-r--  1 ecs-user ecs-user  49890 Oct 13 13:21 diagA-window.log.f
+-rw-rw-r--  1 ecs-user ecs-user  52645 Oct 13 13:20 diag-window.log
+-rw-rw-r--  1 ecs-user ecs-user  50089 Oct 13 13:20 diag-window.log.f
+-rw-rw-r--  1 ecs-user ecs-user   1793 Oct 11 00:48 drill-memguard-2026-10-11_004754.log
+== WATCHDOG_LOGS_TAIL
+--- /opt/xiaozhi/logs/watchdog.log
+[2026-10-11T00:49:11+08:00] xiaozhi-esp32-server health=starting (启动宽限期内)
+[2026-10-11T21:47:04+08:00] xiaozhi-esp32-server health=starting (启动宽限期内)
+[2026-10-11T23:51:45+08:00] xiaozhi-esp32-server NOT RUNNING (running=false) -> docker start
+xiaozhi-esp32-server
+[2026-10-11T23:51:45+08:00] xiaozhi-esp32-server start ok
+[2026-10-12T19:30:57+08:00] xiaozhi-esp32-server NOT RUNNING (running=false) -> docker start
+xiaozhi-esp32-server
+[2026-10-12T19:30:57+08:00] xiaozhi-esp32-server start ok
+[2026-10-12T19:36:10+08:00] xiaozhi-esp32-server health=starting (启动宽限期内)
+[2026-10-13T22:17:44+08:00] xiaozhi-esp32-server health=starting (启动宽限期内)
+[2026-10-13T22:36:54+08:00] xiaozhi-esp32-server health=starting (启动宽限期内)
+== DONE3

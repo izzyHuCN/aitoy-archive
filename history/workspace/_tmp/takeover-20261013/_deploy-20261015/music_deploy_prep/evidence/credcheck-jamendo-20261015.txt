@@ -1,0 +1,63 @@
+# Jamendo 凭据 / 上游行为实测（阶段B 收尾，2026-10-14 13:38–13:45 Asia/Shanghai）
+
+- 执行者：主 agent（Harness），经既有 SSH 通道在 **voice 容器内**跑只读脚本；请求走**生产模块自己的代码**：
+  `patches.aitoy_music_route.build_query()` + `_http_get_json()` + `filter_tracks()`（与线上同一条路）。
+- 凭据只从容器环境变量读（AITOY_JAMENDO_CLIENT_ID，len=8），所有输出过 redact()；**不打 URL、不打凭据**。
+  校验后 `docker logs | grep -c 'client_id='` = 0（容器日志无明文）。
+- 本轮共 **12 次免费只读 GET**：全部 HTTP 200、`headers.status=success`、`code=0`、error_message 空。
+  **未下载任何音频、未写台账、未创建 data/aitoy_music、未调用付费接口**。
+  说明（如实）：原计划只打 1 次；前两次都返回 `REDACTED` ⇒ 为区分「凭据失效」与「上游空集」追加了诊断请求，
+  以免真机试听时出现无法解释的「没找到合适的曲子」。
+
+## 1. 逐次记录（params 已脱敏；tags/limit/offset/order 原样）
+
+| # | 时刻 | tags | limit | offset | order | status/code | results | 返回 id | 过许可门(by,by-sa) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 13:38 | pop,easy listening | 1 | 0 | popularity_total | success/0 | **0** | — | 0 |
+| 2 | 13:38 | happy | 2 | 0 | popularity_total | success/0 | **0** | — | 0 |
+| 3 | 13:41:46 | happy | 2 | （不带） | popularity_total | success/0 | **2** | 1204669 / 1157362 | **1**（1204669 = CC BY） |
+| 4 | 13:41:47 | happy | 2 | 0 | popularity_total | success/0 | **2** | 1204669 / 1157362 | **1** |
+| 5 | 13:42:11 | happy（build_query 造参，mood=轻快） | 2 | 0 | popularity_total | success/0 | **2** | 1204669 / 1157362 | **1** |
+| 6 | 13:42:11 | happy | 2 | （不带） | popularity_total | success/0 | **0** | — | 0 |
+| 7 | 13:43 | happy | 2 | 0 | popularity_total | success/0 | **0** | — | 0 |
+| 8 | 13:43 | happy | 2 | 0 | popularity_total | success/0 | **0** | — | 0 |
+| 9 | 13:43 | happy | 2 | 0 | popularity_total | success/0 | **0** | — | 0 |
+| 10 | 13:44 | happy | 2 | 0 | （不带 order） | success/0 | **2** | 1342807 / 1305164 | （未打印） |
+| 11 | 13:44 | chillout | 2 | 0 | popularity_total | success/0 | **2** | 26737 / 15655 | （未打印） |
+| 12 | 13:44 | happy | 2 | 46 | popularity_total | success/0 | **2** | 1857622 / 1334807 | （未打印） |
+
+- 命中曲目与历史轮次一致：#11 的 26737（Breathe / Tryad，CC BY-SA 2.5）与 15655（Invisible Walls，CC BY-NC-ND）
+  正是 round3 记录的同一批；#5 的 1204669（What Is Love / Melanie Ungar，**CC BY 3.0**）正是 round2 E 组记录。
+- 许可门工作正常：`filter_tracks` 对 1157362（by-nc-nd）打出
+  `[aitoy music] skip track (license %r not in allow list): %s` 并把该条剔除（#3/#4/#5 都是 2 条进、1 条过）。
+- **【顺带发现的显示缺陷】** 容器日志里这行**没有被插值**（打印出的是 `%r`/`%s` 模板而不是真实许可与 id）——
+  属于日志格式问题（不影响判定与台账），但真机试听排障时看不到具体值，需要留意。
+
+## 2. 结论（能被本轮证据支持的）
+
+1. **凭据有效、鉴权通过**：12 次全部 `status=success / code=0`；第 3–5、10–12 次真实返回曲目（含一首 CC BY 过许可门）。
+   与 round1 的对照（无 client_id ⇒ code=5 Invalid Client Id）一起看，可判定**本账户凭据可用**。
+2. **上游存在间歇性空集**：同一串参数（tags=happy & limit=2 & order=popularity_total）在 40 秒内返回 2 条与 0 条交替出现
+   （#3 非空 → #6 空 → #7–9 空 → #12 非空），`status` 仍是 success、`code` 仍是 0、`error_message` 空。
+   本窗口 12 次里 **6 次非空 / 6 次空**。
+   机制未定位（不宣称原因）：不相关于 offset 是否出现（#3 有 2 条时就不带 offset，#6 不带却 0 条），
+   也不相关于 order（#10 不带 order 非空）。
+3. **不宣称**：空集与 rate-limit / 配额 / 后端节点有关 —— 本轮没有能区分它们的证据，只记录「同参数分钟级交替」这一事实。
+
+## 3. 与模块设计的交互（**这是本轮最需要你拍板的一点**）
+
+- 模块把「空页」当作**范围收缩的真凭据**：`_record_observation`（`candidate/aitoy_music_route.py:749-758`）在空页时写
+  `last_empty_offset`；`offset == 0` 的空页还会写 `observed_max_offset = 0` 与 `lowest_empty_offset = 0`；
+  只有 `offset > 0` 的空页才会收窄 `ceiling_offset`。
+- `sampling_range`（同文件 :778-780）随后做 `ceiling = min(ceiling, max(1, low_empty))` ⇒ `low_empty = 0` 时**采样上界被夹到 1**，
+  即实际采样范围塌成 **[0, 1]**。
+- 该误判**不会被后来的成功页清除**：作废分支在 :746-748 要求 `offset < lowest_empty_offset`，而 `low_empty = 0` 时永不可能成立。
+  ⇒ 进程存活期间一直只查 offset 0/1（重启容器才复位）。
+- 好消息：台账里的 `range_basis` 会写成 `empty_narrowed`（`_range_basis` :792-793），**这是可追溯的，不是静默降级**；
+  而且 offset=0 的页本身是有曲目的（本轮 #3/#4/#5 都拿到 2 条），所以**点播不会因此直接失败**，只是候选面变窄。
+- 可选的极小改动（**未做，等你同意**，模块当前冻结在 2754affa…）：
+  (a) 只把 `offset > 0` 的空页当范围证据（`offset == 0` 的空页只记 `last_empty_offset`）；或
+  (b) 同 offset 后来成功时作废 `lowest_empty_offset`（把 :746-748 的条件放宽到 `offset <= low`）；或
+  (c) offset=0 空页时同参数重试一次再判定。三条都是一行级改动，但会改动已审冻结的模块 ⇒ 需要你明确同意。
+- 与试听的关系：**不阻塞**。真机试听最多 2 首、每首最多 3 次页查询，模块的 `offset_sequence`（:797-815）本来就会
+  随机→折半→0 地试满预算；即使撞上空集，用户听到的是「没找到」类短句，且台账会如实记录 `reason` 与 `range_basis`。

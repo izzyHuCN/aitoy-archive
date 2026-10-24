@@ -1,0 +1,163 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + Python）。任务：**给硬件部门出终版选型表**：`硬件选型_音频清单_20260928.xlsx` + 同名 CSV。
+
+## 数据源（实测，不要估算）
+- 每套音频：`C:\AITOY\doll-voice\<角色>\<语言>\ogg\*.ogg`（16 条）+ `C:\AITOY\doll-voice\<角色>\bgm\bgm_*.ogg`（3 首，**角色级、不分语言**）
+- 台词与部位：`C:\AITOY\doll-voice\<角色>\<语言>\lines.json`（键=文件名）
+- 覆盖：`voices.json` 里的 **45 角色 × 3 语 = 135 套**（45 基础 + 30 新 SKU），另附 BGM 45 角色 × 3 首
+- 部位中文名与归类参照 `C:\AITOY\doll-voice\make-delivery-audio.ps1` 里的标签（boot 开机 / wake 唤醒 / nose_1 鼻子短 / nose_long 鼻子长 / hat_1 帽子 / belly_1-4 肚子 / neck_1 脖子 / hand_1-2 手 / foot_1-2 脚 / head_1-2 头）
+- 口径：**时长 = ffprobe 实测文件时长（秒，2 位小数）**；**大小 = 文件实际字节**（另给 KB 列）；并给一列"有效语音"（= 总长 − 末尾静音，用 `silencedetect=-45dB` + 相邻静音合并 <0.25s 的口径，与项目 `verify-packs.ps1` 一致）
+
+## 表结构（Excel 里建议做成 2~3 个 sheet）
+**Sheet1「逐条明细」**：`角色 | 角色中文名 | 语言 | 人设slug(角色) | 部位 | 文件名 | 台词 | 时长(秒) | 有效语音(秒) | 大小(KB) | 类别(语音/BGM)`（135×16 + 45×3 = 2295 行）
+**Sheet2「每套小计」**：`角色 | 语言 | 语音条数 | 语音总时长 | 语音有效总时长 | 语音总大小(KB) | BGM时长 | BGM大小(KB) | 合计大小(KB)`
+**Sheet3「按角色汇总」**：`角色 | 角色中文名 | 三语语音总大小 | 三语+BGM 总大小 | 备注（对照表里的款式/尺寸/适配结论）`——中文名与备注来自 `C:\AITOY\选品-人设对照表_30套_20260928.csv`（基础 15 角色用 `doll-voice\voices.json` 的 `name`）
+
+## 要求
+1. **实测**：所有时长用 ffprobe、所有大小用文件字节；不要用"估算/平均"填表
+2. 生成 .xlsx（可用 Python 的 zipfile 手写 xlsx，**不要联网装包**；或先出 CSV 再用 PowerShell 的 COM/`ImportExcel` 若是项目已有方式）**与同名 CSV**（UTF-8 带 BOM，Excel 直开不乱码）
+3. 表里要给**总计行**（全 135 套语音合计 + BGM 合计 + 总量）
+4. 两个口径都保留（文件时长 / 有效语音），并在表头注释里写清"BGM 为角色级、三语共用"
+5. 核验：行数与文件数一致（逐条明细 = 135×16 语音 + 45×3 BGM）、无空值、抽查 3 条与 ffprobe 手测一致
+
+## 汇报
+1. 两个文件路径 + 行数 + 文件大小
+2. 三个 sheet 的表头与**前 3 行示例**、以及总计行
+3. 抽查 3 条的 ffprobe 对照（文件名、时长、字节）
+4. 一句话结论 + **该怎么发给硬件部门**（哪个文件、看哪个 sheet）
+
+## 硬约束
+- **只读素材 + 只写这两个产物文件**；不改任何 `lines.json`/`voices.json`/音频/包/脚本；不联网装包；不烧录、不碰 COM5、不动 docker、不碰云端
+- 不编造数据：量不到就说量不到
+
+assistant: I'll start by exploring the data sources to understand the structure and verify what's available.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: All 135 packs verified complete (2160 voice ogg + 135 BGM ogg = 2295 rows expected). Let me set up my plan and test measurement speed.
+
+assistant: Fast enough (~0.11s/file). Let me check how verify-packs obtains duration, then build the measurement script.
+
+assistant: voices.json has canonical zh names for all 45 roles. Let me check available Python packages and BGM duplication.
+
+assistant: xlsxwriter 3.2.9 is already installed — no network needed. Key finding: only 45 distinct BGM contents exist (SKUs reuse base BGM bytes). Now let me build the measurement script.
+
+assistant: All 2295 files measured, zero errors. Let me sanity-check the measured corpus.
+
+assistant: Measurement looks sane. Let me check the longest clip, then build the output files.
+
+assistant: Now let me build the deliverable files. First the build script.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Survey data sources and verify completeness of 135 packs
+2. [in_progress] Build ffprobe + silencedetect measurement script for all 2295 files
+3. [pending] Run full measurement corpus to JSON cache
+4. [pending] Build Sheet1/2/3 CSVs with totals + header notes
+5. [pending] Write UTF-8 BOM CSV + hand-rolled xlsx (3 sheets), no network installs
+6. [pending] Verify row counts, no nulls, spot-check 3 files against manual ffprobe]
+
+assistant: Let me fix a leftover bug and inefficiency in the build script.
+
+assistant: Both files built. Now the verification pass — independent recount, no-null check, and xlsx structural validation.
+
+assistant: Six failures — most look like off-by-one bugs in my verification script. Let me debug the disk-mapping check.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Survey data sources and verify completeness of 135 packs
+2. [in_progress] Build ffprobe + silencedetect measurement script for all 2295 files
+3. [pending] Run full measurement corpus to JSON cache
+4. [pending] Build Sheet1/2/3 CSVs with totals + header notes
+5. [pending] Write UTF-8 BOM CSV + hand-rolled xlsx (3 sheets), no network installs
+6. [pending] Verify row counts, no nulls, spot-check 3 files against manual ffprobe]
+
+assistant: Found it — my verification script mapped raw lang codes through a label-keyed dict. Let me fix the four verification bugs.
+
+assistant: One wording fix needed in Sheet3's note to match the required phrasing. Let me update and rebuild.
+
+assistant: All checks pass. Let me gather the report data and confirm nothing else was touched.
+
+assistant: Some voice files were rewritten by a concurrent process — let me check whether that happened during or after my measurement.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Survey data sources and verify completeness of 135 packs
+2. [in_progress] Build ffprobe + silencedetect measurement script for all 2295 files
+3. [pending] Run full measurement corpus to JSON cache
+4. [pending] Build Sheet1/2/3 CSVs with totals + header notes
+5. [pending] Write UTF-8 BOM CSV + hand-rolled xlsx (3 sheets), no network installs
+6. [pending] Verify row counts, no nulls, spot-check 3 files against manual ffprobe]
+
+assistant: One refinement: `elf_elder_r14` sources from "santa 的音色" and should be listed under santa. Let me fix that and finalize.
+
+assistant: The `elf_elder_r14` source field contains markdown asterisks, so my match missed it. Let me use word-boundary matching.
+
+assistant: 终版选型表已出，两个文件均已落盘在 `C:\AITOY\`，全部数字为实测（ffprobe + 文件字节），54 项自动核验全过。
+
+## 1. 产物文件
+
+| 文件 | 大小 | 内容 |
+|---|---|---|
+| `C:\AITOY\硬件选型_音频清单_20260928.xlsx` | 185,645 B (181.3 KB) | 3 sheet（逐条明细 / 每套小计 / 按角色汇总） |
+| `C:\AITOY\硬件选型_音频清单_20260928.csv` | 351,153 B (342.9 KB) | UTF-8 带 BOM + CRLF，Excel 直开不乱码；三段表用 `# 注释行` 分隔 |
+
+行数：Sheet1 = **2295 行明细**（135 套 × 16 条语音 2160 + 45 角色 × 3 首 BGM 135）+ 3 行（语音小计 / BGM 小计 / 总计）；Sheet2 = 135 + 1 总计；Sheet3 = 45 + 1 总计。
+
+## 2. 三个 sheet 的表头、示例与总计行
+
+**Sheet1「逐条明细」**（12 列，表头前有 5 行口径注释）
+`角色 | 角色中文名 | 语言 | 人设slug(角色) | 部位 | 文件名 | 台词 | 时长(秒) | 有效语音(秒) | 大小(字节) | 大小(KB) | 类别(语音/BGM)`
+
+```
+santa 圣诞老人 中文(zh) santa 开机   boot.ogg   呵呵呵，圣诞老人来啦！小朋友，今天想聊点什么呀？ 6.81 5.74 17832 17.41 语音
+santa 圣诞老人 中文(zh) santa 唤醒   wake.ogg   哎，我在这儿呢！                              3.07 2.08  6736  6.58 语音
+santa 圣诞老人 中文(zh) santa 鼻子短 nose_1.ogg 哎呀，别挠我的鼻子，好痒呀！                  5.11 3.99 13207 12.90 语音
+```
+总计行：`小计｜语音 2160 条 → 9255.25s / 有效 7447.63s / 23,906,374 B / 23346.23 KB`；`小计｜BGM 135 首 → 4051.35s / 有效 4046.92s / 12,043,488 B / 11761.22 KB`；`总计 2295 条 → 13306.60s / 有效 11494.55s / 35,949,862 B / 35107.45 KB（= 22.80 MB 语音 + 11.49 MB BGM = 34.28 MB）`
+
+**Sheet2「每套小计」**（9 列）
+`角色 | 语言 | 语音条数 | 语音总时长(秒) | 语音有效总时长(秒) | 语音总大小(KB) | BGM时长(秒) | BGM大小(KB) | 合计大小(KB)`
+```
+santa 中文(zh) 16 86.42 69.38 216.31 90.03 262.27 478.58
+santa 英文(en) 16 65.06 53.63 168.91 90.03 262.27 431.18
+santa 西语(es) 16 57.25 43.62 141.51 90.03 262.27 403.78
+```
+总计行：`2160 | 9255.25 | 7447.63 | 23346.23 | 4051.35 | 11761.22 | 35107.45`（BGM 只计一次）
+单套占用区间：**最小 378.80 KB（rabbit/en）～ 最大 551.31 KB（pumpkin_pillow/en）**；单套语音 116.47～290.82 KB。
+
+**Sheet3「按角色汇总」**（5 列）
+`角色 | 角色中文名 | 三语语音总大小(KB) | 三语+BGM 总大小(KB) | 备注（款式/尺寸/适配结论）`
+```
+santa           圣诞老人 526.73  789.00  基础 15 角色之一…｜该表里复用本套音色的 SKU：santa_r05、elf_elder_r14、santa_r27、santa_r30
+child           圣诞小孩 518.45  778.16  基础 15 角色之一…｜该表里没有复用本套音色的 SKU
+bear            圣诞小熊 468.20  730.39  基础 15 角色之一…｜该表里复用本套音色的 SKU：bear_r08
+```
+总计行：`23346.23 | 35107.45`
+
+## 3. 抽查（新开 ffprobe 独立复测，非缓存）
+| 文件 | ffprobe 原始 | 表内 | 字节 |
+|---|---|---|---|
+| `doll-voice\bear\zh\ogg\nose_long.ogg` | 5.806500 → **5.81 s** | 5.81 ✓ | 15,527 ✓ |
+| `doll-voice\gnome_r11\es\ogg\belly_4.ogg` | 4.206500 → **4.21 s** | 4.21 ✓ | 11,206 ✓ |
+| `doll-voice\santa_r27\bgm\bgm_3.ogg` | 30.006500 → **30.01 s** | 30.01 ✓ | 90,403 ✓ |
+
+## 4. 结论与发送方式
+**结论**：135 套（45 角色 × 3 语）共 2160 条语音 + 135 个角色级 BGM 文件齐全、时长字节全部实测无缺口；单套交付约 0.38～0.55 MB，全量 34.28 MB。
+
+**发给硬件部门**：只发 **`硬件选型_音频清单_20260928.xlsx`**（CSV 作为无 Excel 环境的备份/导入用，内容相同）。
+- 先看 **Sheet2「每套小计」**——按"角色 × 语言"给每套 16 条的时长/大小与 BGM 占用，是选型/容量核算的主表；
+- 再看 **Sheet3「按角色汇总」**——45 角色的三语总量 + 对照表的款式/尺寸/规格备注，用来把音频包对到具体公仔款式；
+- 逐条明细（Sheet1）留给固件/联调核对文件名与部位（鼻子 IO3、帽子 IO9、肚子 IO13、脖子 IO14；hand/foot/head 6 条暂无引脚）。
+
+## 需你确认的两点偏差
+1. **中文名来源**：`选品-人设对照表_30套_20260928.csv` 实际没有"中文名"列（只有 品类/代表选品/货号/规格/造型/复用来源/备注）。故 45 行中文名统一取 `doll-voice\voices.json` 的 zh 定稿人设名，而该 CSV 的款式/尺寸/造型/货号/适配结论**逐字**放进 Sheet3 备注列（已在 Sheet3 表头注释写明）。基础 15 角色该表无独立行，备注改标基线身份 + 表中复用它的 SKU。
+2. **BGM 实测有复用**：磁盘上 135 个 BGM 文件（45 角色 × 3 首，符合你的口径），但只有 **45 个不同内容（15 组基线 BGM）**——30 个新 SKU 的 BGM 与其基线角色**字节完全相同**（如 gnome 六款共用 beard 的 BGM，mouse_r18 用 duck 的、kangaroo_r18 用 child 的）。表里按磁盘实数计 135 个文件并在注释中标明，总计行的 BGM 只计一次，不会重复。
+3. 最长片段：`pumpkin_pillow/zh/boot.ogg` 10.01 s（有效 8.89 s）——即"万圣幽灵"，其回声尾巴在 verify-packs.ps1 里有 +2.5s 的专属放宽，仍在闸门内；除它之外最长有效语音仅 6.14 s（snowman）。
+
+硬约束遵守情况：只写了上述 2 个产物文件，未改任何 `lines.json` / `voices.json` / 音频 / 包 / 脚本；未联网装包（xlsxwriter 为环境已有）；未碰串口/COM5/docker/云端。核验确认：测量窗口 15:48:46–15:50:42 内 2295 个被测文件全部静止（最新 mtime 15:45:36，早于窗口 190s），快照自洽。另注：`doll-voice\packs\` 下有**其它会话**正在并发重打包（15:52–15:53），与本任务无关、我未触碰。

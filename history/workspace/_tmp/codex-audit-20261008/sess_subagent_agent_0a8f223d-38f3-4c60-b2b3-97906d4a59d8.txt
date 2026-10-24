@@ -1,0 +1,105 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。用现成脚本重新生成下列 5 个槽位的语音（合成腿刚换成**单向流式**，速度快很多）。
+
+**绝对不要修改任何文件**（不改脚本、不改 voices.json / lines.json / 任何配置），只运行脚本。
+
+## 你负责的槽位（只跑这些；**不要动任何 zh 槽位**）
+skeleton-en, skeleton-es, tree-en, tree-es, beard-en
+
+## 怎么跑（每槽位一条命令）
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only <槽位名> -OutCsv 'C:\AITOY\doll-voice\_regen-U6.csv'
+```
+每个槽位预计 1~3 分钟。`FAIL` 就等 30 秒对那槽位再跑一次（最多 2 轮）。
+
+## 汇报（原始数据）
+1. 5 个槽位各自的成果行原文
+2. 每个槽位的 **ogg 文件数**（必须 10）
+3. 每个槽位的 `[拆段修复]` 行数（应为 0）：`iconv -f UTF-16LE -t UTF-8 "$LOCALAPPDATA/Temp/regen-<槽位>.log" | grep -c "拆段修复"`
+4. 每个槽位 10 段时长（同一条 iconv 管道换成 `grep -a "bytes"`）
+
+不要跑 verify-packs、不要烧录、不要动 docker、不要改任何文件。
+
+assistant: I'll start by exploring the project structure to understand the scripts involved.
+
+assistant: Preflight is clean: TEMP resolves correctly, network reaches the Volc endpoint, docker db is up. Starting with skeleton-en.
+
+assistant: skeleton-en: OK, 10 clips. Now capturing its raw row plus log stats, then moving to skeleton-es.
+
+assistant: All 5 slots returned OK on the first attempt. Collecting the full raw dataset.
+
+assistant: 5 个槽位全部一次通过，无 FAIL，无需第二轮。未修改任何文件（脚本/voices.json/lines.json/volc_tts.py 的 mtime 均与运行前一致）；唯一新增是用户指定的 `C:\AITOY\doll-voice\_regen-U6.csv`。未跑 verify-packs、未烧录、未动 docker 容器。
+
+## 1. 各槽位成果行原文
+
+每槽位一条命令、各跑一次（`-OutCsv` 每轮被覆盖，故下面是从每轮运行后当场读到的原文）：
+
+| 槽位 | CSV 行原文 |
+|---|---|
+| skeleton-en | `"skeleton-en","10","141634","5.52","0","OK",""` |
+| skeleton-es | `"skeleton-es","10","101120","3.58","0","OK",""` |
+| tree-en | `"tree-en","10","127085","5.02","0","OK",""` |
+| tree-es | `"tree-es","10","101839","5.10","0","OK",""` |
+| beard-en | `"beard-en","10","102345","3.99","0","OK",""` |
+
+控制台对应行：
+```
+[1] skeleton-en ...  OK  10 段 138.3 KB 最长 5.52s 超6秒 0
+[1] skeleton-es ...  OK  10 段  98.8 KB 最长 3.58s 超6秒 0
+[1] tree-en ...      OK  10 段 124.1 KB 最长 5.02s 超6秒 0
+[1] tree-es ...      OK  10 段  99.5 KB 最长 5.10s 超6秒 0
+[1] beard-en ...     OK  10 段  99.9 KB 最长 3.99s 超6秒 0
+```
+注意：`_regen-U6.csv` 现在磁盘上只剩最后一行（beard-en），因为 `Export-Csv` 每轮重写（脚本行为，未改）。
+
+## 2. ogg 文件数（必须 10）
+
+全部 = **10**，且 10 个文件 mtime 全是本轮新生成的 22:11–22:14，`tts/` 中间目录已被脚本自动清掉。
+
+- `C:\AITOY\doll-voice\skeleton\en\ogg` = 10
+- `C:\AITOY\doll-voice\skeleton\es\ogg` = 10
+- `C:\AITOY\doll-voice\tree\en\ogg` = 10
+- `C:\AITOY\doll-voice\tree\es\ogg` = 10
+- `C:\AITOY\doll-voice\beard\en\ogg` = 10
+
+## 3. `[拆段修复]` 行数（应 0）
+
+**全部 0**（5/5）。另外 `retry` 行数也全为 0，`tail_bad=0 pad=0.50s`，即无一例需要重试或拆段拼接。
+
+## 4. 10 段时长（语音 + 尾垫）
+
+**skeleton-en**（en_male_david_uranus_bigtts, rate=-20）
+```
+boot 5.52s+0.89  wake 5.11s+0.79  nose_1 4.05s+0.55  nose_long 4.57s+0.54
+hat_1 5.51s+0.90  belly_1 4.03s+0.78  belly_2 3.81s+0.80  belly_3 5.26s+0.84
+belly_4 3.52s+0.79  neck_1 4.63s+0.68
+```
+**skeleton-es**（es_male_dani_uranus_bigtts, rate=-20）
+```
+boot 3.23s+0.88  wake 2.91s+1.00  nose_1 2.87s+1.03  nose_long 2.69s+0.82
+hat_1 3.58s+0.83  belly_1 3.50s+0.81  belly_2 3.06s+0.85  belly_3 2.58s+0.73
+belly_4 3.10s+1.01  neck_1 2.81s+0.80
+```
+**tree-en**（en_male_ronald_uranus_bigtts, rate=-15）
+```
+boot 4.78s+0.73  wake 5.02s+0.78  nose_1 3.26s+0.85  nose_long 4.13s+0.68
+hat_1 3.26s+0.85  belly_1 3.40s+0.90  belly_2 3.94s+0.67  belly_3 3.34s+0.76
+belly_4 4.60s+0.71  neck_1 3.79s+0.82
+```
+**tree-es**（es_male_guillem_uranus_bigtts, rate=-14）
+```
+boot 5.10s+0.90  wake 4.29s+0.92  nose_1 1.94s+0.73  nose_long 2.56s+0.56
+hat_1 2.24s+0.88  belly_1 1.87s+0.80  belly_2 2.55s+1.05  belly_3 4.90s+0.81
+belly_4 2.84s+0.77  neck_1 2.37s+0.75
+```
+**beard-en**（en_male_cowboy-bob_uranus_bigtts, rate=-14）
+```
+boot 3.99s+0.82  wake 3.90s+0.91  nose_1 2.27s+1.07  nose_long 2.72s+0.88
+hat_1 2.32s+0.80  belly_1 2.91s+0.90  belly_2 3.85s+0.85  belly_3 3.00s+0.80
+belly_4 3.72s+0.88  neck_1 2.35s+0.77
+```
+
+## 速度观察（单向流式效果）
+
+5 套串行总耗时约 **3 分钟**（22:11 → 22:14，含每段 400ms 间隔），单套 ~35 秒，确实远快于旧双向流式；无一次限流重试，日志里也没有 `疑似截断`/`疑似异常偏长` 的闸门提示。滤镜链与 voices.json 一致（en 无 fx/pitch=1.0 故只有 loudnorm+apad；两个 es 槽位走 `rubberband=pitch=…:formant=shifted`）。所有有效的时长上限为 5.52s，均未触及 6s 预算。
+
+日志（未修改，供复核）：`C:\Users\26922\AppData\Local\Temp\regen-<槽位>.log`，UTF-16LE。

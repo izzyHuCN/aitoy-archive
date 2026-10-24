@@ -1,0 +1,62 @@
+hunks=7 plus=94 minus=11
+
+forward : PREV + diff == 候选      True (114658 bytes)
+
+backward: 候选 - diff == PREV-R10 True (109630 bytes)
+
+--- removed lines (11) ---
+
+  |INTRO_ZH = "好呀，给你放一首{mood}的音乐。"
+
+  |INTRO_GENRE_ZH = "好呀，给你放一首{genre}风格的音乐。"
+
+  |                 "shared_gen": None}
+
+  |        intro = INTRO_ZH.format(mood="%s的%s风格" % (mood, genre))[:MAX_TITLE_CHARS]
+
+  |        intro = INTRO_GENRE_ZH.format(genre=genre)[:MAX_TITLE_CHARS]
+
+  |        intro = INTRO_ZH.format(mood=mood or "轻快")[:MAX_TITLE_CHARS]
+
+  |    await _say(conn, tts, sid, intro)  # 先说引导语，把下载延迟藏起来
+
+  |        try:
+
+  |            tts.store_tts_text(sid, (track["name"] + " - " + track["artist"])[:MAX_TITLE_CHARS])
+
+  |        except Exception:
+
+  |            pass
+
+--- added lines (94), 首 8 条 ---
+
+  |# 立即回话 = **真实加载状态**（用户反馈：启动太慢，至少要说明在准备），不谎称已经在放。
+
+  |# 「十几到二十几秒」不是倒计时、也不是保证上限，是对自己测量的直白复述：
+
+  |#   2026-10-14 实机台账 timings_ms = probe 3412 + download 11282 + transcode 79 => ready 14775ms；
+
+  |#   板日志反推 opus 编码 + 首帧下发再 0.5~1.2s（音乐首帧约在请求后 16s 出声，见 ROUND10 报告）。
+
+  |#   整首 mp3 下载受网络与 12s 下载超时影响，更久是可能的 => 所以说区间、不说准数。
+
+  |LOADING_ZH = "正在给你找{mood}的音乐，大概要等十几到二十几秒，准备好就播放。"
+
+  |LOADING_GENRE_ZH = "正在给你找{genre}风格的音乐，大概要等十几到二十几秒，准备好就播放。"
+
+  |# 超过预估仍未 ready 时**只补一次**的真实进度句（非阻塞；当前回合仍有效且未交付未失败才发）。
+
+新增行里出现的新名字 = ['LOADING_GENRE_ZH', 'LOADING_ZH', 'SLOW_NOTICE_SECONDS', 'SLOW_ZH', '_arm_slow_notice', '_cancel_slow_notice', '_clear_tts_text', '_wait_then_say', 'delivered_for', 'slow_notice_for', 'slow_task']
+
+新增行里**没**出现的新名字 = []
+
+新增代码行里不该出现的东西 = []
+
+受保护构造（代码）出现次数漂移 = []
+
+已声明的代码级差值 = [('MAX_TITLE_CHARS', (7, 6)), ('asyncio.create_task(', (1, 2))]
+
+与声明不符（或未声明）的差值 = []
+
+APPLY_ROUND10 OK forward/backward byte-identical
+

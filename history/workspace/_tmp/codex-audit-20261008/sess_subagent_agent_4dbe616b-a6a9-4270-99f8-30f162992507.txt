@@ -1,0 +1,574 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + cmd + PowerShell）。用户要求：**先把不需要板子的活全做完**（编译/回归/菜单与验收对齐/台账），**到烧录那一步停下**，由用户插回板子后再做。**因此本任务全程不烧录、不碰串口。**
+
+## 目标
+为"圣诞小熊·泰迪款"（`bear_r08`, zh）做好一套**可一键烧录**的产品档：**四触点 = IO13=hand、IO14=foot、IO3=belly、IO9=head**，灵敏度档 `v1b`（触摸 0.05 + 摇晃微降 + 音量 100）。
+
+## 目标板（只在报告里登记，不操作）
+- 用户那块新板 MAC **`d0:cf:13:31:64:f4`**（第四块，用户已配网，激活码 883606）；云 `ai_device` 里**还没有它的行**
+- **绝对不许动**：`d0:cf:13:31:64:4c`（旧测试板，受保护）与 `d0:cf:13:31:64:48`（圣诞老人那块）
+
+## 已有基础（先核对，别重造）
+- 每引脚功能 Kconfig 已存在（`main\Kconfig.projbuild` 有 7 处 `ESP_SPOT_PAD_IO*`），`config.h` 与 `esp_spot_board_push.cc` 也改过
+- 产品档真源 `tools\touch-profiles.txt`、生成器 `build-test-profile.bat`、对账 `tools\check-profiles.ps1` 都已存在（15:01~15:04）；**`build-bear_teddy\` 不存在**（小熊档还没编过）
+- 灵敏度真源 `tools\touch-levels.txt`（`v1b`）
+
+## 要做的（不碰板子）
+1. **核对并修正自洽性**：`touch-profiles.txt` 的两行（`santa`、`bear_teddy`）与 Kconfig/config.h/映射表一致；**bear 行必须是 `IO3=belly IO9=head IO13=hand IO14=foot` + 档位 `v1b`**；跑 `tools\check-profiles.ps1` 与 `tools\check-touch-levels.ps1`（都要绿）
+2. **编 `bear_teddy` 档**：`build-test-profile.bat bear_teddy`（只编）→ 自检 bin 内 grep 到 `IO3=belly(4) IO9=head(2) IO13=hand(2) IO14=foot(2)`、`touch sensitivity: threshold=0.05`、`audio volume: 100`；贴编译原文 + bin 大小 + 分区余量
+3. **编 `santa` 档并做回归对照**：其映射行为与 `build-test-v1b` 等价（新旧日志串对照）
+4. **生产零影响**：四份生产 bin 与四份生产 sdkconfig **逐字节未变**（对比证据）；现有 `build-test*` 档的 bin 也未被改
+5. **只读把该板的行准备好（不写库也可）**：给出**准备好的一条 SQL**（`INSERT ... SELECT ... FROM ai_device WHERE mac_address='d0:cf:13:31:64:4c'`，id=`dev_d0cf133164f4`，MAC=`d0:cf:13:31:64:f4`，agent=`ag_bear_r08_zh`，带 `NOT EXISTS` 幂等）+ 绑定语句 + 回读语句，**放到报告里**（用户插板后再执行；若要现在执行只允许 INSERT 建行，**不要**改旧两行）
+6. **菜单第 15/16 项对齐**（最小改动，编号 1~16 与 0 不许打乱）：
+   - 第 15 项：支持**选产品档**（列 `touch-profiles.txt`；**回车默认仍 = santa 定稿档**，保证现有用法不变），选 bear 时用 `build-test-profile.bat bear_teddy` + `flash-assets.bat bear_r08 zh` + 身份卡，并把选中的档位/映射写入 `_tmp\touch-level.txt`
+   - 第 16 项 `tools\touch-test-verify.ps1`：**从产品档读期望**（角色/语言/四个引脚的映射），A1b 与 A3 不再写死 hand/foot；验收记录里写明"角色/语言/映射/档位/音量"
+   - **干跑**（把真烧录换 echo 的副本，跑完删）：选到 `bear_teddy` 时下游命令是 `build-test-profile.bat bear_teddy flash <端口>` + `flash-assets.bat bear_r08 zh <端口> d0:cf:13:31:64:f4`；选回车时仍是 santa 那套
+7. **台账准备好**：`批量烧录计划.csv` 加一行（`d0:cf:13:31:64:f4, bear_r08, zh, 测试灵敏度v1b, 泰迪款·四触点=手/脚/肚子/头`）——**别动旧板那行**；对账行等真烧完再写
+
+## 汇报
+1. 核对/修正结果（改了哪几处，改前改后原文）
+2. 两档编译 + 自检原文（含小熊映射行、santa 等价性对照）
+3. 生产零影响证据
+4. 菜单 15/16 改动（改前/改后 + 干跑输出）
+5. **"下一步需要用户做的事"清单**（一句话能照做）：插回板子 → 在菜单第 15 项选 `bear_teddy`（或运行哪条命令）→ 然后跑第 16 项、摸四个点
+6. 准备好但**未执行**的 SQL（建行/绑定/回读）
+7. 一句话结论
+
+## 硬约束
+- **不烧录、不碰串口、不 `erase-flash`**；不改 `doll-voice\`/资源包/云端；**不改旧板与圣诞老人那块的状态**（DB 只读；若建行只允许新增 `…64:f4` 一行）
+- 临时文件只放 `C:\AITOY\_tmp\`；**不在 `C:\AITOY` 之外新建任何文件**
+- `.bat` 保持 **GBK + CRLF**；`.ps1` 保持各自编码与换行
+- 不编造数据：编不过/对齐不了就如实报
+
+assistant: I'll start by exploring the project structure and understanding the existing infrastructure.
+
+assistant: Let me examine the core configuration files.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Both build dirs already exist from earlier work. Let me set up a task list and continue reconnaissance.
+
+assistant: Much of this appears already implemented. Let me check the current state thoroughly.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Recon: read check-profiles.ps1, check-touch-levels.ps1, menu 15/16, touch-test-verify.ps1, 批量烧录计划.csv
+2. [pending] Snapshot hashes of production bins + sdkconfigs + build-test* bins (before any build)
+3. [pending] Run tools\check-profiles.ps1 and tools\check-touch-levels.ps1 (both green)
+4. [pending] Build bear_teddy profile + self-check greps (mapping/threshold/volume)
+5. [pending] Build santa profile + regression comparison vs build-test-v1b log strings
+6. [pending] Verify production zero-impact (byte-identical hashes)
+7. [pending] Menu item 15: product-profile chooser (Enter = santa default) + write _tmp\touch-level.txt
+8. [pending] Menu item 16 / touch-test-verify.ps1: read expectations from product profile (role/lang/4 pins)
+9. [pending] Dry-run of menu paths (bear_teddy vs Enter) with echo-substituted copy
+10. [pending] Ledger: add bear row to 批量烧录计划.csv (leave old board row untouched)
+11. [pending] Prepare idempotent SQL (insert/bind/readback) for d0:cf:13:31:64:f4
+12. [pending] Final report with all evidence + next-step checklist]
+
+assistant: Recon done. Now let me snapshot hashes before any build.
+
+assistant: My script had a variable-name collision with a pre-existing file. Let me fix and check what earlier snapshots exist.
+
+assistant: Snapshot A taken. Now let me run the two consistency checkers.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Recon: read check-profiles.ps1, check-touch-levels.ps1, menu 15/16, touch-test-verify.ps1, 批量烧录计划.csv
+2. [pending] Snapshot hashes of production bins + sdkconfigs + build-test* bins (before any build)
+3. [pending] Run tools\check-profiles.ps1 and tools\check-touch-levels.ps1 (both green)
+4. [pending] Build bear_teddy profile + self-check greps (mapping/threshold/volume)
+5. [pending] Build santa profile + regression comparison vs build-test-v1b log strings
+6. [pending] Verify production zero-impact (byte-identical hashes)
+7. [pending] Menu item 15: product-profile chooser (Enter = santa default) + write _tmp\touch-level.txt
+8. [pending] Menu item 16 / touch-test-verify.ps1: read expectations from product profile (role/lang/4 pins)
+9. [pending] Dry-run of menu paths (bear_teddy vs Enter) with echo-substituted copy
+10. [pending] Ledger: add bear row to 批量烧录计划.csv (leave old board row untouched)
+11. [pending] Prepare idempotent SQL (insert/bind/readback) for d0:cf:13:31:64:f4
+12. [pending] Final report with all evidence + next-step checklist]
+
+assistant: Found the one inconsistency: `check-profiles.ps1` still asserts the generator must not contain a flash path, but item 15 requires `build-test-profile.bat <tag> flash <COMx>`. Let me check for other places carrying the stale claim.
+
+assistant: Two issues to fix: the Edit tool rewrote line endings as CRLF (file was LF-only), and my erase-flash regex still matches. Let me investigate.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read check-profiles.ps1, check-touch-levels.ps1, menu 15/16, touch-test-verify.ps1, 批量烧录计划.csv
+2. [completed] Snapshot hashes of production bins + sdkconfigs + build-test* bins (before any build)
+3. [in_progress] Run tools\check-profiles.ps1 and tools\check-touch-levels.ps1 (both green)
+4. [pending] Build bear_teddy profile + self-check greps (mapping/threshold/volume)
+5. [pending] Build santa profile + regression comparison vs build-test-v1b log strings
+6. [pending] Verify production zero-impact (byte-identical hashes)
+7. [pending] Menu item 15: product-profile chooser (Enter = santa default) + write _tmp\touch-level.txt
+8. [pending] Menu item 16 / touch-test-verify.ps1: read expectations from product profile (role/lang/4 pins)
+9. [pending] Dry-run of menu paths (bear_teddy vs Enter) with echo-substituted copy
+10. [pending] Ledger: add bear row to 批量烧录计划.csv (leave old board row untouched)
+11. [pending] Prepare idempotent SQL (insert/bind/readback) for d0:cf:13:31:64:f4
+12. [pending] Final report with all evidence + next-step checklist]
+
+assistant: Line endings and BOM are intact (LF-only, UTF-8 BOM — matches the other .ps1 files). Now let me fix the erase-flash regex so it doesn't trip on the negated `echo` line.
+
+assistant: Both checkers green. Now let me rebuild the bear_teddy profile from scratch to capture the compile output.
+
+assistant: Git Bash mangled `/c` into a path. Let me retry with proper escaping.
+
+assistant: Bear build green with all 6 self-checks. Let me independently grep the bin and view the build header.
+
+assistant: All literals confirmed. Now the santa build for regression comparison.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read check-profiles.ps1, check-touch-levels.ps1, menu 15/16, touch-test-verify.ps1, 批量烧录计划.csv
+2. [completed] Snapshot hashes of production bins + sdkconfigs + build-test* bins (before any build)
+3. [in_progress] Run tools\check-profiles.ps1 and tools\check-touch-levels.ps1 (both green)
+4. [pending] Build bear_teddy profile + self-check greps (mapping/threshold/volume)
+5. [pending] Build santa profile + regression comparison vs build-test-v1b log strings
+6. [pending] Verify production zero-impact (byte-identical hashes)
+7. [pending] Menu item 15: product-profile chooser (Enter = santa default) + write _tmp\touch-level.txt
+8. [pending] Menu item 16 / touch-test-verify.ps1: read expectations from product profile (role/lang/4 pins)
+9. [pending] Dry-run of menu paths (bear_teddy vs Enter) with echo-substituted copy
+10. [pending] Ledger: add bear row to 批量烧录计划.csv (leave old board row untouched)
+11. [pending] Prepare idempotent SQL (insert/bind/readback) for d0:cf:13:31:64:f4
+12. [pending] Final report with all evidence + next-step checklist]
+
+assistant: Santa build green. Now the regression comparison against build-test-v1b.
+
+assistant: Regression equivalence established. Now let me verify production zero-impact.
+
+assistant: Rebuilds are byte-identical (same SHA256). Let me cross-check against the pre-existing 16:12 production snapshot (MD5).
+
+assistant: Production is byte-identical. Now let me examine the menu dispatch mechanism for the dry run.
+
+assistant: Now let me prepare the menu edits. First, extract the exact GBK text of the regions to change.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read check-profiles.ps1, check-touch-levels.ps1, menu 15/16, touch-test-verify.ps1, 批量烧录计划.csv
+2. [completed] Snapshot hashes of production bins + sdkconfigs + build-test* bins (before any build)
+3. [in_progress] Run tools\check-profiles.ps1 and tools\check-touch-levels.ps1 (both green)
+4. [pending] Build bear_teddy profile + self-check greps (mapping/threshold/volume)
+5. [pending] Build santa profile + regression comparison vs build-test-v1b log strings
+6. [pending] Verify production zero-impact (byte-identical hashes)
+7. [pending] Menu item 15: product-profile chooser (Enter = santa default) + write _tmp\touch-level.txt
+8. [pending] Menu item 16 / touch-test-verify.ps1: read expectations from product profile (role/lang/4 pins)
+9. [pending] Dry-run of menu paths (bear_teddy vs Enter) with echo-substituted copy
+10. [pending] Ledger: add bear row to 批量烧录计划.csv (leave old board row untouched)
+11. [pending] Prepare idempotent SQL (insert/bind/readback) for d0:cf:13:31:64:f4
+12. [pending] Final report with all evidence + next-step checklist]
+
+assistant: Python is available — I'll use it for GBK-safe edits of the menu. Let me write the edit script.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read check-profiles.ps1, check-touch-levels.ps1, menu 15/16, touch-test-verify.ps1, 批量烧录计划.csv
+2. [completed] Snapshot hashes of production bins + sdkconfigs + build-test* bins (before any build)
+3. [completed] Run tools\check-profiles.ps1 and tools\check-touch-levels.ps1 (both green)
+4. [completed] Build bear_teddy profile + self-check greps (mapping/threshold/volume)
+5. [completed] Build santa profile + regression comparison vs build-test-v1b log strings
+6. [completed] Verify production zero-impact (byte-identical hashes)
+7. [in_progress] Menu item 15: fix stale menu label + write map/io into _tmp\touch-level.txt
+8. [pending] Menu item 16: action table prints the selected profile's pads (not hardcoded santa)
+9. [pending] Dry-run of menu paths (bear_teddy vs Enter) with echo-substituted copy
+10. [pending] Ledger: add bear row to 批量烧录计划.csv (leave old board row untouched)
+11. [pending] Prepare idempotent SQL (insert/bind/readback) for d0:cf:13:31:64:f4
+12. [pending] Final report with all evidence + next-step checklist]
+
+assistant: Now the dry run. Let me check flash-assets.bat's signature first.
+
+assistant: Now let me apply the final menu edit (pass the detected board MAC to flash-assets explicitly).
+
+assistant: Now let me build the dry-run copy of the menu (flashing replaced by echo, no serial access).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read check-profiles.ps1, check-touch-levels.ps1, menu 15/16, touch-test-verify.ps1, 批量烧录计划.csv
+2. [completed] Snapshot hashes of production bins + sdkconfigs + build-test* bins (before any build)
+3. [completed] Run tools\check-profiles.ps1 and tools\check-touch-levels.ps1 (both green)
+4. [completed] Build bear_teddy profile + self-check greps (mapping/threshold/volume)
+5. [completed] Build santa profile + regression comparison vs build-test-v1b log strings
+6. [completed] Verify production zero-impact (byte-identical hashes)
+7. [in_progress] Menu item 15: fix stale menu label + write map/io into _tmp\touch-level.txt
+8. [pending] Menu item 16: action table prints the selected profile's pads (not hardcoded santa)
+9. [pending] Dry-run of menu paths (bear_teddy vs Enter) with echo-substituted copy
+10. [pending] Ledger: add bear row to 批量烧录计划.csv (leave old board row untouched)
+11. [pending] Prepare idempotent SQL (insert/bind/readback) for d0:cf:13:31:64:f4
+12. [pending] Final report with all evidence + next-step checklist]
+
+assistant: Now let me run the dry runs. First the Enter (santa) path.
+
+assistant: The menu prompt consumed the first line. Let me fix the input.
+
+assistant: Let me debug the stdin handling.
+
+assistant: Form C works. Let me rerun the dry runs.
+
+assistant: Santa/Enter path verified. Now the bear_teddy path.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read check-profiles.ps1, check-touch-levels.ps1, menu 15/16, touch-test-verify.ps1, 批量烧录计划.csv
+2. [completed] Snapshot hashes of production bins + sdkconfigs + build-test* bins (before any build)
+3. [completed] Run tools\check-profiles.ps1 and tools\check-touch-levels.ps1 (both green)
+4. [completed] Build bear_teddy profile + self-check greps (mapping/threshold/volume)
+5. [completed] Build santa profile + regression comparison vs build-test-v1b log strings
+6. [completed] Verify production zero-impact (byte-identical hashes)
+7. [in_progress] Menu item 15: fix stale menu label + write map/io into _tmp\touch-level.txt
+8. [pending] Menu item 16: action table prints the selected profile's pads (not hardcoded santa)
+9. [pending] Dry-run of menu paths (bear_teddy vs Enter) with echo-substituted copy
+10. [pending] Ledger: add bear row to 批量烧录计划.csv (leave old board row untouched)
+11. [pending] Prepare idempotent SQL (insert/bind/readback) for d0:cf:13:31:64:f4
+12. [pending] Final report with all evidence + next-step checklist]
+
+assistant: The failure is a cmd `set /p` quirk with file-redirected stdin, not my edits. Let me verify the pipe form handles multi-line input.
+
+assistant: Found it: my input files used bare LF; cmd's `set /p` expects CRLF (as when a human types). Let me redo with CRLF inputs.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read check-profiles.ps1, check-touch-levels.ps1, menu 15/16, touch-test-verify.ps1, 批量烧录计划.csv
+2. [completed] Snapshot hashes of production bins + sdkconfigs + build-test* bins (before any build)
+3. [completed] Run tools\check-profiles.ps1 and tools\check-touch-levels.ps1 (both green)
+4. [completed] Build bear_teddy profile + self-check greps (mapping/threshold/volume)
+5. [completed] Build santa profile + regression comparison vs build-test-v1b log strings
+6. [completed] Verify production zero-impact (byte-identical hashes)
+7. [in_progress] Menu item 15: fix stale menu label + write map/io into _tmp\touch-level.txt
+8. [pending] Menu item 16: action table prints the selected profile's pads (not hardcoded santa)
+9. [pending] Dry-run of menu paths (bear_teddy vs Enter) with echo-substituted copy
+10. [pending] Ledger: add bear row to 批量烧录计划.csv (leave old board row untouched)
+11. [pending] Prepare idempotent SQL (insert/bind/readback) for d0:cf:13:31:64:f4
+12. [pending] Final report with all evidence + next-step checklist]
+
+assistant: Let me check how earlier sessions ran their dry runs.
+
+assistant: The prior session used subcommand-driven dry runs. Let me make my dry copy deterministic via env-var-driven prompts.
+
+assistant: Both paths verified. Let me check the record files the dry run wrote.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read check-profiles.ps1, check-touch-levels.ps1, menu 15/16, touch-test-verify.ps1, 批量烧录计划.csv
+2. [completed] Snapshot hashes of production bins + sdkconfigs + build-test* bins (before any build)
+3. [completed] Run tools\check-profiles.ps1 and tools\check-touch-levels.ps1 (both green)
+4. [completed] Build bear_teddy profile + self-check greps (mapping/threshold/volume)
+5. [completed] Build santa profile + regression comparison vs build-test-v1b log strings
+6. [completed] Verify production zero-impact (byte-identical hashes)
+7. [in_progress] Menu item 15: fix stale menu label + write map/io into _tmp\touch-level.txt
+8. [pending] Menu item 16: action table prints the selected profile's pads (not hardcoded santa)
+9. [pending] Dry-run of menu paths (bear_teddy vs Enter) with echo-substituted copy
+10. [pending] Ledger: add bear row to 批量烧录计划.csv (leave old board row untouched)
+11. [pending] Prepare idempotent SQL (insert/bind/readback) for d0:cf:13:31:64:f4
+12. [pending] Final report with all evidence + next-step checklist]
+
+assistant: Records are correct. Now the item 16 dry run (action table from the selected profile).
+
+assistant: Item 16 works. Let me check whether the verify script can be exercised offline (fake logs) to prove A1b/A3 read the profile.
+
+assistant: The script supports offline logs (`-BootLog`/`-ActionLog`). Let me check how they're used.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read check-profiles.ps1, check-touch-levels.ps1, menu 15/16, touch-test-verify.ps1, 批量烧录计划.csv
+2. [completed] Snapshot hashes of production bins + sdkconfigs + build-test* bins (before any build)
+3. [completed] Run tools\check-profiles.ps1 and tools\check-touch-levels.ps1 (both green)
+4. [completed] Build bear_teddy profile + self-check greps (mapping/threshold/volume)
+5. [completed] Build santa profile + regression comparison vs build-test-v1b log strings
+6. [completed] Verify production zero-impact (byte-identical hashes)
+7. [in_progress] Menu item 15: fix stale menu label + write map/io into _tmp\touch-level.txt
+8. [pending] Menu item 16: action table prints the selected profile's pads (not hardcoded santa)
+9. [pending] Dry-run of menu paths (bear_teddy vs Enter) with echo-substituted copy
+10. [pending] Ledger: add bear row to 批量烧录计划.csv (leave old board row untouched)
+11. [pending] Prepare idempotent SQL (insert/bind/readback) for d0:cf:13:31:64:f4
+12. [pending] Final report with all evidence + next-step checklist]
+
+assistant: Now let me build synthetic boot/action logs and run the verifier fully offline (no serial, no DB).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read check-profiles.ps1, check-touch-levels.ps1, menu 15/16, touch-test-verify.ps1, 批量烧录计划.csv
+2. [completed] Snapshot hashes of production bins + sdkconfigs + build-test* bins (before any build)
+3. [completed] Run tools\check-profiles.ps1 and tools\check-touch-levels.ps1 (both green)
+4. [completed] Build bear_teddy profile + self-check greps (mapping/threshold/volume)
+5. [completed] Build santa profile + regression comparison vs build-test-v1b log strings
+6. [completed] Verify production zero-impact (byte-identical hashes)
+7. [in_progress] Menu item 15: fix stale menu label + write map/io into _tmp\touch-level.txt
+8. [pending] Menu item 16: action table prints the selected profile's pads (not hardcoded santa)
+9. [pending] Dry-run of menu paths (bear_teddy vs Enter) with echo-substituted copy
+10. [pending] Ledger: add bear row to 批量烧录计划.csv (leave old board row untouched)
+11. [pending] Prepare idempotent SQL (insert/bind/readback) for d0:cf:13:31:64:f4
+12. [pending] Final report with all evidence + next-step checklist]
+
+assistant: Let me examine the A1d check logic (it failed despite the correct threshold line).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read check-profiles.ps1, check-touch-levels.ps1, menu 15/16, touch-test-verify.ps1, 批量烧录计划.csv
+2. [completed] Snapshot hashes of production bins + sdkconfigs + build-test* bins (before any build)
+3. [completed] Run tools\check-profiles.ps1 and tools\check-touch-levels.ps1 (both green)
+4. [completed] Build bear_teddy profile + self-check greps (mapping/threshold/volume)
+5. [completed] Build santa profile + regression comparison vs build-test-v1b log strings
+6. [completed] Verify production zero-impact (byte-identical hashes)
+7. [in_progress] Menu item 15: fix stale menu label + write map/io into _tmp\touch-level.txt
+8. [pending] Menu item 16: action table prints the selected profile's pads (not hardcoded santa)
+9. [pending] Dry-run of menu paths (bear_teddy vs Enter) with echo-substituted copy
+10. [pending] Ledger: add bear row to 批量烧录计划.csv (leave old board row untouched)
+11. [pending] Prepare idempotent SQL (insert/bind/readback) for d0:cf:13:31:64:f4
+12. [pending] Final report with all evidence + next-step checklist]
+
+assistant: A1c didn't match the bear wake word. Let me investigate whether that's a real bug or an artifact of my synthetic log.
+
+assistant: Found a real issue: two roles share both the wake word and display name. Let me check the scope.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read check-profiles.ps1, check-touch-levels.ps1, menu 15/16, touch-test-verify.ps1, 批量烧录计划.csv
+2. [completed] Snapshot hashes of production bins + sdkconfigs + build-test* bins (before any build)
+3. [completed] Run tools\check-profiles.ps1 and tools\check-touch-levels.ps1 (both green)
+4. [completed] Build bear_teddy profile + self-check greps (mapping/threshold/volume)
+5. [completed] Build santa profile + regression comparison vs build-test-v1b log strings
+6. [completed] Verify production zero-impact (byte-identical hashes)
+7. [in_progress] Menu item 15: fix stale menu label + write map/io into _tmp\touch-level.txt
+8. [pending] Menu item 16: action table prints the selected profile's pads (not hardcoded santa)
+9. [pending] Dry-run of menu paths (bear_teddy vs Enter) with echo-substituted copy
+10. [pending] Ledger: add bear row to 批量烧录计划.csv (leave old board row untouched)
+11. [pending] Prepare idempotent SQL (insert/bind/readback) for d0:cf:13:31:64:f4
+12. [pending] Final report with all evidence + next-step checklist]
+
+assistant: This A1c ambiguity is pre-existing (the 09-29 santa run hit the same). Let me make its message self-explanatory without changing PASS/FAIL.
+
+assistant: Line endings drifted to CRLF in 5 places. Let me normalize and check the A2 title.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read check-profiles.ps1, check-touch-levels.ps1, menu 15/16, touch-test-verify.ps1, 批量烧录计划.csv
+2. [completed] Snapshot hashes of production bins + sdkconfigs + build-test* bins (before any build)
+3. [completed] Run tools\check-profiles.ps1 and tools\check-touch-levels.ps1 (both green)
+4. [completed] Build bear_teddy profile + self-check greps (mapping/threshold/volume)
+5. [completed] Build santa profile + regression comparison vs build-test-v1b log strings
+6. [completed] Verify production zero-impact (byte-identical hashes)
+7. [in_progress] Menu item 15: fix stale menu label + write map/io into _tmp\touch-level.txt
+8. [pending] Menu item 16: action table prints the selected profile's pads (not hardcoded santa)
+9. [pending] Dry-run of menu paths (bear_teddy vs Enter) with echo-substituted copy
+10. [pending] Ledger: add bear row to 批量烧录计划.csv (leave old board row untouched)
+11. [pending] Prepare idempotent SQL (insert/bind/readback) for d0:cf:13:31:64:f4
+12. [pending] Final report with all evidence + next-step checklist]
+
+assistant: A2 now profile-driven. Let me regression-check the santa path offline and inspect the report's contents.
+
+assistant: Now let me prepare the SQL. First, inspect the ai_device schema (read-only).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read check-profiles.ps1, check-touch-levels.ps1, menu 15/16, touch-test-verify.ps1, 批量烧录计划.csv
+2. [completed] Snapshot hashes of production bins + sdkconfigs + build-test* bins (before any build)
+3. [completed] Run tools\check-profiles.ps1 and tools\check-touch-levels.ps1 (both green)
+4. [completed] Build bear_teddy profile + self-check greps (mapping/threshold/volume)
+5. [completed] Build santa profile + regression comparison vs build-test-v1b log strings
+6. [completed] Verify production zero-impact (byte-identical hashes)
+7. [in_progress] Menu item 15: fix stale menu label + write map/io into _tmp\touch-level.txt
+8. [pending] Menu item 16: action table prints the selected profile's pads (not hardcoded santa)
+9. [pending] Dry-run of menu paths (bear_teddy vs Enter) with echo-substituted copy
+10. [pending] Ledger: add bear row to 批量烧录计划.csv (leave old board row untouched)
+11. [pending] Prepare idempotent SQL (insert/bind/readback) for d0:cf:13:31:64:f4
+12. [pending] Final report with all evidence + next-step checklist]
+
+assistant: Let me look at batch-flash.ps1's firmware map to assess the caveat precisely.
+
+assistant: Now let me add the ledger row (preserving UTF-8 BOM + CRLF).
+
+assistant: Cleanup and final verification pass. Let me run the hygiene tools.
+
+assistant: Let me verify the item-16 fallback branch (no profile recorded yet) — the first-use path.
+
+assistant: One more item-16 text line still describes the legacy-only requirement. Let me align it.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read check-profiles.ps1, check-touch-levels.ps1, menu 15/16, touch-test-verify.ps1, 批量烧录计划.csv
+2. [completed] Snapshot hashes of production bins + sdkconfigs + build-test* bins (before any build)
+3. [completed] Run tools\check-profiles.ps1 and tools\check-touch-levels.ps1 (both green)
+4. [completed] Build bear_teddy profile + self-check greps (mapping/threshold/volume)
+5. [completed] Build santa profile + regression comparison vs build-test-v1b log strings
+6. [completed] Verify production zero-impact (byte-identical hashes)
+7. [in_progress] Menu item 15: fix stale menu label + write map/io into _tmp\touch-level.txt
+8. [pending] Menu item 16: action table prints the selected profile's pads (not hardcoded santa)
+9. [pending] Dry-run of menu paths (bear_teddy vs Enter) with echo-substituted copy
+10. [pending] Ledger: add bear row to 批量烧录计划.csv (leave old board row untouched)
+11. [pending] Prepare idempotent SQL (insert/bind/readback) for d0:cf:13:31:64:f4
+12. [pending] Final report with all evidence + next-step checklist]
+
+assistant: Final gates: both checkers, plus a fresh production snapshot diff.
+
+assistant: Let me audit exactly which files I touched (mtime sweep) and confirm encodings.
+
+assistant: ## 1. 核对/修正结果（改了 4 个文件 6 处，其余本来就自洽）
+
+**先说没问题的**：`tools\touch-profiles.txt` 两行、`main\Kconfig.projbuild`（枚举 0..8）、`config.h`（`DOLL_PAD_FN_*` / `DOLL_PAD_IOxx_DEFAULT` / `DOLL_PAD_TABLE`）、生成器 `build-test-profile.bat`（`:pinmap` 表）四处**本来就一致，一个字没动**：
+
+- `tools\touch-profiles.txt:38-39`（原文）：`santa|santa|zh|v1b|nose|hat|hand|foot|…` / `bear_teddy|bear_r08|zh|v1b|belly|head|hand|foot|圣诞小熊·泰迪款（四触点=手/脚/肚子/头）` — 小熊行正是 **IO3=belly IO9=head IO13=hand IO14=foot + v1b**。
+- 生成器探针自己算出来的：`santa→引脚 5,6,1,2`、`bear_teddy→引脚 3,4,1,2`（= Kconfig 的 5=nose 6=hat 1=hand 2=foot / 3=belly 4=head），与表逐项相同。
+
+**真正不自洽的 1 处（已修正）**：`C:\AITOY\tools\check-profiles.ps1` 里那条"生成器里不许有烧录命令"的老规矩，与第 15 项依赖的 `build-test-profile.bat <tag> flash <COMx>` 直接打架，红着：
+
+```
+改前（第 190-194 行）：
+    if ($genCmd -match "(?m)idf\.py.*\bflash\b" -or $genCmd -match "esptool" -or $genCmd -match "(?m)^\s*flash\b") {
+        Bad "生成器里有烧录命令 —— 它应该只负责编译（烧录走菜单第 15 项/批量烧录台）"
+    } else { Ok "生成器里没有烧录这一步（只编译，产物 build-<产品tag>\）" }
+改后：改成查三条**安全底线**（不再禁止 flash 这条路）
+    a) idf.py/esptool 真带 erase-flash、或整行就是 erase-flash -> FAIL（"不 erase-flash"这种否定句写在 echo 里不算）
+    b) 必须带旧测试板保护闸（d0:cf:13:31:64:4c + tools\find-board-mac.ps1）-> 缺了 FAIL
+    c) 必须有 idf.py ... flash 这条路（第 15 项靠它）-> 缺了 FAIL
+    Ok "生成器：编译 + flash 一条路，且不 erase-flash、带旧测试板保护闸（受保护 MAC 拒绝）"
+```
+文件头第 21-22 行的说明同步改写。**两个对账脚本现在都绿**：`check-profiles.ps1` EXIT=0（`[OK] 产品档真源与生成器、档位表、角色表全部一致`）、`check-touch-levels.ps1` EXIT=0。`check-profiles.ps1` 保持 UTF-8 BOM + LF（与它原来一致）。
+
+## 2. 两档编译 + 自检（`_tmp\_bear_build3.log` / `_tmp\_santa_build3.log`，均 EXIT=0、6/6 自检全过）
+
+**小熊档**（`cmd /c build-test-profile.bat bear_teddy`，只编不烧）：
+```
+=== 产品档 bear_teddy：角色 bear_r08 / 语言 zh / 档位 v1b（阈值 0.050，sens level 9）===
+=== 触摸映射：IO3=belly(4) IO9=head(2) IO13=hand(2) IO14=foot(2) ===
+       OK: 生成 …\sdkconfig.console-bear_teddy（底子 sdkconfig.console-test-v1b + 4 个引脚功能 + 关掉老测试映射开关）
+=== 自检 1/6：OK: IO3=3 IO9=4 IO13=1 IO14=2 都进了 sdkconfig.h
+=== 自检 2/6：OK: sdkconfig.h 里没有 CONFIG_ESP_SPOT_TOUCH_TEST_MAPPING 1
+=== 自检 3/6：OK: bin 里有 "touch pads ready (profile): IO3=belly(4) IO9=head(2) IO13=hand(2) IO14=foot(2)"
+=== 自检 4/6：OK: bin 里有 "touch sensitivity: threshold=0.05" 与 "sens level 9"
+=== 自检 5/6：OK: bin 里有整行 "motion desense: push_threshold_mg=180 push_min_hold_ms=45 push_gyro_gate_dps=58 shake_threshold_mg=1900 shake_min_peaks=3 shake_cooldown_ms=700 imu_push_cooldown_ms=1200"
+=== 自检 6/6：OK: bin 里有 "audio volume:" 与 "volume default=100 pin=1"
+[OK] 产品档 bear_teddy（角色 bear_r08 / 语言 zh / 档位 v1b）
+     产物: …\build-bear_teddy\xiaozhi.bin   大小 2302464 字节
+     app 分区 0x3f0000 = 4128768 字节，余 1826304 字节 （44%）
+     开机日志应有：touch pads ready (profile): IO3=belly(4) IO9=head(2) IO13=hand(2) IO14=foot(2) bgm=IO7 (threshold 0.050)
+```
+我另外**独立 grep** 了 bin（不信脚本的一面之词）：`IO3=belly(4) IO9=head(2) IO13=hand(2) IO14=foot(2)` FOUND、`touch sensitivity: threshold=0.050 milli=50 (sens level 9)` FOUND、`volume default=100 pin=1` FOUND、`pads ready (test mapping)` 不存在。
+
+**一处如实说明**：`audio volume: 100` **不是** bin 里的字面量——那行是运行时 `printf`（`audio volume: %d / 100 (codec gain %s, source %s)%s%s`），bin 里能 grep 到的是这个格式串 + 编译期字面量 `volume default=100 pin=1`，真机开机打印出来就是 `audio volume: 100 / 100 …`。所以第 6 条自检才用这两段拼。来源 `CONFIG_ESP_SPOT_OUTPUT_VOLUME=100` + `..._VOLUME_PIN=y`（`check-touch-levels.ps1` 也逐档验过）。
+
+**santa 档**（`build-test-profile.bat santa`）：映射行 `touch pads ready (profile): IO3=nose(2) IO9=hat(1) IO13=hand(2) IO14=foot(2) bgm=IO7`，2302448 字节，余 1826320（44%），阈值/摇晃/音量三行与上面**逐字相同**。
+
+**santa 与 build-test-v1b 等价性（回归对照）**：
+- 老固件（`build-test-v1b`）打的是老两行：`TOUCH TEST MAPPING (belly pad IO%d -> hand_1/hand_2, neck pad IO%d -> foot_1/foot_2)` + `touch pads ready (test mapping): nose=IO%d hand=IO%d foot=IO%d hat=IO%d bgm=IO%d`；其引脚常量 `config.h:93-96`：`NOSE=3 HAT=9 BELLY=13 NECK=14` → 展开就是 **IO3 nose / IO9 hat / IO13 hand / IO14 foot / bgm=IO7**，与 santa 档的 `(profile)` 行**语义逐字等价**（IO13 肚子点答 hand_1/2、IO14 脖子点答 foot_1/2 也一样）。新固件只是把老两行换成一行真实映射，两行老日志不再打印（`esp_spot_board_push.cc:688-713`）。
+- **两端 sdkconfig 只差两处**：`CONFIG_ESP_SPOT_TOUCH_TEST_MAPPING` 关掉 + 追加 4 个 `CONFIG_ESP_SPOT_PAD_IOxx_FUNC`（`diff` 原文见 `_tmp` 记录），阈值/摇晃/音量一个符号没动。
+- **两 bin 的关键字面量完全相同**（逐个 grep 计数都是 1/1）：`touch sensitivity: threshold=0.050 milli=50 (sens level 9)`、整行 `motion desense: …180/45/58/1900/3/700/1200`、`audio volume: %d / 100 …`、`volume default=100 pin=1`、唤醒词 `sheng dan lao ren`。
+- 离线跑第 16 项（假日志用**老两行**，模拟真机上那份 santa 固件）：A1b **PASS** 且明确注明"板上是老测试映射固件，四个触点与产品档 santa 逐字相同，所以这条算过"；A3a~A3f 全 PASS。
+
+## 3. 生产零影响证据
+
+三重证据，都是逐字节：
+1. **改动前快照 vs 改动后**（`_tmp\_snapA.txt` / `_tmp\_snapC.txt`，SHA256，37 个文件 = 四份生产 bin + 四份生产 sdkconfig + 所有 `build-*\xiaozhi.bin` + bootloader/分区表/sdkconfig.h）：**唯一差异是我故意重编的两个档的 bin 的 mtime，SHA256 一字不差**（bear `6F4B4EA9…53CC`、santa `9213C6D0…F0CAD` 前后相同 → 编译可复现）。
+2. **与本任务开始前的旧快照对照**（`_tmp\_bear_pre_prod.txt`，16:12 记的 MD5+size+mtime）：`PRODUCTION UNCHANGED`。
+3. 四份生产 bin / 四份生产 sdkconfig 现值：`build` 2326832/D980B0CB…、`build-en` 2948240/958CA9A0…、`build-console` 2300512/D5517C2A…、`build-console-en` 2922016/DF07D6C3…；`sdkconfig` DF579923…、`sdkconfig.en` 8CD97ECB…、`sdkconfig.console` D4BEAA3F…、`sdkconfig.console-en` 01C96C2C…（与 9/26~9/28 编出来时一致）。现有 15 份 `build-test*`/`build-santa`/`build-bear_teddy` 的 bin 也逐个比过，除我重编那两份（内容不变）外全等。
+4. 全程**没有烧录、没开串口**：本会话所有日志里没有 `Writing at 0x` / `Hash of data verified` / `esptool … -p COMx` 任何字样（`grep` 已验证）；干跑副本里 `find-com-port.ps1`/`find-board-mac.ps1`/`flash-assets.bat`/`build-test-profile.bat flash` 全部换成 echo。
+
+## 4. 菜单第 15/16 项改动（编号 1~16 与 0 一个没动；`.bat` 保持 GBK+CRLF，`CR=LF=1379`）
+
+改动集中在 `C:\AITOY\ESP-Spot测试菜单.bat`（GBK 读写，`tools\_bat_hygiene.py` 复检 `GBK=True CR=1379 LF=1379 bareLF=0 OK`）：
+
+| # | 位置 | 改前 | 改后 |
+|---|---|---|---|
+| 1 | 菜单第 15 项抬头 | `（santa·zh + 测试映射固件：选档 v1b定稿/…+ 绑 ag_santa_zh）` | `（先选产品档：回车=santa·zh，另有 bear_teddy 小熊；固件走真实映射 + 资源包 + 绑 ag_角色_语言；再选档 …）` |
+| 2 | 第 15 项说明第 2/3 步 | `echo 2. 烧 <角色>-<语言>-assets.bin …`（**真跑会打"系统找不到指定的文件"**，cmd 把 `<` `>` 当重定向） | `echo 2. 烧 ^<角色^>-^<语言^>-assets.bin …`（与同段第 1 步的 `^<产品tag^>` 同一写法） |
+| 3 | 第 15 项第 3/4 步 | `call flash-assets.bat !PVROLE! !PVLANG! !AITOY_PORT!` | `… !AITOY_PORT! !GATE_MAC!`（第 4 参数 = 保护闸刚认到的板子，把"改哪一行"钉死；认不到时下游自己再认一次） |
+| 4 | 第 15 项落盘 | `_tmp\touch-level.txt` 只写档位/音量/`product_tag` | 追加 `role/lang/io3/io9/io13/io14/map=`（映射按要求也落盘；`_tmp\touch-profile.txt` 原有 `map=` 不动） |
+| 5 | 第 16 项动作表 | 写死 `santa 档 = IO13 肚子 / IO14 脖子 / IO3 鼻子 / IO9 帽子`、`唤醒词（santa 档 =「圣诞老人」）` | `if defined PVTAG` 动态打**本次产品档**：`本档 bear_teddy = IO13 hand / IO14 foot / IO3 belly / IO9 head`、`说唤醒词（角色 bear_r08…）`；没记录时退回 santa 原文案（两条路都干跑验证过） |
+| 6 | 第 16 项第 2 步说明 | `并要求见到 TOUCH TEST MAPPING 与 touch pads ready (test mapping) 两行` | `并要求见到**产品档那一行**（touch pads ready (profile): …）；santa 档另认老测试映射那两行` |
+
+`C:\AITOY\tools\touch-test-verify.ps1`（UTF-8 BOM + LF 保持）另外两处（**判据一个字没改**）：
+- **A2 抬头不再写死圣诞老人**（5 处）：`Add-Check "A2" "唤醒「圣诞老人」-> 本地 wake.ogg 完整播完"` → `Add-Check "A2" ("唤醒「{0}」…" -f $wakeName)`，`$wakeName` 按产品档角色/语言从 voices.json 反查（bear→`圣诞小熊`，santa→`圣诞老人`，两档离线跑都验过）。
+- **A1c 报错文案**：遇到唤醒词+显示名在角色表里不唯一时（45 套里 **39 组**是这种"同名双胞胎"），补一句"对应 2 套（bear-zh / bear_r08-zh）—— 光看开机日志分不出是哪一套（**不是烧错了**）…看 A0 的 SQL 回读与 A3"。PASS/FAIL 逻辑未动。
+  - 这是**既有毛病**：9/29 那次的真机验收记录 `christmas-assets\touch-test-verify-20260929-114050.md` 里 A1c 就是 FAIL（"认出来是「」，不是 santa-zh"，因为 santa 有 4 套同名）。现在看的人能一眼看懂不是自己烧错。
+
+**干跑**（`_tmp` 里生成 echo 副本跑完**已删**；`AITOY_DRY_PROFILE`/`AITOY_DRY_LEVEL` 模拟键入，因为 cmd 的 `set /p` 在重定向/管道 stdin 上会把整段输入吞进一个变量，不能当键盘用）：
+```
+选 bears_teddy：  [1/4] build-test-profile.bat bear_teddy flash COM9
+                  [2/4] flash-assets.bat bear_r08 zh COM9 d0:cf:13:31:64:f4   （云端 ag_bear_r08_zh）
+                  [4/4] 身份卡 -> 本地=圣诞小熊·zh ｜ 云端=ag_bear_r08_zh ｜ 唤醒词=sheng dan xiao xiong
+                  期望映射：touch pads ready (profile): IO3=belly(4) IO9=head(2) IO13=hand(2) IO14=foot(2)
+选 回车（santa）：[1/4] build-test-profile.bat santa flash COM9
+                  [2/4] flash-assets.bat santa zh COM9 d0:cf:13:31:64:48   （云端 ag_santa_zh）
+第 16 项（记录在案 bear）：动作表打 bear 的四点；ps1 调用被 echo 掉（绝不打开串口）
+```
+**第 16 项判据本身也离线实跑过**（假日志 + `-SkipDocker -BootLog/-ActionLog`，不碰串口）：`A1b PASS`（期望串就是 bin 里那行）、`A1d PASS`（0.050 数值比对）、`A3a~A3f PASS`（IO13 hand=手 / IO14 foot=脚 / IO3 belly=肚子 / IO9 head=头）、`A1a PASS`；验收记录（写在 `_tmp` 没污染 christmas-assets）首部如实写明 `产品档 bear_teddy / 角色 bear_r08 / 语言 zh / 档位 tag v1b / 期望映射 … / 四个触点 … / 阈值 0.050 / 摇晃 7 旋钮 / 播放音量 100`。
+
+## 5. 下一步需要用户做的事（插回板子后）
+
+1. 插上 **d0:cf:13:31:64:f4** 那块板（只插一块，别插旧测试板 4c / 圣诞老人 48）。
+2. 双击 `C:\AITOY\ESP-Spot测试菜单.bat` → 第 **15** 项 → 产品档输入 `bear_teddy` → 档位直接回车（=7=v1b）→ 回车开跑。它自动做四步：编+烧 `build-bear_teddy`（真实映射，开机打 `IO3=belly(4) IO9=head(2) IO13=hand(2) IO14=foot(2)`）、烧 `bear_r08-zh` 资源包、把云端绑到 `ag_bear_r08_zh`、打身份卡。
+   （等价的单命令：`C:\AITOY\build-test-profile.bat bear_teddy flash COMx` + `C:\AITOY\flash-assets.bat bear_r08 zh COMx d0:cf:13:31:64:f4`）
+3. 先跑第 6 节 SQL 的第 1 条建行（**否则 A0 必红**，这是"新板第一次"的正常现象；绑不定就先烧，烧完再跑 SQL 也行，第 15 项会重试绑定并回读）。
+4. 跑第 **16** 项 → 按屏幕动作表摸四个点（IO13 手 / IO14 脚 / IO3 肚子 / IO9 头，另有 IO7 音乐点、摇一摇、说一句话）。看 A1b/A3 是否 PASS；A1c 若还红，按提示看 A0 回读（是"同名双胞胎"歧义，不是烧错）。
+5. 验收记录落在 `C:\AITOY\christmas-assets\touch-test-verify-日期时间.md`；真烧完后把对账行补进 `批量烧录对账.csv`（本次没动它）。
+
+## 6. 准备好但**未执行**的 SQL（我全程只读：SELECT + EXPLAIN 校验语法）
+
+现状（只读查得）：`ai_device` 只有两行 —— `d0:cf:13:31:64:48` → `ag_santa_zh`、`d0:cf:13:31:64:4c` → `ag_santa_zh`；`WHERE mac_address='d0:cf:13:31:64:f4'` = **0 行**；`ai_agent` 里 `ag_bear_r08_zh` **存在**（135 个智能体）。`id` 惯例 = `dev_` + 去冒号小写 MAC。
+
+```sql
+-- ① 建行（幂等：已经有这一行就什么都不做），形态照受保护那块（board/app_version 从它取）
+INSERT INTO ai_device (id, mac_address, board, agent_id, app_version, auto_update, sort, create_date)
+SELECT 'dev_d0cf133164f4', 'd0:cf:13:31:64:f4', s.board, 'ag_bear_r08_zh', s.app_version, 0, 0, NOW()
+FROM ai_device s
+LEFT JOIN ai_device t ON t.mac_address = 'd0:cf:13:31:64:f4'
+WHERE s.mac_address = 'd0:cf:13:31:64:4c'   -- 只做模板，不读它的 agent
+  AND t.id IS NULL;                          -- 幂等：已存在 = 0 行受影响
+
+-- ② 绑定（幂等；WHERE 只可能命中 …f4 这一行，旧两行动不到）
+UPDATE ai_device SET agent_id = 'ag_bear_r08_zh', update_date = NOW()
+WHERE mac_address = 'd0:cf:13:31:64:f4';
+
+-- ③ 回读（应 1 行 = ag_bear_r08_zh）
+SELECT id, mac_address, board, agent_id, app_version, create_date FROM ai_device
+WHERE mac_address = 'd0:cf:13:31:64:f4';
+
+-- ④ 证明旧两行没被动（应还是 48→ag_santa_zh、4c→ag_santa_zh）
+SELECT id, mac_address, agent_id FROM ai_device
+WHERE mac_address IN ('d0:cf:13:31:64:4c','d0:cf:13:31:64:48');
+```
+跑法（与本项目其它脚本同一套）：`docker exec xiaozhi-esp32-server-db mysql -uroot -pREDACTED -N -B --default-character-set=utf8mb4 xiaozhi_esp32_server -e "<上面任一条>"`。①已用 `EXPLAIN` 验过语法（只出执行计划、不写库）。可选：想给板子加备注再加 `alias='泰迪小熊'`（现两行的 alias 分别是 `NULL` / `测试板 ESP-Spot`）。
+
+**台账**：`C:\AITOY\批量烧录计划.csv` 末尾追加了一行（原文照你给的），`3812 + 90 = 3902` 字节，**旧两行逐字节未动**：
+```
+d0:cf:13:31:64:f4,bear_r08,zh,测试灵敏度v1b,泰迪款·四触点=手/脚/肚子/头
+```
+
+## 7. 发现的两个真实坑（都没擅自改，等你拍）
+
+1. **批量烧录台烧不了小熊（会静默烧成老映射）**：`tools\batch-flash.ps1` 的 `测试灵敏度v1b` 映射的是 `build-test-sens.bat v1b` → `build-test-v1b\xiaozhi.bin`（老测试映射 **IO3=nose / IO9=hat**），不是小熊的 belly/head。也就是说这行台账若被 `batch-flash.ps1` 直接读去烧，摸肚子会答鼻子。**要修**的话就是往它的 `$FwMap` 加一条（约 5 行）：
+   `"产品档bear_teddy" = @{ Bat="build-test-profile.bat"; Args=@("bear_teddy","flash"); Bin="build-bear_teddy\xiaozhi.bin"; LangCode="cn"; Desc="…" }`，再把台账第 4 列改成 `产品档bear_teddy`。本次按你的原话写行、没动工具，一次烧录走菜单第 15 项即可（我已把它写成下一步的做法）。
+2. **A1c 的"同名双胞胎"**（39 组，含 bear/bear_r08）——见第 4 节，已把文案说清，判据未动。
+
+## 8. 一句话结论
+
+**小熊档（`build-bear_teddy\xiaozhi.bin`，2302464 字节，余 44%）已编好、6/6 自检通过，bin 里 grep 得到 `IO3=belly(4) IO9=head(2) IO13=hand(2) IO14=foot(2)` + `threshold=0.05` + `volume default=100 pin=1`；santa 档与 `build-test-v1b` 逐项等价；四份生产 bin/四份生产 sdkconfig 与全部 `build-test*` 逐字节未变；对账两绿；菜单 15/16 已按产品档对齐并干跑验证（选 bear 时下游就是 `build-test-profile.bat bear_teddy flash <端口>` + `flash-assets.bat bear_r08 zh <端口> d0:cf:13:31:64:f4`）；全程没烧录、没碰串口、没动旧两行板子，建行/绑定/回读 SQL 已备好未执行 —— 插回板子后跑菜单第 15 项（选 `bear_teddy`，档位回车）+ 第 16 项即可。**

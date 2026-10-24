@@ -1,0 +1,78 @@
+# R19 附加取证：上限档位与 env/compose 落点（只读）
+# 采集时间：2026-10-16 02:0x CST；采集方式：ssh ecs-user@8.138.210.26 → 只读 docker/compose 查询
+# 本文件不入交付面（SHA256SUMS-B9B7.txt 不变），仅作策略依据
+
+## 0 结论（三条）
+1. 生产容器 env **没有** AITOY_MUSIC_MAX_SECONDS ⇒ B7 上窗后 max_seconds() 走默认 300 s（HARD_MAX_SECONDS=600 夹取）。
+2. 唯一无需改代码的降档开关就是这一条 env；compose 的 environment: 块（docker-compose.cloud.yml:52）在 :67-:71 列了 5 条 AITOY_MUSIC_*，没有 MAX_SECONDS 行 ⇒ 想降档必须先加一行 compose + 一行 /opt/xiaozhi/.env。
+3. 降档属「改计划」（要重跑假 docker 演练并重算暂存面/清单）；本批不动，按 300 s 上窗。
+
+## 1 主机与 compose 事实
+COMPOSE_FILE=/opt/xiaozhi/docker-compose.cloud.yml
+sha256=00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58  bytes=12792
+compose:34 注释原文：「#      env AITOY_MUSIC=1 才启用（改/删 env 必须 --force-recreate 才生效）；许可白名单默认 by,by-sa（不默认空表）；」
+
+environment: 块（:52 起）与 AITOY_MUSIC_* 行：
+  67:      - AITOY_MUSIC=${AITOY_MUSIC:-0}
+  68:      - AITOY_MUSIC_AGENT=${AITOY_MUSIC_AGENT:-ag_rabbit_r26_zh}
+  69:      - AITOY_MUSIC_LICENSE_ALLOW=${AITOY_MUSIC_LICENSE_ALLOW:-by,by-sa}
+  70:      - AITOY_MUSIC_LEDGER=${AITOY_MUSIC_LEDGER:-/opt/xiaozhi-esp32-server/data/aitoy_music_ledger.jsonl}
+  71:      - AITOY_MUSIC_DIR=${AITOY_MUSIC_DIR:-/opt/xiaozhi-esp32-server/data/aitoy_music}
+  72:      - AITOY_JAMENDO_CLIENT_ID=${AITOY_JAMENDO_CLIENT_ID:-}
+（下一行 :73 起是 ports:）
+
+## 2 /opt/xiaozhi/.env（587 B，root 私有）
+-rw------- 1 root root 587 Oct 14 13:36 /opt/xiaozhi/.env
+命中行（值按证据纪律脱敏）：
+  12:AITOY_JAMENDO_CLIENT_ID=<masked len=8 sha8=253e0ffc>
+  13:AITOY_MUSIC=1
+  14:AITOY_MUSIC_AGENT=ag_rabbit_r26_zh
+  15:AITOY_MUSIC_LICENSE_ALLOW=by,by-sa
+⇒ .env 里**没有** AITOY_MUSIC_MAX_SECONDS（与容器 env 观测一致）。
+
+## 3 容器 env（AITOY_*，只读 `env | grep ^AITOY`，client id 已脱敏）
+AITOY_ASR_DAILY_MS_CAP=20000000
+AITOY_CITY_WEATHER=1
+AITOY_CITY_WEATHER_AGENT=ag_rabbit_r26_zh
+AITOY_JAMENDO_CLIENT_ID=<masked len=8 sha8=253e0ffc>
+REDACTED23400000
+AITOY_LLM_DAILY_REQUEST_CAP=3000
+AITOY_LOCAL_ROUTE=1
+AITOY_LOCAL_ROUTE_AGENT=ag_rabbit_r26_zh
+AITOY_MTRIM_FLAG=/opt/xiaozhi-esp32-server/data/malloc-trim.enable
+AITOY_MTRIM_INTERVAL=30
+AITOY_MUSIC=1
+AITOY_MUSIC_AGENT=ag_rabbit_r26_zh
+AITOY_MUSIC_DIR=/opt/xiaozhi-esp32-server/data/aitoy_music
+AITOY_MUSIC_LEDGER=/opt/xiaozhi-esp32-server/data/aitoy_music_ledger.jsonl
+AITOY_MUSIC_LICENSE_ALLOW=by,by-sa
+AITOY_NEWS=1
+AITOY_NEWS_AGENT=ag_rabbit_r26_zh
+AITOY_QWEN_ASR_DAILY_MS_CAP=20000000
+REDACTED200000
+（无 AITOY_MUSIC_MAX_SECONDS / AITOY_MUSIC_DOWNLOAD_TIMEOUT / STRICT_DOWNLOAD / PAGE_LIMIT / MAX_PROBE / FETCH_TIMEOUT / RECENT_AVOID）
+
+## 4 档位换算（源 mp31 96 kbps ≈ 12.2 KB/s；墙 13.0 s）
+档位     源字节(≈)  13 s 内需要   对照实测吞吐（最差 220.7 / 探针 251.8 / 中位 297.6 KB/s）
+300 s    3.66 MB     ≥275 KB/s    最差档擦墙；中位档 ~1.08x 余量
+240 s    2.93 MB     ≥225 KB/s    最差档 ~1.02x（仍紧）
+180 s    2.20 MB     ≥169 KB/s    最差档 ~1.31x（最稳）
+
+## 5 降档的落地方式（本轮未执行，仅记录）
+1) compose :52 的 environment: 块加一行：      - AITOY_MUSIC_MAX_SECONDS=${AITOY_MUSIC_MAX_SECONDS:-300}
+2) /opt/xiaozhi/.env 加一行（举例）：AITOY_MUSIC_MAX_SECONDS=180
+3) 生效条件：--force-recreate（compose:34 注释；加固后的部署路径本就是 force-recreate）
+4) 代价：compose 与 .env 都进了「部署面」⇒ 需重跑假 docker 演练（H 系列六情形）并重算暂存面与 SHA256SUMS 校验；属改计划，须负责人点头。
+
+## 6 相关件与行号（冻结候选 aitoy_music_route.B7-PAUSE.py，a4d907e3… / 271171 B）
+ENV_MAX_SECONDS = "AITOY_MUSIC_MAX_SECONDS"  :190
+DEFAULT_MAX_SECONDS = 300  :210
+HARD_MAX_SECONDS = 600  :211（注释：任何配置都不能超过 600 秒）
+def max_seconds() -> float:  :4833-:4838（读 env → 默认 300 → 夹 [1,600]）
+ffmpeg -t 夹取  :1889
+头部口径  :5（「30s -> 默认 300s（env AITOY_MUSIC_MAX_SECONDS 可调，硬上限 600s）」）
+策略全文：music-batch/CAP-POLICY-B4.md §6.1（本次新增）
+
+## 7 边界声明
+本文件是取证记录，不是交付件：不改代码/脚本/compose/.env，不入 SHA256SUMS-B9B7.txt，不上传 /tmp/final-deploy/；
+生产未受影响（容器仍 running/healthy、重启计数 0、路由仍 R12-FINAL 96ddf454…）；client id 一律脱敏（len=8 / sha8）。

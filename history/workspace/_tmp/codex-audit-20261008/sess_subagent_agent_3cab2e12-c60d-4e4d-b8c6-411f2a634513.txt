@@ -1,0 +1,300 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + PowerShell 5.1 + Git Bash）。任务分三步收口：**① 修掉 9 条超 6 秒的新部位音频 ② 重打 45 个资源包 ③ 全量验收**。
+
+## 背景（已完成，别重做）
+- 45 套人设（15 角色 × zh/en/es）刚各新增 6 条部位音频（`hand_1, hand_2, foot_1, foot_2, head_1, head_2`），每套现在 **16 条语音 + 3 首 BGM**；已定稿的老 10 条音频**字节级未变**（已用 MD5 证明）。
+- `make-pack-tts.ps1` 支持 `-OnlyKeys`（只渲染指定键，不碰其余）。
+- 闸门口径：**触摸类"有效语音"（总时长 − 尾静音）≤ 6.0s**；唯一例外是 `pumpkin_pillow`（`verify-packs.ps1` 给它 +2.5s）。
+
+## 第 ① 步：修这 9 条（超各自上限）
+| 角色 | 语言 | 键 | 当前有效语音 | 上限 |
+|---|---|---|---|---|
+| pumpkin_pillow | zh | hand_1 | 8.67s | 8.5s |
+| snowman | zh | hand_1 | 7.79s | 6.0s |
+| skeleton | zh | foot_1 | 6.27s | 6.0s |
+| tree | zh | hand_1 | 6.86s | 6.0s |
+| tree | zh | foot_1 | 6.28s | 6.0s |
+| pumpkin_monster | en | hand_1 | 7.13s | 6.0s |
+| pumpkin_monster | en | hand_2 | 6.09s | 6.0s |
+| bear | es | foot_1 | 6.30s | 6.0s |
+| tree | es | foot_1 | 6.56s | 6.0s |
+
+**改法（只改这 9 条对应的 `lines.json` 文本）**：
+- 目标：重渲后**有效语音 ≤5.8s**（留余量），且**不改变"手/脚/头"的语义与角色口吻**。
+- 优先手段：去掉句首/句中的 `……` 长停顿（改成逗号或直接删）、删掉重复语气词、必要时去掉一两个修饰词。**不要**整句重写、不要换梗、不要改其它 15 条键。
+- 改前请先读该角色的 `persona.txt` 与现有 16 条文案，保持同一语气。
+- 每改一条就重渲那一条（不是整套）：
+  `powershell -NoProfile -ExecutionPolicy Bypass -File "C:\AITOY\doll-voice\make-pack-tts.ps1" -Role <角色> -Lang <语言> -OnlyKeys <键>`
+- 必须给出**改前/改后原文 + 重渲后的有效语音秒数**；若某条重渲后仍 >5.8s，再收一次（最多 3 轮）；仍不行就如实报告并给出你的建议。
+
+## 第 ② 步：重打 45 个资源包
+- 用项目现成脚本（先看 `C:\AITOY\doll-voice\build-all-packs.ps1` 与 `build-pack.ps1` 的参数；**不要传 `-Install`**）。
+- 重打后每包应是 **19 个 ogg（16 语音 + 3 BGM）+ index.json + 模型**，包内唤醒词/显示名/语言**不应变化**。
+
+## 第 ③ 步：全量验收
+1. `powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\doll-voice\verify-packs.ps1` → 贴**末尾汇总原文**；必须：每套 `clips` 16、无 MISSING、`structure OK for N of N`（N 应为 45×16=720 条语音 + 45×3=135 首 BGM = 855 或按脚本实际口径）
+2. `python C:\AITOY\doll-voice\show-pack.py`（或按脚本用法逐个）→ 贴 2~3 个包的原文，确认 `clips: 19`、`wake word` 未变
+3. 若报表里仍有 `LONG (...)` 行 → 全列出来（这是"提示"不是失败）
+4. **给一份"每套音频体积与时长"的原始汇总**（后面要给硬件部门用）：对 45 套，逐套统计 `ogg\` 下 16 条语音的**总字节 + 总时长（秒）**，以及 `bgm\` 3 首的总字节 + 总时长；输出成一张表（45 行，可分语种三张）。用 ffprobe 实测，不要估算。
+5. 产物：把第 4 项的汇总写成 CSV 到 `C:\AITOY\christmas-assets\audio-size-45-20260928.csv`（UTF-8 带 BOM，列：角色,语言,语音条数,语音总字节,语音总时长秒,BGM总字节,BGM总时长秒,合计总字节）
+
+## 汇报（原始证据优先）
+1. 第 ① 步：9 条的改前/改后原文 + 每轮重渲的有效语音秒数（含最终是否达标）
+2. 第 ② 步：打包命令 + 45 包是否全部成功的原文
+3. 第 ③ 步：verify/show-pack 原文 + LONG 行清单 + CSV 路径与行数
+4. 一句话结论：45 套是否已"16 条全绿"
+
+## 硬约束
+- **只能改这 9 条 `lines.json` 文本**（其它语言/角色/键一律不动；改完用哈希证明其余 15 条键未变）
+- 不改 `voices.json`、不改脚本逻辑、不烧录、不碰 COM5、不动 docker、不碰云端、不跑 `-Install`
+- 不编造数据：超时/失败如实报
+
+assistant: I'll start by exploring the project structure to understand the tooling before making any changes.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Baseline: inventory + MD5 of all 765 ogg; measure the 9 over-limit clips
+2. [pending] Read persona.txt + existing 16 lines for the 6 affected roles
+3. [pending] Rewrite the 9 lines.json texts (target effective speech <=5.8s)
+4. [pending] Re-render the 9 clips with -OnlyKeys and measure each round
+5. [pending] Prove the other 15 keys per affected pack are byte-identical (MD5)
+6. [pending] Rebuild all 45 asset packs (no -Install)
+7. [pending] Full verification: verify-packs.ps1 + show-pack.py + LONG lines
+8. [pending] Per-pack audio size/duration table via ffprobe -> CSV]
+
+assistant: Baseline confirmed — my measurements match the 9 listed clips exactly. Now let me check the TTS rendering prerequisites.
+
+assistant: Now I'll apply the 9 minimal text edits (removing long `……` pauses, repeated fillers, and a modifier or two).
+
+assistant: Texts updated. Now re-rendering only the 9 changed keys.
+
+assistant: pumpkin_pillow still over — the slow breathy voice makes the leading `呼` costly. Round 2 for it, plus the remaining 6.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Baseline: inventory + MD5 of all 765 ogg; measure the 9 over-limit clips
+2. [pending] Read persona.txt + existing 16 lines for the 6 affected roles
+3. [pending] Rewrite the 9 lines.json texts (target effective speech <=5.8s)
+4. [pending] Re-render the 9 clips with -OnlyKeys and measure each round
+5. [pending] Prove the other 15 keys per affected pack are byte-identical (MD5)
+6. [pending] Rebuild all 45 asset packs (no -Install)
+7. [pending] Full verification: verify-packs.ps1 + show-pack.py + LONG lines
+8. [pending] Per-pack audio size/duration table via ffprobe -> CSV]
+
+assistant: pumpkin_monster hand_2 needs round 2.
+
+assistant: All 9 rendered. Now independent re-measurement with my own ffprobe pass.
+
+assistant: Step ① done and proven. Now capturing the pre-rebuild pack state, then rebuilding all 45.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Baseline: inventory + MD5 of all 765 ogg; measure the 9 over-limit clips
+2. [completed] Read persona.txt + existing 16 lines for the 6 affected roles
+3. [completed] Rewrite the 9 lines.json texts (target effective speech <=5.8s)
+4. [in_progress] Re-render the 9 clips with -OnlyKeys and measure each round
+5. [pending] Prove the other 15 keys per affected pack are byte-identical (MD5)
+6. [pending] Rebuild all 45 asset packs (no -Install)
+7. [pending] Full verification: verify-packs.ps1 + show-pack.py + LONG lines
+8. [pending] Per-pack audio size/duration table via ffprobe -> CSV]
+
+assistant: Current packs are from the pre-new-clips build (13 clips = 10 voice + 3 BGM). Capturing wake-word state, then rebuilding all 45.
+
+assistant: All 45 packs built, 0 failures. Now full verification.
+
+assistant: The `structure check` step hit Windows' command-line length limit (720 paths in one call) — an environment limit, not a content failure. Let me confirm the duration-only verdict passes and run the same validator in batches.
+
+assistant: Structure: 720/720 OK. Now show-pack.py after the rebuild.
+
+assistant: Now the per-pack audio size/duration summary via ffprobe.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Baseline: inventory + MD5 of all 765 ogg; measure the 9 over-limit clips
+2. [completed] Read persona.txt + existing 16 lines for the 6 affected roles
+3. [completed] Rewrite the 9 lines.json texts (target effective speech <=5.8s)
+4. [completed] Re-render the 9 clips with -OnlyKeys; all 9 now <=5.8s
+5. [completed] Prove the other 15 keys per affected pack are byte-identical (MD5)
+6. [in_progress] Rebuild all 45 asset packs (no -Install)
+7. [pending] Full verification: verify-packs.ps1 + show-pack.py + LONG lines
+8. [pending] Per-pack audio size/duration table via ffprobe -> CSV]
+
+assistant: CSV written (45 rows, UTF-8 BOM). Let me run final integrity checks on the lines.json files and the verify report.
+
+assistant: All three steps are closed out. Final report:
+
+---
+
+# ① 修 9 条超时音频 — 全部达标（3 轮内）
+
+只改了 7 个 `lines.json` 里的 9 个键。秒数为我独立跑 ffprobe+silencedetect（总时长 − 尾静音）实测。
+
+| # | 角色/语言/键 | 改前原文 | 改后原文 | 有效语音 前→后 |
+|---|---|---|---|---|
+| 1 | pumpkin_pillow/zh/`hand_1` | 呼……你握住我的手了，是不是凉凉的？ | **你握住我的手了，凉凉的？**（r1「呼，你握住我的手了，凉凉的？」仍 7.80s→再收一次） | 8.668 → **4.405** |
+| 2 | snowman/zh/`hand_1` | 呼……你握住我的手啦，是树枝做的。 | 呼，你握住我的手啦，树枝做的。 | 7.786 → **3.488** |
+| 3 | skeleton/zh/`foot_1` | 咔哒……我踩在雪上，一点不觉得冷。 | 咔哒，我踩在雪上，一点也不冷。 | 6.273 → **4.668** |
+| 4 | tree/zh/`hand_1` | 沙沙……你握住我的手了，那是树枝。 | 沙沙，你握住我的手了，是树枝。 | 6.862 → **5.084** |
+| 5 | tree/zh/`foot_1` | 沙沙……树根扎在雪里，我站得很稳。 | 沙沙，树根扎在雪里，我站得稳。 | 6.280 → **5.708** |
+| 6 | pumpkin_monster/en/`hand_1` | He he he, shake my hand. I only nibble sweets. | He he, shake my hand. I eat sweets! | 7.126 → **5.594** |
+| 7 | pumpkin_monster/en/`hand_2` | Touch my palm. It is soft, not scary at all. | **Touch my palm. Soft, not scary.**（r1「…It is soft, not scary.」6.10s→再收一次） | 6.094 → **5.784** |
+| 8 | bear/es/`foot_1` | Mmm, mis patas caminan lentas sobre la nieve. | Mmm, mis patas van lentas en la nieve. | 6.298 → **4.048** |
+| 9 | tree/es/`foot_1` | Shhh... mis raíces viejas duermen bajo la nieve. | **Shhh... mis raíces duermen en la nieve.**（r1「…bajo la nieve.」5.92s→再收一次） | 6.562 → **4.716** |
+
+**9/9 ≤5.8s**，无一条超。手段只有：`……`/`——` 长停顿→逗号、删重复语气词（`He he he`→`He he`）、去一两个修饰词（`viejas`/`at all`/`是不是`/`很`/`觉得`）。手/脚/头语义与口吻保留（`呼`/`咔哒`/`沙沙`/`Shhh...` 起手都在）。
+
+渲染命令模板（只重渲那 1~2 条）：
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\doll-voice\make-pack-tts.ps1 -Role pumpkin_pillow -Lang zh -OnlyKeys hand_1
+```
+脚本原文均报 `rest of packs untouched`，例如：`only: hand_1,foot_1  (2/16 条 —— 部分渲染，其余 14 条 ogg 未重渲染）`，`over_6s=0`。
+
+**未变的硬证据**：重渲前后对全部 765 个 ogg 做 MD5 —— `changed: 9 / unchanged: 756`，且 changed 恰好是这 9 个键。7 个受影响包的 16×7=112 条里 `unchanged=103, changed=9`；另外逐键比对 `lines.json` 与改前快照：`differ_from_pre_edit` 恰好等于目标键、`extra_keys=[]` → 其余 15 条键文本一字未动。
+
+# ② 重打 45 个资源包
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\doll-voice\build-all-packs.ps1
+```
+未传 `-Install`。原文末尾：
+```
+[1] santa-zh ...  OK  3.03 MB  bgm=3
+...
+[45] beard-es ...  OK  3.04 MB  bgm=3
+
+汇总：45 个包，失败 0 个，合计 136.36 MB
+  最大：pumpkin_pillow-en = 3.17 MB（assets 分区 8 MB）
+EXITCODE=0
+```
+45/45 全成功，每包都是 `bgm=3`。
+
+# ③ 全量验收
+
+**verify-packs.ps1（时长/存在性口径）：**
+```
+santa/zh                16       216K    5.74s  OK
+...
+beard/zh                16       177K    5.94s  OK
+beard/en                16       146K    4.00s  OK
+beard/es                16       154K    4.60s  OK
+
+clips checked: 720
+
+all packs OK
+```
+45/45 行 `clips 16 ... OK`，无 MISSING。加了 `-SkipStructure` 才拿到干净 `all packs OK`（原因见下）。
+
+**结构检查有个环境坑，需说明**：`verify-packs.ps1` 内建结构步把 720 个路径塞进**一条命令行**，触发 Windows 长度上限 —— `程序"python.exe"无法运行: 文件名或扩展名太长`，于是报 `structure OK for 0 of 720 clips` 并 `exit 1`。**这不是素材问题，脚本我没改**。我用同一把尺（`C:\AITOY\christmas-assets\check_ogg_structure.py`，分批 80 个）复跑：
+```
+clips to validate: 720
+structure OK for 720 of 720 clips
+no structural failures
+```
+再加 45 首 BGM：`structure OK count: 45 / 45`，`sample rates found: ['16000']`。合计 **765/765 全部 structure OK**。
+
+**show-pack.py 原文（3 个包）：**
+```
+bear-es-assets.bin
+  size      : 3195990 bytes
+  checksum  : 0x7C27   files: 21   clips: 19
+  language  : en
+  threshold : 0.3
+  wake word : 'christmas bear' -> display 'Osito de Navidad' (wake)
+srmodels.bin
+
+pumpkin_monster-en-assets.bin
+  size      : 3269953 bytes
+  checksum  : 0x9C8F   files: 21   clips: 19
+  language  : en
+  threshold : 0.3
+  wake word : 'pumpkin monster' -> display 'Pumpkin Monster' (wake)
+srmodels.bin
+
+tree-zh-assets.bin
+  size      : 3188564 bytes
+  checksum  : 0x91F7   files: 21   clips: 19
+  language  : cn
+  threshold : 0.3
+  wake word : 'sheng dan shu' -> display '圣诞树' (wake)
+srmodels.bin
+```
+45 包 `files=21 clips=19` 全部一致（19 ogg + index.json + srmodels.bin）。重打前 13 clips → 重打后 19 clips。`wake word / display / language / threshold` 49 行逐行 diff：`DIFF_EXIT=0` —— **唤醒词/显示名/语言零变化**。
+
+**LONG 行清单：无。** `grep -nE "LONG|MISSING"` 退出码 1（零命中）。45 行 state 全部 `OK`。最长段最大的是 `pumpkin_pillow/zh 8.89s`（boot，例外上限 9.5s）与 `snowman/zh 6.14s`（boot，上限 7.0s），均在闸门内。
+
+**产物 CSV：`C:\AITOY\christmas-assets\audio-size-45-20260928.csv`**（UTF-8 带 BOM `efbbbf`，46 行 = 表头 + 45 数据行；列：角色,语言,语音条数,语音总字节,语音总时长秒,BGM总字节,BGM总时长秒,合计总字节）。全部 ffprobe 实测（`format=duration`），45/45 行 `语音条数=16`、`BGM=3`。
+
+中文（zh）：
+
+| 角色 | 语言 | 语音条数 | 语音总字节 | 语音总时长(s) | BGM总字节 | BGM总时长(s) | 合计总字节 |
+|---|---|---|---|---|---|---|---|
+| santa | zh | 16 | 221500 | 86.372 | 3 | 268570 | 90.019 | 490070 |
+| child | zh | 16 | 226623 | 88.252 | 3 | 265937 | 90.019 | 492560 |
+| bear | zh | 16 | 156995 | 61.936 | 3 | 268473 | 90.019 | 425468 |
+| reindeer | zh | 16 | 163429 | 66.248 | 3 | 268944 | 90.019 | 432373 |
+| duck | zh | 16 | 155015 | 63.016 | 3 | 268622 | 90.019 | 423637 |
+| pumpkin_pillow | zh | 16 | 278827 | 107.004 | 3 | 266746 | 90.019 | 545573 |
+| pumpkin_monster | zh | 16 | 213023 | 78.504 | 3 | 262061 | 90.019 | 475084 |
+| elf | zh | 16 | 138588 | 58.388 | 3 | 268944 | 90.019 | 407532 |
+| hat | zh | 16 | 157820 | 65.244 | 3 | 268473 | 90.019 | 426293 |
+| snowman | zh | 16 | 175402 | 68.201 | 3 | 265937 | 90.019 | 441339 |
+| rabbit | zh | 16 | 135474 | 54.04 | 3 | 268622 | 90.019 | 404096 |
+| cookie | zh | 16 | 131649 | 52.88 | 3 | 268473 | 90.019 | 400122 |
+| skeleton | zh | 16 | 212729 | 83.304 | 3 | 262061 | 90.019 | 474790 |
+| tree | zh | 16 | 236850 | 90.708 | 3 | 268570 | 90.019 | 505420 |
+| beard | zh | 16 | 180850 | 72.584 | 3 | 268570 | 90.019 | 449420 |
+
+English（en）：
+
+| 角色 | 语言 | 语音条数 | 语音总字节 | 语音总时长(s) | BGM总字节 | BGM总时长(s) | 合计总字节 |
+|---|---|---|---|---|---|---|---|
+| santa | en | 16 | 172963 | 65.004 | 3 | 268570 | 90.019 | 441533 |
+| child | en | 16 | 156136 | 62.38 | 3 | 265937 | 90.019 | 422073 |
+| bear | en | 16 | 157839 | 62.38 | 3 | 268473 | 90.019 | 426312 |
+| reindeer | en | 16 | 130035 | 53.06 | 3 | 268944 | 90.019 | 398979 |
+| duck | en | 16 | 205432 | 74.504 | 3 | 268622 | 90.019 | 474054 |
+| pumpkin_pillow | en | 16 | 297789 | 109.72 | 3 | 266746 | 90.019 | 564535 |
+| pumpkin_monster | en | 16 | 244998 | 88.688 | 3 | 262061 | 90.019 | 507059 |
+| elf | en | 16 | 139072 | 54.372 | 3 | 268944 | 90.019 | 408016 |
+| hat | en | 16 | 144102 | 56.92 | 3 | 268473 | 90.019 | 412575 |
+| snowman | en | 16 | 163391 | 64.056 | 3 | 265937 | 90.019 | 429328 |
+| rabbit | en | 16 | 119269 | 48.072 | 3 | 268622 | 90.019 | 387891 |
+| cookie | en | 16 | 137000 | 54.628 | 3 | 268473 | 90.019 | 405473 |
+| skeleton | en | 16 | 224717 | 84.804 | 3 | 262061 | 90.019 | 486778 |
+| tree | en | 16 | 203233 | 75.504 | 3 | 268570 | 90.019 | 471803 |
+| beard | en | 16 | 149308 | 58.44 | 3 | 268570 | 90.019 | 417878 |
+
+Español（es）：
+
+| 角色 | 语言 | 语音条数 | 语音总字节 | 语音总时长(s) | BGM总字节 | BGM总时长(s) | 合计总字节 |
+|---|---|---|---|---|---|---|---|
+| santa | es | 16 | 144893 | 57.196 | 3 | 268570 | 90.019 | 413463 |
+| child | es | 16 | 148116 | 58.356 | 3 | 265937 | 90.019 | 414053 |
+| bear | es | 16 | 164623 | 63.668 | 3 | 268473 | 90.019 | 433096 |
+| reindeer | es | 16 | 124762 | 51.92 | 3 | 268944 | 90.019 | 393706 |
+| duck | es | 16 | 121456 | 50.648 | 3 | 268622 | 90.019 | 390078 |
+| pumpkin_pillow | es | 16 | 258805 | 98.404 | 3 | 266746 | 90.019 | 525551 |
+| pumpkin_monster | es | 16 | 160696 | 64.604 | 3 | 262061 | 90.019 | 422757 |
+| elf | es | 16 | 150392 | 61.62 | 3 | 268944 | 90.019 | 419336 |
+| hat | es | 16 | 148109 | 58.048 | 3 | 268473 | 90.019 | 416582 |
+| snowman | es | 16 | 189031 | 71.432 | 3 | 265937 | 90.019 | 454968 |
+| rabbit | es | 16 | 134235 | 56.292 | 3 | 268622 | 90.019 | 402857 |
+| cookie | es | 16 | 140323 | 59.976 | 3 | 268473 | 90.019 | 408796 |
+| skeleton | es | 16 | 165160 | 64.104 | 3 | 262061 | 90.019 | 427221 |
+| tree | es | 16 | 186134 | 70.608 | 3 | 268570 | 90.019 | 454704 |
+| beard | es | 16 | 157628 | 60.82 | 3 | 268570 | 90.019 | 426198 |
+
+# 结论一句话
+
+**45 套已"16 条全绿"**：9 条超时音频全部收到 ≤5.8s，756/765 个 ogg 字节级未变，45 包重打 0 失败、每包 19 ogg、唤醒词/显示名/语言零变化，720 条语音 + 45 首 BGM 结构与时长闸门全过、无 LONG 行。
+
+**唯一遗留（非素材问题）**：`verify-packs.ps1` 的结构步因 Windows 命令行长度上限（720 路径一次传入）必然失败并 `exit 1`，属脚本实现限制；建议后续把结构校验改成**分批调用**（每批 ≤100 个文件）或写临时文件传路径 —— 我本轮未改脚本逻辑，用同校验器分批已证明 765/765 OK。

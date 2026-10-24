@@ -1,0 +1,79 @@
+POSTDEPLOY_B7_REHEARSAL -- 部署后复核脚本「活体 B7 套件」阶段的预演证据（窗口前实跑）
+
+目的：让窗口内的部署后复核不止「三件 SHA + import 探针」，还要用**容器里正在运行的路由件**跑 5 个 B7 套件
+（口令/媒体/close/标签/观察层）。本文件证明两件事：①该阶段在容器 python 3.10 上确实能跑、且对暂存 B7 件全绿；
+②它在窗口前不会误报（当前路由是 R12-FINAL 时按设计 SKIP，整脚本仍 rc=0）。
+
+件（宿主 /tmp/final-deploy/，sha 与本机 repo tree 逐行相等）：
+  _host_post_deploy_check.sh  8446 B  1978353830cdbdcffd1733e1ba69f12e8c0307189b3dba8b6225795134157646
+  tests/b7/test_b7_offline.py   42070 B  587b0e4ae451f989309353d2b5ae4fdf92399455df83a908f5c3f5f943288187
+  tests/b7/test_b7_tags.py      15397 B  0f9864bee14f1e71d1a77e33341e87723e19a191036c14e8106b2c3287536d7e
+  tests/b7/test_b7_close.py     10523 B  86803960ccc0d6838bf9d045e61f372172ae86b0ff7ed49aa2f18f0debe59a44
+  tests/b7/test_b7_media.py     41274 B  a1d2b1594d6b8d689dfb18185c668557903a63920379ebbd9d2053e32b8c2769
+  tests/b7/test_b7_commands.py  27968 B  9da26ae199e905db13fc7767e659f838a65552309d09f95f73ac85432a5debe4
+被预演的模块：/tmp/final-deploy/patches/aitoy_music_route.py = a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef（B7，271171 B）
+
+--- §A 预演实际抓到的两个缺陷（都已修，且已复跑验证）
+A1 --b7-src 被当成「容器内路径」：首版用 docker exec cp 读宿主路径 ⇒ 容器里根本没有 /tmp/final-deploy ⇒ 模块未落地、
+   五个套件全部 rc=1 且无判据行。改为：--b7-src 语义 = **宿主可见路径**，用 docker cp 拷进容器；不带该参数时走
+   容器内 cp（活体件）。首跑日志形态：LIVE_B7_MODULE 为空 + LIVE_B7_MODULE_MISSING + 5×LIVE_B7_RC rc=1。
+A2 rm -rf 排在 docker cp 之后：模块刚拷进去就被同批 rm -rf 删掉（套件因为在其后拷所以留下）⇒ 同样表现为模块缺失。
+   改为 rm -rf + mkdir 先行，再拷模块与套件。修后复跑即全绿（见 §B）。
+另：脚本新增 UNKNOWN_ARG 守卫（未知参数退 2）与失败时的 LIVE_B7_TAIL（打印该套件最后 3 行非 FAIL 输出）。
+
+--- §B 预演（用暂存 B7 件当模块；01:13:25 CST）rc=0
+=== REHEARSAL
+POSTDEPLOY_CHECK_AT 2026-10-16 01:13:25 CST
+HEALTH status=running health=healthy restarts=0
+SHA host send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+SHA cont send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+CORE_STATE B9
+ROUTE_STATE R12_FINAL
+IMPORT IMPORT_OK 0.05 True False False
+LIVE_SHARED CHECKS=42 FAILURES=0 RESULT=PASS
+LIVE_CANCEL CHECKS=22 FAILURES=0 RESULT=PASS
+LIVE_B7_SRC host=/tmp/final-deploy/patches/aitoy_music_route.py
+LIVE_B7_MODULE a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+LIVE_B7 test_b7_offline CHECKS=148 FAILURES=0 RESULT=PASS
+LIVE_B7 test_b7_tags B7_TAG_CHECKS=541 FAILURES=0 TAGS_RESULT=PASS
+LIVE_B7 test_b7_close B7_CLOSE_CHECKS=28 FAILURES=0 CLOSE_RESULT=PASS
+LIVE_B7 test_b7_media B7_MEDIA_CHECKS=212 FAILURES=0 MEDIA_RESULT=PASS
+LIVE_B7 test_b7_commands B7_CMD_CHECKS=436 FAILURES=0 CMD_RESULT=PASS
+LIVE_B7_TOTAL rc=0
+POSTDEPLOY_SUMMARY verdict=CORE_ONLY_BEFORE_WINDOW core=B9 route=R12_FINAL shared_rc=0 cancel_rc=0 b7_rc=0 checks_failed=0
+POSTDEPLOY_OK verdict=CORE_ONLY_BEFORE_WINDOW
+REHEARSAL_RC=0
+合计 1365 项 B7 判据（148+541+28+212+436）全绿 + B9 活体 64 项（42+22）全绿。
+
+--- §C 窗口前默认形态（不带参数；01:14:03 CST）rc=0
+=== PLAIN_FINAL
+POSTDEPLOY_CHECK_AT 2026-10-16 01:14:03 CST
+HEALTH status=running health=healthy restarts=0
+CORE_STATE B9
+ROUTE_STATE R12_FINAL
+IMPORT IMPORT_OK 0.05 True False False
+LIVE_SHARED CHECKS=42 FAILURES=0 RESULT=PASS
+LIVE_CANCEL CHECKS=22 FAILURES=0 RESULT=PASS
+LIVE_B7_SKIP route=R12_FINAL (预演用 --b7-src <件>)
+POSTDEPLOY_SUMMARY verdict=CORE_ONLY_BEFORE_WINDOW core=B9 route=R12_FINAL shared_rc=0 cancel_rc=0 b7_rc=skip checks_failed=0
+POSTDEPLOY_OK verdict=CORE_ONLY_BEFORE_WINDOW
+PLAIN_RC=0
+
+--- §D --expect-deployed 门禁（窗口前必须拒绝；01:14:09 CST）rc=3
+=== EXPECT_DEPLOYED
+POSTDEPLOY_SUMMARY verdict=CORE_ONLY_BEFORE_WINDOW core=B9 route=R12_FINAL shared_rc=0 cancel_rc=0 b7_rc=skip checks_failed=0
+POSTDEPLOY_NOT_DEPLOYED verdict=CORE_ONLY_BEFORE_WINDOW
+EXPECT_RC=3
+
+--- §E 未知参数守卫 rc=2
+=== ARG_GUARD
+UNKNOWN_ARG --bogus
+BOGUS_RC=2
+
+--- §F 窗口内 apply 之后应当出现（对照用）
+ROUTE_STATE B7 → LIVE_B7_SRC cont=/opt/xiaozhi-esp32-server/patches/aitoy_music_route.py
+LIVE_B7_MODULE 必须 = a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef（即「跑的正是要上的那件」）
+5 个 LIVE_B7 行全部 rc=0、LIVE_B7_TOTAL rc=0、POSTDEPLOY_SUMMARY … b7_rc=0 checks_failed=0、
+POSTDEPLOY_OK verdict=DEPLOYED_B9B7（该次命令带 --expect-deployed，期望 rc=0）。
+
+注：本证据只记不可变荷载件（脚本 + 5 套件 + B7 件）的 sha；不含部署单/清单自身的 sha。

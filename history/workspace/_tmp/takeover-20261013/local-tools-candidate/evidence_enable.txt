@@ -1,0 +1,144 @@
+=== 0. 时刻 2026-10-13 23:46:41 CST ===
+  备份目录: /opt/xiaozhi/backup/local-route-enable-20261013-234641
+  5e7ce55646d0bd10324a082e87efe0e8669fdf78046b9921c22bf3e181c1158f  /opt/xiaozhi/backup/local-route-enable-20261013-234641/docker-compose.cloud.yml.before
+
+=== 1. 启用前 environment 块现状 ===
+  服务块 28-89，environment 在 35，条目 36-35
+   |     environment:
+
+=== 2. 追加两条启用 env ===
+  插入到第 35 行之后
+  compose 行数: 171
+  36:      AITOY_LOCAL_ROUTE: "1"
+  37:      AITOY_LOCAL_ROUTE_AGENT: ag_rabbit_r26_zh
+
+=== 3. config + 仅重建 voice ===
+  config: FAIL
+yaml: line 35: did not find expected key
+yaml: line 35: did not find expected key
+  tick1: Up 2 minutes (healthy)
+
+=== 4. 容器 env / 五 SHA / 绑定 / 健康 ===
+  容器 env:
+  录音 env 命中（应 0）: 0
+  receiveAudioHandle.py -> MATCH 26563bac921b5f33
+  aitoy_local_route.py -> MATCH f936a594b1d096f9
+  aitoy_calc.py -> MATCH 2df9f2f1cdd5a462
+  aitoy_countdown.py -> MATCH e8bf2afce2042e4c
+  aitoy_datetime.py -> MATCH bd530250fb53b3a4
+  aitoy_lighting.py -> MATCH 8f6be13eec4d5179
+  aitoy_audio_capture.py -> MATCH 4d41994a8990982c
+  healthz: 200  OTA: 200
+  Traceback/ImportError（近 3 分钟）: 0
+  device d0:cf:13:31:63:d4 -> ag_rabbit_r26_zh
+  param 105=0
+  param 302=60
+xiaozhi-esp32-server|Up 2 minutes (healthy)
+xiaozhi-esp32-server-web|Up 5 hours (healthy)
+xiaozhi-esp32-server-redis|Up 2 days (healthy)
+xiaozhi-esp32-server-db|Up 2 days (healthy)
+
+=== 5. 启用态探针（fake conn）===
+从API读取配置
+=== 容器真实 env（探针不修改）===
+   AITOY_LOCAL_ROUTE      = None
+   AITOY_LOCAL_ROUTE_AGENT= None
+   enabled()              = False
+   [FAIL] 启用态本地命中=True                   False
+   [FAIL] 队列 3 条 ACTION/TEXT/ACTION      []
+   [FAIL] 播报文本                           n/a
+   [FAIL] 历史 2 条                         []
+   [FAIL] 日志含命中行                         []
+   [OK]   闲聊不劫持=False                    False
+   [OK]   闲聊无 TTS 入队                     0
+   [OK]   错 MAC=False                    False
+   探针结论: FAIL ['启用态本地命中=True', '队列 3 条 ACTION/TEXT/ACTION', '播报文本', '历史 2 条', '日志含命中行']
+  probe_rc=1
+
+=== 6. 探针后异常/消费检查 ===
+  Traceback（近 3 分钟）: 0
+  真实 TTS 消费迹象（近 3 分钟）: 0
+  BACKUP_DIR=/opt/xiaozhi/backup/local-route-enable-20261013-234641
+
+
+########## 修正后重跑 ##########
+=== 1. 保全坏态 compose（证据）===
+  48d50989fed7d7b7cbb670d0630f8bf28d30c97e11145a7ec4e9972bd30707b8  /opt/xiaozhi/backup/local-route-enable-20261013-234641/docker-compose.cloud.yml.badlist
+
+=== 2. 改为 list 风格并追加到 env 列表末尾 ===
+  removed bad map-style lines: [36, 37]
+  env 列表末尾插入位置(1-based): 44  服务块 28-89
+  compose 行数: 171
+    34| 6|      - seccomp:unconfined
+    35| 4|    environment:
+    36| 6|      - TZ=Asia/Shanghai
+    37| 6|      - REDACTED${AITOY_TTS_DAILY_CHAR_CAP:-20000}
+    38| 6|      - AITOY_ASR_DAILY_MS_CAP=${AITOY_ASR_DAILY_MS_CAP:-3600000}
+    39| 6|      - AITOY_LLM_DAILY_REQUEST_CAP=${AITOY_LLM_DAILY_REQUEST_CAP:-300}
+    40| 6|      - REDACTED${AITOY_LLM_DAILY_CHAR_CAP:-3000000}
+    41| 6|      - AITOY_QWEN_ASR_DAILY_MS_CAP=${AITOY_QWEN_ASR_DAILY_MS_CAP:-3600000}
+    42| 6|      - AITOY_MTRIM_INTERVAL=30
+    43| 6|      - AITOY_MTRIM_FLAG=/opt/xiaozhi-esp32-server/data/malloc-trim.enable
+    44| 6|      - AITOY_LOCAL_ROUTE=1
+    45| 6|      - AITOY_LOCAL_ROUTE_AGENT=ag_rabbit_r26_zh
+    46| 4|    ports:
+    47| 6|      - "0.0.0.0:8000:8000"    # 设备语音通道 WebSocket，公网入口
+    48| 6|      - "127.0.0.1:8003:8003"  # 视觉/HTTP，仅本机 nginx 访问
+
+=== 3. config + 仅重建 voice ===
+  config: OK
+ Container xiaozhi-esp32-server  Starting
+ Container xiaozhi-esp32-server  Started
+  tick1: Up Less than a second (health: starting)
+  tick2: Up 2 seconds (health: starting)
+  tick3: Up 4 seconds (health: starting)
+  tick4: Up 6 seconds (health: starting)
+  tick5: Up 8 seconds (health: starting)
+  tick6: Up 10 seconds (healthy)
+
+=== 4. 容器 env / SHA / 绑定 / 健康 ===
+  容器 env:
+    AITOY_LOCAL_ROUTE=1
+    AITOY_LOCAL_ROUTE_AGENT=ag_rabbit_r26_zh
+  录音 env 命中（应 0）: 0
+  其他 env 未漂移（TZ/上限）: 3
+  receiveAudioHandle.py -> MATCH 26563bac921b5f33
+  aitoy_local_route.py -> MATCH f936a594b1d096f9
+  aitoy_calc.py -> MATCH 2df9f2f1cdd5a462
+  aitoy_countdown.py -> MATCH e8bf2afce2042e4c
+  aitoy_datetime.py -> MATCH bd530250fb53b3a4
+  aitoy_lighting.py -> MATCH 8f6be13eec4d5179
+  aitoy_audio_capture.py -> MATCH 4d41994a8990982c
+  aitoy_cost_guard.py -> MATCH 12e2468e36501733
+  aitoy_reply_limit.py -> MATCH 101ad4ce4023df19
+  healthz: 200  OTA: 200
+  Traceback/ImportError（近 3 分钟）: 0
+  device d0:cf:13:31:63:d4 -> ag_rabbit_r26_zh
+  param 105=0
+  param 302=60
+xiaozhi-esp32-server|Up 10 seconds (healthy)
+xiaozhi-esp32-server-web|Up 5 hours (healthy)
+xiaozhi-esp32-server-redis|Up 2 days (healthy)
+xiaozhi-esp32-server-db|Up 2 days (healthy)
+
+=== 5. 启用态探针（fake conn，不触真实 TTS）===
+从API读取配置
+=== 容器真实 env（探针不修改）===
+   AITOY_LOCAL_ROUTE      = '1'
+   AITOY_LOCAL_ROUTE_AGENT= 'ag_rabbit_r26_zh'
+   enabled()              = True
+   [OK]   启用态本地命中=True                   True
+   [OK]   队列 3 条 ACTION/TEXT/ACTION      ['ACTION', 'TEXT', 'ACTION']
+   [OK]   播报文本                           '结果是 391'
+   [OK]   历史 2 条                         [('user', '23乘17是多少？'), ('assistant', '结果是 391')]
+   [OK]   日志含命中行                         [('info', "[aitoy local] tool=calc agent=ag_rabbit_r26_zh answer=结果是 391 sent=True meta={'days': None, 'date': None, 'tz': None, 'unit': None, 'value': 391, 'so
+   [OK]   闲聊不劫持=False                    False
+   [OK]   闲聊无 TTS 入队                     0
+   [OK]   错 MAC=False                    False
+   探针结论: ALL PASS
+  probe_rc=0
+
+=== 6. 探针后检查 ===
+  Traceback（近 3 分钟）: 0
+  真实 TTS 消费迹象（近 3 分钟）: 0
+  最终 compose sha: 7efcb15738dd4a63a250d30147750e1a4a51b28c2be2633a6e9c037be96e6364

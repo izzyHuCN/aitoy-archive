@@ -1,0 +1,79 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + cmd + PowerShell）。用户已插好板子并授权烧录。任务：**把"圣诞小熊·泰迪款"（`bear_r08`, zh，四触点 = 手/脚/肚子/头）烧到这块新板，并核验**。
+
+## 目标板
+- MAC **`d0:cf:13:31:64:f4`**（用户刚插上；串口**自动识别**：`tools\find-com-port.ps1`，最近是 COM8/COM9 变化，别写死）
+- **绝对不许动**：`d0:cf:13:31:64:4c`（旧测试板，受保护）与 `d0:cf:13:31:64:48`（圣诞老人那块）
+- 云 `ai_device` 里**还没有 `…f4` 的行**（现有两行是 48 与 4c）
+
+## 步骤（每步给原始证据）
+### 1) 建行 + 绑定（幂等 SQL；只新增 `…f4` 一行）
+现状先只读确认（`SELECT ... WHERE mac_address='d0:cf:13:31:64:f4'` 应 0 行）。然后跑：
+```sql
+-- ① 建行（幂等；形态照受保护那块，只借它的 board/app_version，不借 agent）
+INSERT INTO ai_device (id, mac_address, board, agent_id, app_version, auto_update, sort, create_date)
+SELECT 'dev_d0cf133164f4', 'd0:cf:13:31:64:f4', s.board, 'ag_bear_r08_zh', s.app_version, 0, 0, NOW()
+FROM ai_device s LEFT JOIN ai_device t ON t.mac_address = 'd0:cf:13:31:64:f4'
+WHERE s.mac_address = 'd0:cf:13:31:64:4c' AND t.id IS NULL;
+-- ② 绑定（幂等）
+UPDATE ai_device SET agent_id='ag_bear_r08_zh', update_date=NOW() WHERE mac_address='d0:cf:13:31:64:f4';
+```
+跑法：`docker exec xiaozhi-esp32-server-db mysql -uroot -pREDACTED -N -B --default-character-set=utf8mb4 xiaozhi_esp32_server -e "<SQL>"`
+**回读**：`…f4` 应 = `ag_bear_r08_zh`；**并证明旧两行未变**（`…4c` 与 `…48` 仍 `ag_santa_zh`，贴原文）
+
+### 2) 烧固件（用项目现成脚本，别自造 esptool 命令行）
+```
+cmd /c "C:\AITOY\build-test-profile.bat" bear_teddy flash <端口>
+```
+（该档已编好过：`build-bear_teddy\xiaozhi.bin`；脚本会先自检再烧）→ 判据：出现 `Hash of data verified` + 它的 `[OK] 已烧录`（贴原文）
+
+### 3) 紧接着烧资源包 + 绑定
+```
+cmd /c "C:\AITOY\flash-assets.bat" bear_r08 zh <端口> d0:cf:13:31:64:f4
+```
+→ 判据：`Hash of data verified` + `[OK] 资源包已写入 bear_r08 / zh` + `[OK] 云端绑定 = ag_bear_r08_zh（已回读确认）`（贴原文；**保护闸若拦下来说"这是旧测试板"就是识别错板，立刻停下报告**）
+
+### 4) 抓开机日志核验（25 秒，含复位）
+`tools\serial-monitor.ps1 -Reset -Duration 25 -Out C:\AITOY\_tmp\bear-boot.log`（端口自动）
+必须逐条 grep 到并**贴原文**：
+- `voice pack: 16/16 clips present` + `3 bgm track(s) present`
+- **`touch pads ready (profile): IO3=belly(4) IO9=head(2) IO13=hand(2) IO14=foot(2)`**（这是本次最关键的一行）
+- `touch sensitivity: threshold=0.050`（或 `0.05`）与 `sens level 9`
+- 摇晃那行 `motion desense: push_threshold_mg=180 …`
+- `audio volume: 100 / 100`
+- `OTA server in use:` 指向自建 8002
+- 唤醒词行含 `sheng dan xiao xiong`
+若某行没有 → 如实贴日志尾部并给判断（例如板子没重启成功/端口不对）
+
+### 5) 记台账
+`C:\AITOY\批量烧录对账.csv` 追加一行：`时间,d0:cf:13:31:64:f4,bear_r08,zh,产品档bear_teddy,OK,OK,OK,泰迪款·四触点=手/脚/肚子/头 ｜ 日志=C:\AITOY\_tmp\bear-boot.log`
+
+## 汇报
+1. 建行/绑定 SQL 与回读原文（含旧两行未变的证明）
+2. 两次烧录的原文（固件 + 资源包）
+3. 开机日志的 6 条关键行原文（尤其 `(profile)` 那行）
+4. 台账行原文
+5. **给用户的动作清单**：摸 IO13=手（hand_1/2）、IO14=脚（foot_1/2）、IO3=肚子（belly_1~4）、IO9=头（head_1/2）、IO7=音乐；摇一摇；说一句（唤醒词「圣诞小熊」）；然后跑菜单第 16 项
+6. 一句话结论
+
+## 硬约束
+- **不 `erase-flash`、不 `docker compose down -v`**；不改 `doll-voice\` 素材/云端；**不改旧两块板的状态**（DB 只许新增/改 `…f4` 这一行）
+- 临时文件只放 `C:\AITOY\_tmp\`；**不在 `C:\AITOY` 之外新建任何文件**
+- 不编造数据：烧不进/日志没有就如实报，并给原始输出
+
+assistant: I'll start by exploring the project structure to understand the tooling available.
+
+assistant: Let me read the key scripts.
+
+assistant: Now let me do the recon checks in parallel.
+
+assistant: Port is COM9. Let me verify the board MAC before touching anything.
+
+assistant: Board MAC confirmed as the target `d0:cf:13:31:64:f4` (not protected). Recon complete. Now Step 1 — read-only confirmation first.
+
+assistant: Confirmed: 0 rows for `…f4`, agent `ag_bear_r08_zh` exists. Now running the idempotent INSERT + UPDATE.
+
+assistant: Step 1 done and verified. Now Step 2 — flashing firmware to COM9 via the project script.
+
+assistant: The `cmd /c` got mangled by MSYS path conversion. Let me retry with proper escaping.
+
+assistant: Found it: `MSYS_NO_PATHCONV=1 cmd.exe /c` is the correct form. Now flashing the firmware.

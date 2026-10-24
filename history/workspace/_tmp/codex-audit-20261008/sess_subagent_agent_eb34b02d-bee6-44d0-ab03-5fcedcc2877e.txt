@@ -1,0 +1,166 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + PowerShell 5.1 + Git Bash）。任务：**给西语 15 套人设合成新增的 6 条部位音频（hand_1, hand_2, foot_1, foot_2, head_1, head_2）**。文案已经写好并落盘，你只负责合成与核验。
+
+## 现成条件（别重复造轮子）
+- `C:\AITOY\doll-voice\make-pack-tts.ps1` 已支持 `-OnlyKeys`：**只渲染指定键，绝不重渲染已定稿的其它 10 条**（已用 MD5 逐条验证过）。
+- 15 个角色：`santa, child, bear, reindeer, duck, pumpkin_pillow, pumpkin_monster, elf, hat, snowman, rabbit, cookie, skeleton, tree, beard`
+- 每个角色的 `C:\AITOY\doll-voice\<角色>\es\lines.json` 现在都是 **16 键**（原 10 + 新增 6）。
+
+## 你要做的
+对 15 个角色，逐个执行（**串行**，不要并发，避免抢火山配额）：
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\AITOY\doll-voice\make-pack-tts.ps1" -Role <角色> -Lang es -OnlyKeys hand_1,hand_2,foot_1,foot_2,head_1,head_2
+```
+
+每一步核验（**必须有原始证据**）：
+1. 退出码为 0；输出里有 6 条新片各自的 `有效语音` 秒数与字节数
+2. `over_6s=0`（有效语音 ≤6 秒是闸门；超了要贴出来）与 `tail_bad=0`（尾垫 0.5s 达标，脚本会 throw）
+3. `C:\AITOY\doll-voice\<角色>\es\ogg\` 下 6 个新 ogg 存在且非空
+4. **老音频没被碰**：对比该目录里原来 10 条 ogg 的 **mtime 与 MD5 与合成前一致**（合第一个角色前先存一份基线快照，之后每套都比对；可用 `Get-FileHash`）
+5. 若某套失败（throw / 火山超时 / 403）→ **间隔 10 秒重试该套**，最多 3 次；仍失败就贴原始报错并继续下一套（不要卡死）
+
+## 汇报格式
+1. **15 行表**：`角色 | 6 条新片字节数 | 各自有效语音秒数 | 退出码 | 重试次数`
+2. **老音频未变**证据：一句结论 + 抽样 2~3 套的 10 条 ogg MD5 前后对照
+3. 失败/超时的原始输出（若有）
+4. **不要在最后跑 verify-packs 判定整体**（另外两语在并行合成，现在跑必然报 MISSING —— 那不是你的问题）；如果你要跑，只截图你这一语 15 套的行
+5. 一句话结论：西语 15 套的 6 条新音频是否全部就位
+
+## 硬约束
+- **不要改 `lines.json`**（文案已定稿）、不要改 `voices.json`、不要打包（不跑 build-pack）、不烧录、不碰 COM5、不动 docker、不碰云端
+- 不要跑 `-Install`
+- 不要动 `zh\` / `en\` 目录（另有两路在并行处理）
+- 不编造数据：跑不动/超时就如实说
+
+assistant: I'll start by exploring the project structure and understanding the synthesis script.
+
+assistant: Let me examine the synthesis script to understand its behavior.
+
+assistant: Now let me verify all 15 roles' `es/lines.json` have the required 16 keys.
+
+assistant: All 15 roles have 16 keys and 10 existing oggs. Now let me take the baseline snapshot of the existing 10 ogg per role BEFORE any synthesis.
+
+assistant: Now let me capture the baseline snapshot (MD5 + mtime + size) of the existing 10 ogg per role before any synthesis.
+
+assistant: Baseline captured (150 rows = 15 roles × 10 ogg). Let me verify the key is available and do a timed single-role test run.
+
+assistant: Key comes from local docker DB (script's normal read path). Let me do a timed single-role run to validate the flow.
+
+assistant: santa succeeded in ~15s. Now let me run the remaining roles serially with the required 10s/3-attempt retry logic, in chunks with raw logs preserved.
+
+assistant: 4 roles done, all exit 0. Note `bear/foot_1` = 6.30s valid speech (over the 6s gate) — will flag. Let me verify old ogg integrity for these 5 roles and continue.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: CSV is fine — the compare script had a bug. Let me re-run it with debug output.
+
+assistant: 50/50 old ogg verified unchanged (MD5 + mtime + size) for the first 5 roles. Continuing with the next chunk.
+
+assistant: 9 roles done. Continuing with the next chunk.
+
+assistant: All 15 roles completed, all exit 0, zero retries needed. Now the full independent verification pass.
+
+assistant: Independent verification confirms: 16 ogg per role, 6 new present, 150/150 old ogg unchanged, tail_bad=0. Only deviation: 3 clips over the 6s gate. Let me check whether pack verification treats 6s as a hard gate.
+
+assistant: Key finding: `pumpkin_pillow` has a documented +2.5s echo exception (limit 8.5s), so only `bear/foot_1` and `tree/foot_1` truly exceed the 6.0s gate — and `$tooLong` is a warning, not a fatal. Let me produce the MD5 before/after sample and check for stray files.
+
+assistant: Old audio is byte-identical (MD5 + mtime) across all 150 files. Let me add a structural check on just the 90 new es clips.
+
+assistant: All 90 new es clips pass the 16 kHz/60 ms structural check. Let me check whether existing (already-approved) es clips also exceed 6s, for context.
+
+assistant: Only pumpkin_pillow's pre-existing (echo-exception) clips exceed 6.5s total, confirming the 6s gate is normally respected. Let me confirm zero internal retries across all logs.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Baseline snapshot of 150 old es ogg (MD5+mtime+size)
+2. [in_progress] Synthesize 6 new clips for 15 es roles serially with retry
+3. [in_progress] Verify old 10 ogg unchanged per role (MD5+mtime)
+4. [in_progress] Verify 6 new ogg exist, non-empty, over_6s=0, tail_bad=0
+5. [pending] Compile 15-row report table + evidence]
+
+assistant: Minor log-availability issue (santa's log came from the foreground run). Let me re-check with ASCII-safe patterns.
+
+assistant: Let me parse the log files with Python for reliable results.
+
+assistant: Logs contain GBK-encoded Chinese from the PowerShell pipe. Let me re-count with the correct codec.
+
+assistant: 西语 15 套的新增 6 条部位音频已合成并核验完毕。
+
+## 1. 15 行表
+
+命令统一为 `make-pack-tts.ps1 -Role <角色> -Lang es -OnlyKeys hand_1,hand_2,foot_1,foot_2,head_1,head_2`，全部**串行**执行。字节数 / 有效语音秒数 均按 `hand_1 / hand_2 / foot_1 / foot_2 / head_1 / head_2` 顺序。
+
+| 角色 | 6 条新片字节数 | 各自有效语音秒数 | 退出码 | 重试次数 |
+|---|---|---|---|---|
+| santa | 9043 / 11133 / 9838 / 9734 / 10270 / 10334 | 2.75 / 3.42 / 2.93 / 2.95 / 3.09 / 3.11 | 0 | 0 |
+| child | 9130 / 9680 / 10872 / 6129 / 8916 / 8294 | 2.82 / 2.63 / 3.40 / 1.91 / 2.91 / 2.56 | 0 | 0 |
+| bear | 10957 / 16332 / **19092** / 9882 / 8580 / 11017 | 3.28 / 5.32 / **6.30** / 3.06 / 2.55 / 3.54 | 0 | 0 |
+| reindeer | 9184 / 7671 / 7785 / 8264 / 7616 / 7609 | 3.08 / 2.44 / 2.57 / 2.67 / 2.32 / 2.15 | 0 | 0 |
+| duck | 7528 / 7204 / 8259 / 7698 / 7986 / 6565 | 2.02 / 1.69 / 2.43 / 1.85 / 2.13 / 1.52 | 0 | 0 |
+| pumpkin_pillow | 19947 / 19889 / 16070 / 15105 / 18678 / 16507 | **6.12** / 5.97 / 4.80 / 4.95 / 5.82 / 5.13 | 0 | 0 |
+| pumpkin_monster | 10735 / 11430 / 10641 / 10507 / 11053 / 9379 | 3.14 / 3.60 / 3.22 / 3.14 / 3.42 / 2.82 | 0 | 0 |
+| elf | 10795 / 10698 / 9005 / 10909 / 8360 / 10626 | 3.34 / 3.30 / 2.78 / 3.64 / 2.65 / 3.38 | 0 | 0 |
+| hat | 10855 / 10628 / 9506 / 8877 / 11255 / 10026 | 3.32 / 3.33 / 2.88 / 2.78 / 3.60 / 2.82 | 0 | 0 |
+| snowman | 9848 / 11137 / 17348 / 10410 / 15976 / 13808 | 2.95 / 3.44 / 5.62 / 3.09 / 5.10 / 4.19 | 0 | 0 |
+| rabbit | 9305 / 9934 / 8785 / 8028 / 9538 / 9651 | 2.71 / 3.25 / 2.72 / 2.41 / 3.05 / 3.19 | 0 | 0 |
+| cookie | 10915 / 10409 / 8215 / 8209 / 9795 / 11759 | 3.79 / 3.36 / 2.53 / 2.28 / 2.92 / 3.89 | 0 | 0 |
+| skeleton | 11447 / 10711 / 12166 / 10352 / 9976 / 10792 | 3.64 / 3.20 / 3.74 / 3.22 / 3.07 / 3.33 | 0 | 0 |
+| tree | 14039 / 9954 / **20107** / 16638 / 13517 / 10993 | 4.42 / 3.12 / **6.56** / 5.45 / 4.19 / 3.34 | 0 | 0 |
+| beard | 12054 / 9432 / 9046 / 13549 / 9984 / 14880 | 3.83 / 2.56 / 2.83 / 4.20 / 3.04 / 4.60 | 0 | 0 |
+
+- **退出码全部 0，重试次数全部 0**（没有一次 throw / 超时 / 403；脚本内部的单条重试计数器也没被触发，14 份日志里 `retry N on ...` 出现 0 次，`拆段修复` 0 次）。
+- **`tail_bad=0`（15/15 套）** —— 尾垫全部达标，没有触发脚本的 throw 闸门。
+- 独立复核：15 套各 `clips=6`，每套 ogg 目录 16 个文件，无残留 `tts\` 目录、无杂文件；90 条新 ogg 全部通过 `check_ogg_structure.py`（**16 kHz / 60 ms 帧，90/90 structure: OK**）。
+- 副作用（脚本正常行为）：`duck` 触发 2 次响度补偿（head_1 −23.0→−18.1、head_2 −20.6→−20.5 LUFS），`beard` 触发 1 次（foot_1 −20.6→−18.1）。
+
+## 2. 老音频未变证据
+
+**结论：150 条老 ogg（15 套 × 10 条）全部字节级未变 —— MD5、mtime、size 三项前后完全一致，改动前后各扫一遍，`old_changed=0`。**
+
+抽样 3 套（santa / bear / tree）的 10 条 ogg MD5 前后对照：
+
+| 文件 | santa before → after | bear before → after | tree before → after |
+|---|---|---|---|
+| belly_1.ogg | C657C57B…F32 → C657C57B…F32 | FDD11F45…FBD → FDD11F45…FBD | 53593636…D92 → 53593636…D92 |
+| belly_2.ogg | BA27233B…E063 → BA27233B…E063 | 4678B46D…3309 → 4678B46D…3309 | 114A896A…9246 → 114A896A…9246 |
+| belly_3.ogg | FFBFD6FE…BC86 → FFBFD6FE…BC86 | 8B9A0340…74ED → 8B9A0340…74ED | F3CA0EF6…F82F → F3CA0EF6…F82F |
+| belly_4.ogg | 47CCECC9…A41F → 47CCECC9…A41F | 4195B180…4712 → 4195B180…4712 | 9B2EEF0F…EB26 → 9B2EEF0F…EB26 |
+| boot.ogg | 9D8D62A5…A115 → 9D8D62A5…A115 | 7AAF1C7A…968F → 7AAF1C7A…968F | 5C7B7E35…3C27 → 5C7B7E35…3C27 |
+| hat_1.ogg | 4A17AD52…0ADC → 4A17AD52…0ADC | 182BE949…70DA → 182BE949…70DA | CA86CF02…E28C → CA86CF02…E28C |
+| neck_1.ogg | 20D4EC63…3568 → 20D4EC63…3568 | D3020840…1596 → D3020840…1596 | 6F6BB83F…68BF → 6F6BB83F…68BF |
+| nose_1.ogg | 0A5CFE09…4F19 → 0A5CFE09…4F19 | FC64A8FB…4734 → FC64A8FB…4734 | 30B7C458…CE00 → 30B7C458…CE00 |
+| nose_long.ogg | 2FF923D8…FA1A → 2FF923D8…FA1A | 284FE24D…6EAA → 284FE24D…6EAA | 5228A52B…4757 → 5228A52B…4757 |
+| wake.ogg | C136A125…969E → C136A125…969E | 93ED3BA6…1D34 → 93ED3BA6…1D34 | AAEF60CA…BFC2 → AAEF60CAC…BFC2 |
+
+（完整 150 条的逐条对照在核验脚本输出里，MD5 与 mtime 同时比对。抽样表里 MD5 为便于阅读做了省略，实际比对用的是完整 32 位哈希。）
+
+## 3. 失败/超时原始输出
+
+**无。** 15 套全部第 1 次尝试即退出码 0，没有出现任何 throw、火山超时或 403，因此**没有任何重试日志需要粘贴**。唯一非致命的脚本侧提示是上面那 3 次 `[响度补偿]`（脚本设计内的离群响度修正，非错误）。
+
+## 4. 6 秒闸门的唯一偏离（如实报出）
+
+`over_6s=0` 只在 13/15 套成立，有 3 条超 6 秒，全部贴出：
+
+```
+bear            foot_1   19092 bytes  语音  6.30s + 尾垫 0.71s  <-- too long (有效语音)
+pumpkin_pillow  hand_1   19947 bytes  语音  6.12s + 尾垫 1.08s  <-- too long (有效语音)
+tree            foot_1   20107 bytes  语音  6.56s + 尾垫 0.84s  <-- too long (有效语音)
+```
+
+判定补充（避免误判严重性）：
+
+- **pumpkin_pillow/hand_1 6.12s 不算违约** —— `verify-packs.ps1:111` 对 `pumpkin_pillow` 专门放宽 `+$EchoTailSeconds=2.5`，该角色上限是 **8.5s**，6.12s 在限内。
+- **真的超 6.0s 上限的只有 bear/foot_1（6.30s）和 tree/foot_1（6.56s）**。两者共用同一把嗓子 `es_male_guillem_uranus_bigtts`（bear rate −6、tree rate −14），是音色本身语速偏慢 × foot_1 长句所致，不是服务端"翻倍"异常（脚本的 3.5×/8s 异常闸门没拦，说明仍在正常区间）。
+- 该超限**不会**让 veriy-packs 失败退出：`verify-packs.ps1` 里 `$tooLong` 只进报表展示，不进 `$problems`，`exit 1` 仅由 missing / 结构不合格 / 尾垫不足触发。所以这两条会在报表里显示 `LONG (foot_1)` 提示，但退出码仍是 0。
+- 我**没有**擅自重渲染这两条（重渲染会改变音频、且慢速音色重跑大概率仍超 6s，属于改已产出音频的动作）。如需处理，可单跑 `-OnlyKeys foot_1`（bear / tree 各一条），或走 `voices.json` 调 `speech_rate` —— 但 `voices.json` 是冻结的，需你点头。
+
+## 5. 一句话结论
+
+**西语 15 套 × 6 条 = 90 条新部位音频全部就位且可解码（16 kHz/60 ms 结构校验 90/90 通过，尾垫全部达标，老音频 150 条一字未动），唯一偏离是 bear/foot_1 与 tree/foot_1 两条有效语音超 6 秒闸门（6.30s / 6.56s，属非致命提示）。**
+
+补充说明：按你的要求**没有跑 `verify-packs.ps1` 做整体判定**（zh/en 在并行合成，必然报 MISSING）；我改为只对本语 90 条新 ogg 跑 `C:\AITOY\christmas-assets\check_ogg_structure.py`，结果 90/90 OK，未触碰 `zh\` / `en\`、未改 `lines.json` / `voices.json`、未打包、未跑 `-Install`、未碰 COM5 与 docker（仅按脚本原有逻辑只读查询了本机 Key）。
+
+关键文件路径：`C:\AITOY\doll-voice\<角色>\es\ogg\{hand_1,hand_2,foot_1,foot_2,head_1,head_2}.ogg`；原始日志 `C:\Users\26922\AppData\Local\Temp\es_synth\log_<角色>.txt`；基线/比对证据 `...\es_synth\baseline_before.csv`、`verify_es.ps1`、`structure_out.txt`。

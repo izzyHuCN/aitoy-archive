@@ -1,0 +1,30 @@
+BASE core-17 route=96ddf454 core=5bb3f075
+--- R1 成功 apply -> 人工 rollback ---
+CASE R1-ok base=core-17 setup=[FAKE_RECREATE upn=1 force=no FAKE_MOUNTS_SYNCED 3 upn=1 modes= ] pre_host=[5bb3f075 338cca5f 96ddf454] pre_cont=[5bb3f075 338cca5f 96ddf454]
+RUN R1-ok mode=apply fail='' rc=0
+R1a rc=0 want=0 ok=1 host=[5bb3f075 338cca5f a4d907e3] cont=[5bb3f075 338cca5f a4d907e3]
+RUN R1-ok mode=rollback fail='' rc=0
+R1b rc=0 want=0 rollback_ok=1 rollback_state=1 auto_lines=0 no_backup=0 restored=1 compose_back=yes host_back=yes cont_back=yes host=[5bb3f075 338cca5f 96ddf454] cont=[5bb3f075 338cca5f 96ddf454]
+R1c rb_tail=[ROLLBACK_BEGIN|RESTORED compose=C:/AITOY/_tmp/gate/final-deploy-test/run/R1-ok/opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-021554 hosts=C:/AITOY/_tmp/gate/final-deploy-test/run/R1-ok/state/bak/backup-20261016-021554|FAKE_RECREATE upn=3 force=yes|FAKE_MOUNTS_SYNCED 3 upn=3 modes=
+|ROLLBACK_STATE host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df|ROLLBACK_OK|]
+--- R2 两次成功 apply -> rollback（回滚基线是否被重置为已部署态） ---
+CASE R2-two-ok base=core-17 setup=[FAKE_RECREATE upn=1 force=no FAKE_MOUNTS_SYNCED 3 upn=1 modes= ] pre_host=[5bb3f075 338cca5f 96ddf454] pre_cont=[5bb3f075 338cca5f 96ddf454]
+RUN R2-two-ok mode=apply fail='' rc=0
+R2a rc=0 want=0 ok=1 pre_route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df bak1=C:/AITOY/_tmp/gate/final-deploy-test/run/R2-two-ok/state/bak/backup-20261016-021605 host=[5bb3f075 338cca5f a4d907e3] cont=[5bb3f075 338cca5f a4d907e3]
+RUN R2-two-ok mode=apply fail='' rc=0
+R2b rc=0 want=0 ok=1 pre_route_now=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef bak_changed=yes bak2=C:/AITOY/_tmp/gate/final-deploy-test/run/R2-two-ok/state/bak/backup-20261016-021612
+R2c bak2_files=[5bb3f075 338cca5f a4d907e3] host=[5bb3f075 338cca5f a4d907e3] cont=[5bb3f075 338cca5f a4d907e3]
+RUN R2-two-ok mode=rollback fail='' rc=0
+R2d rc=0 want=0 rollback_ok=1 state_diff=0 host=[5bb3f075 338cca5f a4d907e3] cont=[5bb3f075 338cca5f a4d907e3]
+--- R3 同一 STATE 再 rollback 一次（幂等） ---
+RUN R1-ok mode=rollback fail='' rc=0
+R3 rc=0 want=0 rollback_ok=1 host=[5bb3f075 338cca5f 96ddf454] cont=[5bb3f075 338cca5f 96ddf454]
+--- R4 无 STATE 文件 ---
+CASE R4-no-state base=core-17 setup=[FAKE_RECREATE upn=1 force=no FAKE_MOUNTS_SYNCED 3 upn=1 modes= ] pre_host=[5bb3f075 338cca5f 96ddf454] pre_cont=[5bb3f075 338cca5f 96ddf454]
+RUN R4-no-state mode=rollback fail='' rc=3
+R4 rc=3 want=3 no_backup=1 host=[5bb3f075 338cca5f 96ddf454] cont=[5bb3f075 338cca5f 96ddf454]
+--- R5 compose 备份被删 ---
+CASE R5-bak-gone base=core-17 setup=[FAKE_RECREATE upn=1 force=no FAKE_MOUNTS_SYNCED 3 upn=1 modes= ] pre_host=[5bb3f075 338cca5f 96ddf454] pre_cont=[5bb3f075 338cca5f 96ddf454]
+RUN R5-bak-gone mode=apply fail='' rc=0
+RUN R5-bak-gone mode=rollback fail='' rc=3
+R5 rc=3 want=3 restore_failed=1 no_compose_backup=1 host=[5bb3f075 338cca5f a4d907e3] cont=[5bb3f075 338cca5f a4d907e3]

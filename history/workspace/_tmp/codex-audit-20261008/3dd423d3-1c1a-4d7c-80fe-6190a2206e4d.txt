@@ -1,0 +1,46 @@
+user: 你是只读调查员。工作区 C:\AITOY。严禁任何写操作（不建/改/删文件、不构建、不联网、不跑 git 写命令），只用 read / grep / glob / 只读 PowerShell。不要调用 skill 工具。
+
+任务：完整通读以下 3 个文件（逐行读完，不要只读开头），然后输出紧凑报告。
+1. C:\AITOY\app\00_交接文档_App.md
+2. C:\AITOY\app\01_需求与设计.md
+3. C:\AITOY\app\02_接口清单.md
+
+输出格式（中文，硬上限 900 字，不要客套）：
+对每个文件给：
+- 行数 + 一句话定位（它是什么、给谁看）
+- 章节骨架：列出一级/二级标题（带行号，形如 `§3 状态机 L120`）
+- 关键事实 5-8 条：具体数字/口径/协议常量/验收判据/接口编号，每条必须带 `文件:行号` 证据，原文关键短语可短引
+- 明显的"待确认""未核实""TBD""矛盾"标记，带行号
+
+特别注意并明确回答：
+- 00 里"验收判据（7 步链路）"具体是哪 7 步？
+- 02 里接口编号体系是什么（A1/B2/C2/N1/D1…），各段分别是哪些接口、哪些标注"必须新增/未实现"？
+- 01 里 §4 BLE 状态机有哪几个状态、失败态有几种？
+- 三份文档之间有没有互相矛盾之处（例如 D1 总入口、会话轮数、短码规则）？
+
+禁止推测：读不到就写"未读/不存在"。所有结论必须可回溯到行号。
+Your parent agent id is "09a533bf-74dc-4f18-81bb-2692b5de2b7e". Before you finish, send your result to that agent with send_message({ agent_id: "09a533bf-74dc-4f18-81bb-2692b5de2b7e", message: "<self-contained result>" }). The parent shares your workspace but does not automatically receive your transcript, tool output, or reasoning. Send earlier messages as well when a finding changes what the parent should do next; sending a message does not end your turn.
+
+assistant: I'll read all three files completely.
+
+assistant: **00_交接文档_App.md｜286 行**｜给接手 App 的新会话/开发者：三侧分工、红线、验收。
+骨架 §0 L10 · §1 L24 · §2 L44 · §3 分工 L79(App L83/云端 L97/固件 L114) · §4 决策 L131(4.1 L133/4.2 L137/4.3 L143/4.4 L148/4.5 L156) · §5 验收 L165 · §6 三红线 L193(1 L197/2 L203/3 L209) · §7 地址 L219 · §8 范围外 L239 · §9 地图 L254 · §10 L283
+事实：版号 v0.1/2026-09-28、口径优先级 L5｜26 型号全在玩偶线/SKU30/agent90/狗型号 0 L57-60｜测试板 MAC d0:cf:13:31:64:4c L72｜红线 chat_history_conf=0 且 0 行 L103、无 BLE/二维码/mDNS L204、AI-ROBOT-DOG 缺失+动作码 0x00~0x0B L210｜上线卡口 P0 明文 HTTP、/config/** 匿名最严重 L111｜记忆 800 字块/taboo 置顶/Top5/摘要≤100 字 L152｜IP 192.168.0.104 写死两处 CONFIG_OTA_URL+sys_params 106/107 L229-230
+待确认 L29/L101/L153(20轮vs10轮)/L159-161/L248
+
+**01_需求与设计.md｜287 行**｜写页面前读：逐页元素+三态+BLE 状态机。
+骨架 §1 L8 · §2 页面 L31(2.1-2.7=L35/46/58/70/82/94/105) · §3 时序 L117(配网 L121/热路径 L151/解绑 L164) · §4 状态机 L179(4.1 L181/4.2 L201/4.3 L225/4.4 L231/4.5 L246) · §5 导航 L259 · §6 L279
+事实：7 页三态必做 L33｜主按钮≥52dp、≤6 字 L17；一屏说明≤30 字 L18；三色 L19；字号≥16sp、点击≥48dp L27｜启动 0.5s 判 token L41｜向导 4 步、短码=MAC 后 4 位("星优境鸿玩偶 · A1B2") L63、90s 倒计时 L64、10s 无果 L65｜ESP32-S3 仅 2.4G L68/239；Android12+ BLUETOOTH_SCAN(neverForLocation) L235｜设备念 6 位码、无按 MAC 查码接口 L227；新增 N1/N2/N3+已有 C2 L228｜层级≤3 层、无底部 Tab L274-275
+待确认 L44/L68/L76/L80/L92/L103/L113/L175
+
+**02_接口清单.md｜755 行**｜调云端前读：能用/新增/上线安全；两档标尺 ✅已确认/⚠️报文待核 L6-9。
+骨架 §0 L15(0.1 L17/0.2 L28/0.3 L36/0.4 L48) · §1 已存在 30 L70(账号 8 L75/智能体 9 L118/设备 8 L151/历史 4 L181/OTA 1 L194) · §2 新增 10 L229(N1 L233 N2 L279 N3 L320 N4 L351 N5 L392 N6 L441 N7 L461 N8 L484 N9 L510 N10 L530) · §3 联调 L545 · §4 安全 L664(4.1 L666…4.8 检查单 L727) · 附录 L742
+事实：只连 8002(/xiaozhi) L21、8003 禁 L23、白名单 L43、包体 {code,msg,data}=0/400/401-403/500 L53-61、无 token→1000 关闭 L65｜30=8+9+8+4+1 L72｜activation.code 6 位、timeout_ms 300000 L212-216｜N2 限流 60s/次·用户≤10/h·IP≤10/min·连败 5 次作废 L306-312｜N3 幂等、重复绑定 409/1003 L344-347｜N5 800 字/摘要 100 字/白名单/触发 60s 静默·告别词·20 轮·断连 L407-410｜清缓存 server:config·sys:params·model:data:* L376/L588
+待核：code 未实测 L63；A1 L96、A3 L115、B6 L127、B8 L129、C1 L155、C4 L158；B5 大概率为空 L149
+
+**专项**
+① 七步 L169-177：1 登录(冷启动仍登录态)；2 首页 2 产品线 26 型号(与 products.json 逐项一致)；3 BLE 发现配网(只自家设备、设备真上线)；4 绑定(ai_device 有该 MAC+正确 agent，换绑定=换人设)；5 对话(voice pack 16/16)；6 App 看到该轮(时间角色正确、可刷新)；7 重启仍在(证明云端存)。
+② 编号：A 账号 A1-A8 L79-86；B 智能体 B1-B9 L122-130；C 设备 C1-C8 L155-162；D 历史 D1-D4 L185-188；E OTA E1 L198；N 新增 N1-N10 L233-530。必须新增 6 接口=N1/N2/N3/N5/N6+N4 可选 `PUT /agent/{id}/chat-history-conf` L382-387；4 配置=N4 开关/N7 设备 token/N8 HTTPS/N9 /config 收口，另 N10 密钥 L751。P0=N1 N2 N4 N7 N8 N9，P1=N3 N5 N10，P2=N6 L753-755。实测未实现：记忆无服务 L398-400、conf=0 L357、auth.enabled=false L467、/config 匿名 L512。
+③ 01 §4：9 个正常态+failed = idle/preflight/scanning/connecting/connected/provisioning/device_online/binding/bound/failed(reason) L185-194；具名失败 5 种 no_bt|no_perm L204、conn_fail L207、bad_wifi_pwd L213、device_offline L215、bind_timeout L220；§4.4 另列 10 类场景 L235-244。
+④ 矛盾：a) 参考路径 00 L151 `ai-plush-toy\cloud\app\` vs 02 L406 `cloud\app\memory.py`；b) 轮数 00 L153 标待确认 vs 02 L410 定 20 轮；c) 00 L112 白名单少 5 条（02 L43）；d) 02 L229/L749-751 计数含糊（N4 是开关却入"接口 6"、N10 未进"配置 4"）；e) D1 仅 02 L185 列为已存在总入口，00 L102/01 无独立编号，02 L360 又言其返回空——无正面冲突、口径分散；短码规则仅 01 L63 出现(MAC 后 4 位)，00/02 无描述，三份内不冲突。
+外注：同目录 app/CLAUDE.md（2026-10-05）与这三份 v0.1 不一致（D1 上游不存在、28 型号、红线 3 已解除），不在本次三文件范围。

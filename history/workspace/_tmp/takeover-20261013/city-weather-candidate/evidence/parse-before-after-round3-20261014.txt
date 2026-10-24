@@ -1,0 +1,39 @@
+=== 修复前（左） patches/aitoy_city_weather.py.PREV-R4（= 线上部署版 13fae9c1…）===
+会下雨吗                   -> city=None period=days days=3 rain=True unsupported=True unknown=会下雨吗
+会下雨吗？                  -> city=None period=days days=3 rain=True unsupported=True unknown=会下雨吗
+下雨吗                    -> None
+外面下雨了吗                 -> None
+会不会下雨                  -> city=None period=days days=3 rain=True unsupported=True unknown=会不
+下不下雨                   -> city=None period=days days=3 rain=True unsupported=True unknown=下不
+下雨天听什么歌                -> None
+如果下雨我就不去了              -> None
+明天会下雨吗                 -> city=None period=days days=3 rain=True unsupported=False unknown=None
+广州明天会下雨吗？              -> city=广州 period=days days=3 rain=True unsupported=False unknown=None
+广州明日会下雨吗               -> city=None period=days days=3 rain=True unsupported=True unknown=广州明日
+广州后日会下雨吗               -> city=None period=days days=3 rain=True unsupported=True unknown=广州后日
+今日会下雨吗                 -> city=None period=days days=3 rain=True unsupported=True unknown=今日
+广州最近三天会下雨吗             -> city=广州 period=days days=3 rain=True unsupported=False unknown=None
+深圳明天会下雨吗               -> city=None period=days days=3 rain=True unsupported=True unknown=深圳
+广州塔天气怎么样               -> city=None period=current days=None rain=False unsupported=True unknown=广州塔
+下雪吗                    -> None
+几度                     -> city=None period=current days=None rain=False unsupported=True unknown=几度
+
+=== 修复后（右） patches/aitoy_city_weather.py（现行）===
+会下雨吗                   -> city=None period=days days=3 rain=True unsupported=False unknown=None
+会下雨吗？                  -> city=None period=days days=3 rain=True unsupported=False unknown=None
+下雨吗                    -> city=None period=days days=3 rain=True unsupported=False unknown=None
+外面下雨了吗                 -> city=None period=days days=3 rain=True unsupported=False unknown=None
+会不会下雨                  -> city=None period=days days=3 rain=True unsupported=False unknown=None
+下不下雨                   -> city=None period=days days=3 rain=True unsupported=False unknown=None
+下雨天听什么歌                -> None
+如果下雨我就不去了              -> None
+明天会下雨吗                 -> city=None period=tomorrow days=None rain=True unsupported=False unknown=None
+广州明天会下雨吗？              -> city=广州 period=tomorrow days=None rain=True unsupported=False unknown=None
+广州明日会下雨吗               -> city=广州 period=tomorrow days=None rain=True unsupported=False unknown=None
+广州后日会下雨吗               -> city=广州 period=day2 days=None rain=True unsupported=False unknown=None
+今日会下雨吗                 -> city=None period=today days=None rain=True unsupported=False unknown=None
+广州最近三天会下雨吗             -> city=广州 period=days days=3 rain=True unsupported=False unknown=None
+深圳明天会下雨吗               -> city=None period=tomorrow days=None rain=True unsupported=True unknown=深圳
+广州塔天气怎么样               -> city=None period=current days=None rain=False unsupported=True unknown=广州塔
+下雪吗                    -> city=None period=days days=3 rain=True unsupported=False unknown=None
+几度                     -> None

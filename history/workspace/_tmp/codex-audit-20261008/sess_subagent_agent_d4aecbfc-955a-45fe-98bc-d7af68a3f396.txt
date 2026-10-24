@@ -1,0 +1,158 @@
+user: 你是只读勘察代理（Windows + Git Bash）。在 C:\AITOY。任务：**摸清"菜单第 15/16 项 + 档位体系"的现状**，为"按产品定制触摸映射"做准备。只读、不改文件、不烧录、不碰串口。**输出 ≤130 行**，短句 + 文件:行。
+
+## 要回答
+1. **档位体系**：`C:\AITOY\tools\touch-levels.txt` 的**格式与当前所有档**（逐行列出）；**谁在读它**（列出所有消费者：菜单、`build-test-sens.bat`、`check-touch-levels.ps1`、`batch-flash.ps1`、`touch-test-verify.ps1`、读数固件…）；`C:\AITOY\_tmp\touch-level.txt` 的字段有哪些
+2. **菜单第 15 项**：完整流程（选档 → 生成 sdkconfig？→ 编 → 烧固件 → 烧包 → 绑 agent → 身份卡），涉及哪些 .bat/.ps1、哪些行；**"自定义阈值"（4 号）是怎么生成 sdkconfig 的**（复制哪份、改哪几行）
+3. **菜单第 16 项**：`tools\touch-test-verify.ps1` 的判据清单（A0~A6 + A1d）各自查什么日志串；验收记录写到哪、字段有哪些
+4. **触摸映射的现状**：`ESP_SPOT_TOUCH_TEST_MAPPING` 现在把哪几个 pad 映射到哪几个 clip 前缀（文件:行）；**要改成"每个 pad 可任意指定功能（hand/foot/belly/head/nose/hat/neck…）"需要动哪些地方**（Kconfig / config.h / esp_spot_board_push.cc 的回调与注册 / `PlayRotating` 条数）
+5. **`PlayRotating` 与缺片行为**：`doll_voice.cc` 里它的实现与"包内没有该 clip 时"的表现（文件:行 + 日志串）
+6. **batch-flash 计划表**：`C:\AITOY\批量烧录计划.csv` 的列与现有行；`tools\batch-flash.ps1` 怎么把"固件类型"映射到具体 build 目录/sdkconfig（是否已支持 `测试灵敏度v1b`）
+
+## 汇报
+- 一句话结论
+- 1~6 逐条作答（短句 + 文件:行）
+- 最后一节：**"按产品定制 4 个 pad 的映射"最小改动清单**（每条注明改哪个文件、加什么、风险）
+
+## 硬约束
+只读；不编造，没有的写"没有"。
+
+assistant: I'll start by exploring the key files mentioned in the task.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: <task-notification>
+<task-id>exec_3cc9d7c0-4324-4505-bdfd-f80db743e98b</task-id>
+<tool-use-id>call_01_r0ZDlhFpNFxYHb2O8XXg4565</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_d4aecbfc-955a-45fe-98bc-d7af68a3f396\call_01_r0ZDlhFpNFxYHb2O8XXg4565-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Find TEST_MAPPING consumers" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: ## 一句话结论
+档位体系是"单一真源 `tools\touch-levels.txt` + 6 个正式档 + 4 号自定义档"，菜单 15/16 已经把它跑通到验收记录；**触摸映射目前是"一个全局 bool 开关 `ESP_SPOT_TOUCH_TEST_MAPPING`，只把 IO13/IO14 两 pad 换成 hand_/foot_ 两个固定前缀"**，不存在"按 pad 指定功能"或"按产品定制映射"的任何机制，且 A1b/A3a~e 判据把 hand/foot 写死。
+
+---
+
+## 1. 档位体系
+
+**格式**：UTF-8 + CRLF，`|` 分隔 8 字段，`#`/空行为注释。字段（`tools\touch-levels.txt:76` 表头）：
+`menuid|tag|threshold|threshold_text|sens_level|builddir|sdkconfig|title`（注释 1–75、83–133；数据仅 77–82 共 6 行）。
+
+**当前所有档（逐行，均为原文缩写）**：
+| 行 | menuid | tag | threshold | txt | sens | builddir | sdkconfig |
+|---|---|---|---|---|---|---|---|
+| 77 | 1 | v1 | 0.050 | 0.05 | 7 | build-test-v1 | sdkconfig.console-test-v1 |
+| 78 | 2 | v2 | 0.035 | 0.035 | 5 | build-test-v2 | sdkconfig.console-test-v2 |
+| 79 | 3 | v2s | 0.020 | 0.02 | 6 | build-test-v2s | sdkconfig.console-test-v2s |
+| 80 | 5 | base | 0.060 | 0.06 | 0 | build-test-v0 | sdkconfig.console-test-v0 |
+| 81 | 6 | loud | 0.050 | 0.05 | 1 | build-test-loud | sdkconfig.console-test-loud |
+| 82 | 7 | v1b（定稿/默认） | 0.050 | 0.05 | 9 | build-test-v1b | sdkconfig.console-test-v1b |
+
+菜单 4 号 = 自定义（表里**故意不占号**，`touch-levels.txt:120-128`）；构建档 2/3/4（build-test-s2/s3/s4）故意不进表（`touch-levels.txt:118-120`）。
+
+**消费者（读过真源）**：
+- `ESP-Spot测试菜单.bat:671`（:level_row，`findstr /r "^[0-9]"`）、`:753`（第 15 项打印）、`:887`（第 14 项打印）、`:403`（提示）
+- `tools\check-touch-levels.ps1:41`（真源路径）+ `:204-205`（检查菜单确实引用真源）
+- `tools\touch-test-verify.ps1:67`（`-LevelTable` 默认值）、`:243`（失败提示）
+- **只提注释、不读**：`tools\batch-flash.ps1:93`、`esp-spot\example\simple_touch\main\main.c:24-25`、`build-test-sens.bat:24/49/85`（tag 由 argv 传，靠 checker 对账）
+- 读数固件把 6 个候选阈值**硬编码**在 `simple_touch\main\main.c:73`（0.060/0.050/0.035/0.015/0.008/0.020），checker 条目 4 保证包含表内每个阈值
+
+**`_tmp\touch-level.txt` 字段**（写：菜单 `:level_pick` 773–787 / `:level_custom_ok` 832–846；读：菜单 `:level_load` 688–716）：
+`sel, tag, threshold, threshold_text, sens_level, builddir, sdkconfig, title, volume, volume_pin, burner, when`；自定义档多一行 `threshold_milli=`（`:843`）。
+其他读者：`tools\touch-test-verify.ps1:66`、`tools\check-touch-levels.ps1:221`、`build-test-sens.bat:280-286`（custom 档读 `threshold_milli`/`threshold`）。
+
+---
+
+## 2. 菜单第 15 项
+
+入口 `ESP-Spot测试菜单.bat:143` → `:shell_test`(385) 说明页 → (`:touch_verify` 是 16 项) → `:level_pick`(741) → `:run_shell_test`(981)。
+流程与行号：
+1. **选档** `:level_pick`(741)：打印真源表(753)、`set /p LVSEL`(757)、回车默认 7=v1b(757-759)、表外编号退回 7(762-770)、`call :level_volume`(772-773，从该档 sdkconfig 读 `CONFIG_ESP_SPOT_OUTPUT_VOLUME`/`_PIN`，:717-739)、写 `_tmp\touch-level.txt`(774-787)。
+2. **自定义（4 号）** `:level_custom`(791)：底子 **`sdkconfig.console-test-v1b`**(749-750 `CUSTOMBASE`/`CUSTOMSDK`)；填数(800)；PS 校验小数 0.005~0.060，失败回选档(804-817)；**生成**在 `:821` 一行 PS：逐行复制 v1b，**只改两行** — `CONFIG_ESP_SPOT_TOUCH_THRESHOLD_MILLI=<用户数×1000>` 与 `CONFIG_ESP_SPOT_TOUCH_SENS_LEVEL=8`（缺 MILLI 行则追加），写 UTF-8 无 BOM 到 `sdkconfig.console-test-custom`；`SENS_LEVEL=8` 是自定义档专用标号。
+3. **编+烧固件** `:1008` `build-test-sens.bat !LVTAG! flash !AITOY_PORT!`（前置保护闸 `:gate_protected_mac`(600)，保护 MAC `d0:cf:13:31:64:4c`(601)）。
+4. **烧包 + 绑 agent** `:1014` `flash-assets.bat santa zh`（脚本内把云端绑定切 `ag_santa_zh`）。
+5. **身份卡** `:1021` `tools\doll-identity.ps1 -DollRole santa -DollLang zh`；末尾打印"期望开机日志"与手摸顺序(1026-1034)。
+
+---
+
+## 3. 菜单第 16 项（`tools\touch-test-verify.ps1`）
+
+入口 `:touch_verify`(447) → `:run_touch_verify`(1090) → 脚本。14 条判据（脚本头 12–43 行声明）：
+- **A0** 云端绑定：SQL 只读回读 `ai_agent`/`ai_device`（`:277-323`）
+- **A1a** `voice pack: N/M clips present` 且 `N=M>0` + `voice pack: N bgm track` ≥3（`:351-360`）
+- **A1b** 开机日志同时有 `TOUCH TEST MAPPING` 与 `touch pads ready (test mapping)`；若见 `touch pads ready: nose=` 判"生产映射"（`:364-374`）
+- **A1c** `CustomWakeWord` 回查 voices.json + `OTA server in use`（`:378-400`）
+- **A1d** 按**数值**比阈值：期望取 `_tmp\touch-level.txt` 的 `threshold`，实测取 `touch sensitivity: threshold=` 同行末尾数值，容差 0.001（`:403-429`）
+- **A2** `Wake word detected` + `play wake.ogg (N bytes)` + 方案B 静音窗（`:545-555`）
+- **A3a** `touch: hand 1/2` + `play hand_1.ogg (N bytes)`/`hand_2.ogg`（`:577`）
+- **A3b** `touch: foot 1/2` + `play foot_1/2.ogg`（`:578`）
+- **A3c/A3d** `touch: nose_1.ogg` / `touch: nose_long.ogg`（`:579-580`）
+- **A3e** `touch: hat_1.ogg`（`:581`）
+- **A3f** `touch: bgm pad` + `bgm bgm_N.ogg requested` + `track N/M` 不连续同曲（`:583-598`）
+- **A4** `IMU push detected, direction=` → 上行唤醒 → `play wake.ogg`（`:609-615`）
+- **A5** 串口 `>> ASR`/`<< 回复` + docker `[aitoy] 同源后期已装配 voice=`（`:635-641`）
+- **A6** 反向项：本地台词不得逐字出现在云端 ASR（`:664-668`）
+
+**验收记录**：`C:\AITOY\christmas-assets\touch-test-verify-<时间戳>.md`（`OutDir` 默认 `:81`，`reportPath :270`；同目录另有 `.boot.log/.action.log/.docker.log`）。
+字段（`:699-770`）：时间、槽位(santa·zh)、串口+设备 MAC、MAC 来源、固件档位(tag/阈值/sens/产物)、A1d 期望/实测/档位名、`milli=`、`motion desense` 原文、播放音量期望+实测（pin 与真源说明）、档位来源、固件说明、动作窗口、汇总 PASS/FAIL/未观察到；正文四节：结论总表 / 逐条证据（原始日志行）/ 原始日志路径 / 验收动作表。
+
+---
+
+## 4. 触摸映射现状 + 改造点
+
+**现在（只有一个全局 bool）**：
+- `main\Kconfig.projbuild:34` `ESP_SPOT_TOUCH_TEST_MAPPING`（bool，默认 n，帮助文字写死 hand/foot）
+- `main\boards\esp-spot\config.h:129-133` 把 Kconfig 折成 `ESP_SPOT_TOUCH_TEST_MAPPING` 0/1；pad 通道 `:93-96`（nose=IO3、hat=IO9、belly=IO13、neck=IO14），第 5 pad `:110` = `CONFIG_ESP_SPOT_BGM_TOUCH_CHANNEL`（=7）
+- 回调 `main\boards\esp-spot\esp_spot_board_push.cc:498-575`；测试回调 `OnHandTouch:536`、`OnFootTouch:549`（`:531 #if ... :559 #endif`）
+- 注册 `:655-667`：`#if ESP_SPOT_TOUCH_TEST_MAPPING` → IO13=OnHandTouch / IO14=OnFootTouch；`#else` → IO13=OnBellyTouch / IO14=OnNeckTouch
+- 日志 `:669` `TOUCH TEST MAPPING (belly pad IO%d -> hand_1/hand_2, neck pad IO%d -> foot_1/foot_2)`、`:671` `touch pads ready (test mapping): nose=IO%d hand=IO%d foot=IO%d hat=IO%d bgm=IO%d`（4 行分支 `:683/:687`）
+- **映射表**：IO13→`hand_`×2、IO14→`foot_`×2、IO3→`nose_1.ogg`/长按 `nose_long.ogg`、IO9→`hat_1.ogg`、IO7→随机 `bgm_1..3.ogg`；生产＝IO13→`belly_`×4(`:523`)、IO14→`neck_1.ogg`(`:526`)
+
+**要"每 pad 任意指定功能"必须动的地方**：
+1. `main\Kconfig.projbuild:34`：bool → 每 pad 一个 choice/int（belly/neck 两个 pad 至少要先变成"功能枚举"）；Kconfig 新符号**不会自动补进已有 sdkconfig**（坑见 `config.h:100-107`），必须配 `#error` 守卫，否则静默退回。
+2. `main\boards\esp-spot\config.h:129-133`：把单一开关换成"pad→(前缀,条数,日志名)"的常量表。
+3. `esp_spot_board_push.cc:536-559` 两个回调 → 变成一个参数化的 `OnPadTouch`；`:655-667` 注册改为读表；`:669-687` 日志必须打出**真实映射**（第 16 项 A1b 在 grep 这两行）。
+4. `PlayRotating` 条数：`:523`=4(belly)、`:546`=2(hand)、`:557`=2(foot)；条数必须等于**该产品包内实际存在的片**（包里有 `head_1/head_2` 却没有 pad：`doll-voice\make-delivery-audio.ps1:302`）。
+5. 包侧无需改（santa/zh 已有 16 片：`doll-voice\santa\zh\lines.json` 键 = boot, wake, nose_1, nose_long, hat_1, belly_1..4, neck_1, hand_1/2, foot_1/2, head_1/2；`make-pack-tts.ps1` 支持 `-OnlyKeys` 加新部位）。
+6. 验收/文档写死 hand/foot：`tools\touch-test-verify.ps1:577-581`（A3a-e 名字+日志串）、`:364-374`（A1b）、`:750-751`（动作表）、`ESP-Spot测试菜单.bat:1026-1027`、`tools\batch-flash.ps1:86-89` 的"测试触摸"描述 —— 不参数化则换映射后 A1b/A3 必 FAIL。
+
+---
+
+## 5. `PlayRotating` 与缺片行为
+
+- 实现 `main\doll_voice.cc:250-258`：`slot=((index%count)+count)%count` → `snprintf("%s%d.ogg", prefix, slot+1)` → `Play()`。声明 `doll_voice.h:41`。
+- `Play`→`PlayTouchClip`（`doll_voice.cc:215-232`）：先 `Available(name)`（`:236-240`，查 Assets）；**缺片**→ `ESP_LOGW(TAG, "clip %s is not in this doll's voice pack", ...)`（`:217`）并返回 false —— **这一次触摸就是静音，不会退到别的片、也不会报错重试**。
+- 另一处同串日志在真正播放路径 `DoPlay`（`:153`）。
+- 计数器是回调内 `static int tap_count`（`esp_spot_board_push.cc:517/541/552`），每次开机归零，日志 `touch: belly/hand/foot N`（`:519/543/555`）。
+- 包完整性另有一行 `voice pack: %d/%d clips present`（`doll_voice.cc:335`），A1a 用它。
+
+---
+
+## 6. batch-flash 计划表
+
+- `C:\AITOY\批量烧录计划.csv`：注释 1–40 行；**列头在 41 行**：`板子MAC,角色slug,语言,固件类型,备注`；数据只有 2 行 —— 42 `d0:cf:13:31:64:48,santa,zh,测试触摸,首块新板`、43 `d0:cf:13:31:64:4c,santa,zh,生产中文,【受保护·勿动】插回来继续测用`。
+- `tools\batch-flash.ps1`：`$FwMap` 在 `:77-135`，把"固件类型"映射为 `Bat + Args + Bin + LangCode`（**它自己不解 sdkconfig**，tag 交给 `build-test-sens.bat` 解）；`FwMap[$row.FwType]` 用在 `:468`。
+  - `"测试触摸"`:86 → `build-test.bat flash`，bin `build-test\xiaozhi.bin`（该 bat 用 `sdkconfig.console-test`、`BUILDDIR=build-test`，`build-test.bat:39-40`）
+  - **`"测试灵敏度v1b"` 已支持**：`:100-103` → `build-test-sens.bat v1b flash`、`build-test-v1b\xiaozhi.bin`、LangCode=cn
+  - 其余 v1/base/v2/v2s/2/3/4 在 `:104-135`；`build-test-sens.bat` 内 tag→`DIR`/`SDKCONF` 见 `:135-136`(v1b)、`:161`(v1)、`:193`(loud)、`:213/:231/:249`(s2/s3/s4)、`:273`(custom)、`:311/:329/:347`(v2/v2s/v0)
+  - 校验：`:454` 类型白名单、`:472` 固件语言 vs 包语言、`:476` 测试档必须 zh；`FwMap` 里**不提供自定义阈值**（`:95-99` 注释：要用菜单第 15 项 4 号）
+- 台账 CSV 列：`时间,板子MAC,角色,语言,固件类型,固件结果,资源包结果,绑定结果,备注`（`:261`）。
+
+---
+
+## 按产品定制 4 个 pad 的映射 —— 最小改动清单
+
+1. **`main\Kconfig.projbuild:34`** 旁新增"每 pad 功能"选项（`ESP_SPOT_PAD_BELLY_FUNC` / `..._NECK_FUNC`，int 枚举 hand/foot/belly/head/nose/…；或保留 bool 再加二级 choice）。风险：新符号不进老 sdkconfig → 静默 0（`config.h:100-107` 记录过同类事故），必须 `#error` 守卫。
+2. **`main\boards\esp-spot\config.h:129-133`** 把 `ESP_SPOT_TOUCH_TEST_MAPPING` 折成一个 `constexpr PadMap{kChannel, kPrefix, kCount, kLogName}` 表 + 兜底 `#error`。风险：生产 4 份 sdkconfig 没有新符号 → fallback 必须等于今天的 belly/neck 行为。
+3. **`esp_spot_board_push.cc:536-559 → 参数化回调`**：一个 `OnPadTouch`（prefix/count/日志名从表取，static 计数器按 pad 索引）；注册改 `:655-667`；日志 `:669-687` 改成打真实映射表（否则 16 项 A1b 永久 FAIL）。风险：`add_pad` 的 lambda 捕获表元素要注意生命周期（表须 static）。
+4. **`PlayRotating` 条数**（`:523/546/557`）：条数 = 包内实际片数（belly 4 / neck 1 / hand 2 / foot 2 / head 2）；条数大于包内实有 → 隔次静音，只打 `clip ... not in this doll's voice pack`（`doll_voice.cc:217`）。风险：低（纯常量），但错配不易察觉。
+5. **如果功能名超出已有 8 个前缀**（nose/hat/neck/belly/hand/foot/head/bgm）：要同时改 `doll-voice\make-pack-tts.ps1` 的键清单、`lines.json`、`doll-voice\make-delivery-audio.ps1:31-33` `$CLIP_ORDER`。风险：改台词键 = 需重渲染音频（约 20 分钟/套）。
+6. **验收侧（不改就必红）**：`tools\touch-test-verify.ps1:577-581`（A3a-e 期望串）、`:364-374`（A1b 两行）、`:750-751`（动作表）、`ESP-Spot测试菜单.bat:1026-1027` 的期望日志与摸点说明 → 建议从同一份"产品映射表"（可放 `tools\touch-map-<产品>.txt`，格式仿 `touch-levels.txt`）读，而不是再抄一遍。
+7. **烧录/计划表侧**：`tools\batch-flash.ps1:86-89` 的"测试触摸"描述与 `批量烧录计划.csv` 的"固件类型"取值——若按产品新增固件类型，要加进 `$FwMap:77-135` 与白名单提示 `:454`。风险：漏加 = 计划表那一行直接报"不认"（会拦住，不会烧错）。
+8. **不需要动**：`tools\check-touch-levels.ps1`（只查档位/阈值/音量/读数固件，不查映射）、`doll_voice.cc:250`（`PlayRotating` 本身是通用的，只吃 prefix+count）。
+
+**没有的东西（不编造）**：不存在"按产品存映射"的文件或字段；`_tmp\touch-level.txt`、`touch-levels.txt`、计划表 CSV 都没有任何 pad/功能列；固件里没有"运行时切映射"的接口（全部编译期 `#if`）。

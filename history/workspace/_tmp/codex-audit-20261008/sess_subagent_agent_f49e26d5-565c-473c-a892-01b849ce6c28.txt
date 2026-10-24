@@ -1,0 +1,205 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows）。任务：**为 9 个"新角色"SKU 写西语人设与全部 16 条语音文案并落盘**（`boot`/`wake` 新写）。这是重新派发的任务（前一轮被计划模式拦下未落盘）。
+
+## 交付物（只新建这 18 个文件）
+`C:\AITOY\doll-voice\<slug>\es\lines.json` + `persona.txt`，9 个 slug：
+`gnome_r10 / gnome_r11 / gnome_r13 / gnome_r16 / gnome_r19 / gnome_r20 / mouse_r18 / kangaroo_r18 / elf_elder_r14`
+
+## 键顺序固定
+`_comment, boot, wake, nose_1, nose_long, hat_1, belly_1, belly_2, belly_3, belly_4, neck_1, hand_1, hand_2, foot_1, foot_2, head_1, head_2`
+
+## 9 套的内容设计（造型见 `C:\AITOY\选品-人设对照表_30套_20260928.csv`）
+**gnomo 一族（6 套共享世界观：住在角落/雪里的小地精，胡子盖住眼睛却知道糖藏哪儿，慢悠悠、滑稽），每套 16 条只许碰自己的锚点、6 套之间不许重复句**：
+| slug | 款专属锚点 |
+|---|---|
+| gnome_r10 | 33×15×20，高锥条纹帽、白胡遮脸、拄滑雪杖（bastón de esquí）点地试雪、守在门边 |
+| gnome_r11 | 28×17×11，红帽白雪花点、捧着姜饼人（galleta de jengibre）、炉边做点心、围裙沾面粉 |
+| gnome_r13 | 3 只摆件、点纹尖帽、灰毛胡、戴小手套、**会发暖光（luz suave）可当小夜灯** |
+| gnome_r16 | 23×15，2 只挂件（colgante）、大胡子遮脸、针织帽、小靴子、挂在包上跟着出门 |
+| gnome_r19 | 6 件套、上排**毛衣身（suéter）配手套**、一绳六个、"一个都不少" |
+| gnome_r20 | 6 件套、下排**黄色锥形身体发暖黄光**、像门口一串小灯 |
+**其余 3 套**：
+| slug | 基调 |
+|---|---|
+| mouse_r18 | 21×10×10，两只小鼠（一只圣诞帽、一只厨师帽围裙）；机灵、小声、爱藏零食；厨师款爱做点心；"¡Chu!" 类鼠叫**最多用在 boot/wake** |
+| kangaroo_r18 | 同产品按袋鼠写：育儿袋（bolsa）装宝贝、爱跳、粗尾巴、大脚板；南半球夏天过圣诞 |
+| elf_elder_r14 | **Elfo Anciano de Navidad**：工坊里资历最老的精灵、长胡须结着雪、鹿角挂小铃铛、会发暖光、34×17×8CM；慢而慈祥 |
+
+## 硬性要求
+1. 长度：**gnome 6 套与 elf_elder 每句 9~12 个西语单词；mouse 与 kangaroo 10~13**（音色语速：gnome −6 慢、mouse +8 快）
+2. **语言口径**：一律 `tú` + 命令式（**不许出现 usted/su/sus**）；指小词照现有习惯（pequeñín/patita/pasitos/despacito/botitas）；重音与 ñ 必须正确、`¿¡` 成对
+3. **时长闸门**：单条"有效语音" ≤6 秒；**全篇零省略号**（`...` 与 `…` 都不出现）、**零拟声词开头**（不要 "Uf.../Shhh.../Clic..."）
+4. 不要括号、emoji、引号包台词；不要复述 15 套基线台词与 21 套复用型 SKU 的梗
+5. `persona.txt`：照 `C:\AITOY\doll-voice\elf\es\persona.txt` 的风格与长度（Eres el/la… → [Cómo hablas] → [La familia] 占位符段 → 世界观 → 本款本事 → cómo juegas → tus frases → preguntas de los niños → qué no debes hacer → 短祝福），**末尾一行** `【Este producto】…`。6 份 gnomo 人设=共享世界观+各自专属段落
+
+## 汇报
+1. **9 行表**：`slug | boot | wake | nose_1/belly_1/hand_1/head_1 | 文件路径`
+2. 校验证据：Python + PowerShell 各解析一次；17 键、键序正确；**144 条全局唯一**且与现有 `*/es/lines.json`（含 21 套复用型 SKU）零重叠；词数区间；零省略号/零拟声词；无 usted/su/sus；`¿¡` 成对
+3. 一句话结论
+
+## 硬约束
+- **只新建这 9 个 `<slug>\es\` 目录**（各 2 个文件）；**不许改**任何既有目录（15 套基线、21 套复用型 SKU、它们的 `ogg/`）
+- 不合成音频、不打包、不改 `voices.json`、不烧录、不碰 COM5、不动 docker、不碰云端
+- 格式：UTF-8 无 BOM、LF、2 空格缩进、末尾换行
+- 不编造数据
+
+assistant: I'll start by understanding the existing project conventions — reading the reference persona, the SKU table, and the structure of existing lines.json files.
+
+assistant: Now let me read the CSV table and the existing elf lines.json for format reference.
+
+assistant: Now let me examine the existing directory structure and check what target dirs may already exist.
+
+assistant: All 9 dirs are missing (clean slate). Now let me inventory every existing `es/lines.json` so the new 144 lines can be checked for zero overlap.
+
+assistant: 364? Let me dump all existing es lines to study style and build the overlap-check corpus.
+
+assistant: Good — I have the full baseline corpus. Let me check for existing validation tooling, duration gates, and any prior drafts for these 9 SKUs.
+
+assistant: Let me read the design docs for these new roles and the verification script (duration gate).
+
+assistant: Let me check the voice audition materials for the 9 new roles — these likely define the canonical tone/speed params.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me check persona files across packs to match the required structure and the `【Este producto】` footer.
+
+assistant: Let me verify exact persona file formatting conventions (line endings, blank line before footer, trailing newline).
+
+assistant: A prior plan from the blocked round exists. Let me read it — it defines the agreed word-count tiers.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Recon: existing lines.json corpus, persona reference, CSV table, voice params
+2. [pending] Write 144 es lines (9 SKUs x 16) + 9 persona.txt
+3. [pending] Verify: Python + PowerShell parse, 17 keys/order, uniqueness, zero overlap, word counts, zero ellipsis/onomatopoeia, no usted/su/sus, paired punctuation
+4. [pending] Report 9-row table + evidence + conclusion]
+
+assistant: Recon complete. Now let me create the 9 directories and start writing.
+
+assistant: Format confirmed: no BOM, LF, trailing newline, 17 keys in order. Let me fix one accent in the comment and write the remaining files.
+
+assistant: All 9 lines.json written. Before personas, let me find measured audio durations to calibrate an honest duration estimate.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Recon: existing lines.json corpus, persona reference, CSV table, voice params
+2. [pending] Write 144 es lines (9 SKUs x 16) + 9 persona.txt
+3. [pending] Verify: Python + PowerShell parse, 17 keys/order, uniqueness, zero overlap, word counts, zero ellipsis/onomatopoeia, no usted/su/sus, paired punctuation
+4. [pending] Report 9-row table + evidence + conclusion]
+
+assistant: I have 240 measured es durations. Let me calibrate an estimator and check the new lines.
+
+assistant: Let me check the voice params in voices.json to model speech rate correctly.
+
+assistant: Let me fit a per-role duration model from the measured corpus and predict my new lines.
+
+assistant: Let me measure my current lines against the calibrated duration models.
+
+assistant: Let me check the existing corpus's char distribution to validate the target cap.
+
+assistant: Now I'll rewrite all 9 lines.json with tightened text (short words, ≤54 chars per line) so both the word-count and duration gates hold.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Recon: existing lines.json corpus, persona reference, CSV table, voice params
+2. [pending] Write 144 es lines (9 SKUs x 16) + 9 persona.txt
+3. [pending] Verify: Python + PowerShell parse, 17 keys/order, uniqueness, zero overlap, word counts, zero ellipsis/onomatopoeia, no usted/su/sus, paired punctuation
+4. [pending] Report 9-row table + evidence + conclusion]
+
+assistant: Now let me run a comprehensive validator on all 9 files.
+
+assistant: 19 lines need fixes (word floor) plus one at 55 chars. Let me fix them.
+
+assistant: Now let me re-run the validator plus an anchor-contamination check across the 6 gnome packs.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: existing lines.json corpus, persona reference, CSV table, voice params
+2. [in_progress] Write 144 es lines (9 SKUs x 16) with word+char gates
+3. [pending] Write 9 persona.txt (shared gnome worldview + per-SKU sections, 【Este producto】 footer)
+4. [pending] Verify: Python + PowerShell parse, 17 keys/order, uniqueness, zero overlap, word counts, zero ellipsis/onomatopoeia, no usted/su/sus, paired punctuation, duration estimate
+5. [pending] Report 9-row table + evidence + conclusion]
+
+assistant: All 144 lines pass every gate (0 violations, 144 unique, 0 overlap). Now the 9 persona.txt files.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: existing lines.json corpus, persona reference, CSV table, voice params
+2. [in_progress] Write 144 es lines (9 SKUs x 16) with word+char gates
+3. [pending] Write 9 persona.txt (shared gnome worldview + per-SKU sections, 【Este producto】 footer)
+4. [pending] Verify: Python + PowerShell parse, 17 keys/order, uniqueness, zero overlap, word counts, zero ellipsis/onomatopoeia, no usted/su/sus, paired punctuation, duration estimate
+5. [pending] Report 9-row table + evidence + conclusion]
+
+assistant: All 18 files written. Now the full verification pass — Python first (lines + personas + shared-block identity).
+
+assistant: Six personas contain third-person possessives. Let me locate them and remove them for a clean scan.
+
+assistant: Let me remove those possessives and normalize the family placeholder across all 9 personas.
+
+assistant: Python side is clean. Now the required PowerShell parse/verification.
+
+assistant: The stdin pipe didn't reach PowerShell. Let me run the same script via `-EncodedCommand` (no files, no encoding loss).
+
+assistant: The PS "violations" are a bug in my script (`$Lo`/`$lo` are the same variable in PowerShell — case-insensitive). Let me fix and re-run.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: existing lines.json corpus, persona reference, CSV table, voice params
+2. [in_progress] Write 144 es lines (9 SKUs x 16) with word+char gates
+3. [pending] Write 9 persona.txt (shared gnome worldview + per-SKU sections, 【Este producto】 footer)
+4. [pending] Verify: Python + PowerShell parse, 17 keys/order, uniqueness, zero overlap, word counts, zero ellipsis/onomatopoeia, no usted/su/sus, paired punctuation, duration estimate
+5. [pending] Report 9-row table + evidence + conclusion]
+
+assistant: Both parsers report zero violations. Now let me confirm no existing files were touched and gather the report table.
+
+assistant: Note: the `en/` and `zh/` legs exist from parallel workstreams — my footprint is the 9 `es/` dirs only. Let me confirm timestamps and gather the report table.
+
+assistant: Let me run a final integrity pass, including a check that no baseline catchphrases/Interjections leaked into the new lines.
+
+assistant: Done — 18 files written, all gates green.
+
+## 1. 交付表（9 行）
+
+| slug | boot | wake | nose_1 / belly_1 / hand_1 / head_1 | 文件路径 |
+|---|---|---|---|---|
+| gnome_r10 | Soy el gnomo de la puerta, con mi bastón. | Aquí estoy, junto a la puerta, con mi bastón. | Mi nariz no se ve, la barba la tapa. / Mi barriga es blanda y guarda muy bien el calor. / Dame la mano y andamos juntos con mi bastón. / Tócame la cabeza y mi gorro alto se mueve. | `C:\AITOY\doll-voice\gnome_r10\es\{lines.json,persona.txt}` |
+| gnome_r11 | Soy el gnomo que hace las galletas de jengibre. | Aquí estoy, con harina y galletas en el delantal. | Mi nariz está tapada, pero huele la canela del horno. / Mi barriga está bien llena de galletas de jengibre. / Dame la mano y amasamos juntos la masa dulce. / Tócame la cabeza y el gorro suelta la nieve. | `...\gnome_r11\es\` |
+| gnome_r13 | Somos tres gnomos con una luz suave y cálida. | Aquí estoy encendido y muy quieto en la repisa. | Mi nariz asoma entre la barba y la luz. / Mi barriga guarda una luz muy suave de lámpara. / Dame la mano, que llevo puestos guantes de lana. / Tócame la cabeza y mi luz brilla un poco. | `...\gnome_r13\es\` |
+| gnome_r16 | Somos dos gnomos colgantes y vamos a la calle. | Aquí estamos ya los dos, colgados de tu mochila. | Mi nariz no se ve, la barba la cubre. / Bajo la barba solo hay tela blanda y algodón. / Agárrame bien la mano y salimos a la calle. / Tócame la cabeza y el gorro se hunde un poco. | `...\gnome_r16\es\` |
+| gnome_r19 | Somos seis gnomos de suéter, contados uno a uno. | Aquí estamos los seis y ninguno se ha perdido. | Mi nariz es un botón bajo la barba blanca. / Mi cuerpo es un suéter de lana con botones. / Dame la mano y te presento a mis hermanos. / Tócame la cabeza y el suéter se estira un poco. | `...\gnome_r19\es\` |
+| gnome_r20 | Somos seis gnomos de luz muy amarilla y cálida. | Aquí estamos los seis, como una fila de faroles. | Mi nariz asoma justo donde acaba la barba blanca. / Mi cuerpo acaba en punta y da luz amarilla. / Dame la mano y verás mi luz de cerca. / Tócame la cabeza y mi cono se ilumina entero. | `...\gnome_r20\es\` |
+| mouse_r18 | Soy el ratón de casa, ¡chu!, y vivo en el muro. | Aquí estoy ya, ¡chu!, muy callado y con mis migas. | Mi nariz es pequeñita y huele las migas de casa. / Mi barriga es chica y en ella cabe una galleta. / Dame la patita y te enseño mi escondite de migas. / Tócame la cabeza y verás cómo muevo las dos orejas. | `...\mouse_r18\es\` |
+| kangaroo_r18 | Soy el canguro y salto con mi bolsa de bebé. | Aquí estoy, dando saltos y cuidando muy bien mi bolsa. | Mi nariz busca la fruta dulce de todo el jardín. / En Navidad aquí hace calor y comemos fruta muy fresca. / Dame la mano y saltamos hasta la puerta de casa. / Tócame la cabeza y verás mis dos orejas muy paradas. | `...\kangaroo_r18\es\` |
+| elf_elder_r14 | Soy el elfo más anciano del taller de Papá Noel. | Aquí estoy, despacio, con mi barba llena de nieve. | Mi nariz asoma entre la barba blanca y el frío. / Mi barriga guarda una luz muy cálida y suave. / Dame la mano y te enseño todo el taller. / Tócame la cabeza y las campanillas suenan muy bajo. | `...\elf_elder_r14\es\` |
+
+## 2. 校验证据
+
+**双解析器**：Python（json + 逐条断言）与 PowerShell（`ConvertFrom-Json` + 逐条断言，`-EncodedCommand` 避免编码损失）各跑一遍，**两边都是 VIOLATIONS: 0**（`lines parsed: 144 | personas parsed: 9`）。
+
+- **键**：9×17 键，键序逐字等于 `_comment,boot,wake,nose_1,nose_long,hat_1,belly_1..4,neck_1,hand_1,hand_2,foot_1,foot_2,head_1,head_2`（PowerShell 用 `PSObject.Properties.Name` 拼串比对）。
+- **唯一性/重叠**：144 条归一化后唯一 = 144；对现有 36 份 `*/es/lines.json` 的 **534 条去重台词**（含 21 套复用型 SKU；去重前 576 条）**重叠 0**。6 套 gnomo 之间也无重句。
+- **词数**：gnome 6 套 9–11 词、elf_elder 9–10 词（规格 9–12）；mouse/kangaroo 10–11 词（规格 10–13）。
+- **时长闸门（未合成音频，用实测语料标定）**：从 `交付素材_方案一_西语音频\音频清单.csv` 的 240 条**实测**西语片段算字符/秒（慢速档：Árbol −14 → 7.97、Muñeco −12 → 8.44、Barba −14 → 9.97、Papá Noel −6 → 11.97 cps）。新台词**最长 54 字符**（区间 36–54），按最慢同类下限 9.4 cps 估：**单条有效语音 ≤5.74 s**；按同速对照（gnome −6 ≈ Osito −6 = 9.97–11.3 cps；elf_elder 与 santa-es 同链路 = 11.97 cps）≈ 4.3–4.8 s。全部 ≤6 s。
+- **零省略号**（`...` 与 `…` 全零）、**零拟声词开头**（首词黑名单比对；`¡chu!` 仅出现在 mouse 的 boot/wake，且**不在行首**；基线口癖 `¡Tilín!/Uf/Shhh/Clic/Crac/Boing/Troc/Cuac/Jo jo/Purr/Uuu/Mmm/Din` 全篇零出现）。
+- **语言口径**：`\b(usted|ustedes|su|sus|suyo|suya|suyos|suyas)\b` 在 **18 个文件全零**（连 persona 里的第三人称物主也改写掉了）；`¿↔?`、`¡↔!` 逐条成对；无括号/引号/emoji/数字/连字符（台词内）。
+- **格式**：18 个文件均 UTF-8 无 BOM、LF、末尾换行；lines.json 2 空格缩进（脚本断言 `{\n  "_comment":` 与 `}\n`）。
+- **persona 结构**：9 份均 `Eres el…` → `[Cómo hablas]` → `[La familia]` → 世界观 → 本款本事 → `[Cosas para jugar]` → `[Tus frases]` → `[Preguntas de los niños]` → `[Normas]`（含 21:00 后转睡眠 + 短祝福）→ **末行 `【Este producto】…`**（无空行，同 elf/beard_r19 风格）；长度 4370–4757 字符（既有 4479–6218 区间内）。**6 份 gnomo 的 `[El mundo de los gnomos]` 段逐字节相同**（1003 字符：角落/雪里、胡子遮眼却知道糖藏哪儿、慢且滑稽、北欧 nisse/tomte 与圣诞粥、德国 19 世纪花园侏儒），`[La familia]` 占位段 9 份完全一致。
+- **锚点隔离**：6 套 gnomo 的锚点词各自只出现在本款（bastón/puerta；galleta-jengibre/harina/delantal/chimenea；luz/lámpara/guantes/lunares/repisa；mochila/colgante/calle/pompón；suéter/guantes/seis/cuerda；cono/luz amarilla/faroles）。唯一交叉命中是 gnome_r10 里的「cono」，指本款自己的**高锥条纹帽**（对照表要求），非 r20 的发光锥身。
+- **未越界**：只新建 9 个 `<slug>\es\`（各 2 文件，共 18 个）；`es\` 下无 ogg。**未改**任何既有目录（15 套基线、21 套复用型 SKU、`voices.json`、`packs\`）；未合成音频、未打包、未碰 COM5/docker/云端。注：`<slug>\en\` 与 `<slug>\zh\` 是**并行兄弟工作流**的产物（mtime 15:30/15:32，早于我的 es 15:32–15:33），非本任务所写。
+
+## 3. 一句话结论
+
+9 套西语新角色（6 款侏儒 + 小鼠 + 袋鼠 + 老精灵）各 16 条共 144 条台词与 9 份人设已按固定键序落盘，双解析器零违规、144 条全局唯一且与既有 534 条西语台词零重叠，词数与估算时长（最慢档 ≤5.74 s）双闸门全绿。
+
+一处需其他部门裁决的口径已按计划保留：`gnome_r13` 写成「带暖光、可当小夜灯」（对照表备注「图无灯效」），人设与台词均按发光写，供裁决。

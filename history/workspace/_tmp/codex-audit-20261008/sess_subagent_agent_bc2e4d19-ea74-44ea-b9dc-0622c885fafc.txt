@@ -1,0 +1,183 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。任务：**把"21 套"的文案与角色清单同步到"45 套"**，让用户能直接在测试菜单里烧录测试新角色。
+
+基线：现在 `doll-voice\voices.json` 里是 **15 个角色 × zh/en/es = 45 套**（新增 elf/hat/snowman/rabbit/cookie/skeleton/tree/beard），而菜单与若干脚本里还写着"21"。
+
+## 要改的（只改这几处，别扩散）
+1. **`C:\AITOY\ESP-Spot测试菜单.bat`**（⚠️ **必须是 GBK 编码 + CRLF 行尾、无 emoji、命令分隔符用 `&`**；**不要用 Python 写它**——项目踩过"Python 改写 .bat 被转义吃字符/编码失败清空文件"的坑，请用 PowerShell 的 `[System.IO.File]::ReadAllBytes/WriteAllBytes` 或 `Get-Content -Encoding Default` + `Set-Content -Encoding Default` 来原地替换）：
+   - 第 26 行 `3. 音色一致性验证 （21 套自动报表，约 10 分钟）` → 把"21 套"改成"45 套"
+   - 第 27 行 `4. 21 套交付验收 ...` → "45 套交付验收"
+   - 第 31 行 `6. 音色试听：火山候选 （生成 21 槽位试听包...）` → "45 槽位"
+   - 第 36 行 `9. 重建 21 个资源包 ...` → "重建 45 个资源包"
+   - 第 37 行 `10. 重建 21 套语音音频 ...` → "重建 45 套语音音频"
+   - 第 141 行（`:aud_voc` 段）`生成 21 个槽位的试听包...` → "45 个槽位"
+   - 第 56 行 `if "%choice%"=="4" start "21 套交付验收" cmd /c "%HERE%doll-test-21.bat"` → 窗口标题改成 "45 套交付验收"（**文件名 `doll-test-21.bat` 保持不变**，别改文件名）
+   - **不要改任何 `goto` 标签、`set /p`、`%HERE%` 路径**
+2. **`C:\AITOY\doll-voice\make-checklist.ps1`**：把写死的 `$roles = @(...)` 改成从 `voices.json` 动态读（照抄 `regen-all-volc.ps1` 里的写法：`$voicesJson.PSObject.Properties.Name | Where-Object { $_ -notlike "_*" }`）；把里面的"21 套"文案改成"45 套"（含生成文件里的标题与末尾 `variants: N (7 roles x ...)` 那句改成动态数量）
+3. **`C:\AITOY\doll-test-21.ps1`**：把写死的 `$roles = @(...)`（7 个角色）补成 15 个角色（新增 elf, hat, snowman, rabbit, cookie, skeleton, tree, beard；每个角色条目的 `key` 字段必填，`zh` 字段填中文名——照抄 voices.json 的 `name.zh`）；把"21 套"文案改成"45 套"。文件里其余逻辑不要动。
+4. **补回 `C:\AITOY\下一步任务_新增8角色_提示词.md`**（`tools\selfcheck.py` 的白名单要它存在；它在 2026-09-26 的根目录清理中被删了）。内容自拟但要说清：8 个新角色（圣诞帽子/雪人/兔子/饼干/骷髅怪/圣诞树/胡须/精灵）、BGM 复用映射（树·胡须←圣诞老人、兔子←鸭子、精灵←麋鹿、雪人←小孩、帽子·饼干←小熊、骷髅怪←南瓜怪）、以及 §1.4 那 5 条播放行为验收判据（说唤醒词本地立刻应声 / 依次摸 4 个语音点每个立刻出声且永不叠 / 摸第 5 点 IO7 立刻出音乐 / 摸完立刻再摸立刻接上且前一首被截断 / 说话时摸点礼让不叠）。参考 `C:\AITOY\ESP-Spot玩偶_交接文档_20260926.md` 与 `C:\AITOY\新角色设计稿_20260927.md` 里的既有说法，别编造新事实。
+
+## 改完必须做的自检（三步，缺一不可）
+1. `powershell -NoProfile -File C:\AITOY\tools\ps1-bom-check.ps1 -Fix`（含中文的 .ps1 必须 UTF-8 带 BOM；改完必跑）
+2. **`.bat` 编码校验**：用 PowerShell 读回 `ESP-Spot测试菜单.bat` 的字节，确认①没有 UTF-8 BOM②行尾是 CRLF③用 GBK 解码后中文正常显示（把第 26/27/31/36/37/56/141 行原文贴出来）④全文搜 `; pause` 之类的错误分隔符（应为 `& pause`）⑤所有 `%HERE%` 引用的文件都存在
+3. `python C:\AITOY\tools\selfcheck.py` → 目标是结尾 **`结果：全部就位`**（若仍有缺失项，逐条说明缺什么、是不是你该修的）
+
+## 汇报
+1. 每个文件改了什么（改动行 + 改前/改后原文）
+2. `.bat` 的编码校验结果（CRLF / 无 BOM / GBK 中文正常 / 无错误分隔符 / %HERE% 引用齐全）
+3. `ps1-bom-check.ps1` 与 `selfcheck.py` 的结尾输出原文
+4. 有没有你判断"不该动但看着可疑"的地方（如实说）
+
+## 硬约束
+- 不改 `voices.json`、`lines.json`、`packs\*`、任何音频
+- 不烧录、不动 docker、不跑 regen/build
+- 文件名 `doll-test-21.bat` / `doll-test-21.ps1` / `21套验收清单.md` **保持不变**（只改内容与文案）
+
+assistant: I'll start by exploring the current state of these files to understand what I'm working with.
+
+assistant: Now let me read the other key files.
+
+assistant: Now let me look at voices.json, the whitelist in selfcheck.py, and the reference docs.
+
+assistant: Now let me check the reference docs for the BGM mapping and section 1.4 criteria.
+
+assistant: Now the handoff doc — looking for BGM reuse mapping and §1.4 criteria.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: I have the reference material. Let me set up a task list and verify some prerequisites.
+
+user: <task-notification>
+<task-id>exec_5dd087a1-31be-41c9-accc-e568d193cc2d</task-id>
+<tool-use-id>call_01_YHwLkQoinKRd3WWhOiPW5196</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_bc2e4d19-ea74-44ea-b9dc-0622c885fafc\call_01_YHwLkQoinKRd3WWhOiPW5196-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Read doll-test-21.bat and find make-checklist usages" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Now I'll make the edits. Starting with `doll-test-21.ps1`.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Probe prerequisites: new-role dirs/lines.json/packs, doll-test-21.bat encoding, 21套验收清单.md
+2. [pending] Edit ESP-Spot测试菜单.bat (21→45 wording, GBK+CRLF safe, PowerShell in-place)
+3. [pending] Edit doll-voice/make-checklist.ps1 (dynamic roles + 45 套 wording)
+4. [pending] Edit doll-test-21.ps1 (7→15 roles + 45 套 wording)
+5. [pending] Recreate 下一步任务_新增8角色_提示词.md
+6. [pending] Run ps1-bom-check.ps1 -Fix
+7. [pending] Verify .bat bytes: no BOM, CRLF, GBK decode, separators, %HERE% refs
+8. [pending] Run python tools/selfcheck.py and reach 结果：全部就位]
+
+assistant: Now `make-checklist.ps1` — dynamic roles from voices.json plus wording.
+
+assistant: Both scripts parse. Now let me handle the `.bat` (GBK/CRLF-safe route) and regenerate the checklist.
+
+assistant: Now the `.bat`. I'll write a pure-ASCII PowerShell helper (avoids any encoding risk) that edits the GBK bytes in place.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Probe prerequisites: new-role dirs/lines.json/packs, doll-test-21.bat encoding, 21套验收清单.md
+2. [completed] Edit doll-test-21.ps1 (7→15 roles + 45 套 wording)
+3. [in_progress] Edit doll-voice/make-checklist.ps1 (dynamic roles + 45 套 wording)
+4. [pending] Edit ESP-Spot测试菜单.bat (21→45 wording, GBK+CRLF safe, PowerShell in-place)
+5. [pending] Recreate 下一步任务_新增8角色_提示词.md
+6. [pending] Run ps1-bom-check.ps1 -Fix
+7. [pending] Verify .bat bytes: no BOM, CRLF, GBK decode, separators, %HERE% refs
+8. [pending] Run python tools/selfcheck.py and reach 结果：全部就位]
+
+assistant: My diff script mishandled universal newlines. Let me redo those checks correctly.
+
+assistant: Now let me recreate the missing prompt doc.
+
+assistant: Now the three required self-checks. First the BOM check.
+
+assistant: All `.bat` checks pass. Now the final self-check.
+
+assistant: Final cross-validation: the 15-role list must match voices.json exactly.
+
+assistant: One check for the stated goal (users flashing new roles from the menu): does the role picker read voices.json?
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Probe prerequisites: new-role dirs/lines.json/packs, doll-test-21.bat encoding, 21套验收清单.md
+2. [completed] Edit doll-test-21.ps1 (7→15 roles + 45 套 wording)
+3. [completed] Edit doll-voice/make-checklist.ps1 (dynamic roles + 45 套 wording)
+4. [completed] Edit ESP-Spot测试菜单.bat (21→45 wording, GBK+CRLF safe, PowerShell in-place)
+5. [completed] Recreate 下一步任务_新增8角色_提示词.md
+6. [in_progress] Run ps1-bom-check.ps1 -Fix
+7. [pending] Verify .bat bytes: no BOM, CRLF, GBK decode, separators, %HERE% refs
+8. [pending] Run python tools/selfcheck.py and reach 结果：全部就位]
+
+assistant: All source checks pass. Now the final consolidated run of the three required self-checks.
+
+assistant: 四个文件都改完，三步自检全过（`ps1-bom-check` 36/0、`.bat` 字节校验通过、`selfcheck.py` = **结果：全部就位**）。
+
+## 1. 每个文件改了什么
+
+### A. `C:\AITOY\ESP-Spot测试菜单.bat`（7 行，"21"→"45"）
+**没有用 Python 写它**：我先用 Python 只做「读回校验 + 生成纯 ASCII 的行号清单」，实际替换由一个**纯 ASCII 的 PowerShell 临时脚本**完成，走 `[System.IO.File]::ReadAllBytes` → `Encoding.GetEncoding(936)` → `WriteAllBytes`（整串替换、不做任何重编码），改完即删。逐行 diff 证明**只有这 7 行变化，其余 229 行字节完全一致**（10758 → 10758 字节）：
+
+| 行 | 改前 | 改后 |
+|---|---|---|
+| 26 | `echo    3. 音色一致性验证           （21 套自动报表，约 10 分钟）` | `…（45 套自动报表，约 10 分钟）` |
+| 27 | `echo    4. 21 套交付验收             （逐套烧包+抓日志+自动核对，约 30 分钟）` | `echo    4. 45 套交付验收             （…）` |
+| 31 | `echo    6. 音色试听：火山候选       （生成 21 槽位试听包 + 打开文件夹，约 10 分钟）` | `…（生成 45 槽位试听包 …）` |
+| 36 | `echo    9. 重建 21 个资源包         （含 BGM；改过台词/唤醒词/音乐后）` | `…重建 45 个资源包…` |
+| 37 | `echo   10. 重建 21 套语音音频       （火山音色；改过 voices.json 后，约 20 分钟）` | `…重建 45 套语音音频…` |
+| 56 | `if "%choice%"=="4" start "21 套交付验收" cmd /c "%HERE%doll-test-21.bat"` | `…start "45 套交付验收" cmd /c "%HERE%doll-test-21.bat"`（**文件名未动**） |
+| 141 | `echo   生成 21 个槽位的试听包（每槽位一条 mp3，候选依次连播）。` | `…生成 45 个槽位的试听包…` |
+
+goto 标签、`set /p`（10 处）、`%HERE%` 路径、`&` 分隔符全部未动（标签自检：9 个 `goto` 目标 0 缺失）。
+
+### B. `C:\AITOY\doll-voice\make-checklist.ps1`
+- `$roles = @(7 个写死条目)` → **从 voices.json 动态读**（照抄 `regen-all-volc.ps1` 写法），`key` 取自属性名、`zh` 取自 `name.zh`：
+  ```powershell
+  $voicesJson = [System.IO.File]::ReadAllText((Join-Path $Root "voices.json"), [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+  foreach ($k in @($voicesJson.PSObject.Properties.Name | Where-Object { $_ -notlike "_*" })) { $roleCfg = $voicesJson.PSObject.Properties[$k].Value; … }
+  ```
+  同时删掉下面重复读一遍 voices.json 的那行（改成 `$voices = $voicesJson`）。
+- **保留并补了一个"家族"映射**（voices.json 里没有 family 字段，它只决定验收卡里用哪套云端对话话术）：万圣系 `pumpkin_pillow / pumpkin_monster / skeleton`，其余按圣诞。跑出来 `skeleton`（骷髅怪）用的是万圣节 3 句、`beard` 用圣诞 3 句，符合角色设定。
+- 文案：L2 `all 21 doll variants` → `all 45 doll variants (15 roles read from voices.json …)`；L42 `21 runs` → `45 runs`；生成标题 `# 21 套角色/语言交付验收清单` → **`# 45 套角色/语言交付验收清单`**；末尾 `variants: {0}  (7 roles x zh/en/es)` → **`variants: {0}  ({1} roles x zh/en/es)`**（动态）。
+- **附带动作**：用改后的脚本重跑了一次，重新生成 `C:\AITOY\21套验收清单.md`（文件名不变）→ `variants: 45  (15 roles x zh/en/es)`，45 个小节、新 8 角色全部在列。
+
+### C. `C:\AITOY\doll-test-21.ps1`
+- `$roles`：7 → **15 条**（每条 `key` + `zh`，与 voices.json `name.zh` 逐条比对一致、顺序一致），新增 elf/hat/snowman/rabbit/cookie/skeleton/tree/beard。
+- 顺带把 `pumpkin_monster` 的 `zh` 由 `万圣南瓜怪` 改成 **`南瓜怪`**（voices.json 的 `name.zh` 就是这个；脚本里原本的选角色提示也早就写"南瓜怪"）。
+- 文案：`21-variant … (7 roles x zh/en/es)` → `45-variant … (15 roles)`；`so the 21 runs compare` → `45 runs`；菜单头 `21 套角色/语言交付验收` → `45 套`；`全套 21 套（7 角色 × 中/英/西）` → `全套 45 套（15 角色 × 中/英/西）`；按语言的 `7 套` → `15 套`（×3 行）。
+- 选角色的提示原来把 7 个角色写死，会立刻过期 → 改成**跟着 `$roles` 生成**（`$roleHint`），其余逻辑（对话话术、烧录、判据、CSV）一行未动。
+
+### D. `C:\AITOY\下一步任务_新增8角色_提示词.md`（重建，UTF-8 无 BOM + LF，与 `新角色设计稿_20260927.md` 同风格）
+写清：①8 个新角色的 id/三语名/唤醒词（**以 voices.json 为准**，即 `santa hat`/`christmas tree`/`christmas beard`/`christmas elf` 这组长版本）；②**BGM 复用映射**（树·胡须←圣诞老人、兔子←鸭子、精灵←麋鹿、雪人←小孩、帽子·饼干←小熊、骷髅怪←南瓜怪，附各自 3 首曲名）；③**§1.4 那 5 条播放行为判据**（唤醒词本地立刻应声 / 4 个语音点各自立刻出声永不叠 / 摸 IO7 立刻出音乐随机不连播 / 摸完立刻再摸立刻接上且前一首被截断 / 说话时摸点礼让不叠），外加逐套自动核对判据与"不要替换现有 7 角色 BGM""不许默默共用嗓子"等既有硬约束。
+
+## 2. `.bat` 编码校验结果（GBK 读回）
+- **① 无 UTF-8 BOM**：`BOM: False`（首字节 `65 63 68 6F` = `@echo`）
+- **② 行尾 CRLF**：`CRLF = 235`，**裸 LF = 0**，236 行
+- **③ GBK 解码中文正常**（第 26/27/31/36/37/56/141 行原文见上表；GBK 全文件解码无异常，字节数 10758 未变）
+- **④ 无错误分隔符**：`"; pause" = 0`、`"; echo" = 0`、`"& pause" = 12`（全项目惯例写法）
+- **⑤ `%HERE%` 引用齐全**：提取出 23 个引用逐一 `Test-Path`，**缺失 0**（含 `doll-test-21.bat`、`doll-voice\build-all-packs.ps1`、`doll-voice\regen-all-volc.ps1`、`tools\loadtest\*.ps1`、`BGM素材`、`交付素材_方案一_中文音频`、`音色试听4_火山` 等）
+- 另：`doll-test-21.bat`（260 字节）本来就无 BOM/CRLF/GBK 正常，未被改动；两个 `.ps1` 均为 **UTF-8 带 BOM**（`CRLF 0`/`bareLF 295` 与 `CRLF 174`/`bareLF 0` 保持各自原有风格）。
+
+## 3. 两个自检的结尾输出原文
+```
+ps1 with non-ASCII: fine 36 / missing BOM 0
+```
+```
+结果：全部就位
+```
+（`selfcheck.py` 的 17 个菜单引用脚本全 OK；`下一步任务_新增8角色_提示词.md`、`21套验收清单.md`、`doll-test-21.*` 均 OK。）
+
+## 4. 我判断"不该动但看着可疑"的地方（如实说）
+
+1. **`make-checklist.ps1` 里 `- **资源包**` 下一行有个既存笔误**：`···doll-voice\{0}gm\来源与许可.txt`（缺 `\b`，`{0}gm` → 生成物里变成 `doll-voice\santagm\来源与许可.txt`）。这是改动前就有的，旧清单里也一样；按"只改这几处、别扩散"我**没修**，只是重生成的清单继承了它。要修是 1 个字符的事。
+2. **`make-checklist.ps1` 的云侧现状段仍写"21 个智能体""7 个 `*_es` 智能体"**，我**故意没改成 45**：`xiaozhi-server\seed_agents.sql` 里实际就是 `ag_*_es` 7 个（7×3=21 个智能体），改成 45 属于**编造事实**。云端同步成 45 套是另一件事（第 12 项 `apply-voice-matrix.ps1`）。
+3. **`.bat` 第 5 行 REM 仍写"把"21 套验收 / 音色一致性验证 / …"收进来"**——那是描述 2026-09-26 改版历史的注释，不在你给的 7 处里，没动。
+4. **`.bat` 第 156 行（`:aud_bgm`）仍写"已定稿：7 个角色 x 3 首（…共 1.83 MB）"**——那是**曲源**的定稿事实（新 8 角色是复用这 7 套曲源），改成 45 反而错，所以没动。
+5. **菜单第 3 项的时间估计没改**：我按你的要求只把"21 套"改成"45 套"，但 `sweep_variants.ps1` 现在会跑 **45 个槽位**，"约 10 分钟"大概率低估了（该脚本按 voices.json 动态取角色，本身没问题）。要不要把估时也调一调，你定。
+6. **`tools\loadtest\prep-group.ps1` 第 229 行仍把家族写死**：`$family = if ($Role -in @("pumpkin_pillow","pumpkin_monster")) { "halloween" } else { "christmas" }` → 走菜单第 1 项准备 **skeleton** 时，体验卡会按圣诞家族出场（`doll-test-21.ps1` 的对话话术同样对全部角色固定用圣诞 3 句）。这两处都在你划的范围外，**没动**——但骷髅怪是万圣角色，你可能想把 `skeleton` 加进那两处。
+7. 顺带确认（非可疑，是"已经就位"）：`list-roles.ps1`、`sweep_variants.ps1`、`prep-group.ps1` 的角色清单**本来就动态读 voices.json**，`make-voice-audition-volc.ps1` 的候选表已含全部 15 角色（8 个新角色都有候选），`make-bgm.ps1` 的 `$PLAN` 已含 15 角色，`doll-voice\packs\` 已有 **45 个** `*-assets.bin`——所以改完这 4 个文件后，菜单第 1/2/3/5/6/9/10 项对新角色是可用的。
+8. 时间戳旁证：`doll-voice\make-pack-tts.ps1`（21:13）、`doll-voice\volc_tts.py`（22:10）在本次会话（22:32 起）之前就被改过，**不是我改的**；我本次只写了 4 个文件 + 重生成 `21套验收清单.md`。回滚副本留在 `%TEMP%\menu-before-21to45.bat` 与 `%TEMP%\checklist-before-20260927.md`。

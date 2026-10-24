@@ -1,0 +1,58 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + Git Bash 环境）。任务分两阶段，**验收口径由用户刚定死：45 套（15 角色 × zh/en/es）必须每一套都真的拿到云端回复才算通过**，不许抽查一套就下结论。
+
+## 背景（已确诊，别重新论证）
+- 现象：容器日志偶发 `[core.providers.tts.REDACTED]-ERROR-建立连接失败: server rejected WebSocket connection: HTTP 403`，紧接 `启动TTS会话失败` → 这段时间设备说话没声音。用户体感是"云端对话时好时坏 / 不行"。
+- 同一时刻 `doll-voice\volc_tts.py` 直连同一把 Key + 同一 resource 能成功；DeepSeek 直连 HTTP 200 正常 → **不是 Key 失效、不是大模型欠费**，指向火山 `REDACTED` 资源在**并发/瞬时限流**下拒新连接。
+- 用户刚说："我之前的触摸音频全部换成单向了，你这次检查一定是确定所有人设都有云端回复才能通过，不然我测试又会失败"。
+
+## 阶段 1 · 给云端补丁加 "403 自动重试"（把偶发拒掉吞掉）
+改 `C:\AITOY\xiaozhi-server\patches\REDACTED.py`：
+- 在**建立 WebSocket 连接**那一步（就是打 `建立连接失败` 日志的地方）加退避重试：命中 403 / 握手失败 → 按 **0.6s / 1.5s / 3s** 退避，最多重试 **3 次**（共 4 次尝试）
+- 每次重试打日志：`[aitoy] 火山 TTS 握手被拒（403），0.6s 后重试（第 2/4 次）`
+- 四次都失败才走原来的报错路径（保留原 ERROR 文案）
+- **不改任何其它行为**：音色/语速/pitch/回声/ws 复用/单向双向的既有逻辑一律不动
+- 若"启动会话"与"建立连接"是两个不同位置，两处都要覆盖
+- 该文件是 `:ro` 挂载进容器 → 改完 `docker restart xiaozhi-esp32-server`，等 30~60 秒
+- **禁止 `docker compose down -v`**（会删 MySQL 数据卷）
+
+## 阶段 2 · 全量 45 套云端回复验证（核心交付）
+1. 先确认 sweep 脚本的调用方式（看 `C:\AITOY\tools\loadtest\sweep_variants.ps1` 的参数），它用**设备模拟器**，不占串口，安全；**用本机 Docker 云端**（不要带 -Server 参数）。
+2. **先跑一遍完整 45 套**（15 角色 × zh/en/es，例如 `-Variants zh,en,es`，若脚本需要角色列表就用它的全量默认）。
+3. **判定"这一套通过"的最低标准**（三样都要有）：
+   - sweep 输出该槽 `PASS`（含「云端音色=…」「语言=OK」「后期处理=已应用」这类字段）
+   - 该槽**有非空的回复文本**（脚本会打印 `回复:` 开头的内容，贴前 40 字）
+   - 该槽**有音频产出**（脚本若报告字节数/时长，一并记录）
+4. **任何一套没通过 → 单独重跑那一套**（最多 3 次尝试，间隔 5 秒），把"第几次才通过"记下来。**不允许把失败的槽位跳过或标为"环境问题"就交差**——用户明确说这会导致他真机测试再次失败。
+5. 若重试 3 次仍失败 → 把该槽的原始报错、时间戳、当时的 `docker logs --since 5m` 相关行**原文**贴出来，并给出你判断的根因。
+6. 顺带统计：`docker logs --since 60m xiaozhi-esp32-server 2>&1 | grep -c "HTTP 403"`（跑之前、跑之后各一次），以及 `grep -c "重试"` 看你新增的日志是否被触发过。
+
+## 汇报格式（原始证据优先，不许编造）
+1. **阶段 1**：改动位置 + 改前/改后代码原文；重启时间；3 套冒烟结果
+2. **阶段 2 总表**：45 行 `角色/语言 | PASS/FAIL | 第几次通过 | 回复前 40 字 | 音频字节数`（有则填）
+3. **403 计数**：跑前 / 跑后；重试日志命中次数（若为 0，如实说"本轮没触发 403，重试逻辑未被验证"）
+4. **最终结论一句话**：45/45 全部拿到云端回复，还是哪几套没拿到（列名）
+5. 若发现 403 与并发无关（例如与某音色/某参数相关），如实说明并给证据
+
+## 硬约束
+- 只改 `xiaozhi-server\patches\REDACTED.py`（如需动同目录其它 patch，先说明理由）
+- **不动**：`doll-voice\` 下任何东西、voices.json、音频、资源包、固件、测试菜单、`tools\` 下的脚本（只读运行）
+- 不烧录、**不碰 COM5**（用户可能正在真机测试）、不 `erase-flash`、不 `docker compose down -v`
+- 密钥不外发、不打印完整值；不把密钥写进任何文件
+- 跑 sweep 期间**不要再并行发别的火山合成请求**（会抢同一份资源配额，反而制造 403）
+- 不编造数据；测不出来就说测不出来
+
+assistant: I'll start by exploring the relevant files to understand the current state.
+
+assistant: Let me read the key files.
+
+assistant: The patch already appears to have retry logic. Let me verify the actual state — container mounts, upstream file, and whether it's live.
+
+assistant: Container was restarted ~1 min ago. Let me verify the mounted file matches, and find where "启动TTS会话失败" is emitted upstream.
+
+assistant: Mounted file matches local (md5 identical). Now let me check the two other code paths — line 324 (`启动TTS会话失败`) and line 767.
+
+assistant: The last 403 was at 10:31:09, before the 10:33:58 restart — so the retry code is live but never exercised. Let me examine the simulator and voice matrix.
+
+assistant: Let me verify prerequisites: device MAC, agents, clips, and Python env.
+
+assistant: All prerequisites verified. Let me run a 3-slot smoke test first (also to measure per-slot timing).

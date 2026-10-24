@@ -1,0 +1,134 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）做一个**判定性实验**：把豆包（火山）TTS 的**单向流式**接口接进来，看它能不能"一次把整句合成完、一个语气、不截断"。
+
+## 背景（已确诊，别重复论证）
+现役合成腿 `C:\AITOY\doll-voice\volc_tts.py` 走的是**双向流式**（`BidirectionalTTS`，WebSocket）。问题：
+1. 服务端先发前半句、停住等 flush 信号；客户端发 `FinishSession` 后它才把剩下那半句**重新起一段**合出来 → 两段**语气/情绪不同**，接缝听感明显（用户真机听感："停顿感 + 连情绪都不一样"）。
+2. 慢速/长句的角色（tree / snowman / bear / santa / beard / cookie / duck / reindeer）最明显；短句快语速的几乎听不出。
+
+**目标**：用**单向流式**接口（unidirectional streaming）替代它 —— 一次发完整文本、一次收完整音频、单一语气。
+
+## 你要做的事
+1. **读现役腿**：`C:\AITOY\doll-voice\volc_tts.py`（照抄它的鉴权头、帧编码、`X-Api-Key` 用法、resource_id=`REDACTED`、`RESULT:{json}` 输出约定）。
+2. **查官方文档**：火山引擎「大模型语音合成 单向流式 API」（关键词：豆包语音合成 单向流式 WebSocket / unidirectional streaming TTS / openspeech.bytedance.com）。可以 WebFetch/WebSearch。**把关键协议细节（完整 URL、必需的请求头、事件号/请求体字段、结束方式）记在报告里**。
+3. **写临时脚本** `C:\AITOY\_tmp-uni.py`（实验后删掉）：命令行与现役腿一致（`--speaker --text --out --resource-id --speech-rate --sample-rate --format`），但走单向流式接口；输出同样打 `RESULT:{json}`（含 ok/bytes/out/error）。
+   - **不要改** `volc_tts.py` 或任何生产文件。
+4. **测试这 4 句**（音色/语速见括号），每句用**现役双向腿**和**你的单向腿**各合一次，比时长与听感素材：
+   - `"Careful, my nose smells the way home."`（`en_female_rachel_p1_uranus_bigtts`，rate 6）
+   - `"Uf... aquí estoy, con calma."`（`es_male_guillem_uranus_bigtts`，rate -12）
+   - `"Shhh. I am the tree. Lean on me."`（`en_male_ronald_uranus_bigtts`，rate -15）
+   - `"That nose sniffs out every single present!"`（`en_female_allison_uranus_bigtts`，rate 12）
+   产出 A/B 试听 mp3 到 `C:\AITOY\音频_单向腿对比\`，命名 `<句子短名>-旧双向.mp3` / `<句子短名>-新单向.mp3`（转 16k/48k mp3 便于直接听）。
+5. **Key 取法**：照抄现役腿里的 `$env:AITOY_VOLC_KEY` / `docker exec xiaozhi-esp32-server-db mysql ...` 那段；**绝不打印 key**。
+
+## 汇报（原始数据优先）
+1. 协议要点（URL/头/事件/结束方式）+ 你的实现是"一次发完就用完"还是仍需某种结束信号
+2. 表格：4 句 × 两条腿的 **时长（ffprobe）** 与字节数；单向腿是否**只产生一段音频**（没有中途停顿）
+3. A/B 文件路径清单
+4. 明确说：①单向腿能不能用（有没有 403/resource 不匹配之类的错误）②它是否**不需要 flush 就能拿到完整音频**
+5. 删掉所有临时文件（`_tmp-uni.py`、临时目录），`ls` 确认；生产文件 mtime 全部未变
+
+## 硬约束
+- 不改任何生产文件（`volc_tts.py`、`make-pack-tts.ps1`、`voices.json`、`lines.json` 等）
+- 不跑全量重跑、不打包、不烧录、不动 docker（只允许只读 SELECT）
+- 不编造数据；接口用不通就如实说，并把服务端返回的原文贴出来
+
+assistant: I'll start by understanding the project structure and the existing TTS implementation.
+
+assistant: Now let me look at how the key is retrieved and research the unidirectional API in parallel.
+
+assistant: Let me fetch the official doc and read the key-retrieval section in detail.
+
+assistant: The doc page is JS-rendered. Let me check if the local xiaozhi-server has a single-stream (unidirectional) implementation as reference.
+
+assistant: Let me search for concrete working implementations of the unidirectional protocol.
+
+assistant: Key finding: unidirectional sends a `Full-client request` **with no event number**. Let me verify against concrete implementations.
+
+assistant: Let me get the exact receive-side parsing details from these implementations.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me locate the concrete WebSocket unidirectional implementation to nail the response frame layout.
+
+assistant: Let me check the environment prerequisites for the plan.
+
+assistant: Let me try to confirm the exact URL and frame layout from the official doc via a text proxy.
+
+assistant: Let me fetch the complete single-file reference implementation to confirm the receive-side frame parsing.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: I have the protocol confirmed. Let me check what auth material is available as a fallback.
+
+assistant: I have the protocol confirmed from both the official sample and a working third-party implementation. Let me clarify two scope decisions before finalizing.
+
+assistant: 研究完成。以下是执行计划 —— 请审阅后我再动手。
+
+---
+
+# 单向流式 TTS 判定性实验 · 执行计划
+
+## 一、协议要点（已查证，含出处）
+
+| 项 | 值 |
+|---|---|
+| URL | `wss://openspeech.bytedance.com/api/v3/tts/unidirectional/stream` |
+| 请求头 | `X-Api-Key`（新控制台单 Key，**与现役腿同一个**）、`X-Api-Resource-Id: REDACTED`、`X-Api-Request-Id: <uuid>`；可选 `X-Control-Require-Usage-Tokens-Return: *` |
+| 请求帧 | `byte0=0x11` `byte1=0x10` `byte2=0x10` `byte3=0x00` + uint32BE 长度 + JSON。**flags=0b0000 —— 不带 event 号**，这是与双向流式最本质的区别 |
+| 请求体 | `{"req_params":{"text","speaker","audio_params":{...}}}`（官方样例没有 `event` / `namespace` / 无 StartConnection/StartSession 握手） |
+| 响应帧 | 4 字节头 + uint32BE event + uint32BE sid_len + sid + uint32BE payload_len + payload；`byte1` 高 4 位：`0b1011`=音频、`0b1001`=JSON、`0b1111`=错误帧（错误帧无 sid 字段） |
+| 事件 | `350` 句首 / `351` 句尾 / `352` 音频 / **`152` SessionFinished = 结束**（校验 `status_code ∈ {None, 20000000}`） |
+| 结束方式 | **服务端自己发 152**；客户端不发任何 finish/flush 帧 |
+
+出处：[官方文档（单向流式 WebSocket）](https://docs.volcengine.com/docs/DoubaoVoice/unidirectional-streaming-text-to-speech-websocket?lang=zh)、[官方样例代码](https://docs.volcengine.com/docs/6561/2534913?lang=zh)（含 `X-Api-Key` + `REDACTED` 的 Python 样例）、[archibate/talky 单文件实现](https://raw.githubusercontent.com/archibate/talky/main/tts.py)（逐字节协议注释 + `parse_frame`）、[HTTP-Chunked 参数表](https://raw.githubusercontent.com/liangdabiao/STEMViz/main/tts.md)。
+
+**关键预判**：单向腿理论上"一次发完就用完"——发一帧、收 152、完事，**完全不需要 flush**。这正是要实测的断言。
+
+## 二、Key 取法（照抄现役腿，绝不打印）
+`$env:AITOY_VOLC_KEY` → 否则 `docker exec xiaozhi-esp32-server-db mysql -uroot -pREDACTED -N -B -e "USE xiaozhi_esp32_server; SELECT JSON_UNQUOTE(JSON_EXTRACT(config_json,'$.access_token')) FROM ai_model_config WHERE id='TTS_HuoshanApiKey';"`（只读 SELECT）。已确认 DB 容器在跑。注意：现役腿注释记载旧版 `X-Api-App-Key`/`X-Api-Access-Key` 对这把 Key 会 401，**不存在 classic 回退**，所以单 Key 打不通就是硬停。
+
+## 三、执行步骤
+
+**Step 0 · 基线**：记录 `volc_tts.py` / `make-pack-tts.ps1` / `voices.json` / 4 个 `lines.json` 的 mtime 与哈希，收尾复验。
+
+**Step 1 · 协议探针**（先探针再写全脚本）：对 `/unidirectional/stream` 发一句短文本，只打印帧事件/类型/字节数的轨迹（无 Key）。确认 101 升级、首个事件号、152 是否到来、响应帧的 sid 是否为 0 长度。若路径不通 → 按你的选择依次探 `/api/v3/tts/unidirectional`（WS）、HTTP-Chunked `POST /api/v3/tts/unidirectional`、SSE `.../unidirectional/sse`。
+
+**Step 2 · 写临时脚本 `C:\AITOY\_tmp-uni.py`**（实验后删）
+- CLI 与现役腿一致：`--speaker --text --text-file --out --format --sample-rate --resource-id --speech-rate --loudness-rate --pitch --uid --timeout`，另加 `--trace`。
+- 发**一帧** full-client request（无 event 号），带 `additions`（与现役腿同形，`post_process.pitch`）以保 A/B 公平；若服务端因此报错则去掉重试。
+- 收流按上表解析；**全程不发任何 finish/flush 帧**；结束条件 = 收到 152 / socket 关闭 / 兜底超时。
+- `--trace <csv>`：逐音频帧记 `{seq, event, msg_type, bytes, recv_ms, gap_ms}` —— 这是"中途有没有停顿/是不是重新起一段"的直接证据。
+- 输出 `RESULT:{json}`（ok/bytes/out/error + first_audio_ms/frames/max_gap_ms），退出码对齐现役腿 0/2/3/4。
+
+**Step 3 · 跑 4×2 矩阵**（全部 `--format mp3 --sample-rate 24000`，文本走 UTF-8 临时文件避开引号/重音）
+
+| 短名 | 文本 | 音色 | speech-rate |
+|---|---|---|---|
+| `rachel-nose` | Careful, my nose smells the way home. | en_female_rachel_p1_uranus_bigtts | 6 |
+| `guillem-uf` | Uf... aquí estoy, con calma. | es_male_guillem_uranus_bigtts | -12 |
+| `ronald-tree` | Shhh. I am the tree. Lean on me. | en_male_ronald_uranus_bigtts | -15 |
+| `allison-present` | That nose sniffs out every single present! | en_female_allison_uranus_bigtts | 12 |
+
+旧腿调 `doll-voice\volc_tts.py`（原样，不改）；新腿调 `_tmp-uni.py`。原始产物进临时目录。
+
+**Step 4 · 量化**
+- `ffprobe` 时长 + 字节数（两条腿同口径）。
+- `silencedetect=n=-40dB:d=0.15` 列出**句内**静音区间与句内最大间隙 → "是否只有一段音频"。
+- 新腿的逐帧 trace（gap 分布）→ 服务端有没有在句子中途卡住。
+- 诚实边界：若接缝不是"静音"而是"两段语气拼接"，silencedetect 未必显示，最终判据仍是你的人耳试听。
+
+**Step 5 · A/B 试听文件**（按你的选择）
+`C:\AITOY\音频_单向腿对比\<短名>-旧双向.mp3` / `<短名>-新单向.mp3`，转 **48kHz 单声道 128k**，共 8 个。
+
+**Step 6 · 清理与复验**
+删 `_tmp-uni.py` 与临时目录（保留 `音频_单向腿对比\`），`ls` 确认；重算 Step 0 的 mtime/哈希证明生产文件零改动。
+
+## 四、报告内容（原始数据优先）
+协议要点 + 我的实现是否"一次发完就用完"；`时长/字节数/句内静音` 表格；A/B 路径清单；明确回答 ①单向腿能不能用（是否 403 / resource 不匹配）②是否不需要 flush 就能拿到完整音频。接口若打不通，**原样贴服务端返回**，不编造。
+
+## 五、硬约束遵守
+不改任何生产文件（含 `volc_tts.py`，只用不改）；不跑全量重跑 / 不打包 / 不烧录；docker 只做只读 SELECT；全部临时文件收尾删除。
+
+---
+
+**注**：本环境未提供 ExitPlanMode 工具，故计划以文本形式呈交。确认后我即按此执行。

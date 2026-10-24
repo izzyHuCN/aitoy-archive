@@ -1,0 +1,128 @@
+user: Read-only research task. Do NOT modify, write, download, or flash anything. You may read files and run read-only commands (grep/rg, cat, ls) — no writes.
+
+CONTEXT: `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up` is a xiaozhi voice-assistant firmware (ESP32-S3, ESP-IDF 5.5) whose replies come as Opus TTS audio streamed from the cloud over a WebSocket (`Application` receives `tts` messages; `AudioService` decodes Opus → I2S; server sample rate observed in logs is 24000, device output 16000).
+
+GOAL (planning only): the user wants the device's LOCAL touch-triggered voice clips to sound like the SAME voice as the cloud TTS voice of a given agent. The most faithful way would be to make the cloud agent SAY our touch-line phrases and capture that audio digitally, then re-encode it as local clips.
+
+INVESTIGATE AND REPORT (absolute paths + file:line evidence; mark uncertain/not-found explicitly):
+
+1. BUILT-IN AUDIO DEBUGGER: The Kconfig has `USE_AUDIO_DEBUGGER` ("send audio data through UDP to the host machine") and `AUDIO_DEBUG_UDP_SERVER` (default `192.168.2.100:8000`). Read `main\Kconfig.projbuild` and every place `CONFIG_USE_AUDIO_DEBUGGER` / `AUDIO_DEBUG_UDP_SERVER` / `audio_debug` is referenced in `main\` (audio service, application, CMake). Answer precisely:
+   - What EXACTLY does it send over UDP — microphone/input audio only, or also the received TTS/playback audio? Cite the code.
+   - What is the wire format (raw PCM? opus? wav header? sample rate/channels)?
+   - What enables it at runtime (compile flag only? a menu/command?), and does it interfere with normal operation or with the local-sound playback path?
+   - Check the CURRENT value: is `CONFIG_USE_AUDIO_DEBUGGER` set in the project's `sdkconfig` today?
+
+2. PC-SIDE RECEIVER: There is `scripts\audio_debug_server.py` in the project. Read it fully and report: how to run it, what it writes to disk (format/extension/where), whether it can save a complete utterance to a file (or only streams live audio to the speakers), and any hardcoded IP/port assumptions.
+
+3. ALTERNATIVE CAPTURE PATHS (assess and report which is realistic):
+   a. A debug/test hook that writes decoded TTS PCM or received Opus packets to a file (flash/SD/serial/UDP) — does anything like this already exist in `main\audio\` (e.g. `audio_testing_queue_`, debug statistics, `EnableAudioTesting`, `audio_debugger.cc`)? Cite what exists.
+   b. Capturing the WebSocket audio on the PC side while the device talks (note: the connection is TLS to api.tenclass.net; report whether any plaintext/debug path exists, e.g. a config to use ws:// instead of wss://, or a proxy setting in the firmware).
+   c. Whether the xiaozhi console web UI offers any TTS preview that can be used with arbitrary text (e.g. a "试听" box on the agent's voice selector, or on the 声音复刻 page) — this is web research; you MAY use WebSearch/WebFetch on official/third-party docs and report concrete, cited findings.
+   d. Any MCP tool exposed by the firmware or platform that could make the device play arbitrary text (e.g. `self.audio_speaker.*`, a platform-side "让设备说话" API) — check `main\mcp_server.cc` and the platform docs.
+
+4. FEASIBILITY SUMMARY: for each of the above, state: (i) does it capture the CLOUD voice (not the local mic)? (ii) how much firmware change would be needed (none / small / large)? (iii) what quality/limitations (sample rate, lossy re-encode, need for AEC off, etc.)? End with a ranked recommendation for "capture the cloud voice saying our 10 touch lines per character".
+
+Be concrete and cite everything; do not paste large code blocks (summarize with file:line).
+
+assistant: I'll start by exploring the project structure and reading the key files mentioned.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: ## Summary (the decisive finding)
+
+`CONFIG_USE_AUDIO_DEBUGGER` is **microphone-path only**. It taps `AudioService::ReadAudioData()` (the mic PCM buffer), never the downlink/TTS decode or playback path. The local clip playback path (`PlaySound` → decode queue) is untouched by it. So the built-in debugger **cannot** capture the cloud TTS digitally; at best it records the speaker *acoustically* through the device's own mic.
+
+Also: **no touch code exists in this project** — `main/boards/esp-spot/config.h:36-38` defines only `BOOT_BUTTON_GPIO` (GPIO0) / `KEY_BUTTON_GPIO` (GPIO12) / `LED_GPIO`, and `esp_spot_board_push.cc:400-435` handles buttons + IMU push/pull. (Touch-sensor code exists only in the sibling example `C:\AITOY\esp-spot\example\simple_touch\main\main.c`.) "Local clips" here means `AudioService::PlaySound()` (`main/audio/audio_service.cc:523`) fed by OGG blobs embedded in the app.
+
+---
+
+## 1. Built-in audio debugger
+
+**Kconfig:** `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\Kconfig.projbuild:237-248` — `USE_AUDIO_DEBUGGER` (bool, default **n**) and `AUDIO_DEBUG_UDP_SERVER` (string, default `"192.168.2.100:8000"`, `depends on USE_AUDIO_DEBUGGER`).
+
+**What exactly is sent — mic only.** Implementation: `main\audio\processors\audio_debugger.cc`
+- ctor `:16-43` parses `"IP:PORT"` from the Kconfig string, opens a UDP socket (`inet_pton`, no DNS).
+- `Feed()` `:54-66` does one `sendto()` of the whole buffer. No header, no sequence number, no framing, no timestamps.
+
+**Only call site** (single grep hit besides CMake/header):
+- `main\audio\audio_service.cc:179-185` — inside `ReadAudioData()`, i.e. the raw mic buffer that also feeds the wake word / audio processor. `ReadAudioData()` is called only from `AudioInputTask()`: `:214` (audio testing), `:233` (wake word), `:245` (audio processor).
+- The TTS/downlink path is **never** fed to it: `OpusCodecTask()` decode branch `:308-336` and `AudioOutputTask()` `:259-293` contain no debugger calls. Local clip playback (`PlaySound()` `:523-624` → `PushPacketToDecodeQueue` → decode → `OutputData`) also never touches it.
+
+**Wire format:** raw little-endian `int16` PCM, no WAV header.
+- Sample rate = the rate requested by the caller. All current callers pass **16000** (`:213-214`, `:233`, `:245`), and the ESP-SPOT codec's input rate *is* 16000 (`main\boards\esp-spot\config.h:8-10`), so the resample branch `:142-167` is skipped.
+- Channels = codec input channels = **1** (`main\audio\codecs\es8311_audio_codec.cc:11-12`: `input_reference_=false; input_channels_=1`; `AUDIO_INPUT_REFERENCE false` in board config.h:11). So: **mono 16 kHz s16le**, one datagram per `ReadAudioData()` call (for wake word, size = `wake_word_->GetFeedSize()`, variable; for audio testing, 960 samples = 60 ms).
+- Tap point is *before* the audio processor, so no AEC/NS is applied to the stream (raw ES8311 mic, `input_gain_ = 30` dB, `es8311_audio_codec.cc:16`).
+
+**Runtime enable / interference:** compile-time only (Kconfig), no menu or command. `audio_debugger.cc` is always compiled (`main\CMakeLists.txt:11`), guarded by `#if`. Created lazily on first `ReadAudioData()`. It does **not** interfere with normal operation or local playback (only adds UDP traffic in caller context; output/playback path is separate).
+
+**Important nuance for capture:** during `kDeviceStateSpeaking` the AFE wake word is re-enabled (`main\application.cc:722-726`), so `ReadAudioData()` keeps being called while TTS plays → the UDP stream during playback contains the **mic pickup of the speaker**, not the digital TTS.
+
+**Current value: NOT enabled.** `sdkconfig:657` → `# CONFIG_USE_AUDIO_DEBUGGER is not set`; `build\config\sdkconfig.json:1967` → `"USE_AUDIO_DEBUGGER": false`. Enabling requires reconfigure + rebuild + reflash.
+
+---
+
+## 2. PC-side receiver — `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\scripts\audio_debug_server.py`
+
+55 lines. Run: `python scripts/audio_debug_server.py --samplerate 16000 --channels 1` (defaults `16000`/`2`, `:48-51`).
+- Binds **`0.0.0.0:8000`** hardcoded (`:14`) — must match the port in `AUDIO_DEBUG_UDP_SERVER`; the Kconfig IP must be the PC's LAN IP (device sends with no fallback; no hostname support). The script itself does not check the sender IP.
+- Writes a single **WAV** at `f"{samplerate}_{channels}.wav"` in the CWD (`:17-21`), 16-bit PCM, and appends every datagram (`:28-31`). Header is finalized only on close (`:39-43`) — always stop it with Ctrl-C (handled) so the RIFF sizes get patched.
+- `recvfrom(8000)` → datagrams larger than 8000 bytes get **truncated** (`:28`). Fine for 60 ms mono @16k (1920 B), risky for larger wake-word feeds.
+- It **saves a complete utterance to disk** (yes) but per run only: one file per process, no segmentation → start receiver, trigger exactly one phrase, Ctrl-C. It does **not** stream to speakers (no playback code).
+- Second receiver exists: `scripts\acoustic_check\{main.py,graphic.py}` (GUI, time/freq domain), and `scripts\acoustic_check\readme.md:4` documents that `USE_AUDIO_DEBUGGER` + `AUDIO_DEBUG_UDP_SERVER` must be set for it. Same mic-only limitation.
+
+---
+
+## 3. Alternative capture paths
+
+### a) Existing in-firmware hooks (main/audio)
+- **`audio_testing_queue_`** (`main\audio\audio_service.h:137`) + `EnableAudioTesting()` (`audio_service.cc:496-505`): records ≤10 s (`AUDIO_TESTING_MAX_DURATION_MS`, `audio_service.h:43`) of **mic** audio, Opus-encodes it at 16 kHz into RAM (`:206-224`), then replays locally by moving it into `audio_decode_queue_` (`:502-504`). Trigger = BOOT button while in Wi-Fi-config state (`application.cc:255-263`, `:296-300`, `:326-331`). RAM-only, no file/UDP/serial output, mic-only → **not** a TTS capture path.
+- **`DebugStatistics`** (`audio_service.h:75-80`, incremented at `:177`, `:281`, `:335`, `:366`): counters only, no payload, no file.
+- **No file I/O at all** in `main/`: grepping `fopen|fwrite|sdmmc|esp_vfs|SPIFFS` yields nothing. The `assets` SPIFFS partition (8 MB @ 0x800000, `partitions\v2\16m.csv:8`) is only mapped read-only via `mmap` (`main\assets.cc:518-534`) and written during assets OTA (`assets.cc:~470-517`). No SD card support on this board.
+→ A digital TTS dump does **not exist**; it needs a new hook. Small change: in the decode branch `audio_service.cc:308-336`, mirror either `packet->payload` (raw cloud Opus, bit-exact, before `opus_decoder_->Decode`) or `task->pcm` (decoded PCM at the server rate, before the 16 kHz resample at `:321-326`) to UDP. ~20-40 lines, e.g. a second `AudioDebugger` instance on a different port; no new components.
+
+### b) PC-side WebSocket/TLS capture
+- The firmware does **not** hardcode `wss://`. The URL comes from the OTA response `"websocket"` object, stored in NVS namespace `websocket` (`main\ota.cc:163-181`) and read at connect (`main\protocols\websocket_protocol.cc:82-89`, `:174-179`).
+- Plaintext **is** supported: `managed_components\78__esp-ml307\src\web_socket.cc:95` (port 80 for non-`wss`) and `:126-130` (TLS only for `wss`/`https`). So pointing the device at a LAN server over `ws://` needs *no* firmware change — but it changes the server (and therefore the TTS voice). The OTA endpoint itself is swappable via NVS `wifi`/`ota_url` (`ota.cc:43-50`).
+- **No proxy setting** anywhere (grep `proxy` in `main/` → nothing), and TLS is verified against the ESP-IDF CA bundle (`managed_components\78__esp-ml307\src\esp\esp_ssl.cc:35-37`, `cfg.crt_bundle_attach`). Capturing the *real* `api.tenclass.net` stream on the PC would therefore require MITM with a custom CA injected into the firmware → **not realistic** without firmware change.
+
+### c) Console web-UI TTS preview with arbitrary text — web research (medium confidence)
+- Official console: the agent's voice selector has a **试听** preview, but evidence points to a **fixed provider sample per voice**, not a text box. The 声音复刻 (voice clone) flow records/uploads 8-30 s of *your own* voice ([official guide](https://xiaozhi.me/xz-docs/docs/help-doc/xiaozhi-ai-sound-reproduction-guide/)); `WebFetch` of that URL returned **HTTP 403** from this environment, so this is **not directly verified** — it should be confirmed manually while logged in.
+- Self-hosted `xiaozhi-esp32-server`: voice preview is a provider demo URL (`voiceDemo` field) and, for cloned voices, a temp session id (`getAudioId`) — again a **fixed clip**, not arbitrary text. I could not fetch `roleConfig.vue` to confirm (raw.githubusercontent timed out; GitHub refuses to render that 80 KB file).
+- Net: assumed **no** arbitrary-text TTS box in the console. Mark uncertain; a 5-minute manual check in the browser while logged in settles it. (If a "对话/调试" text chat with the agent exists, its reply audio is still the cloud voice — but you'd have to capture browser audio, not a file.)
+
+### d) Firmware/platform "make the device speak arbitrary text"
+- Device MCP tools, `main\mcp_server.cc:45-130` and the [official MCP doc](https://github.com/78/xiaozhi-esp32/blob/main/docs/mcp-usage.md): `self.get_device_status`, `self.audio_speaker.set_volume`, `self.screen.set_brightness`, `self.screen.set_theme`, `self.camera.take_photo`; user-only: `self.get_system_info`, `self.reboot`, `self.upgrade_firmware`, `self.screen.get_info`, `self.screen.snapshot`, `self.screen.preview_image`, `self.assets.set_download_url`. **No play/speak-text tool**, and the firmware has **no local TTS engine**.
+- Server→device message types handled: `application.cc:445-533` (`tts`, `stt`, `llm`, `mcp`, `system`, `alert`, optional `custom` with `CONFIG_RECEIVE_CUSTOM_MESSAGE` off). Only the `tts` path makes sound, and the audio is server-generated.
+- The device *can* send text as a wake-word utterance: `main\protocols\protocol.cc:51-55` (`SendWakeWordDetected`) invoked from `application.cc:640-646`. Whether the official server treats that text as a user utterance (→ agent speaks a response) is **unverified**; it is the cheapest "make the agent talk" experiment (a 1-line firmware change to send arbitrary text instead of the wake word, no recompile of audio code).
+- Platform-side push: no documented official `xiaozhi.me` API for making an idle device speak arbitrary text; third-party options exist ([mydazy PushTTS webhook](https://www.npmjs.com/package/mydazy-mcp), self-hosted bridges exposing `POST /api/play/text`) but they belong to other stacks and don't produce a downloadable file of the official agent's voice.
+
+---
+
+## 4. Feasibility summary
+
+| Path | (i) Captures CLOUD voice? | (ii) Firmware change | (iii) Quality / limits |
+|---|---|---|---|
+| Built-in UDP debugger as-is | **No** — mic only (acoustic pickup of the speaker at best) | none (Kconfig + rebuild/flash) | mono 16 kHz s16le raw, room + speaker coloration, non-flat ES8311 mic, no AEC/NS applied; must loopback-record each line |
+| New hook mirroring downlink (Opus or PCM) in `OpusCodecTask` | **Yes** — digital, bit-exact if raw Opus | **small** (~20-40 lines, reuse `AudioDebugger`) | raw cloud Opus @ server rate (24 kHz per `protocol.h:87`, matching logs) or 24 kHz PCM; local clips then need re-mux/re-encode to OGG with **60 ms** frames (decoder is configured from the Ogg OpusHead + `frame_duration=60`, `audio_service.cc:579-608`) |
+| Self-hosted `ws://` server on LAN | No (different server → different voice) | none (NVS `websocket.url` / `ota_url`) | easy capture server-side, but wrong voice unless it uses the same TTS provider+voice |
+| Re-synthesize with the same provider (Volcengine/Doubao bigTTS, e.g. `zh_female_xiaohe_uranus_bigtts` + `REDACTED`) | **Yes** — literally the same voice model | **none** | arbitrary text, 24 kHz, best quality; fails if the agent's voice is a 复刻/cloned voice (platform-owned). See [voice list](REDACTED?lang=zh) and TTS APIs `POST https://openspeech.bytedance.com/api/v3/tts/unidirectional` |
+| Console 试听 / 声音复刻 preview | Yes (real cloud voice) but **fixed text** | none | cannot say our 10 lines (assumed; unverified — official docs page 403s to tooling) |
+| MCP / platform "speak text" | n/a | n/a | **not available** in this firmware or documented on the platform |
+
+**Ranked recommendation for "capture the cloud voice saying our 10 touch lines per character":**
+1. **If the agent's voice is a stock Doubao/Volcengine voice** → synthesize the 10 lines directly with that provider using your own account (same `voice_type` + resource id). Zero device involvement, arbitrary text, 24 kHz, no capture loss; then convert to 16 kHz mono Ogg Opus (60 ms frames) and install as local clips.
+2. **Otherwise (cloned/unknown voice)** → add the ~30-line downlink mirror (raw Opus preferred) in `audio_service.cc:308-336`, and force the agent to say each line — either by speaking the line to it with a strict "repeat exactly" role instruction, or by testing the `listen/detect`-with-text trick (`protocol.cc:51-55`). Capture one utterance per line to UDP, then re-mux/re-encode to OGG and bake into assets. This is the only way to get the *exact* cloud voice digitally.
+3. **Fallback, no code changes** → enable `USE_AUDIO_DEBUGGER`, run `scripts/audio_debug_server.py --samplerate 16000 --channels 1`, and have the agent speak each line while the device is idle/listening (so `ReadAudioData` runs and the mic picks up the speaker). Expect room coloration, mic EQ and level mismatch; usable but clearly inferior, and you may need to play the captured clip through the same speaker to check the timbre match.
+4. **Do not** rely on console 试听 / 声音复刻 previews (fixed sample text) or on any MCP "speak text" tool (does not exist).
+
+**Installation mechanics (for whichever capture you produce):** local clips are OGG files in `main\assets\locales\zh-CN\*.ogg`, globbed by CMake (`main\CMakeLists.txt:178`, en-US fallback `:181-198`, common sounds `:201`), embedded via `EMBED_FILES ... :216`, and exposed as `Lang::Sounds::OGG_*` symbols in the auto-generated `main\assets\lang_config.h` (see `:73-140`; generator `scripts\gen_lang.py`, header path wired at `CMakeLists.txt:175`). Note the current `lang_config.h` was hand-customized (Christmas strings) and references sounds present only in `assets/common/`, so new clip symbols must be added consistently. Alternatively ship clips through the assets partition OTA (`main\assets.cc`, 8 MB SPIFFS).
+
+**AEC note:** both device-side and server-side AEC are off (`sdkconfig:656` `# CONFIG_USE_SERVER_AEC is not set`; no `CONFIG_USE_DEVICE_AEC` entry; `application.cc:41-48` → `kAecOff`), and the mic is mono with no reference channel — so nothing in the chain will pre-clean your capture, and neither debug path is affected by AEC settings.
+
+Sources (web): [xiaozhi-esp32 websocket protocol](https://github.com/78/xiaozhi-esp32/blob/main/docs/websocket.md), [xiaozhi-esp32 MCP usage doc](https://github.com/78/xiaozhi-esp32/blob/main/docs/mcp-usage.md), [official 声音复刻 guide (403 to tooling)](https://xiaozhi.me/xz-docs/docs/help-doc/xiaozhi-ai-sound-reproduction-guide/), [xiaozhi-esp32-server voice-clone/TTS console guide](https://github.com/xinnan-tech/xiaozhi-esp32-server/blob/559d47a2/docs/huoshan-streamTTS-voice-cloning.md), [golang server voice clone doc](https://github.com/hackers365/xiaozhi-esp32-server-golang/blob/7b73df19/doc/voice_clone.md), [text-injection/调试 docs](https://deepwiki.com/hackers365/xiaozhi-esp32-server-golang/10.6-monitoring-and-maintenance), [console walkthrough](https://www.nologo.tech/ai/aiproduct/esp32s3ai_xiaozhi/esp32s3ai.html), [Doubao TTS 2.0 voice list](REDACTED?lang=zh), [Volcengine TTS voice-query API](https://docs.volcengine.com/docs/6561/2535742?lang=zh), [mydazy PushTTS webhook](https://www.npmjs.com/package/mydazy-mcp).

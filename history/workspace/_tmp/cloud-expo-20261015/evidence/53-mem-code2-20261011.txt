@@ -1,0 +1,43 @@
+#### A) connection.py 中与 AEC 缓存任务/清理相关的行 ####
+119:        self.client_aec = False  # 是否启用了服务端AEC
+240:            self._aec_cache_cleanup_task = asyncio.create_task(self._check_aec_cache_expiry())
+267:                await self._save_and_close(ws)
+278:    async def _save_and_close(self, ws):
+406:            if timestamp > 0 and self.client_aec:
+407:                pcm_frame = self._apply_aec(timestamp, pcm_frame)
+417:    def _apply_aec(self, timestamp: int, pcm_frame: bytes) -> bytes:
+423:            if not hasattr(self, "aec_audio_cache") or not self.aec_audio_cache:
+432:            sorted_timestamps = sorted(self.aec_audio_cache.keys())
+459:                test_ref = np.frombuffer(self.aec_audio_cache[test_ts], dtype=np.int16).astype(np.float32)
+479:            best_ref = np.frombuffer(self.aec_audio_cache[best_ts], dtype=np.int16).astype(np.float32)
+790:    async def _background_initialize(self):
+1551:    async def close(self, ws=None):
+1575:                self.timeout_task.cancel()
+1583:            if hasattr(self, "_aec_cache_cleanup_task") and self._aec_cache_cleanup_task and not self._aec_cache_cleanup_task.done():
+1584:                self._aec_cache_cleanup_task.cancel()
+1586:                    await self._aec_cache_cleanup_task
+1589:                self._aec_cache_cleanup_task = None
+1592:            if hasattr(self, "aec_audio_cache"):
+1593:                self.aec_audio_cache.clear()
+1594:                self.aec_audio_cache_time.clear()
+1728:    async def _check_timeout(self):
+1759:    async def _check_aec_cache_expiry(self):
+1763:                if hasattr(self, "aec_audio_cache") and self.aec_audio_cache:
+1766:                        ts for ts, cache_time in list(self.aec_audio_cache_time.items())
+1770:                        self.aec_audio_cache.pop(ts, None)
+1771:                        self.aec_audio_cache_time.pop(ts, None)
+
+#### B) _save_and_close / 清理逻辑原文 ####
+    async def _save_and_close(self, ws):
+
+#### C) TTS(huoshan_double_stream.py) 里按会话保存状态的容器 ####
+grep: Invalid regular expression
+
+#### D) TTS 的 completion/queue 结构与其释放点 ####
+
+#### E) base TTS 是否持有 conn/audio 引用 ####
+37:        self.conn = None
+308:        self.conn = conn
+
+#### F) 当前容器内存快照（重启后空闲） ####
+xiaozhi-esp32-server 1.25GiB / 7.346GiB

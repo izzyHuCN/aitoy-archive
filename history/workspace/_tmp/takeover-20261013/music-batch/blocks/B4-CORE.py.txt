@@ -1,0 +1,559 @@
+# ==========================================================================
+# B4（大项 4/5）：完整播放 + 分段交付 + 暂停/续播
+# ==========================================================================
+# 依据：music-batch/DESIGN-PAUSE-RESUME-FULLPLAY.md（方案 + 需求变更）与
+#       music-batch/evidence/PREFLIGHT-PAUSE-RESUME.md（生产同版本容器内实测）。
+#   1) 不再 30 秒截止：单曲上限默认 300s（env AITOY_MUSIC_MAX_SECONDS），硬上限 600s；
+#   2) 交付方式：整曲 ffmpeg 转**一次** wav（母本）→ 按段长切成独立 WAV → **同一
+#      sentence_id 顺序交付**。同一 sid 是硬约束：core/handle/sendAudioHandle.py:23-25
+#      「sentence_id != conn.sentence_id 直接 return」会把旧帧全部丢掉；
+#   3) 暂停 = 停在当前进度并保留续播点（母本 + 偏移 + TTL），停止 = 丢弃续播点。
+# 实测（容器内，与生产同镜像）：
+#   * 段间空档：下一段在当前段排空前入队 => 300 帧零空档（Δp50 60.1ms，最大 61.2ms）；
+#     一旦上一段已排空，空档就原样成为可听停顿（388/660/1861ms）——因为
+#     core/utils/audioRateController.py:59-71 的时钟重基「绝不追赶」；
+#   * 停止：stop_sending()+reset() 之后 0 帧残留、queue 清空（板端缓冲另算）；
+#   * 成本：300s 源整曲转 wav 257ms（256.9MB/h 量级写入）、6s 段解码 43.9ms/100 帧。
+FRAME_MS = 60                     # 与 core/handle/sendAudioHandle.py:16 AUDIO_FRAME_DURATION 对齐
+ENV_SEGMENT_SECONDS = "AITOY_MUSIC_SEGMENT_SECONDS"
+ENV_PREFETCH_SEGMENTS = "AITOY_MUSIC_PREFETCH_SEGMENTS"
+ENV_RESUME_TTL = "AITOY_MUSIC_RESUME_TTL"
+DEFAULT_SEGMENT_SECONDS = 6.0     # 段长：6s = 100 帧；越短开播越早，段边界越多（实测无空档）
+HARD_SEGMENT_MIN = 2.0
+HARD_SEGMENT_MAX = 30.0
+DEFAULT_PREFETCH_SEGMENTS = 2     # 在途音频上限 = 段长 × 预取数 = 12s（实测依据）
+HARD_PREFETCH_MAX = 8
+DEFAULT_RESUME_TTL = 600.0        # 暂停点有效期（秒）：超时或母本丢了 = 如实说没有
+HARD_RESUME_TTL_MAX = 3600.0
+PURGE_MARGIN_MS = 500             # 暂停偏移的回退余量：宁可多放回 0.5s，也不跳过没听到的部分
+PACE_POLL_SECONDS = 0.25          # 交付循环的节奏/失效轮询间隔
+PAUSE_ACK_BOUND = 2.0             # 等交付循环在段边界停手的上限（秒）
+# 段文件删除策略：**provider 读完才删**（观察层 MusicReleaseWatch.release_after_read），
+# 模块侧只删「从没交给 provider」的切片 —— 没有「磁盘上留 N 个」这种数量旋钮：
+# provider 是**懒读**文件的，投递快于读取时按数量修剪删掉的正是还没播的音频
+# （容器探针实测：500 帧只到 200 帧 = 首段 seg0 + 末段 seg4）。
+
+
+def segment_seconds() -> float:
+    """交付段长（秒）：默认 6.0，env 只能在 [2, 30] 内调。"""
+    return _env_float(ENV_SEGMENT_SECONDS, DEFAULT_SEGMENT_SECONDS, HARD_SEGMENT_MIN, HARD_SEGMENT_MAX)
+
+
+def prefetch_segments() -> int:
+    """预取段数（在途音频上限 = 段长 × 预取数）：默认 2，env 只能在 [1, 8] 内调。"""
+    return _env_int(ENV_PREFETCH_SEGMENTS, DEFAULT_PREFETCH_SEGMENTS, 1, HARD_PREFETCH_MAX)
+
+
+def resume_ttl() -> float:
+    """暂停点有效期（秒）：默认 600，env 只能在 [0, 3600] 内调（0 = 立刻失效）。"""
+    return _env_float(ENV_RESUME_TTL, DEFAULT_RESUME_TTL, 0.0, HARD_RESUME_TTL_MAX)
+
+
+def _wav_layout(path: Path) -> Dict[str, Any]:
+    """读一个 WAV 的 RIFF 结构（只支持 16bit PCM），返回 data 偏移与每毫秒字节数。
+
+    为什么自己解析而不是假设 44 字节头：ffmpeg 会按需写 LIST/fact 等块，头长度不固定；
+    段切片必须切在**真的 data 块**上，否则切出来的 WAV 会被 pydub 读成噪声或读不动。
+    """
+    with open(str(path), "rb") as fh:
+        head = fh.read(12)
+        if len(head) < 12 or head[0:4] != b"RIFF" or head[8:12] != b"WAVE":
+            raise RuntimeError("not a wav: %s" % path)
+        rate = 0
+        channels = 0
+        bits = 0
+        data_off = -1
+        data_len = 0
+        for _ in range(64):
+            chunk = fh.read(8)
+            if len(chunk) < 8:
+                break
+            cid = chunk[0:4]
+            size = int.from_bytes(chunk[4:8], "little")
+            if size < 0 or size > (1 << 31):
+                raise RuntimeError("bad wav chunk size in %s" % path)
+            if cid == b"fmt ":
+                body = fh.read(size)
+                if len(body) < 16:
+                    raise RuntimeError("short fmt chunk: %s" % path)
+                channels = int.from_bytes(body[2:4], "little")
+                rate = int.from_bytes(body[4:8], "little")
+                bits = int.from_bytes(body[14:16], "little")
+            elif cid == b"data":
+                data_off = fh.tell()
+                data_len = size
+                fh.seek(size, 1)
+            else:
+                fh.seek(size + (size & 1), 1)
+            if data_off >= 0 and rate and channels and bits:
+                break
+    if data_off < 0 or data_len <= 0 or not rate or not channels:
+        raise RuntimeError("wav layout incomplete: %s" % path)
+    if bits != 16:
+        raise RuntimeError("unsupported sample width: %s bits" % bits)
+    try:
+        # 头里写的 data 长度可能超过文件实际长度（下载被截断）：按实际可读字节夹一下
+        data_len = min(int(data_len), max(0, os.path.getsize(str(path)) - int(data_off)))
+    except Exception:
+        pass
+    block = channels * 2
+    bytes_per_ms = float(rate) * float(block) / 1000.0
+    if bytes_per_ms <= 0:
+        raise RuntimeError("bad wav rate: %s" % path)
+    return {"data_off": int(data_off), "data_len": int(data_len), "rate": int(rate),
+            "channels": int(channels), "bits": int(bits), "bytes_per_frame": int(block),
+            "bytes_per_ms": float(bytes_per_ms),
+            "total_ms": int(round(float(data_len) / bytes_per_ms))}
+
+
+def _wav_header(layout: Dict[str, Any], data_len: int) -> bytes:
+    """规范的 44 字节 WAV 头（16bit PCM）。"""
+    rate = int(layout["rate"])
+    channels = int(layout["channels"])
+    block = channels * 2
+    return b"".join([
+        b"RIFF", (36 + int(data_len)).to_bytes(4, "little"), b"WAVE",
+        b"fmt ", (16).to_bytes(4, "little"),
+        (1).to_bytes(2, "little"), channels.to_bytes(2, "little"),
+        rate.to_bytes(4, "little"), (rate * block).to_bytes(4, "little"),
+        block.to_bytes(2, "little"), (16).to_bytes(2, "little"),
+        b"data", int(data_len).to_bytes(4, "little"),
+    ])
+
+
+def _write_wav_slice(src: Path, dst: Path, layout: Dict[str, Any],
+                     start_ms: int, dur_ms: int) -> int:
+    """从母本切一段，写成**独立合法 WAV**（规范 44 字节头 + 数据切片），返回写出的数据字节数。"""
+    bpm = float(layout["bytes_per_ms"])
+    frame = max(2, int(layout["bytes_per_frame"]))
+    data_len = int(layout["data_len"])
+    start = int(max(0, int(start_ms)) * bpm)
+    start = min(start, data_len)
+    start -= start % frame
+    want = int(max(0, int(dur_ms)) * bpm)
+    want = max(0, min(want, data_len - start))
+    want -= want % frame
+    written = 0
+    with open(str(src), "rb") as fin, open(str(dst), "wb") as fout:
+        fin.seek(int(layout["data_off"]) + start)
+        fout.write(_wav_header(layout, want))
+        left = want
+        while left > 0:
+            chunk = fin.read(min(262144, left))
+            if not chunk:
+                break
+            fout.write(chunk)
+            written += len(chunk)
+            left -= len(chunk)
+    if written != want:
+        # 源文件比头部声明短：把头部改成真实长度，绝不交一个头尾不一致的 wav
+        with open(str(dst), "r+b") as fout:
+            fout.seek(0)
+            fout.write(_wav_header(layout, written))
+    return written
+
+
+def _queued_ms(conn, tts) -> int:
+    """管道里**还没真正上 WS** 的音频时长（毫秒）；两个队列都读不到时返回 -1。
+
+    = 节奏控制器内部队列（core/utils/audioRateController.py:self.queue）+ provider 播放
+    队列（core/providers/tts/base.py:45 tts_audio_queue）。后者按条数粗算（一条通常一帧），
+    宁可高估 —— 高估只会让下一段晚一点投，绝不会让段边界出现空档。
+    """
+    total = 0
+    known = False
+    controller = getattr(conn, "audio_rate_controller", None)
+    queue = getattr(controller, "queue", None) if controller is not None else None
+    if queue is not None:
+        try:
+            total += len(queue) * FRAME_MS
+            known = True
+        except Exception:
+            pass
+    if tts is not None:
+        pending = getattr(tts, "tts_audio_queue", None)
+        if pending is not None:
+            try:
+                total += int(pending.qsize()) * FRAME_MS
+                known = True
+            except Exception:
+                pass
+    return total if known else -1
+
+
+def _pause_requested(state: Dict[str, Any], sid: str) -> bool:
+    """暂停请求是否落在**这个** sid 上；命中即记 ack（交付循环已停手，偏移可以取了）。"""
+    if not sid or state.get("pause_req") != sid:
+        return False
+    state["pause_ack"] = sid
+    return True
+
+
+def _delivery_state(state: Dict[str, Any], conn, gen: int, sid: str,
+                    turn, stop_token) -> str:
+    """交付循环每一步都要复核的失效判据；返回 '' 表示继续，否则是结束原因。"""
+    if _pause_requested(state, sid):
+        return "paused"
+    if stop_token is not None and _turn_token(state) != stop_token:
+        return "superseded"
+    if not _current(conn, state, gen, sid, turn=turn):
+        return "superseded"
+    return ""
+
+
+async def _wait_for_room(conn, tts, state: Dict[str, Any], gen: int, sid: str, turn,
+                         stop_token, pushed_after: int, lead_ms: int,
+                         t_first: Optional[float]) -> str:
+    """等「在途音频 + 这一段」不超过预取上限；返回 '' 或结束原因。
+
+    为什么必须有这一道：下一段必须在上一段**排空前**入队，否则 audioRateController
+    的时钟重基会把空档原样变成可听停顿（实测 388/660/1861ms，见文件头注释）。
+    读不到队列（离线夹具/框架改结构）时退化为墙钟节奏 —— 用已投时长推算，绝不空转。
+    """
+    while True:
+        why = _delivery_state(state, conn, gen, sid, turn, stop_token)
+        if why:
+            return why
+        queued = _queued_ms(conn, tts)
+        if queued >= 0:
+            if queued <= lead_ms:
+                return ""
+        else:
+            started = t_first if t_first is not None else time.monotonic()
+            if (time.monotonic() - started) * 1000.0 >= float(pushed_after - lead_ms):
+                return ""
+        await asyncio.sleep(PACE_POLL_SECONDS)
+
+
+async def _deliver_track(conn, state: Dict[str, Any], gen: int, sid: str, master: Path,
+                         track: Dict[str, Any], watch, music: Dict[str, Any], *,
+                         offset_ms: int = 0, turn=None, stop_token=None) -> str:
+    """把整曲母本按段长顺序交付给框架（**同一 sid**），返回结束原因。
+
+    返回 completed / paused / superseded / failed。最后一包 LAST 交给框架的
+    _wait_for_audio_completion（sendAudioHandle.py:58）自然收尾 —— 本函数一个无界等待都没有。
+    """
+    tts = getattr(conn, "tts", None)
+    if tts is None:
+        return "failed"
+    reason = "completed"
+    seg_paths: List[Path] = []
+    handed: set = set()          # 已交给 provider 的段：交给之后删除权归观察层（读完即删）
+    index = 0
+    released = False
+    armed = False                # 首帧看门狗只 arm 一次（首段入队之后）
+    try:
+        layout = _wav_layout(master)
+        total_ms = int(layout["total_ms"])
+        seg_ms = max(1000, int(segment_seconds() * 1000))
+        lead_ms = seg_ms * int(prefetch_segments())
+        directory = master.parent
+        pos = int(max(0, min(int(offset_ms), max(0, total_ms - 1))))
+        pushed_ms = int(pos)
+        t_first: Optional[float] = None
+        logger.info("[aitoy music] deliver start sid={} total_ms={} seg_ms={} offset_ms={} lead_ms={}",
+                    sid, total_ms, seg_ms, pushed_ms, lead_ms)
+        while pos < total_ms:
+            why = _delivery_state(state, conn, gen, sid, turn, stop_token)
+            if why:
+                reason = why
+                break
+            dur_ms = min(seg_ms, total_ms - pos)
+            path = directory / ("%s.seg%03d.wav" % (sid, index))
+            written = _write_wav_slice(master, path, layout, pos, dur_ms)
+            if written <= 0:
+                logger.warning("[aitoy music] segment slice empty sid={} index={} pos_ms={}",
+                               sid, index, pos)
+                reason = "failed"
+                break
+            seg_paths.append(path)
+            # 这里**不再**按数量修剪：段文件要等 provider 读完才能删（见 release_after_read
+            # 与 finally 里的说明），删早了就是把还没播的音频丢掉。
+            why = await _wait_for_room(conn, tts, state, gen, sid, turn, stop_token,
+                                       pushed_ms + dur_ms, lead_ms, t_first)
+            if why:
+                reason = why
+                break
+            if not released:
+                # 首帧确认必须在 _put(FILE) 之前登记（见 begin_release 的说明）
+                if watch is not None:
+                    watch.begin_release(sid, path)
+                released = True
+            elif watch is not None:
+                watch.add_music_path(path)
+            state["files"].add(str(path))
+            if watch is not None:
+                # 必须在 _put 之前登记：provider 读完那一刻由观察层删这个段文件
+                watch.release_after_read(path)
+            _put(tts, _dto_file(sid, path))
+            state["files"].discard(str(path))    # 已交给框架：不再算本模块的临时文件
+            handed.add(str(path))
+            if not armed and watch is not None:
+                # 首帧看门狗必须在**首段已入队之后** arm：begin_release 刚清过首帧事件，
+                # 所以它等的必然是本回合的首帧。B4 重写交付路径时漏掉了这一步，
+                # state["first_sent_for"] 因此永远是 None（旧版在单文件交付后 arm，
+                # 见 prev/B1-PREV-R12FINAL.py:3544-3545）—— 容器探针的
+                # normal / race / STRICT_RECOVERY 三条 first_sent_for 断言都因它必失败。
+                _arm_release_watchdog(conn, state, gen, sid, watch, turn=turn)
+                armed = True
+            pushed_ms += dur_ms
+            music["pushed_ms"] = int(pushed_ms)
+            music["segments"] = int(index + 1)
+            music["pos_ms"] = int(pos + dur_ms)
+            pos += dur_ms
+            index += 1
+        if reason == "completed":
+            if not released:
+                logger.warning("[aitoy music] nothing delivered sid={} total_ms={}", sid, total_ms)
+                reason = "failed"
+            else:
+                _put_last_action(tts, sid)       # 全曲投完：LAST 收尾（框架排空后才发 stop）
+        return reason
+    except asyncio.CancelledError:
+        reason = "superseded"
+        raise
+    except Exception as exc:
+        reason = "failed"
+        logger.warning("[aitoy music] delivery failed sid={} seg={}: {}: {}",
+                       sid, index, type(exc).__name__, redact(exc))
+        raise
+    finally:
+        # 段文件：**只删从没交给 provider 的那些**（切片写完但入队前就停下/被取消 —— 没人会读）。
+        # 交给 provider 的段由观察层在「读完那一刻」删（watch.release_after_read）；
+        # 这里绝不按数量修剪：provider 懒读文件，删早了就是丢音频（容器探针 200 vs 500 帧）。
+        # 万一某个段始终没被读完（回合被换代丢掉），它留给 sweep() 按 mtime 兜底 —— 有界。
+        awaiting = 0
+        for path in seg_paths:
+            if str(path) in handed:
+                awaiting += 1
+                continue
+            _safe_unlink(path)
+        if awaiting:
+            logger.info("[aitoy music] deliver end sid={} segments_awaiting_read={}",
+                        sid, awaiting)
+        # 母本：完成/失败即删；暂停时**保留**（续播点拥有它，见 _handle_pause）。
+        if reason in ("completed", "failed"):
+            _safe_unlink(master)
+            state["files"].discard(str(master))
+        # 台账必须在清空 state["music"] **之前**写：_note_playback_end 靠这份记录取曲目/
+        # 已投时长/偏移，先清空就等于把这一行丢掉（B4 套件 C1/C3/C5 抓到的真缺陷）。
+        _note_playback_end(state, reason=reason, sid=sid)
+        if state.get("music") is music and reason != "paused":
+            state["music"] = None
+
+
+def _note_playback_end(state: Dict[str, Any], *, reason: str, sid: Optional[str] = None,
+                       extra: Optional[Dict[str, Any]] = None) -> None:
+    """播放结束的**独立台账行**（一行一结论，幂等：同一份交付只落一次）。
+
+    与交付那一行分开的理由：交付行在交付**之前**就写了（delivered = 已交给框架），
+    而「这次到底放出去多少、为什么结束」只有交付循环结束时才知道。
+    actual_seconds = 曲内已交付到的位置（秒，= pushed_ms/1000；续播轮含续播起点，
+    所以它**不是**本轮的音频字节数，也**不是**板端确认播放的时长。
+    """
+    music = state.get("music")
+    if not isinstance(music, dict) or music.get("ended_for"):
+        return
+    music["ended_for"] = str(reason)
+    track = music.get("track") or {}
+    pushed_ms = int(music.get("pushed_ms") or 0)
+    record: Dict[str, Any] = {
+        "ts": int(time.time()),
+        "event": "playback_end",
+        "ended_reason": str(reason),
+        "sentence_id": str(sid or music.get("sid") or ""),
+        "track_id": track.get("id"),
+        "name": track.get("name"),
+        "artist": track.get("artist"),
+        "actual_seconds": round(pushed_ms / 1000.0, 3),
+        "offset_ms": int(music.get("offset_ms") or 0),
+        "segments": int(music.get("segments") or 0),
+        "seg_ms": int(music.get("seg_ms") or 0),
+        "gain": music.get("gain"),
+        "agent": music.get("agent"),
+        "ended_reason_note": "completed=整曲投完；stopped=用户停止；paused=用户暂停（保留续播点）；"
+                             "superseded=被新输入/换歌取代；failed=交付失败。"
+                             "actual_seconds 是已交付音频时长（按段累计），不是板端确认播放时长。",
+    }
+    if extra:
+        record.update(extra)
+    ledger_append(record)
+
+
+def _resume_record(state: Dict[str, Any], *, require_file: bool = True) -> Optional[Dict[str, Any]]:
+    """当前有效的续播点（暂停点）：没有 / 过期 / 母本丢了都返回 None。"""
+    record = state.get("resume")
+    if not isinstance(record, dict):
+        return None
+    master = record.get("master")
+    if not master:
+        return None
+    if require_file:
+        try:
+            if not Path(str(master)).exists():
+                return None
+        except Exception:
+            return None
+    try:
+        if (clock_now() - float(record.get("paused_at") or 0.0)) > resume_ttl():
+            return None
+    except Exception:
+        return None
+    return record
+
+
+def _drop_resume(state: Dict[str, Any], *, unlink: bool = True) -> Optional[Dict[str, Any]]:
+    """丢弃续播点（停止/换歌/新一轮都算数）：默认连母本一起删掉。"""
+    record = state.get("resume")
+    state["resume"] = None
+    if isinstance(record, dict) and unlink:
+        master = record.get("master")
+        if master:
+            _safe_unlink(Path(str(master)))
+    return record if isinstance(record, dict) else None
+
+
+def _clear_pending_audio(conn, why: str, sid: Optional[str] = None) -> Dict[str, Any]:
+    """清本连接**排队中的音频**：节奏控制器 + provider 两个队列（同步、有界、尽力而为）。"""
+    info = _purge_playing_audio(conn, getattr(conn, "tts", None), sid, why=why)
+    try:
+        conn.clear_queues()
+        info["queues_cleared"] = True
+    except Exception as exc:
+        info["queues_cleared"] = False
+        info["queue_error"] = redact(exc)
+    return info
+
+
+async def _delivery_round(conn, state: Dict[str, Any], gen: int, sid: str, master: Path,
+                          track: Dict[str, Any], *, agent: str, sampling: Dict[str, Any],
+                          gain: float, download_bytes: int = 0, offset_ms: int = 0,
+                          t_start: float, t_probe: float, t_dl0: float, t_dl1: float,
+                          t_end: float, turn=None, stop_token=None) -> str:
+    """交付区（B4）：观察层 + 引导字幕门 + 分段交付 + 对话历史/日志。"""
+    tts = getattr(conn, "tts", None)
+    if tts is None:
+        return "failed"
+    music: Optional[Dict[str, Any]] = None
+    try:
+        watch = _watch_for(conn, tts)
+        intro_state = "absent"
+        if watch is None:
+            # 观察层装不上（本连接 / 本 provider 实例包装失败）：退回 round11 行为
+            # （交付即清），并如实记一条 —— 绝不假装有「首帧已下发」的证据。
+            _clear_tts_text(tts, sid)
+            logger.warning("[aitoy music] release watch unavailable; round11 clear-at-delivery "
+                           "kept sid={}", sid)
+        else:
+            t_intro = time.monotonic()
+            intro_state = await _await_intro_subtitle(conn, watch, sid)
+            if not _current(conn, state, gen, sid, turn=turn) or _turn_token(state) != stop_token:
+                # 等待期间被新输入 / 停止取代：一个字节都不发出去（也不动新回合的台账）
+                _safe_unlink(master)
+                state["files"].discard(str(master))
+                return "superseded"
+            if intro_state == "late":
+                # round12 用户三项补丁之二：引导字幕在窗口内没上屏 => **不许把音乐排到它前面**。
+                # 一个音乐帧都不进队列（母本也从未交给 provider），走有界收尾 + 诚实提示。
+                logger.warning("[aitoy music] music withheld: intro subtitle late sid={} waited={}s "
+                               "bound={}", sid, round(time.monotonic() - t_intro, 3),
+                               _bound(ENV_INTRO_BOUND, DEFAULT_INTRO_BOUND, HARD_INTRO_BOUND))
+                state["intro_failed_for"] = sid
+                _safe_unlink(master)
+                state["files"].discard(str(master))
+                await _bounded_release_teardown(conn, state, gen, sid, watch, t_intro,
+                                                cause="intro", turn=turn)
+                return "intro_late"
+        music = {
+            "sid": sid,
+            "track": track,
+            "master": str(master),
+            "offset_ms": int(offset_ms),
+            "pushed_ms": int(offset_ms),
+            "segments": 0,
+            "seg_ms": int(segment_seconds() * 1000),
+            "gain": float(gain),
+            "agent": agent,
+            "mood": state.get("mood"),
+            "genre": state.get("genre"),
+            "fetch_query": ",".join(sampling.get("tags") or []),
+            "sampling": dict(sampling or {}),
+            "started_at": time.monotonic(),
+            "ended_for": None,
+        }
+        state["music"] = music
+        # 交付语义**不变**（沿用原 delivered_for 的「已交给框架」口径），另加同义别名
+        # queued_for，把「已入队」与「首帧已确认下发」（first_sent_for）彻底分开记账。
+        state["queued_for"] = sid
+        state["delivered_for"] = sid
+        _cancel_slow_notice(state)   # 已经开始交付，不再需要慢加载提示
+        logger.info("[aitoy music] release gate: intro_state={} sid={}", intro_state, sid)
+        reason = await _deliver_track(conn, state, gen, sid, master, track, watch, music,
+                                      offset_ms=int(offset_ms), turn=turn, stop_token=stop_token)
+        if reason != "paused":
+            state["played_ids"].append(track["id"])
+            # round11：把**真实**结果写进对话历史，让角色 LLM 依事实答话（不凭上一轮点歌意图）
+            # 复审收口：只说「已交付播放队列」——一次 FILE 交付**不**证明设备已经在放。
+            _note_dialogue(conn, "（音乐已交付播放队列：%s - %s）" % (track["name"], track["artist"]))
+        logger.info("[aitoy music] delivered track={} sid={} segments={} offset_ms={} gain={} "
+                    "bytes={} ready_ms={} ended={}", track["id"], sid,
+                    int(music.get("segments") or 0), int(offset_ms), gain,
+                    int(download_bytes or 0), int((t_end - t_start) * 1000), reason)
+        logger.info("[aitoy music] timings probe_ms={} download_ms={} transcode_ms={} ready_ms={}",
+                    int((t_probe - t_start) * 1000), int((t_dl1 - t_dl0) * 1000),
+                    int((t_end - t_dl1) * 1000), int((t_end - t_start) * 1000))
+        return reason
+    except BaseException:
+        # 交付区抛错（含取消）：母本若还没进交付循环就删干净，绝不留在磁盘上
+        if music is None:
+            _safe_unlink(master)
+            state["files"].discard(str(master))
+        raise
+
+
+async def _resume_after_intro(conn, state: Dict[str, Any], gen: int, sid: str, agent: str,
+                              record: Dict[str, Any], *, turn=None, stop_token=None,
+                              t_start: float) -> None:
+    """续播路径：母本已经在本地，跳过探测/下载/转码，直接从暂停偏移继续交付。"""
+    track = record.get("track") or {}
+    master = Path(str(record.get("master")))
+    offset_ms = int(record.get("offset_ms") or 0)
+    if not master.exists():
+        logger.warning("[aitoy music] resume master missing sid={} master={}", sid, master)
+        await _fail_once(conn, state, gen, sid, RESUME_GONE_ZH, turn=turn)
+        return
+    gain = float(record.get("gain") or music_gain())
+    sampling = dict(record.get("sampling") or {})
+    ledger_append({
+        "ts": int(time.time()),
+        "source": "jamendo",
+        "track_id": track.get("id"),
+        "name": track.get("name"),
+        "artist": track.get("artist"),
+        "shareurl": track.get("shareurl"),
+        "license_ccurl": track.get("license_ccurl"),
+        "audiodownload_allowed": track.get("audiodownload_allowed"),
+        "mood": str(state.get("mood") or ""),
+        "genre": str(state.get("genre") or ""),
+        "agent": agent,
+        "sentence_id": sid,
+        "resumed": True,
+        "resume_of": record.get("sid"),
+        "offset_ms": int(offset_ms),
+        "delivered": bool(_current(conn, state, gen, sid, turn=turn)),
+        "temp_file": str(master),
+        "gain": float(gain),
+        "download_bytes": 0,
+        "timings_ms": {"probe": 0, "download": 0, "transcode": 0,
+                       "resume_offset_ms": int(offset_ms)},
+        "timings_note": "续播：复用暂停时留在本地的母本，不再探测/下载/转码；"
+                        "offset_ms 是暂停时的已交付音频位置（含回退余量）。",
+        "fetch_query": str(record.get("fetch_query") or ""),
+        "sampling": sampling,
+    })
+    await _delivery_round(conn, state, gen, sid, master, track, agent=agent, sampling=sampling,
+                          gain=gain, download_bytes=0, offset_ms=offset_ms, t_start=t_start,
+                          t_probe=t_start, t_dl0=t_start, t_dl1=t_start, t_end=t_start,
+                          turn=turn, stop_token=stop_token)
+
+

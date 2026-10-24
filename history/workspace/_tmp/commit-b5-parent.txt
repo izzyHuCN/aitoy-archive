@@ -1,0 +1,15 @@
+feat(B5): 灵敏度统一落地（BGM 0.080 / 上行 36dB / 通用档补平）+ 口径门禁 + 菜单 19
+
+- tools\check-sensitivity.ps1（新）：七段只读核对 —— ① 11 个产品档触摸口径（50/sens9/filter-on/3/
+  hold-1000/volume-100）② 两个通用档模板 ③ config.h 的 BGM 点独立阈值 0.080（宏 + static_assert +
+  可 grep 的字面量 + AddBgmPad 用新宏）④ 唤醒阈值 0.18（build-pack.ps1 + 150 个包实测）⑤ es8311
+  上行增益 36 dB（且别的 codec 未动）⑥ 已编 bin 抽检字面量（旧固件当场报出来）⑦ 云端 VAD/流控
+  （复用 b3-apply-server-params.py dry-run）。参数 -Db auto|off、-Strict。
+  首跑证据：PASS 14 / FAIL 4 / SKIP 1 —— 4 条 FAIL 全是旧 bin 缺新字面量，正是它该报的。
+  顺手修掉它自己的两个 bug：$S/$s 大小写撞车 ⇒ 计数器全 0 却 exit 0 的"假通过"（改名 $STAT/$binText
+  + 零检查保护 exit 2）；字符串末尾 `" 吞掉收尾引号 ⇒ 整份脚本 9 个语法错（只用 ASCII 引号）。
+- tools\build-all-profile-fw.ps1：新增 -Force（先删旧 bin 再编，编失败不让旧固件冒充成功）；
+  头部注释路径订正（脚本已从 _tmp 迁到 tools）。
+- 菜单第 19 项「灵敏度口径门禁」接 tools\check-sensitivity.ps1（GBK + CRLF 原样写回，72621 → 72908 B）。
+- docs\计划_2026-10-07_玩偶线改造方案.md：§5 菜单号订正（B4 = 18 / B5 = 19）；§7 补 B1 ✅、B4 ✅
+  （代码/编译/提交 + bin 证据）、B5 🔄（本提交的改动 + 门禁首跑 + 后台重编 pwsh-168）；决策行补 D11(a)。

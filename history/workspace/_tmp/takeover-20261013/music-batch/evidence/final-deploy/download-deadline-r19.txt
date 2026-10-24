@@ -1,0 +1,243 @@
+# R19 只读取证：下载闸门（13.0 s）vs 300 s 上限 —— 实测数据
+
+- 日期：2026-10-16 02:01–02:12 CST（Asia/Shanghai）。对应 objective ⑥「完整播放（30s 上限变更，出上限策略）」里**只有生产能回答**的那部分。
+- 方式：**只读**。三条探针都 scp 到宿主 → `docker cp` 进 voice-server 容器 → 容器内 `python3` 跑 → 跑完删掉容器内临时脚本；没有写生产任何文件/配置，没有改代码，没有重启容器。
+- 生产现状（取证期间实测）：路由仍是 R12-FINAL `96ddf454…`/192341 B，B9 核心两件已部署（2026-10-16 00:34:28 CST）⇒ **B7 尚未部署**；吞吐用**容器内独立脚本**测（同一宿主/同一出口），不是路由代码路径（见 §7 缺口 3）。
+- 性质：证据文件，**不入 `SHA256SUMS-B9B7.txt` 交付面、不上传 `/tmp/final-deploy/` 暂存面**（与 `CAP-POLICY-B4.md` / `OBJECTIVE-AUDIT-B1B7.md` / `LISTEN-RUNSHEET-B9B7.md` 同档）。
+
+## §0 一句话结论
+
+1. **真正卡住「整曲」的不是 300 s 上限，而是下载闸门**：`asyncio.wait_for(…, timeout=DEFAULT_DOWNLOAD_TIMEOUT + 1.0)`（候选 `:4697-:4700`）= **13.0 s 硬墙**，与曲长无关。
+2. 实测源文件 = **mp31（96 kbps）⇒ 12,203 B/秒音频**（4 个样本 165/185/192/270 s → 2.00/2.27/2.34/3.28 MB）；实测吞吐 **251.8–370.7 KB/s**，生产台账 7 行 **220.7–482.6 KB/s**（中位 297.6）。
+3. 13.0 s 墙在实测吞吐下只能搬走 **241 s（最差）／275 s（今天低档）／325 s（台账中位）／526 s（最好）** 的 mp31 音频 ⇒ **300 s 上限只在 ≥≈275 KB/s 时才真能吃满**；低于此，长曲以「音乐这次放不了。」告终（`TimeoutError` → `:4811` → `:4814`）。
+4. 生产现场**已经在墙边**：今天实测的 270 s 曲 3,275,264 B 用了 **12.70 s = 闸门的 97.7%**；台账最大一行 2,793,472 B（≈229 s 音频）用了 11,282 ms（**≥86.8%**，该数字还不含建连）。
+5. 生产 env 实测：`AITOY_MUSIC_MAX_SECONDS` **未设置** ⇒ 部署 B7 之后**不需要任何 env 改动**，上限就从 30 s 变 300 s；想留在 30 s 只需 `AITOY_MUSIC_MAX_SECONDS=30`（回退第一档）。
+
+## §1 探针与可复现命令
+
+| 脚本（本机） | 作用 | 字节 / sha256 |
+| --- | --- | --- |
+| `C:\AITOY\_tmp\gate\b9-jamendo-probe.py` | 8 槽位各 1 次 API（limit=5，参数与候选 `build_query` 一致）+ 候选音频 `Range: bytes=0-0` 量字节 + 首尾两支真下载测速 | 4867 / `de5458dd53e0a38bf28adb20d8e2775b42f254aa45a4abb99c740c57bd8ba35b` |
+| `C:\AITOY\_tmp\gate\b9-jamendo-retry.py` | 今天空页的 3 个标签各复测 3 轮（间隔 5.5 s）验证「空页是瞬时的」 | 2715 / `95169fe1c1b10cf5edd5e397c37b94c668cf316f29fae51220eee5914cc26ef1` |
+| `C:\AITOY\_tmp\gate\b9-ledger-lic.py` | 台账逐行只读（许可 id / gain / 字节 / download_ms） | 1120 / `d13e5a92b7c8e1a094471d2db0cc624b2bbdf49cc367987d815b9bc441414502` |
+
+```bash
+scp -i C:/Users/26922/.ssh/aitoy-expo-key.pem -o StrictHostKeyChecking=no \
+    C:/AITOY/_tmp/gate/b9-jamendo-probe.py ecs-user@8.138.210.26:/tmp/_p19.py
+ssh -i C:/Users/26922/.ssh/aitoy-expo-key.pem ecs-user@8.138.210.26 \
+  'sudo -n docker cp /tmp/_p19.py xiaozhi-esp32-server:/tmp/_p19.py && \
+   sudo -n docker exec xiaozhi-esp32-server python3 /tmp/_p19.py; \
+   sudo -n docker exec xiaozhi-esp32-server rm -f /tmp/_p19.py; sudo -n rm -f /tmp/_p19.py'
+```
+- 脚本一律**只读生产**：不写台账、不写音乐目录、不碰 compose；只对 Jamendo 发 GET（8 + 9 次标签查询、5 次字节探针、2 次整曲下载，间隔 ≥5.5 s）。
+- 脱敏：`client_id` 只打印长度与 sha8（`cid_len=8 cid_sha8=253e0ffc`），URL 只打印 scheme/host/path + query 长度与 sha8。
+
+## §2 原始输出（逐字）
+
+### A. 槽位与候选 + 字节 + 测速（`b9-jamendo-probe.py`）
+
+```text
+PROBE_BEGIN cid_present=1 cid_len=8 cid_sha8=253e0ffc
+SLOT tag=christmas http_status=success code=0 results_count=5 nxt_q_len=131 body_bytes=21616
+  CAND slot=christmas i=0 id=1865869 dur=185s dl_allowed=False lic=3.0 audio_q_len=94
+  CAND slot=christmas i=1 id=472887 dur=178s dl_allowed=True lic=3.0 audio_q_len=91
+  CAND slot=christmas i=2 id=2133898 dur=215s dl_allowed=True lic=3.0 audio_q_len=92
+  CAND slot=christmas i=3 id=1173652 dur=199s dl_allowed=False lic=3.0 audio_q_len=92
+  CAND slot=christmas i=4 id=1162102 dur=112s dl_allowed=False lic=3.0 audio_q_len=94
+SLOT tag=folk http_status=success code=0 REDACTED nxt_q_len=0 body_bytes=105
+SLOT tag=guzheng http_status=success code=0 results_count=5 nxt_q_len=129 body_bytes=20420
+  CAND slot=guzheng i=0 id=1199567 dur=192s dl_allowed=True lic=3.0 audio_q_len=94
+  CAND slot=guzheng i=1 id=1336143 dur=268s dl_allowed=True lic=3.0 audio_q_len=94
+  CAND slot=guzheng i=2 id=1407346 dur=152s dl_allowed=True lic=3.0 audio_q_len=94
+  CAND slot=guzheng i=3 id=1407348 dur=147s dl_allowed=True lic=3.0 audio_q_len=96
+  CAND slot=guzheng i=4 id=1407349 dur=289s dl_allowed=True lic=3.0 audio_q_len=98
+SLOT tag=instrumental http_status=success code=0 REDACTED nxt_q_len=0 body_bytes=105
+SLOT tag=ambient http_status=success code=0 results_count=5 nxt_q_len=129 body_bytes=21814
+  CAND slot=ambient i=0 id=2034080 dur=216s dl_allowed=True lic=3.0 audio_q_len=96
+  CAND slot=ambient i=1 id=15664 dur=396s dl_allowed=True lic=3.0 audio_q_len=92
+  CAND slot=ambient i=2 id=1121396 dur=202s dl_allowed=True lic=3.0 audio_q_len=96
+  CAND slot=ambient i=3 id=1234661 dur=252s dl_allowed=True lic=3.0 audio_q_len=92
+  CAND slot=ambient i=4 id=1234660 dur=220s dl_allowed=True lic=3.0 audio_q_len=92
+SLOT tag=dance http_status=success code=0 results_count=5 nxt_q_len=127 body_bytes=21035
+  CAND slot=dance i=0 id=1214935 dur=270s dl_allowed=True lic=3.0 audio_q_len=96
+  CAND slot=dance i=1 id=1157362 dur=204s dl_allowed=True lic=3.0 audio_q_len=92
+  CAND slot=dance i=2 id=1161940 dur=346s dl_allowed=True lic=3.0 audio_q_len=94
+  CAND slot=dance i=3 id=1129271 dur=230s dl_allowed=True lic=3.0 audio_q_len=92
+  CAND slot=dance i=4 id=1187780 dur=248s dl_allowed=True lic=3.0 audio_q_len=94
+SLOT tag=sad http_status=success code=0 REDACTED nxt_q_len=0 body_bytes=105
+SLOT tag=romantic http_status=success code=0 results_count=5 nxt_q_len=130 body_bytes=20807
+  CAND slot=romantic i=0 id=1313604 dur=165s dl_allowed=True lic=3.0 audio_q_len=98
+  CAND slot=romantic i=1 id=1119654 dur=186s dl_allowed=True lic=3.0 audio_q_len=94
+  CAND slot=romantic i=2 id=1549463 dur=198s dl_allowed=True lic=3.0 audio_q_len=92
+  CAND slot=romantic i=3 id=724513 dur=226s dl_allowed=True lic=3.0 audio_q_len=91
+  CAND slot=romantic i=4 id=1119656 dur=248s dl_allowed=True lic=3.0 audio_q_len=98
+STAGE1_DONE slots_picked=5
+SIZE tag=christmas id=1865869 dur=185s bytes=2274304 ctype=audio/mpeg head=49 secs=1.11
+SIZE tag=guzheng id=1199567 dur=192s bytes=2342912 ctype=audio/mpeg head=49 secs=0.85
+SIZE tag=ambient id=2034080 FAIL=HTTPError
+SIZE tag=dance id=1214935 dur=270s bytes=3275264 ctype=audio/mpeg head=49 secs=0.89
+SIZE tag=romantic id=1313604 dur=165s bytes=2010624 ctype=audio/mpeg head=49 secs=0.84
+STAGE2_DONE sized=4
+RATE tag=romantic id=1313604 dur=165s declared=2010624 got_bytes=2010624 secs=5.30 KBps=370.7 MBps=0.362 wall_hit=0 ctype=audio/mpeg
+RATE tag=dance id=1214935 dur=270s declared=3275264 got_bytes=3275264 secs=12.70 KBps=251.8 MBps=0.246 wall_hit=0 ctype=audio/mpeg
+PROBE_DONE
+PROBE_RC=0
+```
+
+### B. 空页复测（`b9-jamendo-retry.py`：folk / instrumental / sad × 3 轮）
+
+```text
+PROBE2_BEGIN cid_present=1 cid_len=8 cid_sha8=253e0ffc
+R2 tag=folk round=1 status=success results_count=5 n=5 dl_allowed=5 lic=by-nc-nd body_bytes=20811
+R2 tag=instrumental round=1 status=success results_count=5 n=5 dl_allowed=5 lic=by-nc-nd,by-nc-sa body_bytes=20627
+R2 tag=sad round=1 status=success results_count=5 n=5 dl_allowed=5 lic=by,by-nc-sa,by-sa body_bytes=20608
+R2 tag=folk round=2 status=success REDACTED n=0 dl_allowed=0 lic=- body_bytes=105
+R2 tag=instrumental round=2 status=success REDACTED n=0 dl_allowed=0 lic=- body_bytes=105
+R2 tag=sad round=2 status=success REDACTED n=0 dl_allowed=0 lic=- body_bytes=105
+R2 tag=folk round=3 status=success results_count=5 n=5 dl_allowed=5 lic=by-nc-nd body_bytes=20803
+R2 tag=instrumental round=3 status=success results_count=5 n=5 dl_allowed=5 lic=by-nc-nd,by-nc-sa body_bytes=20633
+R2 tag=sad round=3 status=success results_count=5 n=5 dl_allowed=5 lic=by,by-nc-sa,by-sa body_bytes=20598
+R2_SERIES tag=folk ns=[5, 0, 5]
+R2_SERIES tag=instrumental ns=[5, 0, 5]
+R2_SERIES tag=sad ns=[5, 0, 5]
+PROBE2_DONE
+PROBE2_RC=0
+```
+
+### C. 生产 env（名字 + 非密值）与台账逐行（`b9-ledger-lic.py`）
+
+```text
+=== ENV ===
+AITOY_ASR_DAILY_MS_CAP
+AITOY_CITY_WEATHER
+AITOY_CITY_WEATHER_AGENT
+AITOY_JAMENDO_CLIENT_ID
+AITOY_LLM_DAILY_CHAR_CAP
+AITOY_LLM_DAILY_REQUEST_CAP
+AITOY_LOCAL_ROUTE
+AITOY_LOCAL_ROUTE_AGENT
+AITOY_MTRIM_FLAG
+AITOY_MTRIM_INTERVAL
+AITOY_MUSIC
+AITOY_MUSIC_AGENT
+AITOY_MUSIC_DIR
+AITOY_MUSIC_LEDGER
+AITOY_MUSIC_LICENSE_ALLOW
+AITOY_NEWS
+AITOY_NEWS_AGENT
+AITOY_QWEN_ASR_DAILY_MS_CAP
+AITOY_TTS_DAILY_CHAR_CAP
+ENV_NAMES_RC=0
+---VALUES---
+by,by-sa
+ag_rabbit_r26_zh
+/opt/xiaozhi-esp32-server/data/aitoy_music
+/opt/xiaozhi-esp32-server/data/aitoy_music_ledger.jsonl
+1
+VALUES_RC=1
+=== LEDGER ===
+LEDGER_PATH=/opt/xiaozhi-esp32-server/data/aitoy_music_ledger.jsonl exists=1
+LEDGER_ROWS=9
+ROW i=0 ts=1791957489 id=479464 name='We Wish You a Merry Chri' gain=None bytes=None dl_ms=None lic=by-sa dl_allowed=True delivered=True
+ROW i=1 ts=1791959074 id=1243462 name='Gnarly (feat. Devyn Rush' gain=None bytes=None dl_ms=None lic=by dl_allowed=True delivered=True
+ROW i=2 ts=1791960482 id=1204670 name='Deeper For You' gain=0.25 bytes=2793472 dl_ms=11282 lic=by dl_allowed=True delivered=True
+ROW i=3 ts=1791972070 id=744648 name='A Common Tale' gain=0.25 bytes=2334720 dl_ms=4837 lic=by-sa dl_allowed=True delivered=True
+ROW i=4 ts=1791973613 id=1443264 name='To The Roofs' gain=0.25 bytes=2883072 dl_ms=7117 lic=by-sa dl_allowed=True delivered=True
+ROW i=5 ts=1791975156 id=1092251 name='Meine Matrix' gain=0.25 bytes=2080768 dl_ms=6992 lic=by-sa dl_allowed=True delivered=True
+ROW i=6 ts=1791989277 id=1182292 name='Spasm' gain=0.25 bytes=2511360 dl_ms=10574 lic=by dl_allowed=True delivered=True
+ROW i=7 ts=1791990655 id=1243462 name='Gnarly (feat. Devyn Rush' gain=0.25 bytes=2385408 dl_ms=10810 lic=by dl_allowed=True delivered=True
+ROW i=8 ts=1791998663 id=1243462 name='Gnarly (feat. Devyn Rush' gain=0.25 bytes=2385408 dl_ms=5950 lic=by dl_allowed=True delivered=True
+LEDGER_DONE
+LEDGER_RC=0
+```
+
+## §3 从实测推出来的量
+
+### 3.1 源文件尺寸模型（mp31 = 96 kbps）
+
+| 曲长 | 字节 | B/秒 | 校验 |
+| --- | --- | --- | --- |
+| 165 s | 2,010,624 | 12,185 | `audio/mpeg`、首字节 `0x49`（ID3 的 `I`）✓ |
+| 185 s | 2,274,304 | 12,293 | 同上 ✓ |
+| 192 s | 2,342,912 | 12,202 | 同上 ✓ |
+| 270 s | 3,275,264 | 12,131 | 同上 ✓ |
+| — | — | **均值 12,203 B/秒（97.6 kbit/s）** | 与 `audioformat=mp31`（:1033）标称 96 kbps 一致 |
+
+⇒ **曲长 → 字节**：`bytes ≈ 曲长 × 12,203`。300 s ⇒ **≈3.66 MB**；600 s（硬上限）⇒ **≈7.32 MB**（仍 < 16 MiB 的 `MAX_DOWNLOAD_BYTES`）。
+⇒ 反过来：**`MAX_DOWNLOAD_BYTES`（16 MiB ≈ 1,375 s 音频）永远不是先触发的那个限制**，13.0 s 墙先触发。
+
+### 3.2 吞吐（实测 + 台账）
+
+| 来源 | 曲长 | 字节 | 耗时 | 速率 | 占 13.0 s 墙 |
+| --- | --- | --- | --- | --- | --- |
+| 探针（含建连） | 165 s | 2,010,624 | 5.30 s | **370.7 KB/s** | 40.8% |
+| 探针（含建连） | 270 s | 3,275,264 | **12.70 s** | **251.8 KB/s** | **97.7%** |
+| 台账 ROW2 | ≈229 s | 2,793,472 | 11,282 ms | 247.6 KB/s | ≥86.8% |
+| 台账 ROW3 | ≈191 s | 2,334,720 | 4,837 ms | 482.6 KB/s | ≥37.2% |
+| 台账 ROW4 | ≈236 s | 2,883,072 | 7,117 ms | 405.1 KB/s | ≥54.7% |
+| 台账 ROW5 | ≈171 s | 2,080,768 | 6,992 ms | 297.6 KB/s | ≥53.8% |
+| 台账 ROW6 | ≈206 s | 2,511,360 | 10,574 ms | 237.5 KB/s | ≥81.3% |
+| 台账 ROW7 | ≈195 s | 2,385,408 | 10,810 ms | 220.7 KB/s | ≥83.2% |
+| 台账 ROW8 | ≈195 s | 2,385,408 | 5,950 ms | 400.9 KB/s | ≥45.8% |
+
+- 台账 `download` = `(t_dl1 - t_dl0) × 1000`（候选 `:4748`），**只含传输段**、不含 TCP/TLS 建连 ⇒ 「占墙比」是**下限**；探针那两个数字是含建连的整段耗时（更接近 `wait_for` 真正计的时间）。
+- 台账 7 行中位 **297.6 KB/s**、区间 **220.7–482.6 KB/s**；今天探针落在区间内（251.8 / 370.7）。
+
+### 3.3 13.0 s 墙的容量表（用 §3.1 的 12,203 B/秒换算）
+
+| 吞吐 | 13.0 s 能搬走 | 折合 mp31 音频时长 | 300 s 能过吗 |
+| --- | --- | --- | --- |
+| 220.7 KB/s（台账最差） | 2,937,958 B | **241 s** | ✗ 300 s 需 14.1 s |
+| 251.8 KB/s（今天低档） | 3,351,962 B | **275 s** | ✗ 300 s 需 14.2 s |
+| 297.6 KB/s（台账中位） | 3,961,651 B | **325 s** | ✓（余量 1.3 s） |
+| 370.7 KB/s（今天高档） | 4,934,758 B | **404 s** | ✓ |
+| 482.6 KB/s（台账最好） | 6,424,371 B | **526 s** | ✓（600 s 硬上限仍会超） |
+
+### 3.4 生产 env（实测，非密）
+
+```text
+AITOY_MUSIC=1                                  # 总开关已开
+AITOY_MUSIC_AGENT=ag_rabbit_r26_zh
+AITOY_MUSIC_DIR=/opt/xiaozhi-esp32-server/data/aitoy_music
+AITOY_MUSIC_LEDGER=/opt/xiaozhi-esp32-server/data/aitoy_music_ledger.jsonl
+AITOY_MUSIC_LICENSE_ALLOW=by,by-sa             # 许可白名单确实生效（不是空）
+（未设置）AITOY_MUSIC_MAX_SECONDS / STRICT_DOWNLOAD / PAGE_LIMIT / MAX_PROBE / DOWNLOAD_TIMEOUT / FETCH_TIMEOUT / RECENT_AVOID
+```
+- `AITOY_MUSIC_MAX_SECONDS` 未设置 ⇒ 走候选默认：**B7 部署后 = 300 s**（旧 R12-FINAL 默认 30 s）⇒ **上限变更由部署本身完成，不需要改任何 env**。
+- `AITOY_MUSIC_DOWNLOAD_TIMEOUT` 未设置（就算设了也不会生效：候选 `:192` 声明、**从未被读** ⇒ `CAP-POLICY-B4.md` §4 缺口 1）。
+- `AITOY_MUSIC_LICENSE_ALLOW=by,by-sa` **确实生效**：台账 9 行交付曲的许可全是 `by` 或 `by-sa`（无 `by-nc-*`）。
+
+## §4 对 ⑥（上限策略）意味着什么
+
+1. **口径**：默认 300 s（`:210`）、硬上限 600 s（`:211`）、夹取 `:4833-4838` —— 这些是**交付时长**上限；**下载**是另一条独立的、与曲长无关的 13.0 s 墙（`:214` + `:4697-:4700`）。
+2. **有效上限**（能听得到的）≈ `min(曲长, 300, 13.0 s × 实测吞吐 / 12,203 B/秒)` ⇒ 实测区间 **241–325 s**（中位 325 s）：名义 300 s 基本可达，但**没有余量**。
+3. **失败形态可解释**：长曲超时不会静默——`asyncio.TimeoutError` 冒到 `:4811 except Exception` ⇒ 日志 `[aitoy music] play failed: TimeoutError: …` + 用户听到 **`FAIL_ZH`「音乐这次放不了。」**（:279 / :4814）；该行**不写台账**（`ledger_append` 在 `:4717` 之后才执行）。
+4. **试听口径**：出现一次「音乐这次放不了」**不等于部署失败**，先按 §3.3 判断是否撞了 13.0 s 墙（再点一次通常会换到更短/更好的候选；台账可看上一首 `download_bytes` / `timings_ms.download`）。
+5. **回退第一档仍成立**：`AITOY_MUSIC_MAX_SECONDS=30` ⇒ 交付时长回到旧口径（下载墙不变，但 30 s 曲子只有 ≈0.37 MB，13 s 墙下几乎不可能超时）。
+6. **本批不改代码**（冻结点外）：真正解掉这条缺口有三种做法（任选其一，属**下一批次**）——(a) 把已声明的 `AITOY_MUSIC_DOWNLOAD_TIMEOUT` 接进 `wait_for`；(b) 按设计 §3.4 的 `max(12, 曲长/4)` 让墙随曲长缩放；(c) 用 HTTP Range 只取前 N 秒（mp3 需处理 ID3/帧对齐）。
+
+## §5 对 ③（槽位校准）意味着什么
+
+- **空页是上游瞬时现象，不是标签不存在**：今天首轮 8 个槽位里 folk/instrumental/sad 返回 0；复测 `ns=[5,0,5]`，且**三个不同标签在同一轮同时为 0**（第 2 轮）⇒ 与 `CALIB-TABLE-B2.md` 记录的 33%–42% 空页率一致，且是上游侧整页为空，而非标签语义问题。
+- **许可产出是槽位质量的第二道门**：生产 `AITOY_MUSIC_LICENSE_ALLOW=by,by-sa` 下，今天这页样本里 **folk 只有 `by-nc-nd`、instrumental 只有 `by-nc-nd`/`by-nc-sa`** ⇒ 这两类说法即使命中标签也可能整页被过滤；候选把这种情形记作 `kind=license_filtered_empty`（:1665）→ `reason=no_playable`（:1785/:1802）→ 用户听到 **`NO_PLAYABLE_ZH`「找到的曲子都放不了，换一首试试。」**（:296 / :4676）。
+- 结论：③ 的「标签已验证」成立，但 **folk / instrumental 两个槽位的「可交付产出率」偏低**（受 `by,by-sa` 白名单限制）。**本批不动**（改词表 = 改冻结字节）；记为试听观察项：这两个说法若频繁听到「找到的曲子都放不了」，属**已知**现象，不是回归。
+
+## §6 顺带发现（次要，非功能缺陷）
+
+- 候选两处文案仍写「30 秒是音频时长硬上限」，与 `DEFAULT_MAX_SECONDS = 300`（:210）矛盾：`:4741` 注释、`:4752-:4753` 的 `timings_note`（**会写进每一行台账**）。纯文本陈旧，不影响行为；字节冻结 ⇒ **本批不改**，列为下一批次文案修复项（与本批 ②「去承诺型措辞」同性质）。
+- 反向确认（对 ④ 有用）：`:4690` 的 close 判活位于下载**之前**；交付判活位于下载之后 ⇒ 超时/关连都不会留下「已交付」的台账行（`delivered` 在 `:4733` 按 `_current(...)` 计算）。
+
+## §7 边界与诚实缺口
+
+1. 吞吐是**两点**（含建连）＋台账 **7 行**（不含建连），不是连续采样；不同时段/曲目可能命中不同 CDN 节点 ⇒ 容量表给的是**区间**，不是 SLA。
+2. 探针 v1 的 `lic=` 列打印的是许可 URL 的版本段（`3.0`）而非 id（v2 已修）⇒ **§5 的许可结论取自 v2（`b9-jamendo-retry.py`）**；v1 输出里的 `lic=3.0` 不可用。
+3. 吞吐在**容器内独立进程**里测（同一宿主、同一出口），**不是**路由代码路径 ⇒ 对 `_http_download` 的结论是「网络 + 代码自带闸门」的组合；闸门数值本身来自代码阅读（`:214` / `:4697-:4700`），两者分别核实。
+4. 5 个 `Range: bytes=0-0` 字节探针里 **ambient 那支失败**（`HTTPError`，探针未打印状态码）⇒ 尺寸模型只有 4 个样本（165–270 s）；300/600 s 是**按 12,203 B/秒外推**，不是直测。
+5. B7 **尚未部署**：所有结论都是对**冻结候选**（`a4d907e3…`/271171 B）的预期，真机确认要等试听；本节不构成任何「已部署」宣称。
+6. 未测：板端 jitter buffer、断网重试、CDN 逐节点差异、并发多用户。
+
+## §8 相关件
+
+- 复现：§1 三条命令（脚本名换成对应文件）；上游空页/候选池随时间变，条数会不同。
+- 相关件：`music-batch/CAP-POLICY-B4.md`（§3 成本 / §4 缺口 1 已按本节更新）、`music-batch/LISTEN-RUNSHEET-B9B7.md` §4（B1 已知限制）、`music-batch/evidence/CALIB-TABLE-B2.md`（③ 校准数据）、`music-batch/code/aitoy_music_route.B7-PAUSE.py`（冻结候选行号）。
+

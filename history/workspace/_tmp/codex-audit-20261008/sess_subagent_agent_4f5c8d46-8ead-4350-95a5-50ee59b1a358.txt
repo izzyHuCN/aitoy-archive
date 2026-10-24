@@ -1,0 +1,89 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。任务：用现成脚本重新生成下列 8 个槽位的语音音频。
+
+**绝对不要修改任何文件**（不改脚本、不改 voices.json / lines.json / 任何配置），只运行脚本。
+
+## 你负责的槽位（只跑这些，别碰别的）
+snowman-es, rabbit-zh, rabbit-en, rabbit-es, cookie-zh, cookie-en, cookie-es, beard-es
+
+## 怎么跑（重要：每次只跑一个槽位，避免命令超时）
+对每个槽位依次执行：
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only <槽位名> -OutCsv 'C:\AITOY\doll-voice\_regen-P5.csv'
+```
+（单个槽位约 2~5 分钟；8 个加起来约 20~35 分钟。Bash 单次调用上限 10 分钟，所以**必须一个槽位一条命令**。）
+
+- 如果某个槽位输出里含 `FAIL`：等 60 秒，对**那个槽位**再跑一次（同样命令），最多重试 2 轮。
+- 每个槽位跑完，用 `tail -3` 之类看它的输出行。
+
+## 汇报（最后一条消息里给我）
+1. 8 个槽位各自的成果行原文
+2. 哪些槽位 FAIL 过、重试后是否成功
+3. 汇总行（`汇总：N 套，失败 M 套` 原文）
+
+不要跑 verify-packs、不要烧录、不要动 docker、不要改任何文件。
+
+assistant: I'll start by verifying the script exists and understanding the slot names, then run each slot one at a time.
+
+assistant: All 8 slots map to valid roles (snowman, rabbit, cookie, beard). Starting with slot 1 of 8.
+
+assistant: Slot 1/8 OK. Continuing with slot 2.
+
+assistant: Slot 2/8 OK. Slot 3.
+
+assistant: Slot 3/8 OK. Slot 4.
+
+assistant: Slot 4/8 OK. Halfway. Slot 5.
+
+assistant: Slot 5/8 OK. Slot 6.
+
+assistant: Slot 6/8 OK. Slot 7.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Slot 7/8 OK. Final slot.
+
+assistant: All 8 slots completed with zero failures. Let me confirm the CSV output.
+
+assistant: 全部 8 个槽位已完成，零失败。
+
+## 1. 8 个槽位成果行（控制台原文）
+
+```
+[1] snowman-es ...  OK  10 段 113.9 KB 最长 5.21s 超6秒 0
+[1] rabbit-zh ...  OK  10 段 66.5 KB 最长 2.81s 超6秒 0
+[1] rabbit-en ...  OK  10 段 64.7 KB 最长 2.93s 超6秒 0
+[1] rabbit-es ...  OK  10 段 66.6 KB 最长 2.60s 超6秒 0
+[1] cookie-zh ...  OK  10 段 70.2 KB 最长 3.42s 超6秒 0
+[1] cookie-en ...  OK  10 段 77.1 KB 最长 3.79s 超6秒 0
+[1] cookie-es ...  OK  10 段 70.5 KB 最长 2.99s 超6秒 0
+[1] beard-es ...  OK  10 段 98.5 KB 最长 4.40s 超6秒 0
+```
+
+每个槽位都是独立一次调用，一次通过，10/10 段齐全，`超6秒=0`（无超长片段）。
+
+## 2. FAIL / 重试情况
+
+无。8 个槽位全部一次成功，未触发任何重试轮次。
+
+## 3. 汇总行原文
+
+每次调用各打一次（每次只跑 1 个槽位，所以 rows=1）：
+
+```
+汇总：1 套，失败 0 套
+  明细：C:\AITOY\doll-voice\_regen-P5.csv
+```
+
+即 8 次调用合计 `失败 0 套`。
+
+## 需要提醒你的两点
+
+- `C:\AITOY\doll-voice\_regen-P5.csv` 现在**只剩最后一行** `beard-es,10,100865,4.40,0,OK,`。原因是 `regen-all-volc.ps1` 第 63 行用的是 `Export-Csv`（每次覆盖写，不是追加），单个槽位单独跑一次就只留那一个槽位。所以上表 8 行数据取自各次控制台输出，不是从 CSV 汇总的。若要一份 8 槽的完整 CSV，需要按脚本原始用法一次传全部槽位（`-Only snowman-es,rabbit-zh,...`）跑一趟，但那样单次会超出 10 分钟 Bash 上限，需你决定是否改跑法。
+- `[1]` 序号每次都是 1 —— 这是脚本的预期行为（`-Only` 命中前 `$i` 不递增），不代表漏跑。
+
+未改动任何文件：脚本、`voices.json`、`lines.json` 及其它配置均按原样使用。运行产生的写入仅为脚本自身职责范围内的产物——重新生成的音频（如 `C:\AITOY\doll-voice\rabbit\zh`、`\en`、`\es`，时间戳 15:46–15:50 与本次运行吻合）、上面那个 CSV，以及临时日志 `%TEMP%\regen-<槽位>.log`。未跑 verify-packs、未烧录、未动 docker。
+
+相关路径：
+- 脚本：`C:\AITOY\doll-voice\regen-all-volc.ps1`
+- 明细 CSV：`C:\AITOY\doll-voice\_regen-P5.csv`
+- 音频产物：`C:\AITOY\doll-voice\{snowman,rabbit,cookie,beard}\{zh,en,es}\`

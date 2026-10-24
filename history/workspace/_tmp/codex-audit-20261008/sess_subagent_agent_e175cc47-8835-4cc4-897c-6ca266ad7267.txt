@@ -1,0 +1,445 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + cmd + PowerShell）。任务：**做"触摸灵敏度可调档"的测试固件 + 把读数工具改成能标定**（用户反馈：铜片埋在玩偶里、隔一层毛绒几乎摸不动；官方演示同款却能用，怀疑是参数不够灵敏）。
+
+## 现状（已核实，直接用）
+- 阈值：`esp-spot\example\xiaozhi_wakeword_up\main\boards\esp-spot\config.h:98` `#define DOLL_TOUCH_THRESHOLD (0.06)`
+- 触摸初始化在 `main\boards\esp-spot\esp_spot_board_push.cc`（`.channel_threshold = DOLL_TOUCH_THRESHOLD`，`~:583`）
+- 五通道：鼻子 IO3、帽子 IO9、**手 IO13、脚 IO14（测试映射）**、音乐 IO7；测试开关 `CONFIG_ESP_SPOT_TOUCH_TEST_MAPPING`
+- 现有：`build-test\xiaozhi.bin`（0.06 基线）+ `sdkconfig.console-test`；**生产四变体不许动**
+- 菜单**第 14 项**「触摸读数」= `run-test.bat 55 esp-spot\example\simple_touch`（先读它现在打印什么）
+- **设备操作纪律**：当前串口是 `COM7`（唯一），板子 MAC `d0:cf:13:31:64:48`（新板）；**旧板 `d0:cf:13:31:64:4c` 的一行数据与任何配置一律不许动**；**本任务不需要串口/不需要烧录**
+
+## 你要做的
+1. **列出所有能提灵敏度的参数**：读触摸组件初始化结构体（`.channel_threshold` 之外，比如 charge/discharge 次数、测量间隔、IIR 滤波、去抖、denoise、电压参考）——给"文件:行 + 当前值 + 改哪个方向能提灵敏度"的清单
+2. **做成 Kconfig 可配**（**默认值 = 现值**，生产变体零影响）：
+   - `CONFIG_ESP_SPOT_TOUCH_THRESHOLD_MILLI`（千分之一整数，默认 60 = 0.06）
+   - 若第 1 步查到时序类参数，也给各自的 Kconfig（默认现值）
+   - `config.h` 里折成 `DOLL_TOUCH_THRESHOLD`（= milli/1000.0）
+   - 新增一条**启动日志**：`touch sensitivity: threshold=%.3f (sens level %d)`，便于自检与用户核对
+3. **编 3 个高敏档**（独立 build 目录，**不覆盖 `build-test\`**）：`build-test-s2\`（0.035）、`build-test-s3\`（0.015 + 时序参数按判断拉高）、`build-test-s4\`（0.008 + 同上）
+   - 入口：让 `build-test.bat` 支持 `-Sens 2|3|4`（或新建 `build-test-sens.bat`，**GBK+CRLF**）；编完自检 bin 里有对应 `touch sensitivity:` 串，缺则非零退出
+4. **读数工具改成能标定**：看菜单第 14 项的 `simple_touch` 现在打印什么；改成**同时显示 IO3/9/13/14/7 的实时原始值 + 当前阈值**（用户要据此判断"手靠近时变化量够不够"），并在输出里给判定提示（目标：**有人靠近时变化 ≥ 阈值 3~5 倍、没人时波动 < 阈值一半**）
+5. **写一页 `C:\AITOY\触摸灵敏度调试.md`**：① 原理一句话（电容感应，隔毛绒会衰减，不是导电也不是晃动）② 怎么用第 14 项读值并判断 ③ 三档怎么 A/B（先看读数、再烧档、再读数、最后跑第 16 项验收）④ **降太狠的风险**（旁边有人走过/喇叭震动/USB/无线干扰都可能假触发）⑤ 如果几档都救不回来 → 结构方案（电极贴面料内侧、导电布、导电绣线、局部减薄、薄膜压力开关）
+
+## 验证（**不烧录、不碰串口、不动旧板**）
+1. 三档都编过：贴编译结束原文 + bin 大小 + app 分区余量
+2. 三档 bin 里 grep 到对应 `touch sensitivity:` 串
+3. **生产四变体零影响**：`build\`/`build-en\`/`build-console\`/`build-console-en\` 的 bin mtime/大小未变 + 四个生产 sdkconfig 未变（贴对比）
+4. `.bat` GBK 严格解码 + 无裸 LF + CRLF；`.ps1` AST 0 错误
+5. 菜单第 14 项改动的静态证据（能只读验证就给，不能跑就说明原因）
+6. 旧板与 `ai_device`：只读回读证明**两行都未变**（新板 `…64:48` 仍绑 `ag_santa_zh`、旧板 `…64:4c` 原样）
+
+## 汇报
+1. 可调参数清单（文件:行 + 现值 + 方向 + 是否已接 Kconfig）
+2. 三档编译结果 + 分区余量 + 日志自检
+3. 生产四变体未变 + 设备行未变 的证据
+4. 读数工具改动前后（用户怎么用它标定）
+5. `触摸灵敏度调试.md` 要点
+6. 一句话结论 + **用户的操作顺序**
+
+## 硬约束
+- **不烧录、不碰串口、不 `erase-flash`**；不改 `doll-voice\`/资源包/云端；**不改旧板任何数据**
+- **临时文件只放 `C:\AITOY\_tmp\`（自建）；绝对不在 `C:\AITOY` 之外新建任何文件**
+- `.bat` 保持 **GBK + CRLF**；`.ps1` 保持各自编码与换行
+- 不编造数据
+
+assistant: I'll start by exploring the project structure and understanding the current touch implementation.
+
+assistant: Some files already look recently modified. Let me examine the current state carefully.
+
+assistant: A prior session appears to have started this work. Let me assess exactly what exists and what's verified.
+
+assistant: Now I see the real layout. Let me assess the state of the prior work.
+
+assistant: The prior build was interrupted mid-flight. Let me examine the state and the scripts left behind.
+
+assistant: Key finding: the prior build was interrupted with freetype compile failures. Let me dig into the failure cause and the remaining state.
+
+assistant: The calibration tool already builds clean. Now let me inventory the touch parameters from the component source.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Recon: assess existing state of sens-level work (bat, Kconfig, config.h, board cc, simple_touch)
+2. [pending] Verify/complete touch init params inventory (file:line, current value, direction)
+3. [pending] Verify Kconfig plumbing + defaults = current values, no production impact
+4. [pending] Build 3 sens levels (s2/s3/s4) into isolated dirs, never touching build-test/
+5. [pending] Verify bins contain correct touch sensitivity strings + app partition headroom
+6. [pending] Rework simple_touch (menu item 14) into a 5-channel raw-read calibration tool
+7. [pending] Verify production 4 variants unchanged (bin mtime/size + sdkconfig)
+8. [pending] Verify .bat GBK+CRLF, .ps1 AST 0 errors, old board device line untouched
+9. [pending] Finalize 触摸灵敏度调试.md]
+
+assistant: Now let me confirm the FSM math (how the delta is actually computed) to get the directions right.
+
+assistant: Now let me verify the generated sdkconfigs and the sens build script before launching builds.
+
+assistant: Let me diff the sens sdkconfigs against the baseline to confirm only touch values differ.
+
+assistant: Let me rigorously verify s3/s4 differ from the baseline only in touch params.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Recon: assess existing state of sens-level work (bat, Kconfig, config.h, board cc, simple_touch)
+2. [pending] Verify/complete touch init params inventory (file:line, current value, direction)
+3. [pending] Verify Kconfig plumbing + defaults = current values, no production impact
+4. [pending] Build 3 sens levels (s2/s3/s4) into isolated dirs, never touching build-test/
+5. [pending] Verify bins contain correct touch sensitivity strings + app partition headroom
+6. [pending] Rework simple_touch (menu item 14) into a 5-channel raw-read calibration tool
+7. [pending] Verify production 4 variants unchanged (bin mtime/size + sdkconfig)
+8. [pending] Verify .bat GBK+CRLF, .ps1 AST 0 errors, old board device line untouched
+9. [pending] Finalize 触摸灵敏度调试.md]
+
+assistant: Confirmed: s3/s4 sdkconfigs are LF-only while every other sdkconfig in the tree is CRLF. Let me normalize and fix a doc inconsistency I spotted.
+
+assistant: Both .bat files are strict GBK+CRLF. Now let me read the deliverable doc before patching.
+
+assistant: The doc is substantial. Let me verify several claims it makes before fixing anything.
+
+assistant: I have the full picture. Let me snapshot the production artifacts before building, then launch the builds.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: assess existing state of sens-level work
+2. [completed] Touch init params inventory (file:line, current value, direction)
+3. [in_progress] Normalize s3/s4 sdkconfig to CRLF; fix scale1000 doc claim in build-test-sens.bat
+4. [pending] Build 3 sens levels (s2/s3/s4) into isolated dirs, never touching build-test/
+5. [pending] Verify bins contain correct touch sensitivity strings + app partition headroom
+6. [pending] Verify simple_touch (menu item 14) calibration tool wiring
+7. [pending] Verify production 4 variants unchanged (bin mtime/size + sdkconfig)
+8. [pending] Verify .bat GBK+CRLF, .ps1 AST 0 errors, old board device line untouched
+9. [pending] Finalize 触摸灵敏度调试.md]
+
+assistant: Snapshot captured. Now launching the three builds in the background.
+
+assistant: Builds are running. While they compile, let me fix the false `scale 100->1000` claim in the .bat.
+
+assistant: Now let me verify the menu item 14 wiring.
+
+assistant: Menu item 14 confirmed. Let me verify the tool's own sdkconfig claims and check the ai_device readback path.
+
+assistant: Now the read-only ai_device readback for both boards.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: assess existing state of sens-level work
+2. [completed] Touch init params inventory (file:line, current value, direction)
+3. [in_progress] Normalize s3/s4 sdkconfig to CRLF; fix scale1000 doc claim in build-test-sens.bat
+4. [pending] Build 3 sens levels (s2/s3/s4) into isolated dirs, never touching build-test/
+5. [pending] Verify bins contain correct touch sensitivity strings + app partition headroom
+6. [pending] Verify simple_touch (menu item 14) calibration tool wiring
+7. [pending] Verify production 4 variants unchanged (bin mtime/size + sdkconfig)
+8. [pending] Verify .bat GBK+CRLF, .ps1 AST 0 errors, old board device line untouched
+9. [pending] Finalize 触摸灵敏度调试.md]
+
+assistant: Let me capture the old board's update timestamps as write-evidence and check build progress.
+
+assistant: The shell mangled the backslash path into a stray file. Let me monitor the build and note to clean up.
+
+assistant: While that builds, let me run the PowerShell AST checks and verify batch-flash.ps1 understands the new levels.
+
+assistant: The AST script found 0 files — let me debug the enumeration.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: assess existing state of sens-level work
+2. [completed] Touch init params inventory (file:line, current value, direction)
+3. [in_progress] Normalize s3/s4 sdkconfig to CRLF; fix scale1000 doc claim in build-test-sens.bat
+4. [pending] Build 3 sens levels (s2/s3/s4) into isolated dirs, never touching build-test/
+5. [pending] Verify bins contain correct touch sensitivity strings + app partition headroom
+6. [pending] Verify simple_touch (menu item 14) calibration tool wiring
+7. [pending] Verify production 4 variants unchanged (bin mtime/size + sdkconfig)
+8. [pending] Verify .bat GBK+CRLF, .ps1 AST 0 errors, old board device line untouched
+9. [pending] Finalize 触摸灵敏度调试.md]
+
+assistant: The Chinese comment in my helper broke PS 5.1's UTF-8-without-BOM parsing. Let me use ASCII-only helpers.
+
+assistant: All 48 relevant .ps1 files parse cleanly. Let me check build progress.
+
+assistant: Level 2 failed. Let me find out why.
+
+assistant: Let me hexdump the exact region to find why cmd split `ERROR`.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: assess existing state of sens-level work
+2. [completed] Touch init params inventory (file:line, current value, direction)
+3. [in_progress] Normalize s3/s4 sdkconfig to CRLF; fix scale1000 doc claim in build-test-sens.bat
+4. [pending] Build 3 sens levels (s2/s3/s4) into isolated dirs, never touching build-test/
+5. [pending] Verify bins contain correct touch sensitivity strings + app partition headroom
+6. [pending] Verify simple_touch (menu item 14) calibration tool wiring
+7. [pending] Verify production 4 variants unchanged (bin mtime/size + sdkconfig)
+8. [pending] Verify .bat GBK+CRLF, .ps1 AST 0 errors, old board device line untouched
+9. [pending] Finalize 触摸灵敏度调试.md]
+
+assistant: The bytes look clean. Let me reproduce the exact construct in isolation.
+
+assistant: Let me examine the exact bytes around the error in the log.
+
+assistant: Let me compare this line with the known-good build-test.bat.
+
+assistant: The env-check line is byte-identical to the known-good build-test.bat. Let me test export.bat's exit code stability.
+
+assistant: Let me check the driver script's line endings and export.bat's tail.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: assess existing state of sens-level work
+2. [completed] Touch init params inventory (file:line, current value, direction)
+3. [in_progress] Normalize s3/s4 sdkconfig to CRLF; fix scale1000 doc claim in build-test-sens.bat
+4. [pending] Build 3 sens levels (s2/s3/s4) into isolated dirs, never touching build-test/
+5. [pending] Verify bins contain correct touch sensitivity strings + app partition headroom
+6. [pending] Verify simple_touch (menu item 14) calibration tool wiring
+7. [pending] Verify production 4 variants unchanged (bin mtime/size + sdkconfig)
+8. [pending] Verify .bat GBK+CRLF, .ps1 AST 0 errors, old board device line untouched
+9. [pending] Finalize 触摸灵敏度调试.md]
+
+assistant: My test harness was corrupted by printf escapes — invalid test. Let me look at the log for partial output.
+
+assistant: Found a real bug in the threshold-text macro. Let me check all dependencies on that string first.
+
+assistant: Let me prove the macro bug with the real C preprocessor before fixing.
+
+assistant: Let me confirm the bug against the already-built 0.06 baseline bin.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: assess existing state of sens-level work
+2. [completed] Touch init params inventory (file:line, current value, direction)
+3. [in_progress] Normalize s3/s4 sdkconfig to CRLF; fix scale1000 doc claim in build-test-sens.bat
+4. [pending] Build 3 sens levels (s2/s3/s4) into isolated dirs, never touching build-test/
+5. [pending] Verify bins contain correct touch sensitivity strings + app partition headroom
+6. [pending] Verify simple_touch (menu item 14) calibration tool wiring
+7. [pending] Verify production 4 variants unchanged (bin mtime/size + sdkconfig)
+8. [pending] Verify .bat GBK+CRLF, .ps1 AST 0 errors, old board device line untouched
+9. [pending] Finalize 触摸灵敏度调试.md]
+
+assistant: Bug confirmed by the preprocessor: for 60 it produces `0.0(60 / 10)`, for 8 it produces `0.08`. Let me fix the macro.
+
+assistant: Now let me verify the fix against the real config.h text.
+
+assistant: Tag text is now correct for all levels (the 60→`0.06` vs `0.060` note is the intended compact style). Let me check build progress.
+
+assistant: Let me examine the level-2 failure text precisely.
+
+assistant: The driver's LF-only endings garbled the sequencing — that's the root cause. Let me gather exact line numbers for the doc while builds run.
+
+assistant: Now let me update the doc with corrected line numbers and the bug fix.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: assess existing state of sens-level work
+2. [completed] Touch init params inventory (file:line, current value, direction)
+3. [in_progress] Normalize s3/s4 sdkconfig to CRLF; fix scale1000 doc claim in build-test-sens.bat
+4. [pending] Build 3 sens levels (s2/s3/s4) into isolated dirs, never touching build-test/
+5. [pending] Verify bins contain correct touch sensitivity strings + app partition headroom
+6. [pending] Verify simple_touch (menu item 14) calibration tool wiring
+7. [pending] Verify production 4 variants unchanged (bin mtime/size + sdkconfig)
+8. [pending] Verify .bat GBK+CRLF, .ps1 AST 0 errors, old board device line untouched
+9. [pending] Finalize 触摸灵敏度调试.md]
+
+assistant: Let me review the prior verification script and prepare a stronger one.
+
+assistant: Confirmed the app partition is 0x3F0000. Now let me write the final verification script.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: assess existing state of sens-level work
+2. [completed] Touch init params inventory (file:line, current value, direction)
+3. [completed] Normalize s3/s4 sdkconfig to CRLF; fix scale1000 doc claim in build-test-sens.bat
+4. [completed] Fix threshold-text macro bug (stringify did not evaluate arithmetic)
+5. [in_progress] Build 3 sens levels (s2/s3/s4) into isolated dirs, never touching build-test/
+6. [pending] Verify bins contain correct touch sensitivity strings + app partition headroom
+7. [pending] Verify simple_touch (menu item 14) calibration tool wiring
+8. [pending] Verify production 4 variants unchanged (bin mtime/size + sdkconfig)
+9. [pending] Verify .bat GBK+CRLF, .ps1 AST 0 errors, old board device line untouched
+10. [pending] Clean up stray log file + temp driver in project root
+11. [pending] Finalize 触摸灵敏度调试.md]
+
+assistant: Found the original tool source in the mimosa baseline. Let me check build progress.
+
+assistant: Let me add the two missing doc points (explicit "not conductivity/motion" and the membrane switch option).
+
+assistant: Level 3 built successfully. Let me verify its bin contents now.
+
+assistant: Level 3 verified. Let me wait for level 4.
+
+assistant: While level 4 builds, let me do the final read-only device readback.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: assess existing state of sens-level work
+2. [completed] Touch init params inventory (file:line, current value, direction)
+3. [completed] Normalize s3/s4 sdkconfig to CRLF; fix scale1000 doc claim in build-test-sens.bat
+4. [completed] Fix threshold-text macro bug (stringify did not evaluate arithmetic)
+5. [in_progress] Build 3 sens levels (s2/s3/s4) into isolated dirs, never touching build-test/
+6. [pending] Verify bins contain correct touch sensitivity strings + app partition headroom
+7. [pending] Verify simple_touch (menu item 14) calibration tool wiring
+8. [pending] Verify production 4 variants unchanged (bin mtime/size + sdkconfig)
+9. [pending] Verify .bat GBK+CRLF, .ps1 AST 0 errors, old board device line untouched
+10. [pending] Clean up stray log file + temp driver in project root
+11. [pending] Finalize 触摸灵敏度调试.md]
+
+assistant: Level 4 is nearly done. Let me wait for the driver to complete.
+
+user: <task-notification>
+<task-id>exec_2b26bb51-1b36-4caf-b9f0-6d5c0a6dcac8</task-id>
+<tool-use-id>call_00_bCXm8cG23jIRdNDNuyfj3153</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_e175cc47-8835-4cc4-897c-6ca266ad7267\call_00_bCXm8cG23jIRdNDNuyfj3153-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Wait for level 4 to finish" completed (exit code 0)</summary>
+</task-notification>
+
+user: <task-notification>
+<task-id>exec_b8128540-01b8-4d51-ac0a-e2c118b7ff7c</task-id>
+<tool-use-id>call_00_e8ju8tDnRYmv0lzoLVFA9978</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_e175cc47-8835-4cc4-897c-6ca266ad7267\call_00_e8ju8tDnRYmv0lzoLVFA9978-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Build all three sensitivity levels" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Level 4 succeeded too, and its self-check passed — proving the macro fix. Let me verify its bin and rebuild level 2.
+
+assistant: Now let me rebuild level 2 directly (no LF driver this time).
+
+assistant: Let me clean up the stray log file from the mangled redirect.
+
+assistant: While level 2 builds, let me review the final doc.
+
+assistant: Level 2 passed the env check when called directly — confirming the LF driver was the cause. Let me correct that doc section.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: assess existing state of sens-level work
+2. [completed] Touch init params inventory (file:line, current value, direction)
+3. [completed] Normalize s3/s4 sdkconfig to CRLF; fix scale1000 doc claim in build-test-sens.bat
+4. [completed] Fix threshold-text macro bug (stringify did not evaluate arithmetic)
+5. [in_progress] Build 3 sens levels (s2/s3/s4) into isolated dirs, never touching build-test/
+6. [pending] Verify bins contain correct touch sensitivity strings + app partition headroom
+7. [pending] Verify simple_touch (menu item 14) calibration tool wiring
+8. [pending] Verify production 4 variants unchanged (bin mtime/size + sdkconfig)
+9. [pending] Verify .bat GBK+CRLF, .ps1 AST 0 errors, old board device line untouched
+10. [pending] Clean up stray log file + temp driver in project root
+11. [pending] Finalize 触摸灵敏度调试.md]
+
+assistant: The readout tool is fully verified. Let me wait for level 2.
+
+user: <task-notification>
+<task-id>exec_4ace2fc4-3a29-4831-bc60-9ad355d168cc</task-id>
+<tool-use-id>call_00_GBXPQcQau6eML2kfOKqb9895</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_e175cc47-8835-4cc4-897c-6ca266ad7267\call_00_GBXPQcQau6eML2kfOKqb9895-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Rebuild level 2 directly" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Level 2 finished. Let me verify its output.
+
+assistant: All three levels built. Let me run the full verification.
+
+assistant: All checks passed. Let me see the production-variant section that scrolled off.
+
+assistant: All green. Let me run the final hygiene checks on .bat files.
+
+assistant: All touch-related .bat files pass. Let me record evidence and check for stray files.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: assess existing state of sens-level work
+2. [completed] Touch init params inventory (file:line, current value, direction)
+3. [completed] Normalize s3/s4 sdkconfig to CRLF; fix scale1000 doc claim in build-test-sens.bat
+4. [completed] Fix threshold-text macro bug (stringify did not evaluate arithmetic)
+5. [in_progress] Build 3 sens levels (s2/s3/s4) into isolated dirs, never touching build-test/
+6. [pending] Verify bins contain correct touch sensitivity strings + app partition headroom
+7. [pending] Verify simple_touch (menu item 14) calibration tool wiring
+8. [pending] Verify production 4 variants unchanged (bin mtime/size + sdkconfig)
+9. [pending] Verify .bat GBK+CRLF, .ps1 AST 0 errors, old board device line untouched
+10. [pending] Clean up stray log file + temp driver in project root
+11. [pending] Finalize 触摸灵敏度调试.md]
+
+assistant: All work is verified. Let me do a final confirmation of the deliverables list.
+
+assistant: All deliverables are in place. Here is the final report.
+
+## 1. 可调参数清单（file:line + 现值 + 方向 + 是否接 Kconfig）
+
+| # | 参数 | 位置 | 现值 | 提灵敏度方向 | 接 Kconfig |
+|---|---|---|---|---|---|
+| 1 | `channel_threshold` | `esp_spot_board_push.cc:614`（值来自 `config.h:115`） | 0.06 | **调小**（最关键） | ✅ `ESP_SPOT_TOUCH_THRESHOLD_MILLI`（默认 60） |
+| 2 | `charge_discharge_times` | `managed_components\espressif__touch_sensor_lowlevel\touch_sensor_lowlevel.c:311` | 234（写死） | 调大（计数变大、绝对 SNR 好） | ✅ `ESP_SPOT_TOUCH_CHARGE_TIMES`（默认 234） |
+| 3 | `sample_period_ms` | `esp_spot_board_push.cc:573`（组件默认在 `touch_sensor_lowlevel.c:194-197`） | 11（≤8 通道默认） | 调小（每秒样本多、轻点更快到阈值） | ✅ `ESP_SPOT_TOUCH_SAMPLE_PERIOD_MS`（默认 11） |
+| 4 | 测量间隔（由 #3 算出） | `touch_sensor_lowlevel.c:283-285` | 11000/5→1200 | 随机 #3 | 随 #3 |
+| 5 | `smooth_coef` | `touch_button_sensor.c:308` ← `..._SMOOTH_COEF_X1000` | 400 | 档3/4 调到 **600（更平滑）**：阈值压到 1.5%/0.8% 后必须先压噪声 | 档3/4 = 600 |
+| 6 | `baseline_coef` | `touch_button_sensor.c:309` ← `..._BASELINE_COEF_X1000` | 100 | 档3/4 调到 **40（基线跟踪更慢）**：慢按/贴着不被"吸收" | 档3/4 = 40 |
+| 7 | `noise_p/noise_n` | 同上 `:254-255` ← `NOISE_P/N_SNR` | 4/4 | 跟着阈值走 | 未改 |
+| 8 | `max_p` | 同上 `:318` ← `MAX_P_X1000` | 0=自动(2×阈值) | **方向不确定**（预编译库看不到算法） | 故意未改 |
+| 9 | `min_n` | 同上 `:330` | 0=自动 | 同上 | 未改 |
+| 10 | `hysteresis_active/inactive` | 同上 `:334-335` | 0.1/0.1（写死） | 调小更易触发 | 未暴露 |
+| 11 | `debounce_active` | `components\touch_button\touch_button.c:59` | **1**（写死） | 已是最灵敏 | 未改 |
+| 12 | `debounce_inactive` | `:288` ← `..._DEBOUNCE_INACTIVE` | 2 | 调小更快松开 | 未改 |
+| 13-15 | `calibration_times` / `reset_cover` / `reset_calibration` / `raw_buf_size` | `:287`/`:338-339`/`:340` | 20 / 1000,3 / 10 | 与灵敏度无关（稳定性） | 未改 |
+| 16 | `scale_factor` | `:341` ← `..._SCALE_FACTOR` | 100 | **方向不确定** | 故意未改 |
+| 17 | 触摸电压 | `touch_sensor_lowlevel.c:307` | H2V7/L0V5/ATTEN0V | 组件写死 | 未改 |
+| 18 | FSM 本体 | `libtouch_sensor_fsm.a` | 预编译 | 源码不在仓库，改不了 | — |
+
+## 2. 三档编译结果（全部自检通过）
+
+| 档 | 阈值 | bin 大小 | app 分区余量 | md5 |
+|---|---|---|---|---|
+| 2 | 0.035（单变量） | 2,300,896 | 1,827,872（44%） | `567ac1ecd7ced29d…` |
+| 3 | 0.015 + charge468/8ms/smooth600/baseline40 | 2,301,008 | 1,827,760（44%） | `7d9c1d8bf0057f4e…` |
+| 4 | 0.008 + 同档3 时序 | 2,301,008 | 1,827,760（44%） | `0cea8d08c26f6884…` |
+
+`Project build complete` + 每档 `自检 1/3 · 2/3 · 3/3 全 OK`；bin 内 grep 到 `touch sensitivity: threshold=0.035/0.015/0.008 (sens level N)`，且**互不串档**、无垃圾串。
+
+**我修掉一个真 bug**：原 `config.h` 用 `#` 字符串化算式，而预处理器的 `#` **不求值**——默认档会印成 `threshold=0.0(60 / 10)`，档4 会印成 `0.08`（差 10 倍，会导致自检 grep 不到 `0.008` 而失败）。已改成字面量表（`config.h:155-165`，表外值打印 `<unlisted>`，不编假数字），并用真 xtensa 编译器逐个核对。
+
+## 3. 零影响 + 设备行未变证据
+
+- **生产四变体**：`build` / `build-en` / `build-console` / `build-console-en` + `build-test` 的 `xiaozhi.bin` **size/mtime/md5 三项全部 same**；4 份生产 sdkconfig + `sdkconfig.console-test` + `dependencies.lock` **md5 全 same**（基线是本次会话开工前自己抓的 `_tmp/_snap_before.txt`）。
+- **ai_device 只读回读**（仅 SELECT）：新板 `…64:48` → `ag_santa_zh`；旧板 `…64:4c` → `ag_santa_zh`，`update_date = 2026-09-28 23:25:55`（**仍是昨天**，今天没有任何写入）。旧板行一个字没动。
+
+## 4. 读数工具（菜单第 14 项）改动前后
+
+- **改动前**（源自组件 test-app，`simple_touch` 原始 main.c 存于工程 `.mimosa` 基线里）：只打机器可读的 `vl,<t>,<pad>,<raw>,<smooth>,<benchmark>` / `tg,…` / `Channel N is Active, state bitmap: 0x…`，且**只配了通道 9 和 8**，不是玩偶那 5 个点，没有阈值含义、没有判定依据。
+- **改动后**：5 个玩偶通道（IO3 鼻/IO9 帽/IO13 手/IO14 脚/IO7 音乐）每秒一行表 `pad raw base delta% | L1=0.060 L2=0.035 L3=0.015 L4=0.008`，四档**同时**判定（`*N`=正在触发），触发即打 `[触发] L3=0.015 IO13-hand …`，并打印判据：**隔毛绒按压时 delta% ≥ 阈值 3~5 倍、没人时波动 < 阈值一半且 L4 不乱亮**。用户据此决定烧哪一档。
+- 该工具已编译通过（229,760 B，78% free），bin 内已 grep 到全部 5 个通道名与判定提示。**未做上机验证**（本任务禁止碰串口）。
+
+## 5. `触摸灵敏度调试.md` 要点（256 行）
+
+①电容感应原理 + 明确"**不是导电问题、不是晃动问题、不是压力问题**" ②第 14 项怎么读值、合格判据表 ③三档 A/B 顺序（先读数→再烧→再读数→第 16 项验收，含记录表） ④降太狠的风险（走人/喇叭震动/USB/Wi-Fi 假触发，档4 建议只用于探极限） ⑤结构方案 7 条（电极贴面料内侧、导电布/导电绣线、局部减薄、电极加大、走线、面料、**薄膜压力开关**及其改电路/改固件的代价） ⑥命令速查 ⑦风险与回退；另有 2.1 节记录本次踩到并修掉的三个坑。
+
+## 6. 结论 + 用户操作顺序
+
+**结论**：参数侧该做的都做了——阈值 0.06→0.035/0.015/0.008 三档固件已编好并逐档自检，生产四变体与旧板数据零改动；而"隔毛绒摸不动"能不能救回来，取决于第 14 项读数里 `delta%` 够不够大——这一步必须在真机上量。
+
+**用户操作顺序**：
+1. 插上新板（`…64:48`）→ 菜单**第 14 项**读值；静放 30 秒等 `base` 稳定，隔毛绒按每个点，记 `delta%`。
+2. `build-test-sens.bat 2` → 菜单**第 15 项**（或批量烧录台）烧入 → 用娃娃方式实测。
+3. 不够灵再上档 3、档 4；每换一档重复第 2 步。验收线：**连按 10 次成功 ≥8 次，静放 3 分钟误触发 = 0**。
+4. 若**档 4 都还要用力按**，就别再降阈值了，按文档第 5 节改结构（优先电极贴面料内侧 / 加导电布，其次考虑薄膜压力开关）。
+
+补充提示：`_tmp/build-all-levels.bat` 原来是 **LF 换行**，导致第一次连编时档2 被 cmd 错行解析而空跑报 `[ERROR] IDF 5.5 env failed`（档3/4 正常）——已把它改成 CRLF；正式调用请直接从 cmd/菜单跑，别用 LF 父脚本 `call`。另外工程里另有 4 个**本次未触碰**的历史 .bat 是 LF-only（`build-adf-example.bat`、`build-idf55.bat`、`install-idf55.bat`、`install-vendored.bat`），同类隐患，需要的话可以再单独收拾。

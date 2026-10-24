@@ -1,0 +1,102 @@
+##### T1  report f g      (log window 02:00:00-02:10:00)
+LISTEN_REPORT from=f local=2026-10-16 02:00:00 to=g local=2026-10-16 02:10:00 span_s=600 log_lines=14
+---- SERVERLOG_WINDOW ----
+LOG_FILES /c/AITOY/_tmp/gate/listen-rehearsal/app/tmp/server.log /c/AITOY/_tmp/gate/listen-rehearsal/app/tmp/server.2026-10-16_02-10-00.log
+SERVERLOG_WINDOW lines=6
+2026-10-16 02:05:12 - 0.9.6_00000000000000 - core.handle.sendAudioHandle - INFO - core.handle.sendAudioHandle - 发送第一段语音: 正在为你找一首安静的曲子。
+2026-10-16 02:05:13 - 0.9.6_00000000000000 - aitoy_music - INFO - aitoy_music - [aitoy music] watch installed wrappers=3
+2026-10-16 02:05:18 - 0.9.6_00000000000000 - aitoy_music - INFO - aitoy_music - [aitoy music] intro subtitle confirmed before delivery sid=7f31c2 waited=0.42s
+2026-10-16 02:05:22 - 0.9.6_00000000000000 - core.handle.sendAudioHandle - INFO - core.handle.sendAudioHandle - 发送音频消息: tts, 音乐马上开始。
+2026-10-16 02:09:41 - 0.9.6_00000000000000 - core.handle.sendAudioHandle - INFO - core.handle.sendAudioHandle - 本轮已被取代，不再等待旧句子音频: 7f31c2 -> 9a0b14
+2026-10-16 02:09:41 - 0.9.6_00000000000000 - core.utils.audioRateController - INFO - core.utils.audioRateController - 在途音频批次已作废 reason=superseded dropped=12 sending=True
+---- SERVERLOG_MARK_COUNTS ----
+MARK[aitoy music]=2
+MARK[本轮已被取代]=1
+MARK[在途音频批次已作废]=1
+MARK[发送第一段语音]=1
+MARK[发送音频消息:]=1
+MARK[已取消音频发送任务_DEBUG级不落盘]=0
+---- SERVERLOG_TAIL5 ----
+2026-10-16 02:10:20 - 0.9.6_00000000000000 - core.utils.audioRateController - INFO - core.utils.audioRateController - 在途音频批次已作废 reason=pause dropped=2 sending=False
+2026-10-16 02:10:22 - 0.9.6_00000000000000 - aitoy_music - INFO - aitoy_music - [aitoy music] settle watchdog: device stop confirmed sid=9a0b14 after_ms=812 cause=pause
+2026-10-16 02:12:30 - 0.9.6_00000000000000 - aitoy_music - WARNING - aitoy_music - [aitoy music] play failed: TimeoutError: 下载超时（13.0s 墙）
+2026-10-16 02:12:31 - 0.9.6_00000000000000 - aitoy_music - INFO - aitoy_music - [aitoy music] 多行消息演示：第一段（下一物理行是续行）
+在途音频批次已作废 reason=in-continuation dropped=1 sending=False
+---- LEDGER_WINDOW ----
+LEDGER_WINDOW n=2 of 3
+LEDGER_REC 2026-10-16 02:05:20 name=Quiet Rain (fixture) delivered=True ready_ms=8810 download_ms=5300 lic=licenses/by/4.0/ gain=0.25 temp=/opt/xiaozhi-esp32-server/data/aitoy_music/ms_fixture.wav
+LEDGER_REC 2026-10-16 02:10:30 name=Paused One (fixture) delivered=False ready_ms=16200 download_ms=12700 lic=enses/by-sa/4.0/ gain=0.25 temp=/opt/xiaozhi-esp32-server/data/aitoy_music/ms_fixture.wav
+---- MUSDIR_NOW ----
+MUSDIR count=2 du=8.0K
+total 8
+-rw-r--r-- 1 26922 197609 3072 Oct 16 02:25 ms_fixture_a.mp3
+-rw-r--r-- 1 26922 197609 3072 Oct 16 02:25 ms_fixture_b.mp3
+RESIDUAL_FFMPEG 0
+LISTEN_REPORT_DONE from=f to=g
+
+##### T2  report g        (log window 02:10:00-now, 无第三参数)
+LISTEN_REPORT from=g local=2026-10-16 02:10:00 to=now local=2026-10-16 02:26:48 span_s=1008 log_lines=14
+---- SERVERLOG_WINDOW ----
+LOG_FILES /c/AITOY/_tmp/gate/listen-rehearsal/app/tmp/server.log /c/AITOY/_tmp/gate/listen-rehearsal/app/tmp/server.2026-10-16_02-10-00.log
+SERVERLOG_WINDOW lines=4
+2026-10-16 02:10:20 - 0.9.6_00000000000000 - core.utils.audioRateController - INFO - core.utils.audioRateController - 在途音频批次已作废 reason=pause dropped=2 sending=False
+2026-10-16 02:10:22 - 0.9.6_00000000000000 - aitoy_music - INFO - aitoy_music - [aitoy music] settle watchdog: device stop confirmed sid=9a0b14 after_ms=812 cause=pause
+2026-10-16 02:12:30 - 0.9.6_00000000000000 - aitoy_music - WARNING - aitoy_music - [aitoy music] play failed: TimeoutError: 下载超时（13.0s 墙）
+2026-10-16 02:12:31 - 0.9.6_00000000000000 - aitoy_music - INFO - aitoy_music - [aitoy music] 多行消息演示：第一段（下一物理行是续行）
+---- SERVERLOG_MARK_COUNTS ----
+MARK[aitoy music]=3
+MARK[本轮已被取代]=0
+MARK[在途音频批次已作废]=1
+MARK[发送第一段语音]=0
+MARK[发送音频消息:]=0
+MARK[已取消音频发送任务_DEBUG级不落盘]=0
+---- SERVERLOG_TAIL5 ----
+2026-10-16 02:10:20 - 0.9.6_00000000000000 - core.utils.audioRateController - INFO - core.utils.audioRateController - 在途音频批次已作废 reason=pause dropped=2 sending=False
+2026-10-16 02:10:22 - 0.9.6_00000000000000 - aitoy_music - INFO - aitoy_music - [aitoy music] settle watchdog: device stop confirmed sid=9a0b14 after_ms=812 cause=pause
+2026-10-16 02:12:30 - 0.9.6_00000000000000 - aitoy_music - WARNING - aitoy_music - [aitoy music] play failed: TimeoutError: 下载超时（13.0s 墙）
+2026-10-16 02:12:31 - 0.9.6_00000000000000 - aitoy_music - INFO - aitoy_music - [aitoy music] 多行消息演示：第一段（下一物理行是续行）
+在途音频批次已作废 reason=in-continuation dropped=1 sending=False
+---- LEDGER_WINDOW ----
+LEDGER_WINDOW n=1 of 3
+LEDGER_REC 2026-10-16 02:10:30 name=Paused One (fixture) delivered=False ready_ms=16200 download_ms=12700 lic=enses/by-sa/4.0/ gain=0.25 temp=/opt/xiaozhi-esp32-server/data/aitoy_music/ms_fixture.wav
+---- MUSDIR_NOW ----
+MUSDIR count=2 du=8.0K
+total 8
+-rw-r--r-- 1 26922 197609 3072 Oct 16 02:25 ms_fixture_a.mp3
+-rw-r--r-- 1 26922 197609 3072 Oct 16 02:25 ms_fixture_b.mp3
+RESIDUAL_FFMPEG 0
+LISTEN_REPORT_DONE from=g to=now
+
+##### T3  report e f      (log window 01:00:00-02:00:00, 无活动)
+LISTEN_REPORT from=e local=2026-10-16 01:00:00 to=f local=2026-10-16 02:00:00 span_s=3600 log_lines=14
+---- SERVERLOG_WINDOW ----
+LOG_FILES /c/AITOY/_tmp/gate/listen-rehearsal/app/tmp/server.log /c/AITOY/_tmp/gate/listen-rehearsal/app/tmp/server.2026-10-16_02-10-00.log
+SERVERLOG_WINDOW lines=0
+---- SERVERLOG_MARK_COUNTS ----
+MARK[aitoy music]=0
+MARK[本轮已被取代]=0
+MARK[在途音频批次已作废]=0
+MARK[发送第一段语音]=0
+MARK[发送音频消息:]=0
+MARK[已取消音频发送任务_DEBUG级不落盘]=0
+---- SERVERLOG_TAIL5 ----
+2026-10-16 02:10:20 - 0.9.6_00000000000000 - core.utils.audioRateController - INFO - core.utils.audioRateController - 在途音频批次已作废 reason=pause dropped=2 sending=False
+2026-10-16 02:10:22 - 0.9.6_00000000000000 - aitoy_music - INFO - aitoy_music - [aitoy music] settle watchdog: device stop confirmed sid=9a0b14 after_ms=812 cause=pause
+2026-10-16 02:12:30 - 0.9.6_00000000000000 - aitoy_music - WARNING - aitoy_music - [aitoy music] play failed: TimeoutError: 下载超时（13.0s 墙）
+2026-10-16 02:12:31 - 0.9.6_00000000000000 - aitoy_music - INFO - aitoy_music - [aitoy music] 多行消息演示：第一段（下一物理行是续行）
+在途音频批次已作废 reason=in-continuation dropped=1 sending=False
+---- LEDGER_WINDOW ----
+LEDGER_WINDOW n=2 of 3
+LEDGER_REC 2026-10-16 02:05:20 name=Quiet Rain (fixture) delivered=True ready_ms=8810 download_ms=5300 lic=licenses/by/4.0/ gain=0.25 temp=/opt/xiaozhi-esp32-server/data/aitoy_music/ms_fixture.wav
+LEDGER_REC 2026-10-16 02:10:30 name=Paused One (fixture) delivered=False ready_ms=16200 download_ms=12700 lic=enses/by-sa/4.0/ gain=0.25 temp=/opt/xiaozhi-esp32-server/data/aitoy_music/ms_fixture.wav
+---- MUSDIR_NOW ----
+MUSDIR count=2 du=8.0K
+total 8
+-rw-r--r-- 1 26922 197609 3072 Oct 16 02:25 ms_fixture_a.mp3
+-rw-r--r-- 1 26922 197609 3072 Oct 16 02:25 ms_fixture_b.mp3
+RESIDUAL_FFMPEG 0
+LISTEN_REPORT_DONE from=e to=f
+
+##### T4  rawmark  (原始两个日志文件里「在途音频批次已作废」的出现次数)
+/c/AITOY/_tmp/gate/listen-rehearsal/app/tmp/server.log:1
+/c/AITOY/_tmp/gate/listen-rehearsal/app/tmp/server.2026-10-16_02-10-00.log:2

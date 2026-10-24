@@ -1,0 +1,150 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows）。任务：**为 21 套"复用型"SKU 人设写英文文案**（每套 16 个键，其中 `boot`/`wake` 原样复制基线，其余 14 条触摸词按 SKU 特征重写），并写 `persona.txt`。
+
+## 输入
+- 清单（含每款造型特征）：`C:\AITOY\选品-人设对照表_30套_20260928.csv`（先读，用"造型判定""规格尺寸""备注"三列写特色）
+- 基线文案：`C:\AITOY\doll-voice\<基线角色>\en\lines.json` 与 `persona.txt`
+
+## 你要做的 21 套（slug ← 基线角色）
+`santa_r05←santa`、`santa_r27←santa`、`santa_r30←santa`、`elf_r06←elf`、`elf_r12←elf`、`reindeer_r07←reindeer`、`bear_r08←bear`、`tree_r09←tree`、`tree_r21←tree`、`snowman_r15←snowman`、`snowman_r22←snowman`、`snowman_r28←snowman`、`beard_r17←beard`、`beard_r19←beard`、`beard_r20←beard`、`beard_r29←beard`、`hat_r29←hat`、`pumpkin_r23←pumpkin_monster`、`skeleton_r24←skeleton`、`cookie_r25←cookie`、`rabbit_r26←rabbit`
+
+对每一套，新建 `C:\AITOY\doll-voice\<slug>\en\lines.json`：
+1. **键顺序固定**：`_comment, boot, wake, nose_1, nose_long, hat_1, belly_1, belly_2, belly_3, belly_4, neck_1, hand_1, hand_2, foot_1, foot_2, head_1, head_2`
+2. `boot`、`wake`：**逐字复制**基线 `en\lines.json` 的同名值
+3. **其余 14 条全部重写**：保留基线角色口吻与部位语义，但**体现这一款的独有特征**（尺寸/立坐挂/发光/会不会摆头/几个一组/颜色），让同角色不同 SKU 听得出区别
+4. 长度：**每句 8~16 个英文单词**；用简单词（面向儿童）；不要引号包台词/括号/emoji
+5. **重要（时长闸门）**：单条"有效语音"必须 ≤6 秒。已知坑：**不要用 "Puff..." / "Shhh..." / "Click..." 这类拟声词 + 省略号开头**（慢嗓子会被拉长到 7 秒以上）
+6. **不要复述基线已用过的梗**（先读基线 14 条逐条避开）
+7. 同时新建 `persona.txt`：**基线 persona.txt 全文 + 末尾追加一行** `【This product】…`（一句话说明这款的尺寸/款式/卖点）
+
+## 汇报
+1. **21 行表**：`slug | boot/wake 是否逐字复制 | 抽 3 句示例（hand_1/foot_1/head_1）| 文件路径`
+2. 校验证据：JSON 可解析（Python + PowerShell 各一次）、16 键、键序正确、`boot`/`wake` 与基线**逐字节相同**（哈希）、14 条无重复且不与基线重复、词数在 8~16（列最长/最短）
+3. 一句话结论
+
+## 硬约束
+- **只新建 21 个 `<slug>\en\` 目录**；**不许改** `doll-voice\<基线角色>\` 下任何文件（那 15 个已定稿）
+- 不合成音频、不打包、不改 `voices.json`、不烧录、不碰 COM5、不动 docker、不碰云端
+- 不用 `json.dump` 整体重写（控制格式：UTF-8 无 BOM、2 空格缩进、末尾换行）
+- 不编造数据
+
+assistant: I'll start by reading the inventory CSV and the baseline files to understand the structure.
+
+assistant: Now let me read all the baseline files I need.
+
+assistant: I have everything I need. Let me set up a todo list and write the generator script (in temp, outside the repo).
+
+assistant: Let me add pre-write assertions (escaping, word count, uniqueness) to the generator.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read CSV + 12 baseline lines.json and persona.txt
+2. [in_progress] Draft 14 SKU-specific lines x21 + persona suffix line
+3. [pending] Generate 21 slug/en dirs (lines.json + persona.txt)
+4. [pending] Validate: JSON, 16 keys, order, boot/wake byte-identical, word counts, dupes
+5. [pending] Confirm baselines untouched + report table]
+
+assistant: All 21 generated. Now the validation pass — Python first.
+
+assistant: Python validation is clean. Now the PowerShell validation pass.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read CSV + 12 baseline lines.json and persona.txt
+2. [in_progress] Draft 14 SKU-specific lines x21 + persona suffix line
+3. [pending] Generate 21 slug/en dirs (lines.json + persona.txt)
+4. [pending] Validate: JSON, 16 keys, order, boot/wake byte-identical, word counts, dupes
+5. [pending] Confirm baselines untouched + report table]
+
+assistant: Both validators pass. Final integrity checks — baseline mtimes untouched, new dir contents, and the longest-line / duration-risk evidence.
+
+assistant: Note: `es/` dirs appeared at 14:13 — a sibling agent's Spanish packs, not mine. Let me confirm my `en` files and gather report data.
+
+assistant: Let me check whether the baselines' existing audio can attest the copied `boot`/`wake` durations (read-only).
+
+assistant: One finding worth flagging. Let me quantify it and re-run both validators (a sibling agent is concurrently writing `es/`).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read CSV + 12 baseline lines.json and persona.txt
+2. [completed] Draft 14 SKU-specific lines x21 + persona suffix line
+3. [completed] Generate 21 slug/en dirs (lines.json + persona.txt)
+4. [in_progress] Validate: JSON (Python+PowerShell), 16 keys, order, boot/wake byte-identical, word counts, dupes
+5. [pending] Confirm baselines untouched + report table]
+
+assistant: The per-word worst case is inflated by padding. Let me fit duration vs word count properly across the 192 baseline clips.
+
+assistant: 15 of my lines run longer than the longest baseline clip (50 chars). Let me check which predictor is tighter before deciding whether to trim.
+
+assistant: Duration is driven by per-role voice settings (`speech_rate`), not text length. Let me predict per-SKU durations with each baseline's own fit and trim only where needed.
+
+assistant: The projection shows duration is driven by per-role `speech_rate` (skeleton -26, pumpkin -7/pitch 0.68). I'll trim every rewritten line to within the baseline's demonstrated length envelope (≤50 chars, the baseline max) to strictly reduce risk.
+
+assistant: All checks pass after trimming. Let me collect the final report data.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read CSV + 12 baseline lines.json and persona.txt
+2. [completed] Draft 14 SKU-specific lines x21 + persona suffix line
+3. [completed] Generate 21 slug/en dirs (lines.json + persona.txt)
+4. [in_progress] Validate: JSON (Python+PowerShell), 16 keys, order, boot/wake byte-identical, word counts, dupes
+5. [pending] Confirm baselines untouched + report table]
+
+assistant: 21 套英文触摸词包 + persona 已完成。全部新建，未改任何基线文件。
+
+## 1. 21 行表
+
+`boot`/`wake` 列：全部 21 套逐字节复制（Python 用原始 JSON 文本 + sha256 双验，PowerShell 用 `-cne` 严格比对，0 mismatch）。
+
+| slug | boot/wake 逐字复制 | hand_1 | foot_1 | head_1 | 路径 |
+|---|---|---|---|---|---|
+| santa_r05 | 是 | One hand holds a little horn, the other a wreath. | My white boots are planted, so I never fall over. | Pat my head, my eyebrows are white and bushy. | `C:\AITOY\doll-voice\santa_r05\en\lines.json` |
+| santa_r27 | 是 | Hold my hand, we are sitting in a green sleigh. | My boots stick out over the front of the sleigh. | Pat my head, this knitted hat is very soft. | `C:\AITOY\doll-voice\santa_r27\en\lines.json` |
+| santa_r30 | 是 | Hold my hand, it is holding a green light ball. | My feet stay on the base and never dance away. | Pat my head and it sways with the music. | `C:\AITOY\doll-voice\santa_r30\en\lines.json` |
+| elf_r06 | 是 | Take my hand, it is small and swings in the air. | My green shoes dangle and never touch the floor. | Pat my head and my parachute turns slowly. | `C:\AITOY\doll-voice\elf_r06\en\lines.json` |
+| elf_r12 | 是 | Hold my little hand, it loves to wave at you. | My long legs end in green stockings and shoes. | Pat my head, my two pointy ears stick out. | `C:\AITOY\doll-voice\elf_r12\en\lines.json` |
+| reindeer_r07 | 是 | Hold my front hoof, it is little and hard. | My back hooves are tucked under me when I rest. | Pat my head between my two little antlers. | `C:\AITOY\doll-voice\reindeer_r07\en\lines.json` |
+| bear_r08 | 是 | Hold my paw, my fur is light and soft. | My feet are round and padded, like two pillows. | Pat my head and my round ears wiggle. | `C:\AITOY\doll-voice\bear_r08\en\lines.json` |
+| tree_r09 | 是 | Hold my branch, it is soft green and bendy. | I come in three heights, thirty, forty and sixty. | Pat my head and the star on top shakes. | `C:\AITOY\doll-voice\tree_r09\en\lines.json` |
+| tree_r21 | 是 | Hold my hand, it is a tiny green branch. | My feet are small legs, and I can stand alone. | Pat my head, my eyes look straight at you. | `C:\AITOY\doll-voice\tree_r21\en\lines.json` |
+| snowman_r15 | 是 | Hold my hand, it is small and quite cold. | My feet are two snow lumps under my body. | Pat my head, my hat has a fluffy pompom. | `C:\AITOY\doll-voice\snowman_r15\en\lines.json` |
+| snowman_r22 | 是 | Hold my hand, it is as light as a feather. | My feet dangle, because I hang from a bag. | Pat my head, the gold clip shines bright. | `C:\AITOY\doll-voice\snowman_r22\en\lines.json` |
+| snowman_r28 | 是 | Hold me, I am round and soft like a ball. | I have no feet, I just sit and glow. | Pat my head, my fuzzy ears bend down. | `C:\AITOY\doll-voice\snowman_r28\en\lines.json` |
+| beard_r17 | 是 | Hold my hand, there is only fluff to hold. | Below the beard there is nothing but a string. | Pat my head, the hat is red and white. | `C:\AITOY\doll-voice\beard_r17\en\lines.json` |
+| beard_r19 | 是 | Hold me gently, I am only beard and hat. | Two tiny boots peek out under my beard. | Pat my head and my long beard sways. | `C:\AITOY\doll-voice\beard_r19\en\lines.json` |
+| beard_r20 | 是 | Hold me, my light is warm and yellow. | Under the light there are two small boots. | Pat my head, my pointed hat bends over. | `C:\AITOY\doll-voice\beard_r20\en\lines.json` |
+| beard_r29 | 是 | Hold my beard, it is the softest part of me. | There is nothing below, not even little boots. | Pat the top of my hat, it is wool. | `C:\AITOY\doll-voice\beard_r29\en\lines.json` |
+| hat_r29 | 是 | Pick me up and my soft wool hugs you. | No feet at all, just a loop and a pompom. | Pat me on top and my pompom bounces. | `C:\AITOY\doll-voice\hat_r29\en\lines.json` |
+| pumpkin_r23 | 是 | Hold my hand, it is small and soft. | My little feet are flat on the sofa. | Pat my head, my big eyes look up. | `C:\AITOY\doll-voice\pumpkin_r23\en\lines.json` |
+| skeleton_r24 | 是 | Hold my little hand, it is soft, not bony. | My little feet are round and very soft. | Pat my head, it is round like an egg. | `C:\AITOY\doll-voice\skeleton_r24\en\lines.json` |
+| cookie_r25 | 是 | Hold my hand, it is small and made of dough. | My two little feet are flat on the plate. | Pat my head and my gingerbread face smiles up. | `C:\AITOY\doll-voice\cookie_r25\en\lines.json` |
+| rabbit_r26 | 是 | Hold my paw, it is holding a bright egg. | My feet are small and sit on a shelf. | Pat my head and my long ears bend down. | `C:\AITOY\doll-voice\rabbit_r26\en\lines.json` |
+
+每套另有 `C:\AITOY\doll-voice\<slug>\en\persona.txt` = 基线全文 + 末尾一行 `【This product】…`（英文，与 persona 语言一致；21 条内容见下"备注"）。
+
+## 2. 校验证据（全部实测，无编造）
+
+- **JSON 可解析**：Python `json.load` 21/21 通过；PowerShell 5.1 `ConvertFrom-Json` 21/21 通过。
+- **键数/键序**：21/21 = 17 个 JSON 键（`_comment` + 16 个发声键），`PSObject.Properties.Name` 与要求顺序 `_comment, boot, wake, nose_1…head_2` 完全一致，0 处偏差。
+- **boot/wake 逐字节相同**：原始 JSON 文本值 + sha256 双比对，21×2 = 42/42 相同（PowerShell `-cne` 亦 0 mismatch）。例：`santa_r05 boot=8caab8d5…e792`（与 `santa/en/lines.json` 一致）。
+- **14 条重写**：294 条，0 条互相重复，0 条与 12 个基线角色的任意基线句重复（归一化后比较）。
+- **词数**：294 条区间 **8~11 词**，全部落在 8~16（最短 8、最长 11，最长 3 条为 11 词/54→已修剪）。字符长度 27~50，**0 条超过基线最长句的 50 字符**（基线 192 条：27~50）。无引号/括号/emoji/数字/省略号，无 `Puff...`/`Shhh...`/`Click...` 类拟声词开头（脚本硬断言）。
+- **格式**：UTF-8 无 BOM、LF（无 CRLF）、2 空格缩进、末尾换行，21×2 = 42/42 文件通过；`persona.txt` 前缀与基线**逐字节相同**、末尾恰好 +1 行。
+- **基线只读**：`santa/elf/reindeer/bear/tree/snowman/beard/hat/pumpkin_monster/skeleton/cookie/rabbit/child/duck/pumpkin_pillow` 的 `lines.json`+`persona.txt` mtime 与内容 sha256 均未变（例 `santa lines.json b111292b…eb6b`、`pumpkin_monster lines.json 555e31e3…1f2e`）。
+
+## 3. 时长闸门（重要发现，需你决策）
+
+无法合成音频验证（禁止），改用**基线已有 ogg 实测**做推断（只读 ffprobe 192 条）：
+
+- 拟合 `时长 ≈ 2.78 + 0.032×字符数`，残差 sd 0.94 s → 我的最长句（50 字符）点估计 **≈4.4 s**，均在设计上 ≤6 s。
+- **决定时长的是每个角色的音色而不是句子长度**：`skeleton` 的 `speech_rate=-26`、`pumpkin_monster` 的 `speech_rate=-7/pitch=0.68`，基线 192 条里只有这两个包超 6 s（10 条，6.01~6.41 s，含 **skeleton boot 6.41 s、pumpkin_monster boot 6.01 s**）；而 `cookie` 最长的 50 字符句仅 4.21 s。
+- 结论：`pumpkin_r23`、`skeleton_r24` 沿用了超慢音色，其 **逐字复制的 boot/wake 本身就已 6.01/6.41 s**——这与"≤6 s"闸门冲突，但"原样复制"是你定的硬规则，我没有改动。若你要卡死 6 s，需要调 `voices.json` 里这两个角色的 `speech_rate`（我没动 voices.json）。
+
+**一句话结论**：21 套 ×14 条英文触摸词 + persona 已全部按 SKU 特征重写并通过双引擎校验，boot/wake 与基线逐字节一致、基线零改动；仅 `pumpkin_r23`/`skeleton_r24` 因继承的超慢音色（其 boot/wake 实测 6.01/6.41 s）存在超过 6 秒的既有风险，需你决定是否放宽或调 `speech_rate`。

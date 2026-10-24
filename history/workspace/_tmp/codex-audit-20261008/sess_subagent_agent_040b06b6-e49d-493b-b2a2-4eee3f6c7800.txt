@@ -1,0 +1,52 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + cmd + PowerShell）。用户报："放着不动隔半分钟就自己触发 BGM，很烦"。**已定位：音乐点（IO7）在自触发**（静止 45 秒抓到的日志：`touch: bgm pad` ×2 + `play bgm_2.ogg`，28 秒后又 `play bgm_1.ogg`；`Wake word detected=0`、`IMU push=0` → 与唤醒/摇晃无关）。任务：**给这块板关掉音乐点并重烧验证**。
+
+## 目标板（= 姜饼人那块，现在插着）
+- MAC **`d0:cf:13:31:63:d4`**（端口自动识别；最近 COM10）
+- 现已运行产品档 `cookie_r25`（映射 `IO3=belly(4) IO9=head(2) IO13=hat(1) IO14=foot(2)`，bgm=IO7，阈值 0.05）
+- **不许动**：`…64:4c`（旧测试板，用户已自行改绑 `ag_elf_r06_zh`）、`…64:48`（`ag_santa_r05_zh`）、`…64:f4`（`ag_bear_r08_zh`）
+
+## 要做的
+### A. 让"产品档"支持关闭音乐点（做成通用能力，别只写死这一块）
+1. 先读清音乐点是怎么配的：`main\boards\esp-spot\config.h` 里 `CONFIG_ESP_SPOT_BGM_TOUCH_CHANNEL` 的用法（代码里有 `bgm pad DISABLED by config` 的分支，找出**关闭时的取值约定**，例如 0 或 -1），以及 `main\Kconfig.projbuild` 里该选项的定义
+2. 在 `C:\AITOY\tools\touch-profiles.txt` 的表里**增加一个字段**（建议第 10 列 `bgm`，取值 `on|off`，默认 `on`）；同步改生成器 `C:\AITOY\build-test-profile.bat`（读该字段 → 生成 sdkconfig 时把音乐点通道设成"关闭"）与对账 `C:\AITOY\tools\check-profiles.ps1`（校验该字段合法）
+   - **兼容性硬要求**：没写第 10 列的老行（santa / bear_teddy / cookie_r25 / elf）一律按 `on` 处理，行为与现在完全一致（改完要证明：这四个档重编后 bin 与此前**逐字节相同**或至少自检全过）
+3. 把 **cookie_r25 这行改成 `bgm=off`**；另**新增一行** `cookie_r25_bgm|cookie_r25|zh|v1b|belly|head|hat|foot|…|on`（保留"以后接线修好要开音乐"的路，备用即可，不必编译）
+
+### B. 重编 + 重烧这块板
+4. `MSYS_NO_PATHCONV=1 cmd /c "C:\AITOY\build-test-profile.bat" cookie_r25`（只编）→ 自检应显示 **bgm 已关闭**（例如日志里出现 `bgm pad DISABLED by config` 之类的串，或映射行里 `bgm=off`；按你实现的日志格式为准，贴原文）+ 四个触点映射与阈值不变
+5. 烧固件 + 资源包（资源包不用换，但烧一遍保证一致）：
+   `MSYS_NO_PATHCONV=1 cmd /c "C:\AITOY\build-test-profile.bat" cookie_r25 flash <端口>`
+   `MSYS_NO_PATHCONV=1 cmd /c "C:\AITOY\flash-assets.bat" cookie_r25 zh <端口> d0:cf:13:31:63:d4`
+   → 判据：两次 `Hash of data verified` + `[OK] 资源包已写入 cookie_r25 / zh` + 绑定回读 `ag_cookie_r25_zh`
+
+### C. 静止验证（这次的重点）
+6. 抓 **90 秒**静止串口（**不要 -Reset 也行，但建议 -Reset 后再抓，覆盖开机后 90 秒**）：
+   `tools\serial-monitor.ps1 -Reset -Duration 90 -Mark "touch:|bgm|play |IMU|Wake word|STATE|E \(" -Out C:\AITOY\_tmp\cookie-nobgm.log`
+   → **判据：`touch: bgm pad` = 0、`play bgm_*.ogg` = 0**（前 90 秒）；四个触点的事件也应为 0（没人摸）；贴统计（用 grep -c 分别数）
+7. 记台账：`批量烧录对账.csv` 追加一行（时间/`d0:cf:13:31:63:d4`/cookie_r25/zh/产品档cookie_r25(bgm=off)/OK/OK/OK/音乐点已关，修自触发；日志=…）
+
+## 汇报
+1. A 的实现（新字段名 + 生成器/对账改动原文 + 兼容性证明：老四档重编后 bin 与改前对比）
+2. B 的两次烧录原文 + 自检里"音乐点已关"的证据行
+3. C 的 90 秒统计（`touch: bgm pad`、`play bgm` 各 0 次；四个触点事件 0 次）+ 关键日志行
+4. 台账行原文
+5. **给用户的说明**：现在这块板四个触点照常、音乐点已关；**以后要恢复音乐**该怎么办（一句话：确认 IO7 接线后把 `touch-profiles.txt` 的 `bgm` 改回 `on` 重编重烧；接不了就把那一行留着）
+6. 一句话结论
+
+## 硬约束
+- **不 `erase-flash`、不 `docker compose down -v`**；不改 `doll-voice\` 素材/云端；**不改另外三块板的 DB 行与固件**
+- 临时文件只放 `C:\AITOY\_tmp\`；**不在 `C:\AITOY` 之外新建任何文件**
+- **Git Bash 调 cmd 必须带 `MSYS_NO_PATHCONV=1`**
+- 不编造数据：没抓够 90 秒/还有触发就如实报
+
+assistant: I'll start by exploring the key files to understand the current setup.
+
+assistant: The config.h path differs. Let me locate the key files.
+
+assistant: Found it. The project root is `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\`. Let me read the key files.
+
+assistant: Now let me read the generator, checker, and the board code that uses the BGM channel.
+
+assistant: Now let me look at the levels table, the board code using the BGM channel, and the ledger.
+
+assistant: Let me read the board code around the BGM pad handling.

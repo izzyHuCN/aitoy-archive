@@ -1,0 +1,248 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。任务：**修掉 3 处已知小瑕疵**，然后跑回归自检。
+
+## 瑕疵 1：`C:\AITOY\doll-voice\verify-packs.ps1` 的显示口径
+现象：`pumpkin_pillow/zh` 被显示成 `LONG (boot.ogg)`（7.95s），但闸门判定里其实套用了"幽灵角色 +2.5 秒"的例外（所以没进 `over limit`、不影响 exit code）——**显示与判定口径不一致**。
+要求：让**显示用的 state 列**与判定用同一个（已含例外放宽的）上限。即：那一行的 `LONG` 判断要基于 `$limit`（含 `pumpkin_pillow` 的 `+$EchoTailSeconds`），而不是裸的 `$MaxBootSeconds`。
+判据：改后重跑 `powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/verify-packs.ps1'`，`pumpkin_pillow/zh` 那一行的 state 应为 `OK`；且结尾仍是 `clips checked: 450` / `structure OK for 450 of 450 clips` / `all packs OK`、无 `over limit` 段落。
+
+## 瑕疵 2：`C:\AITOY\doll-voice\make-checklist.ps1` 的笔误
+有一处路径拼错：`doll-voice\{0}gm\来源与许可.txt`（**缺了 `\b`**，生成物里会变成 `doll-voice\santagm\...`）。据实找到那一行（是一个 `- **资源包**` 列表项）并改成正确的 `doll-voice\{0}\bgm\来源与许可.txt`。
+改完重跑 `powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/make-checklist.ps1'`（输出 `C:\AITOY\21套验收清单.md`），确认生成物里那行路径正确、且结尾仍是 `variants: 45  (15 roles x zh/en/es)`。
+
+## 瑕疵 3：`C:\AITOY\doll-test-21.ps1` 的云端对话话术只用圣诞那套
+现象：该脚本给所有角色都用**圣诞**那 3 句对话话术，但 `skeleton`（骷髅怪）、`pumpkin_pillow`（万圣幽灵）、`pumpkin_monster`（南瓜怪）属**万圣**家族，话术应换成万圣向的。
+要求：
+1. 先读脚本里"固定 3 句对话话术"那张表（形如 `$script:sayZh = @(...)` 或类似结构，作者注释说 `so the 45 runs compare`），看清它现在怎么组织（按语言？还是单套？）。
+2. 参照 `C:\AITOY\tools\loadtest\prep-group.ps1` 第 218~260 行附近的 **halloween / christmas 两个家族的既有话术**（那里已有正确写法，别另编），给 `doll-test-21.ps1` 补上同样的万圣家族分支，并让 `skeleton` / `pumpkin_pillow` / `pumpkin_monster` 走万圣话术，其余 12 个角色走圣诞话术。
+3. 判据：脚本里能搜到万圣家族话术；三个万圣角色命中万圣分支（可在报告里贴出你的判断依据，如那段 `if ($role -in @(...))` 的原文）。**不要改**烧录/判据/CSV 那部分逻辑。
+
+## 收尾必做
+1. `powershell -NoProfile -File C:\AITOY\tools\ps1-bom-check.ps1 -Fix` → 结尾应是 `missing BOM 0`
+2. `python C:\AITOY\tools\selfcheck.py` → 结尾 **`结果：全部就位`**
+3. 三个 .ps1 都做一次语法解析检查（`[System.Management.Automation.Language.Parser]::ParseFile(...)`）并贴结果
+4. 若你改了 `doll-test-21.ps1`，用它的**演练模式**（它支持 `-NoFlash -AutoVerdict O -NoRestore`，见文件头注释）跑一次最小路径确认没跑挂：例如
+   `powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-test-21.ps1' -NoFlash -AutoVerdict O -NoRestore ...`（按它实际支持的参数来；**注意不要真的烧录、不要碰串口**）
+
+## 汇报
+1. 每处瑕疵：文件 + 改动行（改前/改后原文）
+2. `verify-packs.ps1` 重跑后 `pumpkin_pillow/zh` 那一行原文 + 结尾三行
+3. `make-checklist.ps1` 重跑后生成物里那行路径原文 + 结尾
+4. `doll-test-21.ps1` 的万圣分支代码片段原文
+5. `ps1-bom-check` / `selfcheck` / 三次语法检查的结尾输出原文
+6. 演练模式的输出结论
+
+## 硬约束
+- 只改这 3 个文件；不改 voices.json / lines.json / 音频 / 资源包 / 菜单 .bat
+- **不要烧录、不要碰串口（COM5）**、不动 docker（另有人正在用串口做真机核对，千万不要抢占）
+- 不编造数据
+
+assistant: I'll start by exploring the three target files and the reference file.
+
+assistant: Now let me start a baseline run of verify-packs.ps1 in the background while I prepare the edits.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now edit 1: verify-packs.ps1 display/gate alignment.
+
+assistant: Now edit 3: doll-test-21.ps1 halloween family dialogue.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Fix verify-packs.ps1 display state to use exception-adjusted limit
+2. [pending] Fix make-checklist.ps1 path typo (backspace -> \b)
+3. [pending] Add halloween dialogue family to doll-test-21.ps1
+4. [pending] Rerun verify-packs.ps1 + make-checklist.ps1 and capture evidence
+5. [pending] Run ps1-bom-check -Fix, selfcheck.py, 3x Parser::ParseFile
+6. [pending] Rehearsal run of doll-test-21.ps1 (no flash, no serial) and clean artifacts]
+
+user: <task-notification>
+<task-id>exec_100df4e9-884a-4b0d-84bb-87a72c0983cd</task-id>
+<tool-use-id>call_00_C6ts9VZACYTji9byPrY01157</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_72e4c1f5-37ef-4470-9321-35f2ac11b28a\call_00_C6ts9VZACYTji9byPrY01157-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Run baseline verify-packs from temp copy" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Fix verify-packs.ps1 display state to use exception-adjusted limit
+2. [pending] Fix make-checklist.ps1 path typo (backspace -> \b)
+3. [pending] Add halloween dialogue family to doll-test-21.ps1
+4. [pending] Rerun verify-packs.ps1 + make-checklist.ps1 and capture evidence
+5. [pending] Run ps1-bom-check -Fix, selfcheck.py, 3x Parser::ParseFile
+6. [pending] Rehearsal run of doll-test-21.ps1 (no flash, no serial) and clean artifacts]
+
+user: <task-notification>
+<task-id>exec_53893b75-612b-4a8b-894d-03ed9ee73aa8</task-id>
+<tool-use-id>call_00_gFs31cFrnbpEPHUvX4QM2791</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_72e4c1f5-37ef-4470-9321-35f2ac11b28a\call_00_gFs31cFrnbpEPHUvX4QM2791-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Rerun edited verify-packs.ps1" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Fix verify-packs.ps1 display state to use exception-adjusted limit
+2. [completed] Fix make-checklist.ps1 path typo (backspace -> \b)
+3. [completed] Add halloween dialogue family to doll-test-21.ps1
+4. [in_progress] Rerun verify-packs.ps1 + make-checklist.ps1 and capture evidence
+5. [pending] Run ps1-bom-check -Fix, selfcheck.py, 3x Parser::ParseFile
+6. [pending] Rehearsal run of doll-test-21.ps1 (no flash, no serial) and clean artifacts]
+
+assistant: Now the rehearsal run (no flashing, and pointing at a non-existent port so COM5 is never touched).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Fix verify-packs.ps1 display state to use exception-adjusted limit
+2. [completed] Fix make-checklist.ps1 path typo (backspace -> \b)
+3. [completed] Add halloween dialogue family to doll-test-21.ps1
+4. [in_progress] Rerun verify-packs.ps1 + make-checklist.ps1 and capture evidence
+5. [pending] Run ps1-bom-check -Fix, selfcheck.py, 3x Parser::ParseFile
+6. [pending] Rehearsal run of doll-test-21.ps1 (no flash, no serial) and clean artifacts]
+
+assistant: Final verification pass — dumping the exact changed lines from all three scripts.
+
+assistant: 3 处瑕疵已修完，回归自检全绿。没有烧录、没有碰 COM5（演练用不存在的 `COM199`）、没动 docker / 音频 / JSON / 菜单 .bat。
+
+## 1. 每处瑕疵：文件 + 改动行（改前 / 改后）
+
+### 瑕疵 1 · `C:\AITOY\doll-voice\verify-packs.ps1`（state 列改用判定同一把尺）
+三处协同改动（都在 `foreach ($lang in $langs)` 内）：
+
+- **78→81 行**（新增，只加不减）
+  - 改前：`        $longestName = ""`
+  - 改后：
+    ```
+            $longestName = ""
+            # 显示用的上限必须和闸门同一把尺：跟住最长那段的 $limit（含幽灵例外）。
+            # 初值 = 非 boot 段的默认上限，$present 为空时也不会漏初始化。
+            $longestLimit = $MaxSeconds
+    ```
+- **89~97 行**（顺序调整：先算 `$limit`，再记最长段及其上限）
+  - 改前：
+    ```
+                if ($speech -gt $longest) { $longest = $speech; $longestName = $c }
+                # boot greets once on power-up and may run a little longer
+                $limit = if ($c -eq "boot.ogg") { $MaxBootSeconds } else { $MaxSeconds }
+                ...（幽灵例外仍在其后）
+    ```
+  - 改后：
+    ```
+                # boot greets once on power-up and may run a little longer
+                $limit = if ($c -eq "boot.ogg") { $MaxBootSeconds } else { $MaxSeconds }
+                # 幽灵例外：…（原文保留不动）
+                if ($role -eq "pumpkin_pillow") { $limit = $limit + $EchoTailSeconds }
+                # 最长那段连同它自己的上限一起记住 —— 下面 state 列判断用的就是这同一个 $limit
+                if ($speech -gt $longest) { $longest = $speech; $longestName = $c; $longestLimit = $limit }
+    ```
+- **106 行**（判定口径对齐）
+  - 改前：`        elseif ($longest -gt $MaxBootSeconds) { $state = "LONG ($longestName)" }`
+  - 改后：`        elseif ($longest -gt $longestLimit) { $state = "LONG ($longestName)" }`
+
+### 瑕疵 2 · `C:\AITOY\doll-voice\make-checklist.ps1`（156 行，路径笔误）
+那一行实际是 `- 来源与许可：…` 列表项（不是 `- **资源包**`），全文件只有这一处 `{0}gm`：
+- 改前（十六进制确认：源码里是一个 **0x08 退格字面量**，不是 `\b`）：`doll-voice\{0}` `0x08` `gm\来源与许可.txt`
+- 改后：`            Add-Line ("- 来源与许可：``doll-voice\{0}\bgm\来源与许可.txt``（Pixabay Content License = 可商用、免署名）" -f $r.key)`
+- 验证：源码 0x08 字节数 = 0；BOM 仍在。
+
+### 瑕疵 3 · `C:\AITOY\doll-test-21.ps1`（云端对话话术补万圣家族）
+原结构是**单套、按语言**（`$dialogueScripts = @{ "zh"=… "en"=… "es"=… }`，只有圣诞）。三处改动：
+- **61~75 行**：改为**按家族 × 语言**的 `$dialogue`，圣诞三语原文一字未改，万圣三语**逐字照抄** `prep-group.ps1` 的 `$dlg.halloween`（见第 4 节代码）。
+- **97~99 行**：新增家族分支 + 取本家族本语言话术
+- **187~188 / 196 行**：卡与控制台改用本地 `$dialogueScripts`（去掉多余的 `[$lang]` 下标，卡头顺带标出家族）
+- 烧录 / 判据 / CSV 逻辑一行未动（`Invoke-OneVariant` 里 flash、`$autoPack`/`$autoWake`、`Save-Results` 全部原样）。
+
+## 2. `verify-packs.ps1` 重跑（`-File 'C:/AITOY/doll-voice/verify-packs.ps1'`，exit 0）
+```
+pumpkin_pillow/zh       10       176K    7.95s  OK
+```
+结尾三行：
+```
+clips checked: 450
+
+structure check (16 kHz / 60 ms frames)...
+  structure OK for 450 of 450 clips
+
+all packs OK
+```
+无 `over limit`、无 `末尾静音不足`、无 `PROBLEMS` 段（grep 计数 0）。45 行数据全部 `OK`；与改动前逐行 diff **只有这一行变化**：`7.95s  LONG (boot.ogg)` → `7.95s  OK`。（改动前基线是我在改动前把脚本复制到临时目录跑出来的。）
+
+## 3. `make-checklist.ps1` 重跑（输出 `C:\AITOY\21套验收清单.md`）
+生成物第 123 行原文（45 条同类行同形）：
+```
+- 来源与许可：`doll-voice\santa\bgm\来源与许可.txt`（Pixabay Content License = 可商用、免署名）
+```
+结尾：
+```
+checklist written: C:\AITOY\21套验收清单.md
+variants: 45  (15 roles x zh/en/es)
+```
+前后 diff = 46 处：1 处生成时间戳 + 45 处 `doll-voice\<角色>\bgm\…`（原为 `…<角色><0x08>gm\…`）。
+
+## 4. `doll-test-21.ps1` 万圣分支代码片段（原文）
+```
+# Fixed three-sentence dialogue script per language, so the 45 runs compare.
+# 分两个家族：万圣角色不能拿圣诞台词去测（第 5 项判"口吻像该角色"会失真）。
+# 话术与 tools\loadtest\prep-group.ps1 的 $dlg 完全一致，两处别各写一套。
+$dialogue = @{
+    "christmas" = @{
+        "zh" = @("讲一个圣诞故事", "我今年想要一个拼图，你觉得呢？", "你叫什么名字？")
+        "en" = @("Tell me a Christmas story.", "I would like a puzzle this year. What do you think?", "What is your name?")
+        "es" = @("Cuéntame un cuento de Navidad.", "Este año quiero un rompecabezas. ¿Tú qué crees?", "¿Cómo te llamas?")
+    }
+    "halloween" = @{
+        "zh" = @("讲一个万圣节的故事", "万圣节我想要一个南瓜灯，你觉得呢？", "你叫什么名字？")
+        "en" = @("Tell me a Halloween story.", "I would like a jack-o'-lantern this year, what do you think?", "What is your name?")
+        "es" = @("Cuéntame un cuento de Halloween.", "Este año quiero una calabaza iluminada, ¿tú qué crees?", "¿Cómo te llamas?")
+    }
+}
+```
+判定依据（第 98 行原文，与 `prep-group.ps1:229` 完全同一判定）：
+```
+    $family = if ($role -in @("pumpkin_pillow", "pumpkin_monster", "skeleton")) { "halloween" } else { "christmas" }
+    $dialogueScripts = $dialogue[$family][$lang]
+```
+
+## 5. 三个收尾工具的输出原文
+```
+（ps1-bom-check -Fix）
+ps1 with non-ASCII: fine 36 / missing BOM 0
+
+（selfcheck.py 末行）
+结果：全部就位
+
+（三次 Parser::ParseFile）
+PARSE OK   errors=0  BOM=True  C:\AITOY\doll-voice\verify-packs.ps1
+PARSE OK   errors=0  BOM=True  C:\AITOY\doll-voice\make-checklist.ps1
+PARSE OK   errors=0  BOM=True  C:\AITOY\doll-test-21.ps1
+```
+注：`-File C:\AITOY\tools\ps1-bom-check.ps1` 在 Git Bash 里反斜杠被吞，改用 `-File 'C:/AITOY/tools/ps1-bom-check.ps1' -Fix`（同一脚本）。BOM 检查没有打印任何 `[FIXED]`，说明三个文件本来就带 BOM，`-Fix` 未改动它们。
+
+## 6. 演练模式结论（无烧录、无串口）
+命令（用不存在的 `COM199`，因为本机只有 `COM5`，确保不抢占真机核对的串口）：
+`powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-test-21.ps1' -Role <角色> -Lang <语言> -NoFlash -AutoVerdict O -NoRestore -Port COM199`
+
+三次全部 `exit 0`，未跑挂：
+- `pumpkin_pillow zh`（万圣）→ 台词卡实测：`云端对话（halloween 家族话术）:` + `讲一个万圣节的故事` / `万圣节我想要一个南瓜灯，你觉得呢？` / `你叫什么名字？`
+- `skeleton en`（万圣）→ `云端对话（halloween 家族话术）:` + `Tell me a Halloween story.` / `I would like a jack-o'-lantern this year, what do you think?` / `What is your name?`
+- `santa zh`（圣诞对照）→ `云端对话（christmas 家族话术）:` + 圣诞三句
+
+演练产物（`christmas-assets\test-results-20260927.csv`、`captures\{pumpkin_pillow-zh,santa-zh,skeleton-en}-card.txt`）**已全部删除**：这些文件在我跑之前都不存在，留着会变成"日期=今天、全 O"的假验收数据。`captures\` 已恢复成只有 `ghost-zh-boot.log`。
+
+## 需要你知道的两件事（都在范围内如实报告，未擅自改）
+1. **瑕疵 2 的定位描述与实际不符**：正确位置是 `- 来源与许可：` 列表项（156 行），不是 `- **资源包**`；已按你给的**目标字符串**修好并在生成物里核对通过。
+2. **`make-checklist.ps1` 里还有一处同类但更严重的既有缺陷（我没动）**：第 87~98 行是一整个**跨行双引号字符串**，第 98 行**漏了收尾的 `"`**，于是字符串一直吃掉了后面的 `Add-Line ""`，连锁后果（改动前后都存在，`## 总表` 标题在生成物里已经丢了）：
+   - md 第 37 行：`…共用同一份 <0x08>gm\。`（源码里 `` `b `` 被 PowerShell 当退格转义）
+   - md 第 32 行：`` `voices.json `` → `oices.json`（`` `v `` = 垂直制表）、`` `tts_model_id `` → `\tts_model_id`
+   - md 第 38~39 行：混入了 `Add-Line "` / `Add-Line ` 两条垃圾行，`## 总表（可打印，最后一列手填）` 标题消失
+   - 修法很简单（第 98 行行尾补 `"`，并把该段里的 `` `v ``/`` `b ``/`` `t `` 双写成 ` `` `），但它超出"3 处已知瑕疵"范围，故留给你决定。
+   
+   证据文件（临时目录，可直接看）：`C:\Users\26922\AppData\Local\Temp\vp-before.txt`（改前基线）、`vp-after.txt`（改后）、`checklist-before.md`（改前清单）、`rehearsal-pumpkin.txt` / `rehearsal-santa.txt` / `rehearsal-skeleton.txt`（演练输出）。

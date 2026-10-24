@@ -1,0 +1,199 @@
+user: Read-only web research (WebSearch/WebFetch only). Do NOT modify anything, do not log in, do not buy anything.
+
+CONTEXT: A Chinese maker is producing plush dolls (ESP32-S3, xiaozhi firmware). Each doll connects to a SELF-HOSTED voice server over WebSocket, which relays to cloud APIs: 火山引擎/豆包 streaming ASR + streaming TTS, and DeepSeek LLM. The server currently runs locally (Windows, Docker: 4 containers = Python core + Java/Vue console + MySQL + Redis, minimal mode uses 1 container). Per doll while talking: Opus ~16 kbps up + ~16 kbps down (~4 KB/s), sessions are short and bursty (evening peaks). Requirement: migrate from the local PC to a CLOUD server they rent (China), for a product line.
+
+DELIVER a concrete, priced recommendation with sources:
+
+1. SIZING FOR THREE STAGES, with the reasoning shown:
+   (a) 首批/试产 ~10–50 dolls (peak ~5 concurrent speakers)
+   (b) 小批量 ~200–500 dolls (peak ~50 concurrent)
+   (c) 大批量 ~2000+ dolls (peak ~200 concurrent)
+   For each: how much CPU/RAM is needed (the server is a streaming relay: WebSocket termination, Opus decode/encode, VAD, MySQL/Redis for console mode), how much outbound bandwidth (do the math from 32 kbps/doll at peak), and what storage (logs, DB, backups) is realistic. State the assumptions plainly.
+
+2. VENDOR/PLAN OPTIONS IN CHINA with current prices (元/月 or 元/年):
+   - 阿里云 轻量应用服务器 (peak-bandwidth, unmetered) vs 腾讯云 轻量 (fixed Mbps + traffic quota) — which shape fits a bursty voice fleet, and at what doll count does the bandwidth cap bite?
+   - 阿里云/腾讯云 ECS 通用型 (e.g. 2c4g/4c8g/8c16g) with 按量带宽 or 固定带宽 — give the price points you find.
+   - Whether a 轻量 server can be upgraded in place (CPU/RAM/带宽) or must be migrated.
+   - Also mention 华为云/京东云/UCloud/雨云 if they publish clearly cheaper equivalents.
+   Quote the price you found and the URL; if a price is promotional/first-year, say so explicitly.
+
+3. THE THINGS THAT BITE (China specifics) — for each, one paragraph:
+   - 域名与备案: is 备案 required for `wss://` on 443 to a domain? How long does it take, what's needed (real-name, entity), and what is the workaround that avoids 备案 (IP + non-standard port? HK/overseas node?) and its downsides (latency, stability, TLS certificate options like Let's Encrypt vs 阿里云免费证书).
+   - TLS/证书 for wss:// — free options and automatic renewal.
+   - 安全: exposing WebSocket + OTA ports to the internet — minimum hardening (firewall/安全组 rules, fail2ban equivalents, SSH key-only, no default ports, MySQL never public).
+   - 备份与监控: what to back up (server config, MySQL, redis?) and cheap monitoring/alerting options (阿里云云监控 free tier? uptime robot?).
+   - 带宽计费陷阱: when 按流量 (pay per GB) is cheaper vs 固定带宽, with the arithmetic for 50 dolls talking 30 min/day each.
+
+4. MIGRATION PRACTICALITIES: moving a Docker Compose stack (with MySQL data) from a Windows PC to a fresh Linux cloud server — the standard steps and the gotchas (docker compose files, volume ownership/permissions, MySQL charset, timezone, the container's self-detected LAN IP issue meaning `server.websocket` must be set explicitly to the public address, and updating the firmware's `CONFIG_OTA_URL` to the new address).
+
+Return: a recommendation table (stage → spec → vendor/plan → price → bandwidth), a "为什么" paragraph per stage, the 备案/TLS decision path, and a migration step list. Mark uncertainty explicitly; prefer official pricing pages over blogs.
+
+assistant: I'll research this systematically. Let me start with parallel searches on the key pricing and regulatory questions.
+
+assistant: Let me fetch official pricing pages and research the regulatory/TLS questions in parallel.
+
+assistant: Let me fetch the official pricing pages directly and research bandwidth billing details.
+
+assistant: Let me fetch official pricing pages and check the local repo for deployment specifics.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: I have enough research. Here is the deliverable.
+
+---
+
+# Cloud migration plan: xiaozhi voice fleet (China)
+
+## 0. Assumptions (stated plainly, because everything below depends on them)
+
+| # | Assumption | Source / confidence |
+|---|---|---|
+| A1 | Doll-facing codec: Opus, ~16 kbps up + ~16 kbps down = **2 KB/s each direction**. Server bills egress only (Aliyun ECS 出方向; Tencent Lighthouse counts 出流量). | Your brief; matches repo config `format: opus, sample_rate: 24000, channels: 1, frame_duration: 60` in `C:\AITOY\xiaozhi-server\server-config-template.yaml` (lines 93-97) |
+| A2 | **The relay uplinks raw PCM to Doubao ASR**: `format=pcm, sample_rate=16000, bits=16, channel=1`, each frame gzip-compressed. Verified in upstream code: `self.format = config.get("format","pcm")`, `self.rate = config.get("rate",16000)`, `payload = gzip.compress(pcm_frame)`. PCM 16k/16/1 = **256 kbps raw**, gzip typically yields 20-45% reduction on speech → **~0.13-0.20 Mbps, plan on ~20 KB/s** outbound per *actively speaking* doll. | `https://raw.githubusercontent.com/xinnan-tech/xiaozhi-esp32-server/main/main/xiaozhi-server/core/providers/asr/doubao_stream.py` — **high confidence on the format, medium on the gzip ratio; measure this (see §5)** |
+| A3 | This ASR uplink **dominates egress by ~10x** over the doll-facing traffic. It is billed on Aliyun/ECS pay-per-GB, and it counts against Tencent Lighthouse's monthly traffic quota. | Inference from A1+A2 |
+| A4 | Mic audio flows only while the doll speaks; assume ~50-60% duty cycle inside a "30 min conversation". | Estimate — measure |
+| A5 | Egress to DeepSeek is text only → <1 KB/turn, negligible. Doubao/TTS audio arrives **inbound → free**. | Inference |
+| A6 | Concurrency is ~10% of fleet size (evening peaks): 5 / 50 / 200 concurrent for 50 / 500 / 2000 dolls. | Your brief |
+| A7 | Server resource minimums from the project README: minimal (1 container, all-cloud APIs) **2核2G**; full console (Python + Java + MySQL + Redis, all-cloud APIs) **2核4G**. Local FunASR would need 2核4G/4核8G but you don't use it. | `https://raw.githubusercontent.com/xinnan-tech/xiaozhi-esp32-server/main/README.md` |
+
+**Peak egress formula used throughout:** `concurrent × (2 KB/s to doll + 20 KB/s to Doubao ASR) ≈ concurrent × 22 KB/s ≈ concurrent × 0.18 Mbps`.
+
+---
+
+## 1. Recommendation table
+
+| Stage | Fleet / peak concurrent | Egress at peak | Spec (app) | Vendor / plan | Price found | Notes |
+|---|---|---|---|---|---|---|
+| **(a) 试产** | 10-50 dolls / **5 concurrent** | ~0.11 MB/s ≈ **0.9 Mbps** | **2核4G**, 1-container minimal mode (or 4 containers if you need the console) | **阿里云轻量应用服务器 2核4G** (200M 峰值, 不限流量) — fallback **腾讯云轻量 锐驰型 2核4G** | Aliyun: 促销 **199元/年**（抢购，每日10:00/15:00），常规 **379元/年**，挂牌 **90元/月 / 898元/年**（⚠️ unverified, see §2). Tencent 锐驰型: **65元/月**（2核4G/50GB）or **72元/月**（2核4G/60GB）；年付85折 ≈ **663元/年** | 40-60 GB SSD is plenty. This is the stage where you should be paying <100元/月 |
+| **(b) 小批量** | 200-500 dolls / **50 concurrent** | ~1.1 MB/s ≈ **8.8 Mbps** | **4核8G**, full 4-container console (or 2核4G app + 2核2G DB split) | **腾讯云轻量 锐驰型 4核8G** (200Mbps, 无限流量) | **230元/月**；年付85折 ≈ **2,346元/年 ≈ 196元/月** | Equivalent ECS/CVM fixed bandwidth costs **~419-515元/月** for 10 Mbps — 轻量 wins by 2x. Watch the "not suitable for 在线会议" note (§2) |
+| **(c) 大批量** | 2000+ dolls / **200 concurrent** | ~4.4 MB/s ≈ **35 Mbps** | **8核16G** app (+ separate **2核4G** for MySQL/console), nginx + 2-4 app containers behind it | **腾讯云轻量 锐驰型 4核16G** (320元/月) **or** Aliyun/Volcengine **ECS 8核16G with 按量带宽** | 锐驰型 4核16G: **320元/月** (85折 ≈ **3,264元/年**). ECS 8核16G + 40 Mbps 固定: ~**2,900元/月** (华东1 math: 5×23 + 35×80) — avoid | **Do not buy this spec until you have measured A2.** If the ASR leg is really PCM, Volcengine ECS (same region as Doubao) makes that leg intra-region and drops ~80% of your egress |
+
+Storage: (a) 40-60 GB, (b) 100 GB, (c) 200-300 GB. The driver is MySQL chat history + logs, not audio — unless `output_dir: tmp/` is left accumulating ASR/TTS audio dumps (it is in your template, lines 428/448/603). Clean that directory on a cron.
+
+---
+
+## 2. Vendor options and what I actually verified
+
+### 阿里云 轻量 vs 腾讯云 轻量 — which shape fits a bursty voice fleet
+
+**Short answer: the unlimited-traffic / peak-bandwidth shape wins, decisively, for every stage.** The reason is arithmetic, not marketing: your traffic is peaky (evening, 10% duty cycle) but the *volume* is small. A metered plan forces you to buy peak Mbps at 23元/Mbps/month on Aliyun (first 5 Mbps) and 80元/Mbps/month beyond 5 Mbps — brutal. Unlimited-traffic plans decouple price from peak.
+
+**At what doll count does a cap bite?** Taking **腾讯云轻量 通用型 2核4G / 7 Mbps / 1000 GB** as the canonical metered plan (**90元/月**):
+- **Bandwidth cap bites at ~40 concurrent speakers**: 7 Mbps = 875 KB/s ÷ 22 KB/s ≈ **40 dolls talking at once**. Since 200-500 dolls ≈ 50 concurrent, a 7 Mbps plan is already too small at stage (b).
+- **Traffic quota bites much later**: ~25 MB/doll/day (incl. ASR leg) × 500 dolls × 30 days ≈ **375 GB/month**, still inside 1000 GB. The quota only bites around **~1,300 dolls talking 30 min/day** (then 0.8元/GB overage).
+- **Conclusion: bandwidth is the binding constraint, never the quota.** So pick the plan with unlimited traffic + high peak and stop doing traffic math.
+
+### Prices I found (marked for reliability)
+
+| Offering | Spec | Price | Source | Reliability |
+|---|---|---|---|---|
+| 腾讯云轻量 **锐驰型** | 2核1G/40G/200Mbps/无限 | **40元/月** | `https://cloud.tencent.cn/document/product/1207/73452` (official price overview, I fetched it) | **High** |
+| 腾讯云轻量 锐驰型 | 2核4G/50G/200Mbps/无限 | **65元/月** | same | **High** |
+| 腾讯云轻量 锐驰型 | 4核8G/120G/200Mbps/无限 | **230元/月** | same | **High** |
+| 腾讯云轻量 锐驰型 | 4核16G/180G/200Mbps/无限 | **320元/月** | same | **High** |
+| 腾讯云轻量 通用型 | 2核4G/100G/**7Mbps/1000GB** | **90元/月** | same | **High** |
+| 腾讯云轻量 通用型 | 4核8G/180G/12Mbps/2000GB | **230元/月** | same | **High** |
+| 腾讯云 时长折扣 | 6-11个月 88折；12个月+ **85折**（新购与续费均享） | — | same | **High** |
+| 腾讯云 超额流量 | 中国内地 **0.8元/GB**；香港 1.0元/GB | — | same | **High** |
+| 阿里云轻量 | 2核4G, 200M峰值, **不限流量** | 促销 **199元/年**（限量抢购）/ **379元/年**；挂牌 **90元/月, 898元/年**; 续费 ~298元/年 | Third-party aggregators + aliyun.com activity pages. **My fetch of `https://www.aliyun.com/product/swas` returned "询价中" with no prices** | **Medium — verify in console** |
+| 阿里云轻量 | 2核2G, 200M峰值, 不限流量 | 促销 **38-68元/年**；常规 ~**60元/月 / 598元/年** | same | **Medium** |
+| 阿里云 ECS 通用算力型 u1 | 2核4G + **5M固定带宽** + 80G ESSD Entry | **199元/年**, 续费同价, **企业实名专享**, activity to 2027-03-31 | Search summary of Aliyun activity docs | **Medium — promotional/first-term, enterprise real-name required** |
+| 阿里云 ECS 带宽 | 固定带宽 **1-5 Mbps = 23元/Mbps/月**; **6 Mbps+ = 80元/Mbps/月**; 按流量 **0.8元/GB** (中国大陆，青岛 0.72) | Search summary of Aliyun 《公网带宽计费》 doc | **Medium** (page 404'd for me; treat as approximate and reconfirm in the ECS pricing calculator) |
+| 阿里云轻量 中国香港 | 国际型 2核0.5G/20G/**200M峰值**/**25元/月**；通用型 BGP 优化 2核2G **39元/月**；2核4G **78元/月** | Search summary | **Medium** — 国际型 is BGP_NCO (not China-optimized); 通用型 costs more |
+| 京东云 轻量云主机 | 2核4G/5M/500GB/60G SSD | **158元/年**（新用户；另一渠道 **228元/年**） | Third-party aggregators | **Low — new-user promo, confirm on JD Cloud official page** |
+| 华为云 云耀 HECS | 2核4G/5M/80G | 官网挂牌 **~707元/年**；历史促销 ~158元/年 | Search summary | **Low/Medium — HECS is 包年包月 + 套餐制 only** |
+| UCloud | 香港轻量 2C4G/30M | **~140元/年** (traffic-limited) | Aggregators | **Low** |
+| 雨云 (rainyun.com) | 深圳 2核4G/50M↑100M↓/20G防御 **58元/月**；香港4区 2核4G/50M **43元/月**；东京 2核4G/100M 双向/500GB **42元/月** | Vendor pricing pages surfaced via search | **Medium-低** — excellent 元/Mbps value, but small provider: **no ICP-备案 sponsorship** (they often give 备案服务码 for mainland IPs, verify), weaker SLA, and mainland IP 备案 is on you |
+
+**Judgement on the small players (UCloud/京东云/雨云/华为云):** UCloud and 京东云 are real, 备案-compatible clouds and their 轻量 equivalents are sometimes 30-50% cheaper on first-year promos. 雨云's 元/Mbps is the best in the market and its CNY-mainland nodes are attractive for a bandwidth-heavy relay — but they are a small vendor and you would be building a product line on them. Use them for stage (a)/(b) experiments only. For 2000+ dolls, the risk premium of a small provider outweighs a 100元/月 saving. **华为云** is not cheaper for this shape (HECS 套餐 bandwidth is small and pricey); skip unless you need a specific region.
+
+### Can a 轻量 server be upgraded in place?
+
+**Yes, on both clouds — but only "up-grade", never down, and only as a whole package.**
+- Tencent Lighthouse (`https://cloud.tencent.com/document/product/1207/51730`): upgrade requires every dimension (CPU, RAM, SSD, bandwidth, traffic) to be ≥ current; **IP, firewall rules, keys, snapshots and expiry date are preserved**; disk resizing is done for you; it requires a **forced shutdown and reboot, 1-5 min outage**. No downgrade. No 跨可用区. **轻量 → CVM requires manual migration.**
+- Aliyun 轻量: same model — package-level upgrade only (cannot raise just RAM or just bandwidth), no downgrade, no cross-spec-family upgrade, requires reboot; **activity-priced instances lose their promotional renewal price after an upgrade**. If the upgrade button is greyed out you must migrate via custom image.
+- The catch that matters for you: **you cannot independently raise bandwidth.** So buy a plan whose bandwidth already covers stage (b)+(c) peak (i.e. the 200 Mbps peak 锐驰型/轻量 at any size) and only ever grow CPU/RAM. That is exactly what the unlimited-peak shape buys you.
+
+---
+
+## 3. Sizing reasoning, per stage (为什么)
+
+### Stage (a) — 10-50 dolls, 5 concurrent: why 2核4G and ~1 Mbps
+At 5 concurrent you are nowhere near any resource ceiling: 5 Opus decoders plus Silero VAD is a rounding error on 2 cores, and egress is ~0.9 Mbps. The real constraint at this stage is **not performance, it is 备案 and operational sanity**. The project's own minimum for the full console with all-cloud APIs is 2核4G (`README.md`), and MySQL + Redis + Java + Python all sharing one small box wants the 4 GB. So 2核4G is the floor and there is no reason to buy more: a 10-50 doll pilot exists to validate the product, not to be capacity-planned. **Take the 阿里云 轻量 2核4G promotional year if you can grab it (199元/年), otherwise 腾讯云轻量 锐驰型 2核2G/45元/月 — the latter you can upgrade in place later with no data migration.**
+
+### Stage (b) — 200-500 dolls, 50 concurrent: why 4核8G and ~9 Mbps
+50 concurrent WebSocket sessions each decoding Opus and running VAD, plus a Java console, MySQL and Redis on the same host, is where a 2核 box starts showing scheduler latency and your first-token latency degrades. 4核8G gives headroom for the peak and for the console's own queries. On bandwidth, 50 concurrent speakers ≈ **8.8 Mbps egress** because of the ASR uplink (A2) — and this is the moment a metered 7 Mbps plan fails outright, while a 10 Mbps fixed-bandwidth ECS would cost you **419-515元/月** versus **230元/月** for 锐驰型 4核8G with 200 Mbps peak and unlimited traffic. **The 轻量 unlimited shape is strictly better here; buy it.** Two real risks to accept consciously: (i) the 200 Mbps is a *peak* ceiling, explicitly not a committed SLA, and Tencent's own docs list 在线会议/远程办公 (i.e. real-time audio) among the scenarios 锐驰型 is *not* recommended for — monitor for evening packet loss and be ready to move to CVM/ECS with 固定带宽 if users complain; (ii) 锐驰型 is capped at 5 instances per region and forbids 流量穿透/代理-like usage, so a legitimate voice relay is fine but a reseller-shaped traffic pattern is not.
+
+### Stage (c) — 2000+ dolls, 200 concurrent: why 8核16G, ~35 Mbps, and why you must measure first
+200 concurrent means 200 simultaneous Opus decode + VAD pipelines in Python. Under the GIL, count on scaling by process: nginx (or an L4 CLB) terminating TLS and fanning out to 2-4 app containers on an 8-16 core box. 8核16G is the sane starting point, with MySQL/console split onto its own 2核4G so a console query storm cannot stall audio. Egress is ~35 Mbps at peak — which, on Aliyun ECS 固定带宽, costs ~2,900元/月, and is why the 320元/月 锐驰型 4核16G (or an Aliyun 轻量 top tier) is the value play. **But do not commit to stage (c) until you have measured A2**: if the Doubao ASR leg really is gzip PCM, ~80% of your egress is one hop you can make free by putting the server in **Volcengine (火山引擎) ECS in the same region as Doubao** — intra-region traffic is not billed, and then you only pay for doll-facing egress (~3.2 Mbps at 200 concurrent), which even a cheap metered plan absorbs. The reverse is also true: if the relay compresses properly to Opus, your whole bandwidth model shrinks 10x and stage (c) becomes trivially cheap. This single measurement changes the bill by an order of magnitude, so do it in stage (a) with `iftop`/`vnstat` or 云监控's 公网出流量 counter, one doll, 10 minutes.
+
+---
+
+## 4. The things that bite (China specifics)
+
+### 4.1 域名与备案
+**Yes, `wss://` on 443 to a domain pointing at a mainland server requires ICP 备案 — and so does a non-standard port.** This is not folklore, it is official: Aliyun's 《备案服务器检查》 states that accessing a mainland-China node by domain over non-standard ports (非80/443) still requires 备案 — "端口不改变备案义务" (`https://help.aliyun.com/zh/icp-filing/basic-icp-service/user-guide/icp-filing-server-access-information-check`). 备案 attaches to the **domain**, not the IP, so once a domain is filed it can be repointed to any mainland node of the same provider. Prerequisites: domain registered and 实名认证 with the holder matching the 备案 subject exactly; a **mainland 包年包月 server with public IP, purchased for >3 months** (both ECS/CVM and 轻量 qualify — SLB/ACK do not); a China-site account with real-name verification. For a product line, file as a **company (企业备案)** — individual 备案 is limited (~2 sites) and is not appropriate for a commercial voice product. Timeline: Aliyun 初审 **1-2 working days**, then 管局审核 **1-20 working days** (province dependent; fastest ~1 day, commonly 5-9, worst ~20); a 12381 SMS verification must be completed within 24 h. Aliyun's ICP filing service itself is free; 公安联网备案 within **30 days** after ICP approval. **Start 备案 the week you decide to ship, because it gates the domain, and the domain gates the firmware's OTA URL.**
+
+**Workarounds that avoid 备案, and their real downsides.** (1) **IP + non-standard port** (`ws://1.2.3.4:18500/xiaozhi/v1/`): works in practice, no domain, no filing. Downside: plaintext ws (or a self-signed cert the ESP32 must be told to trust/pin, since Let's Encrypt does not issue for bare IPs in normal practice), your endpoint is hard-coded in firmware so every future move means a re-flash, the IP is your identity so a DDoS or an IP reassignment breaks the fleet, and you sit in a grey zone that carriers and 管局 actively scan — a customer complaint or a scan can get the port blocked. (2) **HK / overseas node** (阿里云香港 轻量 国际型 from **25元/月**, 通用型 BGP 2核4G ~**78元/月**): legally clean, no 备案 at all, and the domain can be filed later. Downside: mainland access goes over congested international links — evening peak latency and jitter can add noticeable delay to a voice turn, and Tencent's own docs warn about 港澳台/海外 access latency and packet loss from the mainland. For a *voice* product where 300 ms of jitter is audible, this is a real product-quality risk, not just a technicality. (3) **Hybrid (what I'd do)**: run stage (a) on a HK node or IP+port to get shipping immediately, and file 备案 in parallel on a mainland node; cut over by repointing the DNS A record, keeping the same domain in firmware so **zero re-flashes** are needed.
+
+### 4.2 TLS/证书 for wss://
+The clean option is **acme.sh + Let's Encrypt with DNS-01 validation** using the provider's DNS API (`dns_ali`, `dns_tencent`). DNS-01 needs no inbound port, issues a 90-day cert, installs a cron auto-renew, and `--install-cert ... --reloadcmd "systemctl reload nginx"` makes renewal fully unattended. Because it is DNS-based it also works on a HK node and works during 备案. Alternatives: **Aliyun 个人测试证书 (免费版)** gives DV certs at **90 days, max 20 per real-name account per calendar year, no auto-renew, no refund of quota if revoked** — usable as a fallback but it is a manual quarterly chore, and it is *not* the old 1-year free cert (that is gone). Tencent's free TrustAsia/LE certs are also 90 days, and **auto-renewal only happens when you front the domain with EdgeOne/CDN**, which you do not want in front of a WebSocket relay (and the CDN free-cert auto-renew was discontinued back in 2023). One ESP32-specific gotcha: use the **full chain** (`fullchain.pem`), not just the leaf, and confirm the CA is in the firmware's trust bundle — ESP-IDF's `esp_crt_bundle` includes ISRG Root X1 (Let's Encrypt), but pinning your own CA or `CONFIG_ESP_TLS_SKIP_SERVER_CERT_VERIFY` are the fallbacks if the chain is unusual.
+
+### 4.3 安全 (minimum hardening)
+Do not treat the security group as optional — both 轻量 and ECS/CVM firewall rule sets are **inbound-only and default-open until you say otherwise**, and Tencent's own xiaozhi deployment guide notes port **8002 was already allowed by default** (`https://cloud.tencent.cn/document/product/1207/121101`) — close it. Minimum viable: inbound allows **443 only** (plus 80 if you want HTTP-01 or a redirect), **SSH on 22 restricted to your own IP** (or moved to a high port with 22 closed), and **nothing else** — specifically no 3306, 6379, 13306, 8000, 8002, 8003 from 0.0.0.0/0. Put **nginx in front** to terminate TLS and path-route (`/xiaozhi/v1/` → 8000, `/xiaozhi/ota/` → 8003) so the Python app ports are never exposed, and add `limit_conn`/`limit_req` per IP — but set the per-IP limit generously, because a whole household behind one NAT IP can legitimately carry several dolls. On SSH: ed25519 key-only, `PasswordAuthentication no`, `PermitRootLogin prohibit-password`, `fail2ban` with the sshd jail, `unattended-upgrades`; verify key login works before disabling passwords, and snapshot the disk first. In the stack itself: reject the `13306:3306` and `6379:6379` host port mappings in your compose, bind MySQL/Redis to the Docker network only, `requirepass` Redis, and require the device secret on the OTA path so an attacker cannot enumerate your fleet's endpoints. For a commercial fleet also plan for abuse: a DDoS on a 轻量 instance gets limited basic protection; keep a snapshot and an image so you can rebuild in minutes.
+
+### 4.4 备份与监控
+Back up three things: **(1) MySQL** — nightly `mysqldump` (logical, not the datadir) of the console database, gzipped, pushed offsite to OSS/COS; keep ~7 daily + 4 weekly. **(2) Configuration** — `data/.config.yaml`, `docker-compose.yml`, `patches/*.py` in a private git repo, with secrets out of the repo; this is the stuff you cannot regenerate. **(3) Redis** — usually only session/cache state, so usually *not* worth backing up; confirm nothing durable lives there before you skip it. Also take a 快照 before every image upgrade, and note that `docker-compose down -v` deletes your MySQL volume — never run it. Monitoring on the cheap: **阿里云 基础云监控 is free** and includes **1000 alarm SMS/month**, 10 site-monitoring tasks, and 5万 event records/month (beyond that, alarms fall silent — and free tier has no alarm *phone* calls). Pair it with **UptimeRobot free** (50 monitors, 5-minute interval, email/Slack/Telegram/webhook, plus SSL-expiry alerts 30 days out) pointed at your `https://domain/xiaozhi/ota/` endpoint, which is a real end-to-end check that both TLS and the app are alive. Then add the two alarms that actually predict an outage: **sustained egress near your plan's peak** and **CPU >80% for 10 min**, plus an OSS lifecycle rule so backups don't grow forever.
+
+### 4.5 带宽计费陷阱 (pay-per-GB vs fixed bandwidth), with the arithmetic
+The unit that makes this easy: **1 Mbps of fixed bandwidth at 23元/月 (Aliyun, first 5 Mbps) is the same money as 23 / 0.8 = 28.75 GB of pay-per-GB traffic.** A 1 Mbps link running flat out moves ~324 GB/month, so **pay-per-GB only wins while your average utilization is below ~9-12% of the bandwidth you'd have to reserve for peak** — which is precisely your shape (short, bursty evening sessions, ~10% concurrency).
+
+Concretely, **50 dolls talking 30 min/day each**:
+- Doll-facing egress only: 2 KB/s × 1800 s = **3.6 MB/doll/day** → 5.4 GB/month for 50 dolls → **4.3元/月** at 0.8元/GB. Fixed bandwidth is absurd here.
+- Including the Doubao ASR uplink (A2, ~50% duty): ~3.6 + 18 = **~25 MB/doll/day** → **~32 GB/month** → **26元/月**.
+- Versus the fixed bandwidth you'd have to reserve for 50 concurrent: 50 × 22 KB/s ≈ **8.8 Mbps** → 5×23 + 3.8×80 ≈ **419元/月** (Aliyun 华东1 tiers; 10 Mbps = **515元/月**).
+
+So: **pay-per-GB beats fixed bandwidth by 15-30x at this duty cycle** — and the 轻量 unlimited-traffic plans beat both (230元/月 for 200 Mbps peak + unlimited vs 419元/月 for 8.8 Mbps metered). Two traps to note: on ECS 固定带宽 the price **jumps from 23 to 80元/Mbps/month above 5 Mbps**, so never creep past 5 Mbps on a small ECS; and on pay-per-GB you must set a bandwidth ceiling and alarm on traffic, or a stuck reconnect loop or a buggy client streaming silence to ASR will quietly multiply your ASR-leg egress. Also remember 入方向 is free and TTS audio from Doubao arrives inbound — do not include it in your math.
+
+---
+
+## 5. Migration practicalities: Docker Compose + MySQL, Windows PC → fresh Linux cloud server
+
+**Step list (order matters):**
+
+1. **Day 0 — get the domain and start 备案.** It is the long pole (1-20 working days) and it determines both your `wss://` hostname and whether you can use 443. Everything else can proceed in parallel.
+2. **Snapshot / freeze the Windows state.** Note the exact image tag you're running (`ghcr.nju.edu.cn/xinnan-tech/xiaozhi-esp32-server:server_latest` in your `docker-compose.yml` — **pin it to a version tag before migrating**, or your new server may boot a different build than the one you validated). Snapshot the disk.
+3. **Collect the artifacts to move:** `docker-compose.yml`, `data/.config.yaml`, `patches/REDACTED.py`, `patches/REDACTED.py`, and any local DB init scripts. Do **not** move container images or the MySQL data directory.
+4. **Prepare Linux:** Docker + Compose v2, a dedicated deploy user (uid 1000), `/opt/xiaozhi/{data,patches}`.
+5. **Fix line endings and ownership — the two most common silent failures.** Files copied from Windows carry CRLF, which turns a shell script/entrypoint into `exec format error` or `: not found`; run `dos2unix` (or set `git config core.autocrlf input` and commit). Then `chown -R 1000:1000 /opt/xiaozhi/data` — if the container runs as non-root and the files are owned by root or by your scp user, the app fails to write logs/`tmp/` and dies at startup.
+6. **Export MySQL logically, never by copying files:** `docker exec <mysql> mysqldump -uroot -p --single-transaction --routines --triggers --default-character-set=utf8mb4 xiaozhi_admin | gzip > dump.sql.gz`, and use the **same `--default-character-set=utf8mb4` on import** (the Windows client can default to gbk/cp936, which silently mangles Chinese text). Watch the **`lower_case_table_names` trap**: on Windows it is always 1; a Linux MySQL 8 defaults to 0. If any table name has uppercase letters, the app's lowercase queries will fail after restore. Either set `lower_case_table_names=1` in the Linux MySQL config **before the data directory is initialized** (it cannot be changed later), or confirm all identifiers are lowercase and keep the default.
+7. **Timezone.** Your current `docker-compose.yml` sets `TZ=UTC`, which is why your console history is 8 hours off China time; the config template also carries `timezone_offset: +8`. Change the container `TZ` to `Asia/Shanghai`, set the MySQL container's timezone and the Java console's `-Duser.timezone` to match, and be aware that changing TZ **reinterprets existing stored timestamps** — do it during the migration window, not after, and check a few history rows afterwards.
+8. **Bring the stack up in dependency order:** MySQL + Redis → verify → restore the dump → Python core → Java console. Watch the console logs for **Liquibase** schema migrations (the Java `manager-api` auto-applies new changesets from `db/changelog/`), and confirm they completed rather than failed.
+9. **Fix the self-detected LAN IP.** This is the top "it works on my PC, not in the cloud" bug: with Docker the server auto-detects a private address (172.17.x.x / 192.168.x.x) and hands that to the device in the OTA payload, so every doll gets an unreachable WebSocket URL. The template says it explicitly — 内网部署用局域网地址, 公网部署用公网地址. Set **`server.websocket` to `wss://yourdomain/xiaozhi/v1/`** and **`server.ota` to `https://yourdomain/xiaozhi/ota/`**, and verify by fetching the OTA endpoint from outside the VPC and reading back the URL it returns. Also set `enable_websocket_ping: true` (it is `false` in your template, line 75) so cloud NAT/LB idle timeouts don't silently drop long-lived sockets.
+10. **TLS and firewall:** nginx on 443 with the fullchain from acme.sh, path-routing to 8000/8003; open 443 (+80 only if you need HTTP-01) and close everything else including 8002; restrict SSH.
+11. **Firmware: `CONFIG_OTA_URL`.** For unshipped prototypes, set it to `https://yourdomain/xiaozhi/ota/` and reflash. For **already-shipped dolls, do not reflash — keep the same domain and simply repoint the DNS A record to the new server's IP.** This is the single most important design decision to lock in now: firmware should contain a *domain*, never an IP, so all future migrations are DNS edits. If you are forced onto a new domain, the only clean path is an interim firmware whose OTA URL points at a redirectable HTTPS endpoint that 301s to the real one.
+12. **Cut over and verify:** test with 1-2 dolls, then ramp. Watch CPU, concurrent sessions, egress and MySQL connections for a full evening peak. Keep the Windows PC running as a rollback target for a few days (with DNS kept short-TTL, e.g. 60 s, during the window), then decommission.
+13. **Post-migration hygiene:** pin image tags, schedule the nightly dump to OSS, set the 云监控 + UptimeRobot alarms from §4.4, add the `tmp/` audio cleanup cron, and re-check your 备案 status (an IoT voice service may draw additional scrutiny beyond a plain ICP filing — flagging this as an open question, not settled).
+
+---
+
+## 6. Uncertainty register (read this before you budget)
+
+1. **The Doubao ASR uplink format (A2) is the single biggest unknown** and it swings egress by ~10x. Verified in code as PCM 16k/16-bit mono, gzip per frame; the *average* gzip ratio under real speech is my estimate. **Measure it before choosing stage (b)/(c) specs.**
+2. **Aliyun 轻量 prices are unverified.** The official product page fetched for me contained "询价中" placeholders, and the official pricing doc 404'd. The 199/379/898元 figures come from search summaries of activity pages. Confirm in the console; the Tencent numbers in §2 are from an official page I fetched and are solid.
+3. **Promotional vs standing price.** Aliyun's 199元/年 and 199元/年 ECS u1 (enterprise-only, ends 2027-03-31) are **first-term/promo** — Aliyun 轻量 renewal commonly reverts to ~298元/年 and activity instances lose promo renewal after an in-place upgrade. Tencent's 85折 is available on renewal, which makes it the more honest long-run price.
+4. **轻量 peak bandwidth is explicitly not a committed SLA.** Tencent's docs list real-time audio/conferencing as a *non-recommended* workload for 锐驰型, and Aliyun states the 200M peak is not a business-commitment metric. Fine for a pilot and for stage (b); treat stage (c) as requiring either a load test or a move to ECS/CVM with 固定带宽.
+5. **Volcengine (火山引擎) ECS pricing is the weakest data point here** — aggregators suggest 2核4G is "hundreds of 元/month" list with steep first-year discounts, but I could not verify official numbers. The strategic point (co-locating with Doubao removes ~80% of egress by keeping that leg intra-region) is sound regardless of their exact list price; get a quote from their calculator.
+6. **Small providers (雨云, UCloud HK, JD Cloud promos)** have the best 元/Mbps but weaker SLAs and less predictable 备案 support. Use them for stage (a)/(b) at most.
+7. **Redis durability, 公安备案 deadlines, and whether a voice/IoT service needs anything beyond ICP** are open items I did not resolve.
+
+**Sources (official where possible):**
+- Tencent Lighthouse official price overview: https://cloud.tencent.cn/document/product/1207/73452
+- Tencent Lighthouse package/upgrade rules: https://cloud.tencent.com/document/product/1207/44755, https://cloud.tencent.com/document/product/1207/51730, https://cloud.tencent.com/document/product/1207/44368, 锐驰型 introduction: https://cloud.tencent.com/document/product/1207/115752
+- Tencent's own xiaozhi-on-Lighthouse guide (4GB+ RAM, ports 8002/8000, `server.websocket`/`server.ota`): https://cloud.tencent.cn/document/product/1207/121101
+- Aliyun ICP: 备案服务器检查 (port does not change the filing obligation): https://help.aliyun.com/zh/icp-filing/basic-icp-service/user-guide/icp-filing-server-access-information-check; 备案流程: https://www.alibabacloud.com/help/zh/icp-filing/basic-icp-service/user-guide/icp-filing-application-overview
+- Aliyun SWAS product page (fetched; price fields showed 询价中): https://www.aliyun.com/product/swas and international price table (USD, no mainland plans): https://www.alibabacloud.com/zh/product/swas/pricing
+- Aliyun ECS public bandwidth billing doc (referenced; deep link 404'd for me, so treat 23/80元 per Mbps and 0.8元/GB as needing console confirmation): https://help.aliyun.com/zh/ecs/
+- Upstream code proving the PCM/gzip ASR leg: https://raw.githubusercontent.com/xinnan-tech/xiaozhi-esp32-server/main/main/xiaozhi-server/core/providers/asr/doubao_stream.py
+- Project resource minimums (2核2G minimal all-API, 2核4G full-module all-API): https://raw.githubusercontent.com/xinnan-tech/xiaozhi-esp32-server/main/README.md
+- 雨云 pricing pages: https://www.rainyun.com

@@ -1,0 +1,155 @@
+user: Read-only environment inspection on a Windows machine. Do NOT install anything, do NOT modify anything, do NOT start services. Only read-only commands (version checks, ls, where, ipconfig, systeminfo-style reads, disk space).
+
+GOAL: Determine whether this Windows PC can host a self-hosted xiaozhi voice server (project `xinnan-tech/xiaozhi-esp32-server`, minimal/Docker mode: one container, ports 8000 WebSocket + 8003 HTTP/OTA, needs an x86 Docker image, config file `data/.config.yaml`, and LAN reachability from an ESP32 doll on the same Wi-Fi).
+
+REPORT (each item: command used → observed result, or "not installed" / "uncertain"):
+
+1. CONTAINER RUNTIME
+   - Docker: `docker --version`, `docker info` (is the daemon running? which backend: Docker Desktop / WSL2 / Hyper-V?), `docker compose version`.
+   - WSL: `wsl --status`, `wsl -l -v` (installed distros and their state).
+   - If Docker is absent, report whether any alternative exists: Podman? A Linux VM? (check `where podman`, `where VBoxManage`, `where vmrun`).
+   - IMPORTANT: determine whether Docker Desktop (or any runtime) is *installed but not running*, vs *not installed at all*.
+
+2. PYTHON (fallback path = run the server from source, which needs python 3.10 + ffmpeg + libopus)
+   - `python --version`, `py -0p` (list installed versions), and whether 3.10+ is available.
+   - Is ffmpeg on PATH (`where ffmpeg`)? version?
+   - Is conda/anaconda present (`where conda`)?
+
+3. NETWORK / LAN REACHABILITY
+   - The PC's LAN IPv4 address(es) and adapter names (`ipconfig` or PowerShell `Get-NetIPAddress -AddressFamily IPv4 | Where-Object {$_.PrefixOrigin -ne 'WellKnown'}`). Identify which address is on the Wi-Fi/Ethernet LAN (e.g. 192.168.x.x / 10.x.x.x) — this is the address the doll would use.
+   - Whether TCP ports 8000 and 8003 are currently free (`netstat -an | findstr :8000` and `:8003`).
+   - Whether Windows Firewall is enabled and whether creating an inbound rule would be needed (report the firewall profile states: `Get-NetFirewallProfile | Select Name,Enabled`).
+
+4. DISK / RESOURCES
+   - Free space on C: (`Get-PSDrive C` or `dir C:\`), total RAM (`Get-CimInstance Win32_ComputerSystem | Select TotalPhysicalMemory`), CPU core count.
+   - Note: the docker image plus its data is roughly 2–4 GB; the server's local ASR model (SenseVoiceSmall ~900 MB) is NOT needed if ASR is a cloud API.
+
+5. EXISTING ARTEFACTS
+   - Does a copy of the server already exist on this machine? Search common places for `xiaozhi-esp32-server`, `docker-compose.yml` mentioning `xinnan-tech`, or a `data/.config.yaml` (skip huge/system dirs).
+   - Is the `xinnan-tech` docker image already pulled? (`docker images | findstr xiaozhi`)
+
+6. VERDICT: state clearly one of: (a) Docker ready → local demo is a 10-minute setup; (b) Docker installed but not running / needs WSL2 install → list what the user must click/enable; (c) no container runtime → recommend the lightest path (Docker Desktop install vs WSL2 + docker engine vs Python-from-source on Windows) and note the trade-offs you observed.
+
+Be factual; quote exact command output where short. Mark anything you could not determine as uncertain.
+
+assistant: I'll run these read-only checks in parallel batches.
+
+assistant: Docker is installed but the daemon is not running. Let me gather the rest.
+
+assistant: Docker is installed but the daemon is down. Now checking firewall, artefacts, and virtualization state.
+
+assistant: Let me check remaining details: Docker data size, contexts, WSL features, and AITOY project contents.
+
+assistant: Notable: a "JoPark-AI-toy" project appeared. Let me check that plus Python 3.10+ specifics and whether the xiaozhi image is already in Docker's data disk.
+
+assistant: Let me sanity-check the vhdx search and gather a few remaining items.
+
+assistant: Let me run a definitive timed search of the Docker data disk and read the remaining config/doc details.
+
+assistant: Now the final round: Windows edition, Docker logs, and remaining disk/artefact checks.
+
+assistant: Docker Desktop's log was touched today — let me check its state.
+
+assistant: Final checks: firewall rules for Docker, network profile, and Python install details.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: One last look at the pre-existing cloud voice-server project for item 5.
+
+assistant: Very relevant find. Let me check the libopus situation on this machine.
+
+assistant: Read-only inspection complete. Nothing was modified, installed, or started.
+
+# REPORT: Can this PC host the xiaozhi-esp32-server (minimal/Docker mode)?
+
+Machine: Windows 11 家庭版 (Home) 中文版, build 26200 / 25H2, x64 — i7-1355U (10 cores / 12 logical), 15.7 GB RAM, Samsung PM9B1 512 GB NVMe SSD.
+
+## 1. CONTAINER RUNTIME
+
+| Check | Command | Result |
+|---|---|---|
+| Docker CLI | `docker --version` | `Docker version 29.1.3, build f52814d` |
+| Daemon | `docker info` | NOT RUNNING — `failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine; ... The system cannot find the file specified.` Client section shows `Context: desktop-linux`, Docker Desktop 4.57.0 (per log line `Docker-Desktop/4.57.0 (Windows; x64; GUI)`) |
+| Compose | `docker compose version` | `Docker Compose version v5.0.1` (also `docker-compose --version` → same v5.0.1) |
+| Install location | `where docker` | `C:\Program Files\Docker\Docker\resources\bin\docker.exe`; `C:\Program Files\Docker\Docker\Docker Desktop.exe` exists (12.9 MB) |
+| Backend | WSL2 | `wsl --version` → `WSL 版本: 2.6.3.0`, `内核版本: 6.6.87.2-1`, `Windows: 10.0.26200.9457` |
+| WSL distros | `wsl -l -v` | `* docker-desktop   Stopped   2` (only distro; `wsl --status` shows default distro `docker-desktop`, version 2) |
+| Services | `Get-Service com.docker.service,vmcompute,WslService` | `com.docker.service Stopped/Manual`, `vmcompute Running/Manual`, `WslService Running/Automatic` |
+| Processes | `tasklist` | No `Docker Desktop.exe` / `com.docker.backend.exe` / vpnkit; only `wslservice.exe` (pid 5252) |
+| Startup entry | `Get-CimInstance Win32_StartupCommand` | `Docker Desktop  C:\Program Files\Docker\Docker\Docker Desktop.exe` is registered, but `settings-store.json` contains `"AutoStart": false` |
+| Last run | timestamps | `docker_data.vhdx` and backend logs last written `Jun 23 20:45` (clean shutdown: `com.docker.backend.exe ... closing \\.\pipe\dockerDesktopLinuxEngine`). `docker-desktop.exe.log` has IPC entries from `2026-09-18` and `2026-09-22T09:33Z` (those are CLI-plugin calls on start attempts, not a running daemon) |
+
+Classification: **INSTALLED BUT NOT RUNNING** (not "not installed"). The WSL2 backend was already provisioned and working previously — the `docker-desktop` WSL2 distro exists, `docker_data.vhdx` is 26.78 GB (25 GB used), `ext4.vhdx` for the main distro was touched today 17:11.
+
+Alternatives:
+- `where podman` → not installed (`信息: 用提供的模式无法找到文件。`)
+- `where VBoxManage` → not installed
+- `where vmrun` → not installed
+- No other Linux VM found. WSL2 (`vmcompute` running) is the only virtualization layer present. Note: Windows 11 **Home** edition — full Hyper-V role is not available; Docker Desktop on Home must use the WSL2 backend (which is exactly what is configured).
+
+## 2. PYTHON (source-run fallback)
+
+| Check | Result |
+|---|---|
+| `python --version` | `Python 3.7.9` — resolved via `where python` to `C:\Users\26922\AppData\Local\Programs\Python\Python37-32\python.exe` (**32-bit**, too old) |
+| `py -0p` / `where py` | Python launcher NOT installed (`py: command not found`; `C:\Windows\py.exe` absent) |
+| 3.10+ availability | **Yes**, via conda: `C:\Miniconda\python.exe --version` → `Python 3.13.9`; `conda 26.1.1` at `C:\Miniconda\Scripts\conda.exe`; env `aichat` → `Python 3.11.14`; env `ai_env` → `Python 3.9.25`; a venv `C:\JoPark-AI-toy\ai-plush-toy\cloud\.venv` (its `Scripts\python.exe` is missing/broken; `Scripts` has only pip/2to3/etc.) |
+| Registry Python versions | `HKLM\SOFTWARE\Python\PythonCore\3.13`, `HKCU\...\3.13`, `HKCU\...\3.7-32` |
+| `C:\Users\26922\AppData\Local\Programs\Python\Python314` | Directory exists but contains only `Lib\` — no interpreter (leftover/incomplete) |
+| `where ffmpeg` | `D:\app\ffmpeg-2026-09-17-git-7070fe638e-essentials_build\...\bin\ffmpeg.exe` → `ffmpeg version 2026-09-17-git-7070fe638e-essentials_build-www.gyan.dev`, built with gcc 16.2.0. Config includes `--enable-libopus --enable-libmp3lame --enable-static` (static build, so it ships **no** `libopus-0.dll`) |
+| conda on PATH | `C:\Miniconda\Scripts\conda.exe`, `C:\Miniconda\Library\bin\conda.bat` (note: `conda` prints a non-fatal entry-point error: `cannot import name 'ExtraValues' from 'pydantic.config'` — conda itself still runs) |
+| libopus (the real gap) | `find` for `*opus*.dll` in System32 / Miniconda / D:\app found only `C:\Windows\System32\MSOpusDecoder.dll` — **no `libopus-0.dll`**. `opuslib` is installed only in the JoPark venv (`C:\JoPark-AI-toy\ai-plush-toy\cloud\.venv\Lib\site-packages\opuslib`), not in Miniconda |
+
+## 3. NETWORK / LAN REACHABILITY
+
+- `ipconfig` / `Get-NetIPAddress -AddressFamily IPv4` (non-WellKnown):
+  - `WLAN` (Realtek RTL8852BE WiFi 6 802.11ax PCIe, Status Up, 300 Mbps, DHCP): **`192.168.0.103/24`, gateway `192.168.0.1`, mask `255.255.255.0`** ← **this is the address the doll must use**
+  - `vEthernet (WSL (Hyper-V firewall))` (Hyper-V Virtual Ethernet Adapter): `172.21.176.1/20` (manual, WSL internal — not usable by the doll)
+- Ports: `netstat -an | findstr :8000` → **no output**; `:8003` → **no output**; `Get-NetTCPConnection -State Listen | where LocalPort -in 8000,8003` → **no output**. Both ports are FREE.
+  - Other listeners for context: `3306` + `33060` (MySQL — `D:\app\mysql-8.0.44-winx64\bin\mysql.exe` exists), `135`, `445`, `5040`, `7680`, `127.0.0.1:3080/4709/8884/14013...`, `172.21.176.1:139`, `192.168.0.103:139`. No Redis (`where redis-server` → not found; nothing on 6379).
+- Firewall: `Get-NetFirewallProfile | Select Name,Enabled,DefaultInboundAction`:
+  ```
+  Domain     True    NotConfigured
+  Private    True    NotConfigured
+  Public     True    NotConfigured
+  ```
+  All three profiles ENABLED with default inbound action (block). Consequence: inbound TCP 8000/8003 from the doll needs an allow rule.
+  - Partial good news: `Get-NetFirewallRule` shows two existing inbound **Allow** rules named `Docker Desktop Backend` with `Profile = Public`, and `Get-NetConnectionProfile` shows `WLAN  Public  Internet` — so the Docker backend's published ports are covered by that Public-profile rule. Still, an explicit rule for TCP 8000/8003 is the safe/reliable move.
+- `.wslconfig`: `C:\Users\26922\.wslconfig` does not exist → WSL2 uses defaults (up to ~50% RAM ≈ 7.8 GB, all 12 logical CPUs). No resource cap to worry about.
+
+## 4. DISK / RESOURCES
+
+- `Get-PSDrive -PSProvider FileSystem`: `C  UsedGB 274.1  FreeGB 159.4` ; `D  UsedGB 12.1  FreeGB 4` (D: is nearly full — keep all Docker/server data on C:)
+- `Get-PSDrive C` (same values). Docker data already lives on C: (`C:\Users\26922\AppData\Local\Docker\wsl\disk\docker_data.vhdx` = 26.7 GB, 25 GB used).
+- `Win32_ComputerSystem.TotalPhysicalMemory` → 15.7 GB visible RAM (4.2 GB free at check time). `Win32_Processor`: `13th Gen Intel(R) Core(TM) i7-1355U`, `Cores=10`, `Logical=12`. Disk: `NVMe PM9B1 NVMe Samsung 512GB SSD`.
+- Verdict on resources: 159 GB free vs. 2–4 GB needed for one image — comfortable. 16 GB RAM is plenty for the minimal single-container mode (and no local SenseVoiceSmall ASR needed if ASR is a cloud API).
+
+## 5. EXISTING ARTEFACTS
+
+- No copy of `xinnan-tech/xiaozhi-esp32-server` anywhere: `find /c/Users/26922 /c/AITOY /d -maxdepth 4 -type d -iname "*xiaozhi*"` returned only `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up` (ESP32 **firmware** example, not the server).
+- No `data/.config.yaml`: `find ... -path "*data/.config.yaml"` on C:\Users\26922, C:\AITOY, D: → no results.
+- No compose file referencing the upstream project: scanned all `docker-compose*.y*ml` under C:\Users\26922 and C:\AITOY for `xinnan|xiaozhi` → no matches.
+- Only textual reference is a to-do line in `C:\AITOY\doll-product\技术选型与成本对比_内部.md:133`: `- [ ] 自建服务器（xinnan-tech/xiaozhi-esp32-server，MIT，全模块 = 对话服务+控制台+MySQL+Redis）`.
+- Docker image pulled? Daemon is down so `docker images` errors out (`failed to connect to the docker API...`). I substituted a full string scan of the Docker data disk: `grep -a -i -o -E -m 5 "(xiaozhi|xinnan)[a-z0-9/_.:-]*" C:\Users\26922\AppData\Local\Docker\wsl\disk\docker_data.vhdx` → **exit code 1 (no match) after 44 s scanning the whole 26 GB file**. Sanity check confirmed the scan works (found `overlay2`, `repositories.json`, and image strings `alpine/socat`, `nginx:latest`, `redis:6-alpine`, `ubuntu/squid` — Docker Desktop's own helper images). Conclusion: the xiaozhi image is almost certainly NOT pulled yet (marked *likely*, not certain, since only a string scan was possible).
+- Related but different artifact worth knowing about: `C:\JoPark-AI-toy\ai-plush-toy\cloud\` is a previously built self-hosted Python voice gateway (FastAPI; files `app/main.py`, `ws_router.py`, `ota_server.py`, `asr_client.py`, `tts_client.py`, `llm_client.py`, `protocol.py`, `session.py`; route `/ws/audio`; Doubao Seed ASR + DeepSeek/GLM LLM + Doubao TTS with real keys per `C:\JoPark-AI-toy\交接_HANDOVER.md`). Same handover explicitly records the blocker: `Windows 开发机无 libopus.dll，网关下行 TTS 为 PCM 透传 ... 真机联调须在网关机器装 libopus`.
+- Tooling available if you go the clone route: `git version 2.55.0.windows.3`.
+
+## 6. VERDICT
+
+**(b) Docker is installed but not running — no installation is needed; WSL2 is already in place. Starting the stack is a "click play, then compose up" job, not a from-scratch install.**
+
+What the user must do (all clicks, no downloads required):
+
+1. Launch `C:\Program Files\Docker\Docker\Docker Desktop.exe` and accept the prompt if UAC appears; wait until the whale icon reports Engine running (this starts the WSL2 `docker-desktop` distro, currently `Stopped`, and the `com.docker.backend` service). Optionally tick Settings → General → "Start Docker Desktop when you sign in" (currently `"AutoStart": false`, which is why the daemon is down).
+2. Verify: `docker info` should stop erroring; `docker run --rm hello-world`.
+3. Get the project (`git clone` the xinnan-tech repo), place `data/.config.yaml` with ASR/TTS/LLM keys, then `docker compose up -d` (image `xinnan-tech/xiaozhi-esp32-server`, x86_64 — matches this x64 host). Ports 8000 and 8003 are both free right now, so no conflict; MySQL on 3306 does not clash with minimal mode.
+4. Firewall: if the doll cannot connect from 192.168.0.x, add an inbound allow rule for TCP 8000 and 8003. An existing `Docker Desktop Backend` inbound Allow rule (Public profile) already applies because the WLAN profile is `Public`, so it may work without changes — but do not rely on it.
+
+Non-obvious caveats observed:
+
+- The doll must be on the same `192.168.0.0/24` Wi-Fi; the host address to point it at is `192.168.0.103`.
+- The currently flashed firmware is hard-wired to the official cloud: `C:\AITOY\christmas-assets\小智控制台配置步骤.md` states `CONFIG_OTA_URL = "https://api.tenclass.net/xiaozhi/ota/"` (tenclass = official platform). Switching to a self-hosted server therefore requires changing the OTA/WebSocket URL in the firmware and reflashing — the server install alone is not sufficient for the existing board.
+- Python-from-source on Windows is the weakest path here: default `python` is **3.7.9 32-bit**, `py` launcher is absent, and **libopus is missing** (only `MSOpusDecoder.dll`; the ffmpeg build is static and does not provide `libopus-0.dll`) — the identical blocker already documented by the JoPark attempt. If the user goes that route, use `C:\Miniconda` (3.13.9) or conda env `aichat` (3.11.14) and additionally install libopus; the Docker path avoids this entirely because the Linux image carries Opus.
+- Keep everything on C: (159.4 GB free); D: has only 4 GB free.
+
+Uncertain items: the exact Docker image list (daemon down — inferred to lack the xiaozhi image via the 26 GB `docker_data.vhdx` string scan, no match); whether the ESP32 doll's active Wi-Fi SSID is the same as `192.168.0.0/24`; whether the pre-existing `Docker Desktop Backend` firewall rule is sufficient in practice (test from the LAN).

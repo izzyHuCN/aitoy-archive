@@ -1,0 +1,32 @@
+user: 你在 C:\AITOY 工作区执行一次**只读**文档通读任务。
+
+【只读契约 · 必须遵守】
+1) 严禁任何写操作：不得创建/修改/删除/移动文件，不得执行 git 写命令、构建、烧录、联网写请求。只允许 read / grep / glob / 只读 PowerShell（Get-ChildItem、Get-Content、Select-String、Measure-Object）。
+2) 每条结论必须带可核对证据：绝对路径 + 行号或原文短句。读不到的写"未读/不存在"，禁止把推测写成事实。
+3) 大文件用 read 的 offset/limit 分段读，或用 grep 抽结构（如 grep '^#' 提取标题）。不要把整份 400KB 文件打印进上下文。
+4) 不要调用 skill 工具加载任何技能（尤其 pua），直接按本契约执行。
+
+【范围】仅 C:\AITOY 根目录（非递归）的这些文件：
+- 135套验收清单.md (397KB) ← 重点：grep 出所有 `^#` 标题，说清整体结构＝多少套/每套验收项怎么组织/判据格式，抽 3-5 个代表性套的判据原文
+- ESP-Spot玩偶_交接文档_20260926.md (64KB)、ESP-Spot玩偶_交接进度_20261005.md (16KB)、ESP-Spot开发指南.md (26.5KB)
+- ESP-Spot玩偶_云端迁移执行方案.md、ESP-Spot玩偶_服务器规模方案.md、ESP-Spot玩偶_自建侧完整版说明.md
+- 批量烧录_怎么用.md、测试板台账.md
+- 人设最终版.csv、批量烧录对账.csv、批量烧录计划.csv、选品-人设对照表_30套_20260928.csv（这些 CSV 要看表头 + 行数 + 抽 3 行样例）
+- 硬件选型_音频清单_20260928.csv (351KB，只看表头/行数/分区结构)
+- _serial-prep-probe-20261005-212656.log、_serial-prep-verify-20261005-213104.log（这两个 log 说清是在验证什么、结论是什么）
+- _backup_before_volc.sql.gz（二进制，只报大小/类型，不要解压）
+- .zcodeignore（列规则类别）
+
+【汇报格式，≤1200 字，密而不水】
+① 已读清单：路径 + 字节数
+② 每个文件 1-3 句：是什么 / 关键数字 / 结论
+③ 关键事实与数字汇总（设备、MAC、版本、数量、日期）
+④ 未读或跳过的部分 + 原因
+⑤ 发现的矛盾、风险、待办
+Your parent agent id is "session-9c303005-d739-418c-8d48-49641e4c08ff". Before you finish, send your result to that agent with send_message({ agent_id: "session-9c303005-d739-418c-8d48-49641e4c08ff", message: "<self-contained result>" }). The parent shares your workspace but does not automatically receive your transcript, tool output, or reasoning. Send earlier messages as well when a finding changes what the parent should do next; sending a message does not end your turn.
+
+assistant: I'll start with a read-only inventory of the target files, then work through them.
+
+assistant: Console output is mangling Chinese. Let me fix the output encoding first.
+
+assistant: Found a likely inconsistency (es entry using `模型：en`). Let me verify it systematically across all 150 blocks.

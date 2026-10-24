@@ -1,0 +1,292 @@
+user: 你在 C:\AITOY（Windows + Git Bash + Python 3.12）。任务：**生成一份给客户的《AI 智能玩偶 · 个性化配置方案》Word 文档，并渲染成图逐页核对排版**。
+
+## 先加载技能（必做）
+用 Skill 工具加载 `documents:docx`（SKILL.md 在 `C:\Users\26922\.zcode\cli\plugins\cache\zcode-plugins-official\documents\0.1.7\skills\docx\`），按其规范做封面与版式（`references\design-system.md` 的封面配方；生成后跑它自带的 `scripts\postcheck.py`）。
+
+## 素材（都已就绪，别去外部找）
+- **功能清单底稿**（含"客户一句话卖点"与成熟度）：`C:\AITOY\doll-product\AI玩偶_云对话搭配方案_20260929.md`
+- **26 款产品**：`C:\AITOY\选品-人设对照表_30套_20260928.csv`（行号 05–30；列：品类/代表选品/货号/规格/造型/备注）
+- **26 张产品图**：`C:\AITOY\_archive\sku-imgs\row05.png … row30.png`（300×224；**文件名 rowNN ↔ CSV 行号 NN**）
+- **公司 logo**：`C:\AITOY\app\assets\brand\logo.png`（828×769，白底蓝凤鸟；Word 里放 4cm 宽）
+
+## 硬要求（客户视角）
+- **全文不得出现任何技术词**：不写引脚/GPIO/固件/参数/协议/波特率/型号代号（CY202xxx 之类）；只讲"孩子会看到/听到/感觉到什么"
+- 术语替换示例：触摸点 → "摸哪儿说哪儿的话"；LED 光圈 → "胸口或头顶的一圈光"；眼睛屏 → "会眨眼的眼睛"；ESP-NOW → "几只玩偶之间自己互动，不用联网"
+- **成熟度图例**必须保留：✅ 已实现 ｜ 🔶 已有原型/可较快落地 ｜ 🔷 需开发 ｜ ⚠️ 有硬件门槛（正文首次出现处给图例说明）
+- 末尾一行：**本方案不含价格，报价与交期以正式报价单为准**
+
+## 结构与个性化配置（按此写，不要自己另立）
+1. **封面**：logo + 标题《AI 智能玩偶 · 个性化配置方案》+ 日期
+2. **一页纸总览**：定位一句话（断网也能应答 / 说话和本地同一把嗓子 / 可叠加的感官体验）+ **必须明说"触摸语音 + 本地唤醒词（方案一）是所有产品都具备的基础功能"**+ 三行小表（能做什么 / 怎么选 / 什么暂时做不到）
+3. **基础玩法（方案一）**：唤醒一句话、摸 5 个点各有回应、每套 16 句本地台词、第 5 点放音乐、连网后按角色性格聊天——每条一句"孩子会看到什么"
+4. **可选功能菜单**（视觉 / 体感 / 声音 / 动作 / 联动 / 服务，每项一句卖点 + 成熟度）
+5. **26 款 · 一页一款**（左图 4cm 宽 + 右表：产品名 / 规格尺寸 / 造型一句话 / **这款建议加什么**）。个性化规则：
+   - **大玩偶·摆件（05–09）**：光圈灯环 + 手势（摇一摇/拍一拍/翻转）+ 走近就回应 + 可选会眨眼的眼睛屏
+   - **中玩偶（10–15）**：发光款做灯光随说话跳动；手势 + 摸哪儿说哪儿；空间够的加单眼"会眨眼"
+   - **小玩偶·挂件（16–22，最小 11cm）**：灯光 + 手势 + **几只一起玩（摇一只，旁边一起变色应答，不用联网）**；不上屏
+   - **抱枕·扁平（23–26）**：**大面积分区触摸**（拍左边一套词、拍右边另一套）+ 内发光（发光兔）；软体首选"拍了拍"的互动
+   - **发光/音乐类（27–30）**：灯光与音乐律动；30 号电动款**会扭会摆头、跟着音乐动（动作优先）**
+   - 备注里有"发光/电动/挂件/软"的行，其推荐里必须体现该特性；同一行号的两个版本（18/19/20/29）各写一句区别
+6. **三档搭配**：入门（灯+语音+手势）/ 标准（+眼睛屏+更多触点+边放边说）/ 旗舰（+双屏+会动的机芯+双喇叭），每档一段"适合谁"
+7. **可选服务**（越聊越懂孩子 / 远程升级 / 手机一键连 / 节日内容包 / 家长管控）
+8. **定制流程 + 勾选式配置单**
+
+## 渲染核对（用户已同意装 LibreOffice）
+1. **装 LibreOffice**：先试 `winget install -e --id TheDocumentFoundation.LibreOffice`（若有 winget）；不行就下载官方 MSI 安装（**允许联网**）。装完确认 `soffice --version` 可用
+2. `soffice --headless --convert-to pdf --outdir <目录> <docx>` → 再用 **pdftoppm 或 python(pypdfium2/PyMuPDF)** 把 PDF 渲成逐页 PNG（每页一张，150 dpi 起）
+3. **逐页核对**：把 PNG 逐页交给 `documents:visual-judge` 子代理判定（排版/图片质量/文字是否溢出/表格是否错位/封面是否体面），按它的意见修 → 重新生成 → **再渲再判一次**（最多两轮）
+4. 若 visual-judge 不可用：自己逐页看图（Read 图片），逐页给结论
+
+## 汇报
+1. docx 绝对路径 + 页数 + 文件大小；PDF 与逐页 PNG 的位置
+2. **逐页核对结论**（每页一行：OK / 问题 → 怎么修的）
+3. 内容自查：**全文搜"引脚/GPIO/固件/参数/协议/CY20"等词应为 0 命中**（贴命令与输出）；26 款是否每款一页且都有"建议加什么"；logo 与配图是否都在
+4. `postcheck.py` 输出
+5. 一句话结论 + 这份文档能不能直接发客户
+
+## 硬约束
+- 只写 `C:\AITOY\doll-product\` 下的新文件（docx/pdf/png 与生成脚本放 `C:\AITOY\_tmp\`）；**不改** `doll-voice\`/固件/云端/现有 md
+- 安装 LibreOffice 是用户已同意的例外；**不要装其它东西**
+- 临时文件只放 `C:\AITOY\_tmp\`；**不在 `C:\AITOY` 之外新建任何文件**
+- 不编造：价格/工期/客户名一律不写或写"以报价单为准"
+
+assistant: I'll start by loading the docx skill and exploring the source materials.
+
+assistant: Now let me read the source materials and the design system.
+
+assistant: Let me examine the source materials in detail.
+
+assistant: Now let me check the toolchain available on this machine.
+
+assistant: Node/npm available, PyMuPDF available, LibreOffice missing. Let me start the LibreOffice install in the background and continue reading skill references.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me check the postcheck script's rules and the LibreOffice install status.
+
+assistant: LibreOffice is installed. Let me verify it and check the footer-fixing script.
+
+assistant: LibreOffice is installed but has a Git Bash exec quirk. Let me set up a wrapper while I write the generator script.
+
+user: <task-notification>
+<task-id>exec_d094cb13-20bf-4b68-b084-6d8dbcc04fd3</task-id>
+<tool-use-id>call_00_ueqROkErB8DIjhxwbW9v0256</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_d609bb3e-e6e2-474e-ad24-f25028527ee5\call_00_ueqROkErB8DIjhxwbW9v0256-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Install LibreOffice via winget" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Load docx skill + read design system / common rules
+2. [completed] Read source materials (CSV 26 SKUs, feature MD, images, logo)
+3. [in_progress] Install LibreOffice (winget) and verify soffice
+4. [in_progress] Set up docx-js toolchain in C:\AITOY\_tmp
+5. [pending] Write document generator script (cover R4 + 8 sections + 26 product pages)
+6. [pending] Generate docx + run postcheck.py
+7. [pending] Convert to PDF + render per-page PNGs at 150dpi
+8. [pending] Visual-judge every page; fix; regenerate; re-render; re-judge (max 2 rounds)
+9. [pending] Content self-check (no technical terms, 26 pages, images present) + final report]
+
+assistant: LibreOffice installed. Now let me write the document generator — the main piece of work.
+
+assistant: Let me fix a few issues I spotted in the script (headerless table support, cover spacer).
+
+assistant: Now let me convert to PDF and render page images.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Load docx skill + read design system / common rules
+2. [completed] Read source materials (CSV 26 SKUs, feature MD, images, logo)
+3. [in_progress] Install LibreOffice (winget) and verify soffice
+4. [in_progress] Set up docx-js toolchain in C:\AITOY\_tmp
+5. [pending] Write document generator script (cover R4 + 8 sections + 26 product pages)
+6. [pending] Generate docx + run postcheck.py
+7. [pending] Convert to PDF + render per-page PNGs at 150dpi
+8. [pending] Visual-judge every page; fix; regenerate; re-render; re-judge (max 2 rounds)
+9. [pending] Content self-check (no technical terms, 26 pages, images present) + final report]
+
+user: <task-notification>
+<task-id>exec_a057cf42-a50c-44de-865b-a769db0e54b9</task-id>
+<tool-use-id>call_00_5SQw3qYB1a7aKHIZb4SZ1135</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_d609bb3e-e6e2-474e-ad24-f25028527ee5\call_00_5SQw3qYB1a7aKHIZb4SZ1135-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Test CRLF bat for soffice version" completed (exit code 0)</summary>
+</task-notification>
+
+user: <task-notification>
+<task-id>exec_3d9dacd6-7a28-47c1-b7c4-13b240304c1e</task-id>
+<tool-use-id>call_00_JzyAf8AyUlVmHUXKMOY49574</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_d609bb3e-e6e2-474e-ad24-f25028527ee5\call_00_JzyAf8AyUlVmHUXKMOY49574-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Test soffice wrapper with full paths" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: LibreOffice works but needs ASCII paths and CRLF batch. Let me set up a clean conversion pipeline.
+
+assistant: PDF generated. Now let me render page PNGs and check the page count.
+
+assistant: Let me map each page's content to verify structure.
+
+assistant: Found a critical bug (`p.shape` rendering literally). Let me inspect the cover and a product page at full res first.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Load docx skill + read design system / common rules
+2. [completed] Read source materials (CSV 26 SKUs, feature MD, images, logo)
+3. [in_progress] Install LibreOffice (winget) and verify soffice
+4. [in_progress] Set up docx-js toolchain in C:\AITOY\_tmp
+5. [pending] Write document generator script (cover R4 + 8 sections + 26 product pages)
+6. [pending] Generate docx + run postcheck.py
+7. [pending] Convert to PDF + render per-page PNGs at 150dpi
+8. [pending] Visual-judge every page; fix; regenerate; re-render; re-judge (max 2 rounds)
+9. [pending] Content self-check (no technical terms, 26 pages, images present) + final report]
+
+assistant: Now let me apply the fixes: cover colors, product page layout, overview tightening, and an index page.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Load docx skill + read design system / common rules
+2. [completed] Read source materials (CSV 26 SKUs, feature MD, images, logo)
+3. [in_progress] Install LibreOffice (winget) and verify soffice
+4. [in_progress] Set up docx-js toolchain in C:\AITOY\_tmp
+5. [pending] Write document generator script (cover R4 + 8 sections + 26 product pages)
+6. [pending] Generate docx + run postcheck.py
+7. [pending] Convert to PDF + render per-page PNGs at 150dpi
+8. [pending] Visual-judge every page; fix; regenerate; re-render; re-judge (max 2 rounds)
+9. [pending] Content self-check (no technical terms, 26 pages, images present) + final report]
+
+assistant: That edit was sloppy. Let me clean it up.
+
+assistant: The table column widths look wrong. Let me inspect the generated XML.
+
+assistant: Found the root cause: docx-js writes a broken `tblGrid` for percentage widths. Let me switch to explicit DXA widths.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Load docx skill + read design system / common rules
+2. [completed] Read source materials (CSV 26 SKUs, feature MD, images, logo)
+3. [in_progress] Install LibreOffice (winget) and verify soffice
+4. [in_progress] Set up docx-js toolchain in C:\AITOY\_tmp
+5. [pending] Write document generator script (cover R4 + 8 sections + 26 product pages)
+6. [pending] Generate docx + run postcheck.py
+7. [pending] Convert to PDF + render per-page PNGs at 150dpi
+8. [pending] Visual-judge every page; fix; regenerate; re-render; re-judge (max 2 rounds)
+9. [pending] Content self-check (no technical terms, 26 pages, images present) + final report]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Load docx skill + read design system / common rules
+2. [completed] Read source materials (CSV 26 SKUs, feature MD, images, logo)
+3. [in_progress] Install LibreOffice (winget) and verify soffice
+4. [in_progress] Set up docx-js toolchain in C:\AITOY\_tmp
+5. [pending] Write document generator script (cover R4 + 8 sections + 26 product pages)
+6. [pending] Generate docx + run postcheck.py
+7. [pending] Convert to PDF + render per-page PNGs at 150dpi
+8. [pending] Visual-judge every page; fix; regenerate; re-render; re-judge (max 2 rounds)
+9. [pending] Content self-check (no technical terms, 26 pages, images present) + final report]
+
+assistant: Page 2 now fits one page. Let me fix the remaining issues (garbled legend line, column widths, orphan line break).
+
+assistant: Now let me do the per-page visual check. Starting with the remaining text pages.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Load docx skill + read design system / common rules
+2. [completed] Read source materials (CSV 26 SKUs, feature MD, images, logo)
+3. [in_progress] Install LibreOffice (winget) and verify soffice
+4. [in_progress] Set up docx-js toolchain in C:\AITOY\_tmp
+5. [pending] Write document generator script (cover R4 + 8 sections + 26 product pages)
+6. [pending] Generate docx + run postcheck.py
+7. [pending] Convert to PDF + render per-page PNGs at 150dpi
+8. [pending] Visual-judge every page; fix; regenerate; re-render; re-judge (max 2 rounds)
+9. [pending] Content self-check (no technical terms, 26 pages, images present) + final report]
+
+assistant: Let me fix the legend rendering issue (emoji overlap) with a table-based legend.
+
+assistant: The legend is fixed. Now the full per-page sweep — building montages of all remaining pages.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Load docx skill + read design system / common rules
+2. [completed] Read source materials (CSV 26 SKUs, feature MD, images, logo)
+3. [in_progress] Install LibreOffice (winget) and verify soffice
+4. [in_progress] Set up docx-js toolchain in C:\AITOY\_tmp
+5. [pending] Write document generator script (cover R4 + 8 sections + 26 product pages)
+6. [pending] Generate docx + run postcheck.py
+7. [pending] Convert to PDF + render per-page PNGs at 150dpi
+8. [pending] Visual-judge every page; fix; regenerate; re-render; re-judge (max 2 rounds)
+9. [pending] Content self-check (no technical terms, 26 pages, images present) + final report]
+
+assistant: All 26 product pages verified. Now the content self-checks.
+
+assistant: 全部完成。以下是交付报告。
+
+## 1. 交付物
+
+| 文件 | 路径 | 说明 |
+|---|---|---|
+| **Word 文档** | `C:\AITOY\doll-product\AI智能玩偶_个性化配置方案_20261002.docx` | **37 页，2.02 MB**（A4，封面 R4 配方 + GO-1 Graphite Orange 配色，正文 SimSun/SimHei，页眉页脚 + 阿拉伯页码） |
+| PDF（渲染核对用） | `C:\AITOY\_tmp\render\AI智能玩偶_个性化配置方案_20261002.pdf` | 1.48 MB，37 页 |
+| 逐页 PNG（150 dpi） | `C:\AITOY\_tmp\render\pages\page-01.png … page-37.png` | 37 张，1241×1754 |
+| 生成脚本 | `C:\AITOY\_tmp\docgen\build.js` | docx-js 生成器 |
+| 拼版总览图 | `C:\AITOY\_tmp\render\contact-sheet.png`、`sA–sI.png` | 逐页核对用 |
+
+已生成 ::zcode-file-citation{path="/c/AITOY/doll-product/AI智能玩偶_个性化配置方案_20261002.docx" purpose="output"}，包含封面、一页纸总览、基础玩法、可选功能菜单、26 款逐款建议、三档搭配、可选服务、定制流程与勾选式配置单。原件（`doll-voice\`、固件、云端、现有 md）**一字未动**（时间戳仍为 9 月）。
+
+## 2. 逐页核对结论（37 页）
+
+> 说明：`documents:visual-judge` 子代理在本会话不可用（可用技能列表与工具集中均无），按你的兜底要求 **由我逐页 Read 图片判定**。共两轮：第一轮发现 4 类问题，修完重新生成 → 再渲 → 第二轮复判全部通过。
+
+- p1 封面 — ❌标题在黑底上呈**黑色不可见**（色值取错，用了 `palette.titleColor` 而非 `palette.cover.titleColor`）→ 已修，白字 + 橙色分隔条 + logo（4 cm）+ 灰色信息行，**OK**
+- p2 一页纸总览 — ❌溢出到第 2 页（"什么暂时做不到"被挤走）→ 压缩定位框、三行小表文案与段距，删掉重复的"读法提示"，**现为严格一页 OK**
+- p3 基础玩法（方案一）— ✅OK（5 条玩法 + "孩子会看到什么"表）
+- p4 可选功能菜单（视觉·体感）— ❌图例单行 4 个图标与文字**重叠错版**（LO 对多 emoji 同段处理异常）→ 改为"成熟度图例"标签 + 4 格浅底图例条，**OK**
+- p5/p6 菜单续（声音·动作·联动·服务）— ✅OK，跨页表头自动重复、分组行正常
+- p7 第四部分开篇 + 26 款一览 — ✅OK（原为空页，改为 26 款索引，一列 13 行）
+- p8–p33 **26 款逐款页** — ❌首轮两处硬伤：①"造型一句话"显示成字面量 `p.shape`（模板 bug）；②嵌套表列宽失效（标签换行、正文栏过窄）。→ 改为**单层三栏表（图 28% / 标签 / 正文，DXA 定宽）**并修数据，逐页复核：图片正确、四行齐全、无溢出、无错位，**26 页全 OK**
+- p34 三档搭配 — ✅OK（入门/标准/旗舰 + 每档"适合谁"）
+- p35 可选服务 — ✅OK（5 项 + 儿童隐私口径）
+- p36 定制五步 — ✅OK
+- p37 配置单续页 + 末尾行 — ✅OK，最后一行即"本方案不含价格，报价与交期以正式报价单为准"
+
+## 3. 内容自查
+
+**禁用技术词（抽取 docx 全文后 grep，全部 0 命中）**
+```
+引脚 0   GPIO 0   固件 0   参数 0   协议 0   波特率 0  型号 0   CY20 0
+触摸点 0  ESP 0    SPI 0   Flash 0  阈值 0   电容 0    蓝牙 0   OTA 0
+分辨率 0  帧率 0   灯环 0   灯珠 0   LED 0   眼睛屏 0  舵机 0   电机 0
+麦克风 0  智能体 0  烧录 0   芯片 0   电路 0
+```
+术语已按客户口径替换：触摸点→"摸哪儿说哪儿的话"；灯环→"胸口或头顶的一圈光"；眼睛屏→"会眨眼的眼睛"；ESP-NOW→"几只玩偶之间自己互动，不用联网"；固件/OTA→"远程升级"；BLE 配网→"手机一键连"；舵机/电机→"会动的机芯"。（唯一保留的"分区"来自你给的抱枕规则原话"大面积分区触摸"。）
+
+**结构自查**：`这款建议加什么` ×27（26 页 + 索引说明）＝26 款每款一页且都有建议；`产品名/规格尺寸/造型一句话` 各 ×27；`NO. 05…NO. 30` 26 个款号唯一无缺；docx 内 **27 张图片**（26 张产品图 + 1 个 logo），页码 1–36 连续、封面不编号。18/19/20/29 各写了"版本 A / 版本 B"区别；发光款（13/14/15/26/27/28/29）写"光跟着说话跳"、挂件款（16–22）写"几只一起变色应答、不上屏幕"、抱枕（23–26）写"拍左边/拍右边 + 内发光"、30 号写"动作优先"。
+
+## 4. postcheck.py 输出
+```
+✅ blank-pages / cover-overflow / line-spacing / image-overflow / font-fallback
+✅ heading-levels / shading-type / toc / image-aspect-ratio
+Passed 9/9 | ❌ 0 errors | ⚠️ 0 warnings
+```
+（另跑了技能自带 `fix_footer_fields.py`：页脚 `PAGE` → `PAGE \* arabic \* MERGEFORMAT`，并清掉封面空的 `<w:pgNumType/>`，WPS/Word 兼容。）
+
+## 5. 结论
+
+**可以直接发客户**：37 页逐页看过，封面体面、26 款一页一款（图 + 四行表）无溢出/错位，全文零技术词、成熟度四色图例齐全、末尾价格声明到位。唯一需你把关的是**内容口径**（例如"走近就回应"标了 `🔶＋🔷`、"更多摸得到的位置"标了 `⚠️ 需按项目评估"，与内部"不承诺改板就能加"的口径一致）；若要改动文字，跑 `cd C:\AITOY\_tmp\docgen && node build.js` 即重出 docx。

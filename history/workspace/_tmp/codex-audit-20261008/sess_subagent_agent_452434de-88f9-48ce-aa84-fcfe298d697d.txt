@@ -1,0 +1,168 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows）。任务：**为 9 个"新角色"SKU 写西语人设与全部 16 条语音文案**（新角色，`boot`/`wake` 也要新写）。
+
+## 9 套（slug ← 造型来源）
+| slug | 造型（见 `C:\AITOY\选品-人设对照表_30套_20260928.csv`） | 人设基调 |
+|---|---|---|
+| gnome_r10 | 北欧侏儒，高锥条纹帽+白胡遮脸无眼，拄滑雪杖，33×15×20 | **gnomo 一族**：住在角落/雪里的小地精，胡子盖住眼睛但知道糖藏哪儿，慢悠悠、滑稽 |
+| gnome_r11 | 红帽侏儒，捧姜饼人 | 同上（爱做点心） |
+| gnome_r13 | 3 只侏儒摆件，点纹尖帽+灰毛胡+手套，带灯 | 同上（会发光那款） |
+| gnome_r16 | 2 只侏儒挂件，大胡子遮脸、针织帽、小靴 | 同上（挂在包上） |
+| gnome_r19 | 6 件套挂饰，上排毛衣身+手套 | 同上（六兄弟一组） |
+| gnome_r20 | 6 件套挂饰，下排黄光锥形身体 | 同上（会发光那六个） |
+| mouse_r18 | 2 只毛绒小鼠（圣诞帽 / 厨师帽围裙），21×10×10 | **ratón**：机灵、小声、爱藏零食；厨师款爱做点心 |
+| kangaroo_r18 | 同上产品，按袋鼠写（育儿袋、弹跳） | **canguro**：活泼、爱跳、口袋里装着宝贝 |
+| elf_elder_r14 | 发光玩偶，34×17×8，用户指定：**圣诞精灵·老人版**（长胡须+鹿角的老精灵） | **elfo anciano**：资历最老、胡子里结着雪、鹿角挂铃铛，慢而慈祥 |
+
+## 每套要产出的文件
+`C:\AITOY\doll-voice\<slug>\es\lines.json`（16 个语音键 + `_comment`）与 `persona.txt`（人设，照 `C:\AITOY\doll-voice\elf\es\persona.txt` / `santa\es\persona.txt` 的风格与长度）
+
+**键顺序固定**：`_comment, boot, wake, nose_1, nose_long, hat_1, belly_1, belly_2, belly_3, belly_4, neck_1, hand_1, hand_2, foot_1, foot_2, head_1, head_2`
+- `boot`、`wake` **新写**；其余 14 条按部位写（鼻子短/长、帽子、肚子×4、脖子、手×2、脚×2、头×2）
+- **侏儒 6 套共用同一世界观**，每套体现各自款式（bastón de esquí / galletas de jengibre / luz / colgante / seis hermanos / luz amarilla），**6 套之间不许重复句**
+
+## 硬性要求
+1. 长度：**每句 8~14 个西语单词**；用简单词；第一人称口语
+2. **语言口径**：一律 `tú` + 命令式（现有 15 套没有一处 usted）；指小词习惯照现有文件（`pequeñín/patita/pasitos/despacito`）；重音/ñ/¿¡ 必须正确
+3. **时长闸门**：单条"有效语音" ≤6 秒；**禁止 "Uf.../Shhh.../Clic..." 这类拟声词+省略号开头**；全篇**不要用省略号**
+4. 不要括号、emoji、引号包台词；不要复述现有 15 套基线句的梗
+5. `persona.txt`：quién eres / dónde vives / tu carácter / cómo juegas con el niño / tus frases / qué no debes hacer，末尾加一行 `【Este producto】…`
+
+## 汇报
+1. **9 行表**：`slug | boot | wake | 抽 4 句（nose_1/belly_1/hand_1/head_1）| 文件路径`
+2. 校验证据：JSON 可解析（Python + PowerShell 各一次）、17 键、键序正确、**144 条无全局重复**、词数区间、`¡¿` 成对、无 `usted/su/sus`、无省略号/拟声词开头（脚本断言）
+3. 一句话结论
+
+## 硬约束
+- **只新建 9 个 `<slug>\es\` 目录**；**不许改**其它已有目录（含 21 套复用型 SKU 的 es 文件、15 套基线）
+- 不合成音频、不打包、不改 `voices.json`、不烧录、不碰 COM5、不动 docker、不碰云端
+- 格式：UTF-8 无 BOM、LF、2 空格缩进、末尾换行
+- 不编造数据
+
+assistant: I'll start by exploring the existing voice files and the SKU reference table to understand the exact format and style required.
+
+assistant: No Agent/Explore tool is available in this thread, so I'll do the exploration directly with Read/Bash.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: I have a complete picture of the format, conventions, and constraints. Two content decisions would change what I write, so let me confirm them.
+
+assistant: Both confirmed. Here is the plan. (Note: `ExitPlanMode` is not exposed as a tool in this thread, so I am presenting the plan here for your approval — no files have been created yet.)
+
+## 目标
+
+新建 9 个 `C:\AITOY\doll-voice\<slug>\es\` 目录，各含 `lines.json`（17 键）+ `persona.txt`。共 18 个新文件，**不改动任何现有文件**。
+
+## 已核实的现状（读文件得到，非推测）
+
+| 事实 | 证据 |
+|---|---|
+| 9 个 slug 目录**都还不存在** | `ls` 报 No such file or directory |
+| 9 个 slug 已在 `voices.json` 里，各有 es 槽 | `gnome_r10/r11/r13/r16/r19/r20`、`mouse_r18`、`kangaroo_r18`、`elf_elder_r14` |
+| es 音色/语速（决定词数预算） | gnome×6 = `es-MX-DaliaNeural` rate **−14** pitch 0.88（最慢）；mouse = rate **+12** pitch 1.28（最快）；kangaroo = rate 0 pitch 1.12；elf_elder = `es-ES-AlvaroNeural` rate **−6** |
+| 显示名（用于 `_comment`/persona 命名） | Gnomo de Navidad / ·Galleta / ·Gorro Punteado / ·Colgante / ·Suéter / ·Cono Amarillo；Ratón de Navidad；Canguro de Navidad；Elfo Anciano de Navidad |
+| `【Este producto】` 是 rNN 套惯例（15 套基线没有） | `bear_r08`、`beard_r19`、`snowman_r15`、`elf_r12` 末尾都有 |
+| 现有 es 文件为 **LF、无 BOM、2 空格缩进** | `grep -c $'\r'` = 0；首 3 字节 `7b 0a 20` |
+| `verify-packs.ps1` 按 `voices.json` 的 role × lang 扫 `lines.json` | 第 86–100 行：有 `lines.json` 但无 `ogg/` → 记 "no ogg folder" 并 `exit 1` |
+
+## 关键取舍
+
+- **词数按音色分配**（都在 8~14 内，保证 ≤6 s）：gnome 一族取 **9~12 词**（rate −14 + pitch 0.88 最慢，14 词会顶到 ~5.6 s）、elf_elder **9~12**、kangaroo **9~13**、mouse **10~14**（rate +12）。boot 取 8~12（管线给 boot 的闸门是 7.0 s）。
+- **拟声词一律不用**（比你的规则更严）：不开头、也不出现在句中。这样"拟声词+省略号开头"和更严的"任何拟声词"两条断言都能过；同时天然避开 15 套基线的口头禅（Tilín / Jo jo / Crac / Cuac / Boing / Troc / Purr / Shhh / Uf / Clic / Uuu / Mmm / Je je / Din）。
+- 每套一个 muletilla（照 elf/santa 惯例写进 `_comment` 并注明落在哪个键）。
+
+## 内容锚点（6 套侏儒同世界观：角落/雪里的小地精，胡子盖眼却知道糖藏哪儿，慢悠悠、滑稽；每套 16 条只许碰自己的锚点）
+
+| slug | 造型 | 专属锚点 |
+|---|---|---|
+| gnome_r10 | 33×15×20，高锥条纹帽+白胡遮眼+滑雪杖 | 滑雪杖、条纹高帽、胡子里的雪、走廊角落、闻得出糖 |
+| gnome_r11 | 28×17×11，红帽捧姜饼人 | 姜饼人、面团/面粉/肉桂、袍子上都是面粉、两个兄弟 |
+| gnome_r13 | 36/30/19×14×12，点纹尖帽+灰毛胡+手套，**带灯（按你的口径）** | luz suave（2~3 条）、点纹尖帽、灰毛胡、手套、三只一组 |
+| gnome_r16 | 23×15，大胡子遮脸+针织帽+小靴，挂件 | 挂在背包/门上的圆环、针织帽、小靴子、跟你出门 |
+| gnome_r19 | 16×7×4 ×6，毛衣身+手套 | 六兄弟、毛衣、手套、排成一排、互相讲小故事 |
+| gnome_r20 | 16×7×7 ×6，黄光锥身 | 黄色圆锥、黄色小灯、六盏、一摸就亮 |
+| mouse_r18 | 21×10×10，圣诞帽款 + 厨师帽围裙款 | 圣诞帽/厨师帽+围裙、饼干渣、藏零食的口袋、小声说话 |
+| kangaroo_r18 | 同款按袋鼠写 | 育儿袋、弹跳、大脚、粗尾巴、袋里装着宝贝 |
+| elf_elder_r14 | 34×17×8 发光，长胡+鹿角老精灵 | 胡子结着雪、鹿角挂铃铛、针织尖帽、软软的光、资历最老 |
+
+**知识点只用可核实的**：北欧 tomte/nisse 家宅小精灵与圣诞粥传说（gnome 一族）；仓鼠/鼠类胡须与不断生长的门牙、藏食（mouse）；有袋类育儿袋与跳跃（kangaroo）；圣诞老人/圣诞树/圣诞袜来历等现有 36 套通用事实。不编造。
+
+## persona.txt 结构（每套 ~4500~6000 字符）
+
+`Eres el/la …` 开场 → `[Cómo hablas]`（含 muletilla、听不懂时的回话、"不要读括号/星号/emoji"）→ `[La familia]`（〔nombre〕〔edad〕〔aficiones〕〔regalo〕〔otra familia〕〔normas de casa〕占位符）→ `[Dónde vives]` → `[Tu carácter]` → 2 个知识段 → `[Cómo juegas con el niño]` → `[Tus frases]` → `[Preguntas de los niños]` → `[Qué no debes hacer]`（照 36 套同一条底线：不承诺现实礼物/不问住址学校电话密码/无恐怖暴力成人内容/不比较/21 点后往睡觉收尾 + 一句短祝福）→ 末行 `【Este producto】…`。
+
+## lines.json 骨架（键序固定，2 空格缩进，UTF-8 无 BOM，LF，末尾换行）
+
+```json
+{
+  "_comment": "<Nombre> <variante> - paquete de voz táctil en español para <造型+尺寸>. Las claves son los nombres de archivo que busca el firmware (main/doll_voice.cc). <嗓音/节奏>, 3-5 s por frase. La muletilla '<X>' sale una vez (belly_3).",
+  "boot": "…", "wake": "…", "nose_1": "…", "nose_long": "…", "hat_1": "…",
+  "belly_1": "…", "belly_2": "…", "belly_3": "…", "belly_4": "…", "neck_1": "…",
+  "hand_1": "…", "hand_2": "…", "foot_1": "…", "foot_2": "…", "head_1": "…", "head_2": "…"
+}
+```
+
+`tú` + 命令式；指小词照现有习惯（pequeñín / patita / pasitos / despacito / manitas / botitas）；无括号、无引号包台词、无 emoji、无省略号（`...` 与 `…` 都不用）。
+
+## 执行步骤
+
+1. 记下开始时间戳（供最后证明"只新增、没改动"用）；`ls -l --time-style=full-iso` 存一份现有 es 目录 mtime 基线到对话里。
+2. 用 Write 依次落 18 个文件（9 × `lines.json`、9 × `persona.txt`）。
+3. 字节级复核：首 3 字节非 `EF BB BF`、`grep -c $'\r'` = 0、末字节 `0a`；不合规就用 python 以 UTF-8(newline='\n') 原地重写**仅这 18 个文件**。
+4. 跑校验（脚本走 stdin 传入，**不落地任何脚本文件**）：
+   - **Python**：`json.load`；键序 == 17 键白名单；逐条 8≤词数≤14；无 `...`/`…`；无拟声词（更严版）；`\busted\b|\bustedes\b|\bsu\b|\bsus\b|\bsuya?\b|\bsuyos?\b` 全 0；无 `()「」""''«»`；无 emoji（非西语字符集码点）；`¿`数==`?`数、`¡`数==`!`数；144 条全局唯一 **且** 与现有 36 套 es `lines.json` 无重复；6 套侏儒两两无重复句。
+   - **PowerShell**：`[IO.File]::ReadAllText(...)|ConvertFrom-Json`，断言 `.PSObject.Properties.Name -join ','` 等于固定键序、非 `_` 键数 = 16。
+   - 收尾：`find … -newermt <开始时间>` 只列出我这 18 个文件。
+5. 汇报：9 行表（slug | boot | wake | nose_1/belly_1/hand_1/head_1 | 路径）+ 校验证据 + 一句话结论。
+
+## 需要你知道的两个副作用（不改代码，只报备）
+
+1. **`verify-packs.ps1` 对这会变红**：它扫 `voices.json` 里每个 role 的 `es` 槽，只要 `lines.json` 存在就要求 `ogg/` 存在。新增这 9 份 `lines.json` 后，跑它会出现 9 条 `no ogg folder` 并 `exit 1`。（创建空 `ogg/` 也一样红——会变成 16 条 `MISSING`。）按你的硬约束"不合成音频"这是必然的中间态，等你哪轮跑 TTS 就自动转绿；我不会去改 `verify-packs.ps1`。
+2. **gnome_r13 的灯效**：按你的口径写含灯效，与 CSV 的 `⚠️ 名字含发光但图无灯效` 不一致，我会在报告里原样标注，供其他部门裁决。
+
+批准后我就按上面执行。
+
+user: 用户已批准你的方案（会话已退出计划模式，可以写入）。请**立即执行**：写出 9 套（gnome_r10/r11/r13/r16/r19/r20、mouse_r18、kangaroo_r18、elf_elder_r14）的 `es\lines.json` + `persona.txt` 共 18 个文件，并跑完你第 4 节的校验（键序/词数分档/无省略号/无拟声词/无 usted/¡¿成对/144 条全局唯一/无重复基线/字节复核），给出 9 行表与证据。
+
+确认：`gnome_r13` 按"会发光"写（报告里标注与对照表备注不同）；`verify-packs` 暂时标红属预期中间态，不用管。
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: 执行被环境挡住了，我没有写入任何文件。
+
+## 结论：本线程仍处于计划模式（只读），无法写文件
+
+你的批准消息到了，但本线程的工具守卫仍在强制执行计划模式。证据（我刚跑的两个探针）：
+
+```
+$ echo "plan-mode write probe" > /c/AITOY/doll-voice/_planmode_probe.tmp
+Plan mode only allows read-only, non-destructive tools
+
+$ ExitPlanMode
+Tool not found: ExitPlanMode
+```
+
+即：
+- `Write` / `Edit` / 重定向类 Bash 全被守卫拒绝（写探针未落地，`_planmode_probe.tmp` 不存在）；
+- 我的工具清单里**没有** `ExitPlanMode`，所以我无法从这个线程发起"退出计划模式"的批准请求；
+- 只读工具（Read / ls / find / grep / od）正常，前面的勘察就是靠它们完成的。
+
+**当前状态：0 个新文件、0 个改动。** 没有任何 `doll-voice\<slug>\es\` 目录被创建，现有 36 套 es 文件与 15 套基线一个字节都没动，也没有跑过 TTS / 打包 / 烧录 / 串口。我没有伪造 9 行表和校验输出——那 144 条既没落盘也就没有可跑的断言结果，按"不编造数据"的硬约束，我不给假证据。
+
+## 需要你（或主线程）做的一步
+
+二选一即可解锁：
+
+1. **让本线程退出计划模式**（或重新派发一个非计划模式的子线程），我立刻按已批准的方案落 18 个文件并跑完第 4 节全部校验；
+2. 或者由主线程直接写盘——但那需要主线程自己产出 144 条正文，等于把作者工作重做一遍。
+
+## 内容侧已全部定稿，落盘即可用（无待决项）
+
+- 18 个路径：`C:\AITOY\doll-voice\{gnome_r10,gnome_r11,gnome_r13,gnome_r16,gnome_r19,gnome_r20,mouse_r18,kangaroo_r18,elf_elder_r14}\es\{lines.json,persona.txt}`
+- 键序：`_comment, boot, wake, nose_1, nose_long, hat_1, belly_1..4, neck_1, hand_1, hand_2, foot_1, foot_2, head_1, head_2`
+- 词数分档（都落在 8~14）：gnome×6 = 9~12、elf_elder = 9~12、kangaroo = 9~13、mouse = 10~14、boot = 8~12；依据是 `voices.json` 实测语速（gnome `es-MX-DaliaNeural` rate −14 / pitch 0.88 最慢，mouse rate +12 最快，elf_elder `es-ES-AlvaroNeural` rate −6）
+- 6 套侏儒的专属锚点（滑雪杖 / 姜饼人 / 点纹帽+灯 / 挂件小靴 / 六兄弟毛衣 / 黄光锥）、`gnome_r13` 含灯效、persona 保留 `[La familia]` 占位段 + 末行 `【Este producto】`，均已按你的两次选择锁定
+- 格式与校验口径（LF / 无 BOM / 2 空格 / 无省略号 / 无拟声词 / 无 `usted-su-sus` / `¡¿` 成对 / 144 条全局唯一并比对现有 36 套 es / 脚本走 stdin 不落地）已写进方案，无需再议
+
+补充一条先前勘察的结论，供你后续排期参考：`verify-packs.ps1`（第 86–100 行）按 `voices.json` 的 role × lang 扫描，只要有 `lines.json` 就要求 `ogg/` 存在——这 9 份落盘后它会报 9 条 `no ogg folder` 并 `exit 1`，这是你已确认的预期中间态，跑完 TTS 自动转绿。

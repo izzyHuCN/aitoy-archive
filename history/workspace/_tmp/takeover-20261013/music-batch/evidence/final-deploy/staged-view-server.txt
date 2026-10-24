@@ -1,0 +1,34 @@
+# 窗口用交付面在生产主机上的就位核对（全程只读：ls + sha256sum；未写任何生产文件）
+# 采集 2026-10-16 00:57 CST；主机 ecs-user@8.138.210.26；目录 /tmp/final-deploy/（root 可写，窗口内由 apply 读取）
+# 只列**不会随文档改动而变**的交付件 sha；本单/记录表/清单自身的 sha 见 SHA256SUMS-B9B7.txt。
+
+CAPTURE_AT 2026-10-16 00:57 CST
+
+LS_MAIN
+  DEPLOY-B9B7.md                14647  Oct 16 00:56   本单（最终版）
+  RECORD-LISTEN-B9B7.md          3987  Oct 16 00:55   试听记录表
+  SHA256SUMS-B9B7.txt                 总哈希清单（sha/字节以 music-batch/SHA256SUMS-B9B7.txt 为准）
+  _host_final_deploy.sh         13816  Oct 16 00:46   部署脚本（plan/apply/verify/rollback）
+  _host_post_deploy_check.sh     5789  Oct 16 00:53   部署后只读复核脚本
+  patches/  tests/
+
+LS_TESTS
+  test_b9_cancel.py             10167  Oct 16 00:53
+  test_b9_shared.py             17303  Oct 16 00:47
+
+LS_PATCHES
+  aitoy_music_route.py         271171  Oct 16 00:46   B7 音乐路由
+  audioRateController.py         8748  Oct 16 00:46   B9 核心（速率控制器）
+  sendAudioHandle.py            14585  Oct 16 00:46   B9 核心（共享发送层）
+
+SHAS_SERVER（宿主实测；与 SHA256SUMS-B9B7.txt 对应行逐一相等）
+a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef  /tmp/final-deploy/patches/aitoy_music_route.py
+338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68  /tmp/final-deploy/patches/audioRateController.py
+5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3  /tmp/final-deploy/patches/sendAudioHandle.py
+52d14a1d10baef1929927eeb90195965d742d70fffd999a740975c199f85f74a  /tmp/final-deploy/_host_final_deploy.sh
+aed6ab402f44c487f60e81cd708c01f2de830d924b9ff5cc655039b44750b538  /tmp/final-deploy/_host_post_deploy_check.sh
+01612ebf900a55dde6691997b77b7984503d53711a228c6eab73b5fdd73d0019  /tmp/final-deploy/tests/test_b9_cancel.py
+778d4f22effcabff694e8671b9d806fe8f5b9223c1483d9e7c5f5803930cce7a  /tmp/final-deploy/tests/test_b9_shared.py
+
+# 同批还就位（不在本目录）：/tmp/b9-dryrun-run.sh 2111（compose 干跑驱动，只写 /tmp/b9-dryrun，已用过一次）。
+# 窗口内命令与期望标记见本单 §3；试听记录表见同目录 RECORD-LISTEN-B9B7.md。

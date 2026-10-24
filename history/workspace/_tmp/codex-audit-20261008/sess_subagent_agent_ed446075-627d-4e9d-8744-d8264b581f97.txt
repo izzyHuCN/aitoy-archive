@@ -1,0 +1,107 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。用现成脚本重新生成下列 8 个槽位的语音音频。
+
+**绝对不要修改任何文件**（不改脚本、不改 voices.json / lines.json / 任何配置），只运行脚本。
+
+## 你负责的槽位（只跑这些）
+skeleton-zh, skeleton-en, skeleton-es, tree-zh, tree-en, tree-es, beard-zh, beard-en
+
+## 怎么跑（每个槽位一条命令，避免单次命令超时）
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only <槽位名> -OutCsv 'C:\AITOY\doll-voice\_regen-Q6.csv'
+```
+单个槽位约 2~6 分钟。8 个约 25~45 分钟，**必须一个槽位一条命令**。
+
+- 某槽位输出含 `FAIL`：等 60 秒对**那个槽位**再跑一次，最多 2 轮。
+- 每跑完一个用 `tail -3` 看输出行。
+
+## 汇报
+1. 8 个槽位各自的成果行原文
+2. 哪些 FAIL 过、重试后是否成功
+3. 每个槽位跑完后额外读一次它的逐段日志，把 10 行的「时长」列汇总成一行给我，命令示例：
+   `grep -a "bytes" "$LOCALAPPDATA/Temp/regen-tree-en.log" | sed 's/  */ /g'`
+
+不要跑 verify-packs、不要烧录、不要动 docker、不要改任何文件。
+
+assistant: I'll start by exploring the project structure and understanding the regeneration script before running it.
+
+assistant: Let me examine the regeneration script.
+
+assistant: Script understood: it wraps `make-pack-tts.ps1`, logs per-slot to `$TEMP/regen-<slot>.log`, and prints an OK/FAIL line per slot. Let me set up tracking and start.
+
+assistant: Slot 1/8: skeleton-zh.
+
+assistant: skeleton-zh OK. Reading its log and starting slot 2.
+
+assistant: Slot 3/8: skeleton-es.
+
+assistant: Slot 4/8: tree-zh.
+
+assistant: Slot 5/8: tree-en.
+
+assistant: Slot 6/8: tree-es.
+
+assistant: Slot 7/8: beard-zh.
+
+assistant: Slot 8/8: beard-en.
+
+assistant: All 8 OK with no FAIL. Reading the last log and verifying the summary CSV.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Regen skeleton-zh
+2. [pending] Regen skeleton-en
+3. [pending] Regen skeleton-es
+4. [pending] Regen tree-zh
+5. [pending] Regen tree-en
+6. [pending] Regen tree-es
+7. [pending] Regen beard-zh
+8. [pending] Regen beard-en
+9. [pending] Retry any FAIL slots (max 2 rounds)
+10. [pending] Collect duration columns from all 8 per-slot logs]
+
+assistant: Verifying actual audio outputs per slot.
+
+assistant: 8 个槽位全部跑完，全部 OK，0 次 FAIL，未做任何重试。未修改任何脚本/配置/JSON。
+
+## 1. 成果行原文（每条都是 `-Only <槽位>` 单条命令的输出）
+
+```
+[1] skeleton-zh ...  OK  10 段 120.3 KB 最长 5.18s 超6秒 0
+[1] skeleton-en ...  OK  10 段 148.9 KB 最长 6.34s 超6秒 2
+[1] skeleton-es ...  OK  10 段 117.2 KB 最长 4.69s 超6秒 0
+[1] tree-zh ...  OK  10 段 134.0 KB 最长 6.69s 超6秒 1
+[1] tree-en ...  OK  10 段 139.1 KB 最长 5.97s 超6秒 0
+[1] tree-es ...  OK  10 段 127.2 KB 最长 5.53s 超6秒 0
+[1] beard-zh ...  OK  10 段 108.1 KB 最长 5.94s 超6秒 0
+[1] beard-en ...  OK  10 段 118.0 KB 最长 4.83s 超6秒 0
+```
+每条均附 `汇总：1 套，失败 0 套` 且退出码 0。
+
+## 2. FAIL / 重试
+无。8 个槽位首轮全部 `clips=10` + 退出码 0，未触发任何 60 秒重试。
+
+## 3. 逐段时长汇总（每槽位一行，取「语音 X.XXs」列，顺序 = 日志顺序）
+
+```
+skeleton-zh: 4.19 3.35 3.81 5.18 4.25 3.76 3.94 2.66 4.08 3.55
+skeleton-en: 5.85 6.34 5.23 6.18 4.94 5.51 5.07 2.86 4.20 4.42
+skeleton-es: 4.53 3.87 4.05 4.68 4.52 4.69 4.12 2.46 3.43 2.62
+tree-zh:     6.69 3.61 4.05 4.52 3.81 3.96 4.32 4.46 4.23 4.02
+tree-en:     5.97 4.91 4.01 4.79 4.37 3.61 4.35 4.48 5.63 4.29
+tree-es:     5.11 5.12 3.88 5.53 3.13 2.79 4.25 4.68 3.74 4.05
+beard-zh:    4.48 5.94 2.44 4.74 2.51 2.32 2.80 4.05 3.16 2.23
+beard-en:    4.57 4.45 3.86 4.32 3.31 2.93 3.59 3.48 4.83 3.73
+```
+(顺序固定为 boot, wake, nose_1, nose_long, hat_1, belly_1..4, neck_1)
+
+## 需要注意的两点
+
+- **有 2 个槽位存在有效语音 >6s**（脚本状态仍是 OK，不是 FAIL，但日志里有 `<-- too long (有效语音)` 标记）：`skeleton-en` 的 wake 6.34s 与 nose_long 6.18s（over_6s=2），`tree-zh` 的 boot 6.69s（over_6s=1）。若要压到 6s 内需调该角色语速——我没有改任何配置。
+- **`_regen-Q6.csv` 只剩最后一个槽位**：脚本每次调用都用 `Export-Csv` 覆盖写，所以单槽位单独跑时前面 7 条的汇总行被覆盖，当前文件内容只有 `beard-en` 一行。逐槽位数据以 `%LOCALAPPDATA%\Temp\regen-<槽位>.log` 为准（8 个日志均已刷新为本轮结果）。我未手动改写该 CSV。
+
+## 落盘验证（只读检查）
+`skeleton|tree|beard` 下 `zh/en/es` 的 `ogg/` 各 10 个文件，`neck_1.ogg` 的 mtime 依次为 17:24:39 / 17:28:15 / 17:37:56 / 17:39:45 / 17:42:56 / 17:46:44 / 17:48:33 / 17:52:12，与执行顺序一致，总耗时约 28 分钟。相关路径：`C:\AITOY\doll-voice\regen-all-volc.ps1`、`C:\AITOY\doll-voice\make-pack-tts.ps1`、`C:\AITOY\doll-voice\{skeleton,tree,beard}\<lang>\ogg\`。
+
+（附带观察：`C:\AITOY\doll-voice\beard\es\ogg` 的 mtime 为 17:42，不在我这次的 8 个槽位内，应是并行的其他执行方所为，我未触碰。）

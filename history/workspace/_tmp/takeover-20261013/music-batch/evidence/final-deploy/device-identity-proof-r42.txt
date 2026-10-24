@@ -1,0 +1,136 @@
+# ============================================================================
+# R42 证据：设备身份（device-id）实证 —— 「白名单 MAC 只是文件里写的」这一条被关闭
+#   全程只读；生产零写入；面外证据（不入交付面清单 music-batch/SHA256SUMS-B9B7.txt）
+# 宿主 iZ7xv11mdnfom15jxy272gZ（ecs-user，sudo -n）；2026-10-16 04:21:26 / 04:21:38 CST
+# ============================================================================
+
+§0 结论（六条）
+1. 第 33 轮留下的三个确认项之一 ——「白名单 MAC 只是文件里写的、从未验证设备上报值」——
+   本轮用**设备侧持久证据**关闭：真实会话的取证元数据里写着
+   `"mac": "d0:cf:13:31:63:d4"` 与 `"mac_source": "device_id"`。
+2. 该证据取自 `data/evidence/audio-capture/20261013-222817-3163d4-a9991c30.meta.json`
+   （会话 2026-10-13 22:28:17 CST，session_id `a9991c30-4e1b-4d51-b1b4-d8125a1a0cd8`；同前缀 4 件套
+   .meta/.pcm/.timeline/.wav）。`data/` 是宿主挂载（线上 compose `:77` `./data:/opt/xiaozhi-esp32-server/data`）
+   ⇒ 跨容器重建保留，这条证据不会被 `--force-recreate` 抹掉。
+3. `mac_source: "device_id"` 是关键字段：取证模块 `_mac_of()`
+   （`cloud-audio-capture-candidate/patches/aitoy_audio_capture.py:180-193`）按 `("device_id", "mac_address")`
+   顺序取属性、返回 `value.strip().lower()` **连同该属性名**；音乐闸门 `_mac()`（候选路由件 `:318-323`）
+   **同一属性顺序、同一归一化**，判定在 `:3778` `if (_mac(conn) or "") != TARGET_MAC: return False`。
+   ⇒ 元数据里那个值是从**连接对象** `conn.device_id` 读出来的（= WS 握手头 `device-id`，
+   `xiaozhi-server/patches/connection.py:222` `self.device_id = self.headers.get("device-id", None)`），
+   **不是**从任何配置文件抄来的。
+4. 行为面二次佐证：音乐账本 **9/9 条 `delivered=True`**（每条都要先过 MAC 闸门：`enabled()` →
+   `_mac()==TARGET_MAC` → `_agent_allowed()`）；末三次 `Spasm`（10-14 22:47:57）/
+   `Gnarly (feat. Devyn Rush)`（10-14 23:10:55）/ 同曲（10-15 01:24:23），`agent=ag_rabbit_r26_zh`、`gain=0.25`。
+5. 抗大小写：闸门两侧都做 `.strip().lower()`（route `:322`、capture `:184`/`:190`）⇒ 设备就算上报大写或
+   带空白也能命中；**残余风险只剩「分隔符格式变了」**（例如 `d0cf133163d4`、连字符形式）——那仍是**静默**
+   `return False`。这条已写进执行单 §0.5「状态 1」的处置。
+6. 取证模块**此刻不可用**（许可过期）：其总闸是 env `AITOY_AUDIO_CAPTURE_UNTIL`
+   （`aitoy_audio_capture.py:102-110` 未设/已过期即 `return None`、`enabled() :145-156`、arm `:557-565`）；
+   meta 里 `until = 1791902133` = **2026-10-13 22:35:33 CST**，早于当下 16 天以上 ⇒ 窗口期**不能**指望
+   再拿一条同类证据（要重新下发许可须改 env + `--force-recreate`，本轮**没做**）。另外容器 `tmp/server.log`
+   自 00:34:28 起只有 12 行、`conn - Headers` **0** 次、板子此刻 `DEVICE_ESTABLISHED 0` ⇒ 现役日志面
+   给不出 device-id；本轮给的是那条**已落盘**的证据。
+
+§1 方法与命令（只读）
+1. 容器内查板子是否在线 + 日志面 device-id：`/proc/net/tcp{,6}` local `:1F40` 且 `st=01`；
+   逐日志文件数 `conn - Headers` 与白名单 MAC；再用 python 从 `conn - Headers: {…}` 里**只**抽 `device-id` 字段
+   （不打印其它头，避免回显任何凭据）。
+2. 容器 `data/` 顶层清单 + 在 `data/`、`tmp/` 下 `grep -rlF 'd0:cf:13:31:63:d4'` 与 `grep -rlF '31:63:d4'`
+   （定位到唯一命中文件 = 上面的 meta.json）。
+3. 逐字读 meta.json 头部；读账本的键名与 `delivered` 计数（不打印 `fetch_query` 等无关字段）。
+4. 在**本机仓库**逐行读两个模块的身份提取与闸门、以及 `patches/connection.py:222`；
+   核对两侧白名单常量字面量（capture `:32` `TARGET_MAC_DEFAULT = "d0:cf:13:31:63:d4"` /
+   route `:202` `TARGET_MAC = "d0:cf:13:31:63:d4"`）。
+5. 线上 compose 只读核对 capture 挂载行（`:86`）与 `./data` 挂载（`:77`）。
+
+§2 原始输出（逐字节节选）
+-- 2.1 meta.json 头部（逐字） --
+{
+ "kind": "aitoy-audio-capture",
+ "version": 2,
+ "note": "云端实际收到的已解码 PCM（VAD 前观察）；非板端 ADC 原始录音；不含 TTS",
+ "reason": "stopped",
+ "mac": "d0:cf:13:31:63:d4",
+ "mac_source": "device_id",
+ "session_id": "a9991c30-4e1b-4d51-b1b4-d8125a1a0cd8",
+ "sample_rate": 16000,
+ "channels": 1,
+ "sample_width": 2,
+ "wav_encoding": "16-bit little-endian",
+ "limits": {
+  "max_seconds": 90,
+  "max_bytes": 5242880,
+  "max_sessions": 2,
+  "hard_max_seconds": 90,
+  "hard_max_bytes": 5242880,
+  "hard_max_sessions": 2,
+  "until": 1791902133.0,
+  "clamped": {
+   "max_seconds": false,
+   "max_bytes": false,
+   "max_sessions": false
+  },
+  "env_ignored": null
+ },
+ "window": {
+  "first_mono": 250865.980356828,
+  "window_deadline_mono": 250955.980356828,
+  "decoded_ms_global": 60360,
+  "bytes_global": 1931520
+ },
+ "counters": {
+  "session_id": "a9991c30-4e1b-4d51-b1b4-d8125a1a0cd8",
+  "mac": "d0:cf:13:31:63:d4",
+  "mac_source": "device_id",
+  "status": "stopped",
+  "stopped": "window",
+  "failed": false,
+（以上为探针输出的前 60 行中与身份相关的部分，逐字；其余为计数器明细，未在证据里展开）
+-- 2.2 板子与日志面（04:21:26 CST） --
+DEVICE_ESTABLISHED 0
+tmp/ 只有 server.log：`-rw-r--r-- 1 root root 1556 10月 16 00:34 server.log`
+LOG /opt/xiaozhi-esp32-server/tmp/server.log lines=12 conn=0 mac=0
+LOG_FILES 1 CONN_HEADER_LINES 0 / DID_NONE
+-- 2.3 账本（04:21:26 CST） --
+LEDGER n=9 / DELIVERED_TRUE 9 / DELIVERED_NOT_TRUE 0
+KEYS ['agent', 'artist', 'audiodownload_allowed', 'delivered', 'fetch_query', 'genre', 'license_ccurl',
+      'mood', 'name', 'sampling', 'sentence_id', 'shareurl', 'source', 'temp_file', 'track_id', 'ts']
+样例记录（键名 + 判定字段）：`{'agent': 'ag_rabbit_r26_zh', 'delivered': True, 'ts': 1791957489}`
+-- 2.4 data/ 里唯一提到白名单 MAC 的文件 --
+/opt/xiaozhi-esp32-server/data/evidence/audio-capture/20261013-222817-3163d4-a9991c30.meta.json
+（`grep -rlF 'd0:cf:13:31:63:d4' data tmp` 与 `grep -rlF '31:63:d4' data` 都只命中它；`grep -rlF 'device-id' data` 无命中）
+-- 2.5 线上 compose（只读） --
+77:      - ./data:/opt/xiaozhi-esp32-server/data
+86:      - ./patches/aitoy_audio_capture.py:/opt/xiaozhi-esp32-server/patches/aitoy_audio_capture.py:ro
+
+§3 代码依据（行号）
+• 候选路由件 `music-batch/code/aitoy_music_route.B7-PAUSE.py`：`:202` `TARGET_MAC = "d0:cf:13:31:63:d4"`、
+  `:313-315` `enabled()`（总开关）、`:318-323` `_mac()`（`("device_id","mac_address")` + `.strip().lower()`）、
+  `:3776-3779` 两道静默闸门、`:344-354` `_agent_allowed()`。
+• 取证模块 `cloud-audio-capture-candidate/patches/aitoy_audio_capture.py`：`:32` `TARGET_MAC_DEFAULT = "d0:cf:13:31:63:d4"`、
+  `:180-193` `_mac_of()`、`:102-110` 许可解析、`:145-156` `enabled()`、`:557-565` arm（`mac != cfg["mac"] ⇒ return None`）、
+  `:302`/`:336` 把 `mac` + `mac_source` 写进 meta。
+• 连接侧 `xiaozhi-server/patches/connection.py:222`：`self.device_id = self.headers.get("device-id", None)`。
+
+§4 对执行单的影响（两处）
+1. §0.5 三态表「状态 1」的动作格补一句：MAC 已由设备侧实证（真实会话 `mac_source=device_id`）+ 账本 9/9
+   `delivered=True` ⇒ 状态 1 的真凶更可能是**总开关**、或**设备上报格式变了**（冒号/分隔符），
+   而不是「这台板子不是白名单那台」；先跑 §0 第 6 条看 `MUSIC_SWITCH … True`。
+2. §12 加第 42 轮指针。
+
+§5 边界
+• 全程只读：未改 compose / `.env` / 暂存面 / 账本 / 取证文件；未跑 `go`；未重启容器。
+• 探针脚本 `C:\AITOY\_tmp\gate\r42\r42-mac-probe.sh`（2,864 B / `a2454cd40e7157ccf044bb8c933fd91284c78d821839480a3efa093ccfe92063`）与
+  `r42-trace-probe.sh`（1,118 B / `a4b1b32e95f8591f7af49fa93edc8a4efb5e76188b941c6438b03168b897a42b`）已上传宿主 `/tmp`，跑完删除（见汇报）。
+• 记账：本轮只解决「身份」这一个未验证点；窗口/档位仍待负责人给值。
+§6 收尾校订（本轮结束时的状态；§4 两处编辑已做）
+1. 执行单 `music-batch/LISTEN-RUNSHEET-B9B7.md`：49,157 B / `cf199e594853a1e50ec51e6909126fec728a534a89d3c0030eac6020a7cfe90e` / 281 行
+   → **50,348 B / `ef550ef280d9b8560c6fa0e258572838ae31b58191d9e52f0431595723c78f38` / 282 行 / 纯 LF / 末尾有换行**。
+   两处编辑：①`§0.5` 三态表「状态 1」动作格 `:76`（追加设备侧实证 + 残余风险＝分隔符格式 + 「先怀疑总开关」）；
+   ②`§12` 第 42 轮指针 `:280`。
+2. 宿主清理：`sudo -n rm -f /tmp/r42-mac-probe.sh /tmp/r42-trace-probe.sh` 后 `ls -1 /tmp/r42* | wc -l` = **0**。
+3. 闸门复跑：`STAGE_VERIFY_FILES total=46`、`STAGE_VERIFY_OK`（`EXTRA` 段仍是 `tier-apply.py` + 三个 `window-*.log` + `window-steps/plan.out`）；
+   交付面 `music-batch/SHA256SUMS-B9B7.txt` 本地逐行复核 **37/37 相符、异常 0**（清单自身 9,828 B / `e92d08ed…` 未动）。
+4. 生产指纹未变：compose `00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58`、暂存面顶层 **19** 项、
+   `listen-marks` **5** 枚 ⇒ 本轮除执行单与证据（都在面外）外**零写入**。

@@ -1,0 +1,162 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + PowerShell 5.1）。任务：**重打全部资源包（135 套：45 基础 + 30 SKU×3 语）并做全量验收**。
+
+## 现状
+- 30 个 SKU 角色（21 复用型 + 9 新角色）的音频**已全部合成**：每套 16 条 ogg + `bgm\` 3 首（`doll-voice\<slug>\<lang>\ogg\`、`doll-voice\<slug>\bgm\`）
+- `voices.json` 是 45 角色 × 3 语 = 135 槽；其中 **90 个新槽还没有资源包**（`doll-voice\packs\<角色>-<语言>-assets.bin`）
+- 云端 135 个智能体已建好；`check-consistency.ps1` 现在报 180 处不一致，全是"新 90 槽缺资源包 + show-pack 里没这个包"
+
+## 你要做的
+1. `powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\doll-voice\build-all-packs.ps1`（**不要传 `-Install`**）→ 应产出 135 个包，每包 `files=21 clips=19`（16 语音 + 3 BGM + index.json + 模型）
+2. `powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\doll-voice\verify-packs.ps1` → 贴**末尾汇总**：应 `clips checked: 2160`（135×16）、`structure OK for 2160 of 2160` 以上（含 BGM 共 2565 条）、**无 MISSING、无 LONG、无 PROBLEMS、exit 0**
+3. 抽 3 个新包 `python C:\AITOY\doll-voice\show-pack.py`（或按用法）确认 `clips: 19`、`wake word` 与 voices.json 一致（例如 `gnome_r10-zh`、`mouse_r18-en`、`elf_elder_r14-es`）
+4. `powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\tools\check-consistency.ps1` → 应变成 **135 槽全部一致**（贴统计；若仍有不一致，逐类列出并给根因）
+5. 若某套 verify 报超时/缺失 → 贴原始报错
+
+## 汇报
+1. 打包输出末尾（135 个包的汇总行 + 总大小）
+2. verify 末尾汇总原文（clips checked / structure / PROBLEMS）
+3. 3 个抽查包的 show-pack 原文
+4. check-consistency 统计
+5. 一句话结论：是否 135/135 全绿
+
+## 硬约束
+- 不改 `lines.json` / `voices.json` / 音频素材（只读输入）；**不传 `-Install`**（不动固件内置包）；不烧录、不碰 COM5、不动 docker、不碰云端
+- 不编造数据
+
+assistant: I'll start by exploring the project structure to understand the build and verification scripts.
+
+assistant: Docker DB is up and build inputs are present. Starting the full 135-pack build in the background.
+
+user: <task-notification>
+<task-id>exec_1cb05b4a-26ea-465d-94f1-7ddd95e5cfac</task-id>
+<tool-use-id>call_00_Cm2N5UVS9Tamp1PcJI6E5523</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_45d1690b-e5fd-4fc1-b187-20d6df34f7cb\call_00_Cm2N5UVS9Tamp1PcJI6E5523-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Build all 135 resource packs" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: The build didn't actually start — MSYS mangled the backslash path. Re-running with forward slashes.
+
+assistant: Build is running (~4.5s/pack, ~10 min total). While it runs, let me review the consistency checker's expectations.
+
+user: <task-notification>
+<task-id>exec_e5be4a3a-583a-4673-99f1-71a1cf65147a</task-id>
+<tool-use-id>call_00_f9gUBJTcK6JJUDiXkPIr1770</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_45d1690b-e5fd-4fc1-b187-20d6df34f7cb\call_00_f9gUBJTcK6JJUDiXkPIr1770-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Build all 135 packs (forward-slash path)" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Build done: 135 packs, 0 failures. Now running the full verification.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: All three spot checks pass (clips: 19, files: 21, wake words match voices.json). Checking verify progress.
+
+user: <task-notification>
+<task-id>exec_af4468cf-713c-4dbe-b597-9c493d7481c3</task-id>
+<tool-use-id>call_00_gRxZebD7dBCuogBfOcut0606</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_45d1690b-e5fd-4fc1-b187-20d6df34f7cb\call_00_gRxZebD7dBCuogBfOcut0606-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Verify all packs" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Verify completed with exit 0. Let me capture the summary and check for any problem markers.
+
+assistant: Verification is fully green. Now running the consistency check.
+
+user: <task-notification>
+<task-id>exec_3d7f077e-d502-4b2a-b91e-f3142a174905</task-id>
+<tool-use-id>call_00_J4kKeRrGSCkraoqHtXhC3642</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_45d1690b-e5fd-4fc1-b187-20d6df34f7cb\call_00_J4kKeRrGSCkraoqHtXhC3642-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Run consistency check" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Noting that some repo files have mtimes during my session — checking whether a concurrent process is rewriting inputs (which would invalidate the verify results).
+
+assistant: Found a concurrent load-test process. Let me verify the packs byte-match the current source audio (race check).
+
+assistant: 全量重打包与验收完成。以下是四步的原始输出与结论。
+
+## 1. 打包 (build-all-packs.ps1, 未传 -Install)
+
+日志 `C:\AITOY\_logs-build135-20260928.log` 末尾原文：
+
+```
+汇总：135 个包，失败 0 个，合计 409.54 MB
+  最大：pumpkin_pillow-en = 3.17 MB（assets 分区 8 MB）
+```
+退出码 0。`C:\AITOY\doll-voice\_packs-summary.csv` 已重写为 135 行，状态列 135 OK / 0 FAIL，每行备注均 `bgm=3`。包目录 `C:\AITOY\doll-voice\packs` 恰 135 个 `*-assets.bin`，无多余文件。
+
+## 2. verify-packs.ps1
+
+日志 `C:\AITOY\_logs-verify135-20260928.log` 末尾原文：
+
+```
+clips checked: 2160
+
+structure check (16 kHz / 60 ms frames)...
+  structure OK for 2160 of 2160 clips
+
+all packs OK
+```
+退出码 0。135 行槽位表全部 `OK`；`MISSING` / `LONG` / `PROBLEMS` / `SUSPECT` / `FAIL` 出现次数均为 0。
+
+一点与预期的差异（属脚本口径，非缺口）：structure 一趟只枚举 `<角色>\<语言>\ogg\*.ogg`，即 45×3×16 = 2160 条；BGM 存在 `<角色>\bgm\`（全库仅 135 个文件，角色级共享、不分语言），不在这趟扫描范围内，所以不会出现 2565。包内 clip 总数确实是 135×19 = 2565，我用独立脚本解包核对过（见下）。
+
+## 3. 三个抽查包 (show-pack.py 原文)
+
+```
+gnome_r10-zh-assets.bin
+  size      : 3112876 bytes
+  checksum  : 0x23EA   files: 21   clips: 19
+  language  : cn
+  threshold : 0.3
+  wake word : 'sheng dan xiao ai ren' -> display '圣诞小矮人' (wake)
+------------------------------------------------------------
+mouse_r18-en-assets.bin
+  size      : 3170997 bytes
+  checksum  : 0xDC72   files: 21   clips: 19
+  language  : en
+  threshold : 0.3
+  wake word : 'christmas mouse' -> display 'Christmas Mouse' (wake)
+------------------------------------------------------------
+elf_elder_r14-es-assets.bin
+  size      : 3189554 bytes
+  checksum  : 0xBAAB   files: 21   clips: 19
+  language  : en
+  threshold : 0.3
+  wake word : 'christmas elf elder' -> display 'Elfo Anciano de Navidad' (wake)
+```
+三者 `files: 21 / clips: 19`，wake / display / language 与 `voices.json` 完全一致（es 槽语言码本来就取 `en`、唤醒词是英文，符合真源）。全库 show-pack 跑完 135 个包，末行 `all packs look usable`，退出码 0。
+
+## 4. check-consistency.ps1
+
+日志 `C:\AITOY\_logs-consistency135-20260928.log` 统计原文：
+
+```
+  voices.json：45 角色 x 3 语言 = 135 槽（已开工 135 槽，未开工 0 槽）
+  voice_fx.json：106 条配方
+  云端读回 135 个 ag_ 智能体
+  配方表：命中 270/106 条（volc 腿 135 + edge 腿 135），pitch/fx 与 voices.json 全部一致
+共 135 槽：全部一致
+```
+退出码 0。135 行槽位明细全为 `唤醒词OK 音色OK 语速OK 变调OK(n) 配方OK`，之前报的 180 处不一致已归零；报表 `C:\AITOY\christmas-assets\consistency-20260928.csv` 135 行、判定列 135 个「一致」。
+
+`命中 270/106` 是脚本自身计数口径：分子按「槽位×腿」累计（135 槽 × volc/edge 两腿 = 270），分母是 `voice_fx.json` 的条目数 106，不是数据问题（issues 为 0 时脚本也不会打残留提示）。
+
+## 5. 附加的独立交叉核对（我自己写的只读脚本，非任务要求）
+
+- 135 个包逐个解包：全部 `files=21 / clips=19 / bgm_1..3.ogg 各 1 / 有 index.json`，不符合的 0 个；包内 clip 合计 2565。
+- 把这 2565 条 clip 与磁盘源素材逐字节比对：**2565 条全部字节相同，0 不匹配，0 条找不到源文件** —— 排除并发写入导致的「包内是旧素材」。
+
+## 结论
+
+**135/135 全绿**：135 个包全部产出（409.54 MB、最大 3.17 MB）、verify 2160/2160 clips 结构 OK 且无 MISSING/LONG/PROBLEMS、3 个抽查包 19 clips 且唤醒词与 voices.json 一致、consistency 135 槽全部一致，三份脚本退出码均为 0。
+
+需要注意的运行环境情况（不影响上述结论）：打包/校验期间 `C:\AITOY\tools\loadtest\sweep_variants.ps1`（15:48 启动）与 `device_sim.py --role gnome_r19 --lang zh` 在并发运行，该脚本注释声明对 `doll-voice` 只读；另有其他进程在窗口内改动了 `C:\AITOY\doll-voice\show-pack.py`（15:57，含 rNN 角色名带数字的正则修正）与 `make-checklist.ps1`，均与我的只读调用无关。我未改动 `lines.json` / `voices.json` / 音频素材（`voices.json` mtime 仍为 15:27，早于本次任务），未传 `-Install`，未烧录、未碰 COM5、未动 docker 与云端。

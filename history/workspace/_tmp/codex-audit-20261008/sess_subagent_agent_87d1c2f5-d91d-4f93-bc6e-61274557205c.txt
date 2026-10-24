@@ -1,0 +1,136 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows）。任务：**为 9 个"新角色"SKU 写中文人设与全部 16 条语音文案并落盘**（新角色，`boot`/`wake` 也要新写）。这是重新派发的任务（前一轮被计划模式拦下未落盘）。
+
+## 交付物（只新建这 18 个文件）
+`C:\AITOY\doll-voice\<slug>\zh\lines.json` + `persona.txt`，9 个 slug：
+`gnome_r10 / gnome_r11 / gnome_r13 / gnome_r16 / gnome_r19 / gnome_r20 / mouse_r18 / kangaroo_r18 / elf_elder_r14`
+
+## 键顺序固定
+`_comment, boot, wake, nose_1, nose_long, hat_1, belly_1, belly_2, belly_3, belly_4, neck_1, hand_1, hand_2, foot_1, foot_2, head_1, head_2`
+
+## 9 套的内容设计（造型见 `C:\AITOY\选品-人设对照表_30套_20260928.csv`）
+**侏儒一族（6 套共享世界观：住角落/雪里的小地精，胡子盖住眼睛但知道糖藏哪儿，慢悠悠、滑稽；共享口头禅"慢慢来""糖归我管"），每套 16 条只许碰自己的锚点、6 套之间不许重复句**：
+| slug | 款专属锚点 |
+|---|---|
+| gnome_r10 | 33×15×20，高锥条纹帽、白胡遮脸、拄滑雪杖点地试雪、守在门边 |
+| gnome_r11 | 28×17×11，红帽白雪花点、捧姜饼人、炉子边做点心、围裙沾面粉 |
+| gnome_r13 | 3 只摆件、点纹尖帽、灰毛胡、戴小手套、**会发暖光可当小夜灯** |
+| gnome_r16 | 23×15，2 只挂件、大胡子遮脸、针织帽、小靴子、跟你出门晃一路 |
+| gnome_r19 | 6 件套、上排**毛衣身配手套**、一绳六个、"一个都不少" |
+| gnome_r20 | 6 件套、下排**黄色锥形身体发暖黄光**、像门口一串小灯 |
+**其余 3 套**：
+| slug | 基调 |
+|---|---|
+| mouse_r18 | 21×10×10，两只小鼠（一只圣诞帽、一只厨师帽围裙）；机灵、小声、爱藏零食；厨师款爱做点心；"吱"只出现在 boot/wake 两处 |
+| kangaroo_r18 | 同产品按袋鼠写：育儿袋装宝贝、爱跳、粗尾巴当第三条腿、大脚板；南半球夏天过圣诞 |
+| elf_elder_r14 | **圣诞精灵·老人版**：工坊里资历最老的精灵、长胡须上结着雪、鹿角挂小铃铛、会发暖光、34×17×8CM；慢而慈祥，爱说"慢慢来""我见过好多回了" |
+
+## 硬性要求
+1. 长度：**侏儒 6 套与 elf_elder 每句 12~16 个汉字；mouse 14~18；kangaroo 14~20**（音色语速决定：侏儒 −6 慢、mouse +8 快、kangaroo +6）
+2. **时长闸门**：单条"有效语音" ≤6 秒（按两遍尾垫口径）。**全篇零省略号**（`…` 与 `...` 都不出现）、**零拟声词开头**（不要"呼……/沙沙……/咔哒……"）
+3. 儿童友好、第一人称口语；不要括号、emoji、引号包台词；不要复述 15 套基线台词的梗
+4. `persona.txt`：1200~1700 字，结构照 `C:\AITOY\doll-voice\elf\zh\persona.txt`（自报身份→【说话方式】→【家里的人】占位符段→世界观→【本款的本事】→【一起玩】→【常见问答】→【规矩】→短祝福），**末尾一行** `【本款说明】…`（本款尺寸/款式/卖点）。6 份侏儒人设=共享世界观正文+各自专属段落
+
+## 汇报
+1. **9 行表**：`slug | boot | wake | nose_1/belly_1/hand_1/head_1 | 文件路径`
+2. 校验证据：Python + PowerShell 各解析一次；17 键、键序正确；**144 条全局唯一**且与现有 36 份 zh `lines.json` 全部值零重叠；汉字数区间（列最长/最短）；零省略号/零拟声词开头（脚本断言，贴计数）
+3. 一句话结论
+
+## 硬约束
+- **只新建这 9 个 `<slug>\zh\` 目录**（各 2 个文件）；**不许改**任何既有目录（15 套基线、21 套复用型 SKU、它们的 `ogg/`）
+- 不合成音频、不打包、不改 `voices.json`、不烧录、不碰 COM5、不动 docker、不碰云端
+- 格式：UTF-8 无 BOM、LF、2 空格缩进、末尾换行
+- 不编造数据
+
+assistant: I'll start by exploring the project structure and reading the reference materials.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now I have the full spec. Let me set up the generator with validation in a temp location.
+
+assistant: The persona style uses ASCII quotes; my script had a quote conflict. Let me rewrite with safe literals.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read reference persona/lines specs, CSV rows, existing 36 zh lines
+2. [in_progress] Design persona content for gnome shared worldview + 6 per-SKU sections
+3. [pending] Write 9 lines.json (144 lines, 16 keys, key order fixed)
+4. [pending] Write 9 persona.txt (1200-1700 chars, 【本款说明】 last line)
+5. [pending] Validate: Python + PowerShell, 17 keys, order, uniqueness vs 36 files, char ranges, no ellipsis/onomatopoeia, encoding/LF]
+
+assistant: All checks pass. Now writing the 18 files.
+
+assistant: Now independent verification — Python and PowerShell parsers, plus a "nothing else touched" check.
+
+assistant: Both verifiers pass. Now the duration-gate evidence and the "nothing else touched" check.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read reference persona/lines specs, CSV rows, existing 36 zh lines
+2. [completed] Design persona content for gnome shared worldview + 6 per-SKU sections
+3. [completed] Write 9 lines.json (144 lines, 16 keys, key order fixed)
+4. [completed] Write 9 persona.txt (1200-1700 chars, 【本款说明】 last line)
+5. [in_progress] Validate: Python + PowerShell, 17 keys, order, uniqueness vs 36 files, char ranges, no ellipsis/onomatopoeia, encoding/LF]
+
+assistant: Trimming the three longest lines so that even the worst-ever measured pace stays under 6s.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read reference persona/lines specs, CSV rows, existing 36 zh lines
+2. [completed] Design persona content for gnome shared worldview + 6 per-SKU sections
+3. [completed] Write 9 lines.json (144 lines, 16 keys, key order fixed)
+4. [completed] Write 9 persona.txt (1200-1700 chars, 【本款说明】 last line)
+5. [in_progress] Validate: Python + PowerShell, 17 keys, order, uniqueness vs 36 files, char ranges, no ellipsis/onomatopoeia, encoding/LF]
+
+assistant: The bracket count was computed over raw JSON text (which contains JSON's own quotes). Let me measure it correctly, over the 144 line values only.
+
+assistant: 9 套新角色中文人设与全部 16 条语音文案已落盘并通过双解析器校验。
+
+## 1. 交付表（9 行）
+
+| slug | boot | wake | nose_1 / belly_1 / hand_1 / head_1 | 路径 |
+|---|---|---|---|---|
+| gnome_r10 | 我是守门的地精，糖归我管，慢慢来。 | 我在这儿呢，你别着急，慢慢来。 | 鼻子在胡子底下，你摸到毛了。/ 我守在门边，雪一厚我就慢慢挪。/ 你握住我的手，滑雪杖我先放下。/ 拍拍帽子，条纹上面雪会掉下来。 | C:\AITOY\doll-voice\gnome_r10\zh |
+| gnome_r11 | 我是炉边的小地精，姜饼要出炉了。 | 我在这儿呢，围裙上还沾着面粉。 | 别碰鼻子，我刚捏完姜饼小人。/ 我捧着姜饼人，等它烤得香一点。/ 你握住我的手，我手上还有面。/ 拍拍帽子，雪花点跟着一颤一颤。 | C:\AITOY\doll-voice\gnome_r11\zh |
+| gnome_r13 | 我们三只小地精，身上带着暖光。 | 我在这儿呢，光一直给你留着。 | 胡子是灰的，帽子上面都是点纹。/ 我会发暖光，放床头就当小夜灯。/ 我戴着小小手套，握住是软的。/ 拍拍帽子，点纹上的光跟着动。 | C:\AITOY\doll-voice\gnome_r13\zh |
+| gnome_r16 | 我是小挂件地精，跟你出门晃。 | 我在这儿呢，就挂在你包边上。 | 大胡子遮着脸，鼻子你别找了。/ 我们两只，一只挂包一只挂钥匙。/ 我没有手，你摸到的是一团胡子。/ 拍拍头顶，帽檐软软地鼓一下。 | C:\AITOY\doll-voice\gnome_r16\zh |
+| gnome_r19 | 我们六个一串，毛衣身配手套。 | 我在这儿呢，一绳上面六个都在。 | 鼻子在胡子底下，六个都一样。/ 我身上是毛衣，织的线一圈一圈。/ 我戴着手套，你握住的还是软的。/ 拍拍帽子，六个脑袋就一起晃。 | C:\AITOY\doll-voice\gnome_r19\zh |
+| gnome_r20 | 我是黄锥身子的小地精，会发光。 | 我在这儿呢，灯已经给你点亮。 | 别碰鼻子，黄光从绒里透出来。/ 我身子是黄的，光就从里面亮。/ 你捧住我，黄光就从指缝透出来。/ 拍拍帽子，黄光在头顶聚一下。 | C:\AITOY\doll-voice\gnome_r20\zh |
+| mouse_r18 | 别声张，我是小老鼠，吱吱，零食归我藏。 | 我在这儿呢，吱，小声点说话，别吵啦。 | 别碰鼻子，我正闻着饼干屑的方向。/ 我肚子里塞满了自己攒的小饼干。/ 你握住我的手，我爪子上还沾着糖。/ 拍拍头顶，我会竖起两只圆圆的耳朵。 | C:\AITOY\doll-voice\mouse_r18\zh |
+| kangaroo_r18 | 我是圣诞袋鼠，袋里装着宝贝，一起跳吧。 | 我在这儿呢，袋子里暖着呢，你别急。 | 别碰鼻子，我正闻着夏天的味道呢。/ 我的袋子装过松果、石头和小玩具。/ 你握住我的手，我们一起往前跳。/ 拍拍头顶，我耳朵一动就要跳起来。 | C:\AITOY\doll-voice\kangaroo_r18\zh |
+| elf_elder_r14 | 我是工坊里最老的精灵，慢慢来。 | 我在这儿，胡子上的雪还没化。 | 我的胡子又长又白，上面结着雪。/ 我身上会发暖光，像炉子边一样。/ 你握住我的手，我手上有旧木屑。/ 拍拍头顶，鹿角上的小铃会响。 | C:\AITOY\doll-voice\elf_elder_r14\zh |
+
+每个目录 2 个文件：`lines.json` + `persona.txt`（9×2 = 18 个，全新建）。
+
+## 2. 校验证据（两个独立解析器，均 0 失败）
+
+- **Python**（独立于生成器，重新读盘）：`new files parsed = 9`、`keys=17`、`key order` 逐位比对通过、`FAILURES: 0`
+- **PowerShell**（`ConvertFrom-Json` 重新解析）：9 行全 `keys=17`、`PS: FAILURES = 0`
+- **键序**：`_comment, boot, wake, nose_1, nose_long, hat_1, belly_1..4, neck_1, hand_1, hand_2, foot_1, foot_2, head_1, head_2`（= 固件 `main/doll_voice.cc` 的 `kClipNames` 顺序）
+- **唯一性**：新写 144 条内部**重复 0**；与现有 36 份 zh `lines.json` 的 **534 个唯一值交集 = 0**（两解析器一致）
+- **汉字数**（仅 CJK 计数，两条腿都验）：
+  - gnome_r10 12~14、gnome_r11 12~14、gnome_r13/r16/r19/r20 12~13、elf_elder_r14 12~13（区间 12~16）
+  - mouse_r18 14~16（区间 14~18）、kangaroo_r18 14~16（区间 14~20）
+  - 全体：最短 12 / 最长 16 汉字
+- **零省略号 / 零拟声词开头**（脚本断言）：`… 与 ... 计数 = 0`（18 个文件全文）、`拟声词开头 = 0`、行内括号/引号/书名号 `= 0`、句末非。！？ `= 0`
+- **时长闸门**（估算，非实测音频）：用 `christmas-assets\clip-audit-final.csv` 里 150 条中文实测标定（s/字@语速0：p50 0.232 / p95 0.337 / p99 0.394），按各套语速（侏儒 −6、mouse +8、kangaroo +6）折算最长句：**全 144 条最大 ≈ 5.95s（kangaroo_r18/boot 16 字），≤ 6s**；p95 口径下最大 5.09s。为留余量，最长 3 条（gnome_r10/r11 boot、kangaroo boot）已从 15/17 字收到 14/16 字
+- **格式**：18 个文件全部 UTF-8 **无 BOM**、**LF**、**末尾换行**、`lines.json` 2 空格缩进（逐字节验）；`persona.txt` 非空白字符 1236~1466（要求 1200~1700），末行均为 `【本款说明】…`
+- **侏儒共享世界观**：6 份 persona 21 行中 **19 行逐字节相同**，仅第 13 行 `【本款的本事】` 与第 20 行 `【本款说明】` 不同（即共享正文 + 各自专属段落）
+- **"吱"位置**：仅 `mouse_r18` 的 `boot`/`wake` 两条含"吱"（共 3 次），且**不作句首**（放在句中，以同时满足"只在 boot/wake"和"零拟声词开头"两条硬规则）
+
+## 3. 结论
+
+9 套新角色共 144 条中文台词与 9 份人设全部落盘，键序、字数区间、去重、零省略号/零拟声词开头、UTF-8 无 BOM + LF 全部通过 Python 与 PowerShell 两遍独立校验，未改动任何既有目录（`voices.json`、15 套基线、21 套复用型 SKU 及其 `ogg/` 均未碰，也未做合成/打包/烧录）。
+
+两点供其他部门裁决（已写进交付件）：
+1. `gnome_r13` 按"会发暖光的摆件"写，同时在 `_comment` 与 `【本款说明】` 末尾标注"名字里有发光，实物是否带灯效请以样品为准"（对应对照表 ⚠️ 图无灯效）。
+2. `mouse_r18` / `kangaroo_r18` 是同一货号（CY202429）的两版人设，各自独立成句、互不重复。
+
+校验脚本（仓库外，未污染项目）：`C:\Users\26922\AppData\Local\Temp\aitoy_gen_zh.py`、`aitoy_verify_zh.py`、`aitoy_verify_zh.ps1`。

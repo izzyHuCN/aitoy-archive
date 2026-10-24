@@ -1,0 +1,118 @@
+# 入口只读清扫（R32，真机）—— plan / verify / rollback / 未知模式 + 前后状态对照
+
+面外证据（**不入** `SHA256SUMS-B9B7.txt` 交付面）。宿主时间 2026-10-16 03:14:10–03:14:11 CST。
+**全程只读**：四个入口都不写任何文件、不重建容器；前后状态逐字相等（见 §0.5）。
+
+## §0 结论（七条）
+
+1. **四个入口在真机上都被调用过一次**：`plan` rc=0（`FINAL_PLAN_DONE`）／`verify` rc=1（`FINAL_VERIFY_FAIL`，**设计如此**）／`rollback` rc=3（`ROLLBACK_NO_BACKUP`，零写入）／未知子命令 rc=2（`UNKNOWN_MODE bogus expected plan|apply|verify|rollback`）。这两个入口窗口前从未跑过，本轮补齐。
+2. **`verify` 在 apply 之前必然失败，且失败原因是精确的**：`GATE_FAIL container sha mismatch want=…,a4d907e3…` —— 容器里仍是旧路由 `96ddf454…`；宿主 send/rate 早已与目标同 sha（本批只换路由件）。输出里同时逐字给出 `GATE_HEALTH status=running health=healthy restarts=0` 与两行 `GATE_SHA`。**看到 `FINAL_VERIFY_FAIL` 不是故障，是上窗前的正常态。**
+3. **`rollback` 在没有备份时拒绝动手**：`ROLLBACK_BEGIN` → `ROLLBACK_NO_BACKUP use BAK=... BAKDIR=...`，退出 3，未碰任何文件（与第 20 轮 R4 假台结论一致，本轮为真机确认）。
+4. **`plan` 是完整 7 步预演且全绿**：`SRC_SHA_OK` / `COMPOSE_CONFIG_OK`（只有 `version` obsolete 警告）/ `CURRENT_STATE_KNOWN host=… cont=…` / `STAGED` 三件 sha / `TARGET` 三件 sha / `FINAL_PLAN_DONE` —— 与 `evidence/final-deploy/final-plan-server.txt` 同口径，本次是窗口前最新一次。
+5. **零副作用（前后对照逐字相等）**：compose `12,792 B / 00102cfc…`；宿主与容器三件 `[5bb3f075 338cca5f 96ddf454]`；`running/healthy restarts=0`；`last-apply.env` **absent**；`/tmp/final-deploy` 顶层 **16** 项（含 03:12 暂存的 `tier-apply.py`）；`/opt/xiaozhi/*.bak.*` **3** 个、`backup-*` 目录 **0** 个。
+6. **compose 备份基线**（窗口后用来数数）：`…bak.20261016-003422` 11,781 B / `…bak.20261016-003506` 11,982 B / `…bak.20261016-003530` 12,759 B。⚠ 最新的 12,759 **≠** 当前 12,792 ⇒ 当前文件在 00:35:06 之后另有过改动（与本批无关，本批至今零写入）。⇒ **apply 之后 `*.bak.*` 应变 4 个**，且最新那份字节数 = 上窗前的 compose 字节（未改档位 12,792 / 已改档位 12,856），`rollback` 就是拿它还原。
+7. **`listen-marks/` 现状**：`boot.stamp` 31 B(01:05:06)、`t0.stamp` 11 B(01:01:44)、`t1.stamp` 11 B(01:02:23)、`t2.stamp` 31 B(01:05:06)。t0/t1 是旧格式（只有 epoch、无 local 行）⇒ 窗口起点必须用现场 `mark before`（与执行单 §0 一致）。
+
+## §1 方法与口令
+
+脚本 `C:\AITOY\_tmp\gate\r32\r32-entry-sweep.sh` 1,615 B / `ff2df3bb411c75da950f4a24caa36918eaa91ef11bf66cbb817cc321232d7c90`；`scp` 到宿主 `/tmp/` 后 `bash` 运行，跑完自删（复核 `/tmp/r32*` 残留 0）。入口调用逐字：
+
+```bash
+sudo -n bash /tmp/final-deploy/_host_final_deploy.sh plan
+sudo -n bash /tmp/final-deploy/_host_final_deploy.sh verify
+sudo -n bash /tmp/final-deploy/_host_final_deploy.sh rollback
+sudo -n bash /tmp/final-deploy/_host_final_deploy.sh bogus
+```
+
+代码依据（冻结件 `tasks/_host_final_deploy.sh` 17986 B / `002965e60d04a9055aa84b5b68331ff9f3ec073d23e72740cb6e84cd5e5c7c07`）：`do_verify()` `:389-398`（失败只 `return 1`，**不** `stop`，故 rc=1 而不是某个停止码）、`do_rollback()` `:400-420`（`:403-405` 无 `BAK` ⇒ `stop … 3`）、dispatch `:422-428`、`gate()` `:180-202`、`import_probe()` `:157-159`（纯 `docker exec python3 -c`，**不落盘**）、`wait_healthy()` `:165-178`。
+
+## §2 宿主逐字输出（`host-out.txt`，4,849 B）
+
+```
+STATE_T 2026-10-16 03:14:10 CST
+STATE_COMPOSE bytes=12792 sha=00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58
+STATE_HOST 5bb3f075 338cca5f 96ddf454 
+STATE_CONT 5bb3f075 338cca5f 96ddf454 
+STATE_HEALTH running/healthy restarts=0
+STATE_STATE_FILE absent
+STATE_TOP n=16 bak_compose=3 bak_dirs=0
+=== CASE plan : plan ===
+RC_plan=0
+PLAN mode=plan compose=/opt/xiaozhi/docker-compose.cloud.yml hostp=/opt/xiaozhi/patches src=/tmp/final-deploy/patches container=xiaozhi-esp32-server service=xiaozhi-esp32-server
+SRC_SHA_OK
+time="2026-10-16T03:14:10+08:00" level=warning msg="/opt/xiaozhi/docker-compose.cloud.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+COMPOSE_CONFIG_OK
+CURRENT_STATE_KNOWN host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+--- current ---
+HOST send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+CONT send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+HEALTH status=running health=healthy restarts=0
+--- staged ---
+STAGED sendAudioHandle.py sha=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 bytes=14585
+STAGED audioRateController.py sha=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 bytes=8748
+STAGED aitoy_music_route.py sha=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef bytes=271171
+--- target ---
+TARGET send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+--- plan ---
+1) backup compose -> /opt/xiaozhi/docker-compose.cloud.yml.bak.<ts> ; 备份三个宿主件 -> /tmp/final-deploy/backup-<ts>/ ; 记录 PRE_HOST_* 与 PRE_CONT_* 到 /tmp/final-deploy/last-apply.env
+2) compose 保证两条 core mount 行（route 行已在）；需要时插入 # [17] 注记
+3) install 三个宿主件到 /opt/xiaozhi/patches/
+4) sudo -n docker compose -f /opt/xiaozhi/docker-compose.cloud.yml up -d --force-recreate --no-deps xiaozhi-esp32-server
+5) 门禁 healthy（最多 120 s）+ 三件 SHA（宿主/容器）+ import 探针；任一失败进入 auto_rollback
+6) auto_rollback 五步复核（还原 cmp / config -q / force-recreate / healthy / PRE_HOST_*+PRE_CONT_* 全等）后才打 AUTO_ROLLBACK_OK；否则 AUTO_ROLLBACK_FAILED + 退 10 或 11
+7) 成功打 FINAL_DEPLOY_OK
+FINAL_PLAN_DONE
+=== CASE verify : verify ===
+RC_verify=1
+VERIFY_BEGIN
+HOST send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+CONT send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+HEALTH status=running health=healthy restarts=0
+GATE_HEALTH status=running health=healthy restarts=0
+GATE_SHA cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+GATE_SHA host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+GATE_FAIL container sha mismatch want=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+FINAL_VERIFY_FAIL
+=== CASE rollback : rollback ===
+RC_rollback=3
+ROLLBACK_BEGIN
+ROLLBACK_NO_BACKUP use BAK=... BAKDIR=...
+=== CASE bogus : bogus ===
+RC_bogus=2
+UNKNOWN_MODE bogus expected plan|apply|verify|rollback
+STATE_T 2026-10-16 03:14:11 CST
+STATE_COMPOSE bytes=12792 sha=00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58
+STATE_HOST 5bb3f075 338cca5f 96ddf454 
+STATE_CONT 5bb3f075 338cca5f 96ddf454 
+STATE_HEALTH running/healthy restarts=0
+STATE_STATE_FILE absent
+STATE_TOP n=16 bak_compose=3 bak_dirs=0
+R32_LEFTOVER 2
+R32_DONE
+```
+
+## §3 基线补充（只读列举）
+
+```
+--- compose .bak.* ---
+11781 2026-10-15T22:13:57 /opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-003422
+11982 2026-10-16T00:34:22 /opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-003506
+12759 2026-10-16T00:35:06 /opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-003530
+--- /tmp/final-deploy top（16 项）---
+DEPLOY-B9B7.md evidence _host_final_deploy.sh _host_listen_evidence.sh _host_post_deploy_check.sh _host_window_run.sh LISTEN-KIT-B9B7.md listen-marks patches production-b9-live-log.txt RECORD-LISTEN-B9B7.md SHA256SUMS-B9B7.txt tests tier-apply.py window-20261016-012527.log window-steps
+```
+
+（`r32-baseline.sh` 370 B / `85ff5ee223cc9c5b…`，本机 `C:\AITOY\_tmp\gate\r32\`；宿主 `/tmp/r32*` 残留 0。）
+
+## §4 对执行单的影响（3 处，已落盘）
+
+1. §1 新增一条 blockquote「入口自证」：`plan` rc=0、`verify` 在 apply 前**必然** rc=1（原因逐字）、`rollback` 未 apply 过时 rc=3、未知子命令 rc=2。
+2. §7 收尾新增 `*.bak.*` 计数核对：上窗前 3 个 ⇒ apply 后 4 个，最新那份字节数 = 上窗前 compose 字节（12,792 / 已改档位 12,856）。
+3. §12 面外证据清单追加本文件。
+
+## §5 边界
+
+* 本轮**只**证明入口在「未部署」态的行为；apply 之后的 `verify` 成功路径仍由窗口第 3 步（`go`）首次行使（`FINAL_VERIFY_OK`）。
+* `rollback` 的**成功**路径（`RESTORED` / `ROLLBACK_OK`）本轮没跑（真机上没有可回滚状态）；其行为由第 20 轮假台五例加 `_host_final_deploy.sh:248-265` 的注解覆盖。
+* 生产零写入、容器零重启；宿主临时脚本与输出已删（`/tmp/r32*` 计数 0）。
+* 本文件与执行单都**不在**交付面清单里；交付面 `SHA256SUMS-B9B7.txt` 仍 37/37（清单自身 9,031 B / `9c080f6f…`）。

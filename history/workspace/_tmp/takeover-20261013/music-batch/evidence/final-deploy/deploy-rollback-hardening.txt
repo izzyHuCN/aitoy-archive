@@ -1,0 +1,304 @@
+DEPLOY_ROLLBACK_HARDENING -- 部署脚本 v2（回滚可验证 / 强制重建 / 部分写入入回滚）与旧版假成功对照
+记录时间：2026-10-16 01:28–01:40 CST（本机 Git Bash + 假 docker 演练台，未接触生产）
+
+目的：把夜间独立复核提出的三条 P1 逐个闭环，并把「旧脚本会谎报成功」的场景做成可复现对照，窗口内一次部署前的最后一道自查。
+
+对象件：
+  新：music-batch/tasks/_host_final_deploy.sh  17986 B  sha 002965e60d04a9055aa84b5b68331ff9f3ec073d23e72740cb6e84cd5e5c7c07
+  旧：13816 B  sha 52d14a1d10baef1929927eeb90195965d742d70fffd999a740975c199f85f74a（备份：C:/AITOY/_tmp/gate/final-deploy-test/prev-host-final-deploy.sh）
+  未变：music-batch/tasks/_host_window_run.sh  4808 B  sha 1e90cfce03b68f0777cda4ec9b4e15826ccf5712d3bf1a655ede827a05f9e59e（窗口一键脚本，本轮零改动）
+
+===== §A 复核意见的处置（逐条） =====
+
+A-1（原 P1-a）自动回滚会打假成功 ⇒ 改为「五步复核才打 OK」
+  旧版 auto_rollback：restore → `compose config -q`（失败只 WARN）→ `up -d --no-deps`（失败只 WARN）→ 无条件打 AUTO_ROLLBACK_OK、退原码。
+  新版 auto_rollback：restore_all（逐件 cmp）→ rollback_verify()，其中
+    ① `compose config -q`（失败 = 退 11 step=config）
+    ② `up -d --force-recreate --no-deps`（失败 = 退 11 step=recreate）
+    ③ 有限等待 status=running health=healthy（失败 = 退 11 step=healthy，并打 RESTORE_HEALTH）
+    ④ 宿主三件 SHA == PRE_SEND/PRE_RATE/PRE_ROUTE 且容器三件 SHA == PRE_CONT_SEND/PRE_CONT_RATE/PRE_CONT_ROUTE（不等 = 退 11 step=state，逐项打 STATE_DIFF）
+    五步全过才打 AUTO_ROLLBACK_STATE + AUTO_ROLLBACK_OK pre_state_restored reason=<原因>；还原/校验本身失败 = 退 10。
+  对照证据：A1/A2（旧，§D）都打了 AUTO_ROLLBACK_OK，且各自带着一个真实的不一致；H2/H3（新，§C）在同一注入下改打 AUTO_ROLLBACK_FAILED + 退 11。
+  另一处按复核要求分开记录：apply 前的容器三件另存为 PRE_CONT_*，宿主件另存为 PRE_*（宿主文件可能 MISSING 而容器仍有上游代码，不能拿 MISSING 直接比容器）。
+
+A-2（原 P1-b）部分写入失败没进回滚 ⇒ 备份完成后的任一步失败都进 auto_rollback
+  新版 do_apply 顺序与失败出口：preflight 失败 → FINAL_APPLY_BLOCKED(4)；backup_all 失败 → BACKUP_FAILED(3)；
+    compose_ensure 失败 → auto_rollback 5 compose_edit_failed；编辑后 compose config 失败 → auto_rollback 5 compose_config_after_edit；
+    install 任一件失败 → INSTALL_FAILED <文件> + auto_rollback 5 install_failed:<文件>；force_up 失败 → auto_rollback 6 compose_up_failed；门禁失败 → auto_rollback 9 gate_failed。
+  backup_all 自身逐步检查：cp compose 后 cmp、mkdir -p、逐件 cp+cmp、state 落盘后 grep 回读，任一步失败打 BACKUP_FAIL … 并退 3（此时生产未被改动）。
+  证据：H5（install 第 2 件失败）rc=5 且回滚验证通过、宿主/容器回到 pristine；H6（compose_ensure 失败）rc=5 且 compose 与宿主件字节未变。
+
+A-3（原 P1-c）只 `up --no-deps` 不保证加载新路由 ⇒ 强制重建
+  新版新增 force_up() = `$DOCKER compose -f "$COMPOSE" up -d --force-recreate --no-deps "$SVC"`；apply、auto_rollback、人工 rollback 三处都改用它。
+  证据：H7a（配置内容不变 + 宿主件换 inode）——新脚本 rc=0、COMPOSE_EDIT mode=insert（内容与预置的 [17] 形态一致）、FAKE_RECREATE force=yes、容器三件全部到位；H7b（对照，同一形态但 up 不带 --force-recreate）——假 docker 按真实 compose 行为打 FAKE_NO_RECREATE 且容器仍持旧路由 96ddf454（危险真实存在）；H7c 加上 --force-recreate 后容器即变 a4d907e3。
+
+A-4（附带）备份根目录可覆盖：新增 BAKROOT（默认 /tmp/final-deploy），演练把它指到用例目录内，生产行为不变。
+
+===== §B 演练台改动（本机 C:/AITOY/_tmp/gate/final-deploy-test/，仅本机） =====
+  假 docker run/A-happy/bin/docker（v2）：
+    * up 计数落 state/.up-count；`has_mode` 支持逗号分隔注入（FAKE_FAIL=sha,health2）。
+    * 无 --force-recreate 且 compose 内容 sha 与 state/.compose-hash 相同 ⇒ 打 FAKE_NO_RECREATE upn=N … 并且不重建（复刻真实 compose 的行为）；带 flag ⇒ FAKE_RECREATE upn=N force=yes 后重建并同步挂载。
+    * inspect 支持 health（恒 status=starting）与 health2（upn≥2 起恒 starting）；exec 支持 sha256sum / python3 探针。
+  假 python3 run/A-happy/bin/python3：FAKE_FAIL 含 compose_edit 时，对 `python3 - <compose> …`（compose_ensure 的真实调用形态）失败并退 3。
+  假 install run/A-happy/bin/install：FAKE_FAIL 含 install2 时第 2 次调用失败，其余转发真实 /usr/bin/install。
+  挂载同步 tools/sync_mounts.py：modes=sha ⇒ 只在 setup 之后第 2 次 up（apply 那次）漏挂 audioRateController.py；modes=sha2 ⇒ 其后每次 up 都漏挂（用于让回滚后的容器 SHA 与 PRE_CONT_RATE 不等）。
+  驱动：drive-fix.sh（H 系列）、drive-ab.sh（旧/新对照）、drive-window.sh（W 系列回归）。
+
+===== §C H 系列（新脚本）判据汇总（fix-summary.txt 原文） =====
+    BASE kind=pristine compose=16 route=96ddf454 compose_lines=1 note17=0
+    BASE kind=core compose=16 route=96ddf454 compose_lines=1 note17=0
+    BASE kind=core compose=17 route=96ddf454 compose_lines=1 note17=1
+    --- H1 门禁失败 -> 回滚验证通过 ---
+    CASE H1-gate-fail base=pristine-16 setup=FAKE_RECREATE upn=1 force=no FAKE_MOUNTS_SYNCED 3 upn=1 modes= pre_compose=60dd2d73 pre_host=[9b9dba36 f0869f1f 96ddf454] pre_cont=[9b9dba36 f0869f1f 96ddf454]
+    RUN H1-gate-fail mode=apply fail='sha' gate_wait=8 rc=9
+    H1 rc=9 want=9 gatemismatch=1 skip=1 rb_begin=1 rb_ok=1 rb_fail=0 compose_back=yes note17=0 host=[9b9dba36 f0869f1f 96ddf454] cont=[9b9dba36 f0869f1f 96ddf454]
+    --- H2 回滚后 healthy 失败 ---
+    CASE H2-rb-health base=core-16 setup=FAKE_RECREATE upn=1 force=no FAKE_MOUNTS_SYNCED 3 upn=1 modes= pre_compose=60dd2d73 pre_host=[5bb3f075 338cca5f 96ddf454] pre_cont=[5bb3f075 338cca5f 96ddf454]
+    RUN H2-rb-health mode=apply fail='health' gate_wait=4 rc=11
+    H2 rc=11 want=11 step_healthy=1 rb_ok=0 gate_fail=1 restore_health=1 compose_back=yes send_back=yes host=[5bb3f075 338cca5f 96ddf454] cont=[5bb3f075 338cca5f 96ddf454]
+    --- H3 回滚后容器 SHA 不等 ---
+    CASE H3-rb-state base=core-16 setup=FAKE_RECREATE upn=1 force=no FAKE_MOUNTS_SYNCED 3 upn=1 modes= pre_compose=60dd2d73 pre_host=[5bb3f075 338cca5f 96ddf454] pre_cont=[5bb3f075 338cca5f 96ddf454]
+    RUN H3-rb-state mode=apply fail='sha2' gate_wait=8 rc=11
+    H3 rc=11 want=11 step_state=1 state_diff=1 rb_ok=0 skip_n=2 compose_back=yes host=[5bb3f075 338cca5f 96ddf454] cont=[5bb3f075 f0869f1f 96ddf454]
+    --- H4 回滚重建失败 ---
+    CASE H4-rb-recreate base=core-16 setup=FAKE_RECREATE upn=1 force=no FAKE_MOUNTS_SYNCED 3 upn=1 modes= pre_compose=60dd2d73 pre_host=[5bb3f075 338cca5f 96ddf454] pre_cont=[5bb3f075 338cca5f 96ddf454]
+    RUN H4-rb-recreate mode=apply fail='sha,up2' gate_wait=8 rc=11
+    H4 rc=11 want=11 step_recreate=1 up_fail=1 rb_ok=0 compose_back=yes host=[5bb3f075 338cca5f 96ddf454] cont=[5bb3f075 f0869f1f a4d907e3]
+    --- H5 install 中途失败（第 2 件） ---
+    CASE H5-install-fail base=pristine-16 setup=FAKE_RECREATE upn=1 force=no FAKE_MOUNTS_SYNCED 3 upn=1 modes= pre_compose=60dd2d73 pre_host=[9b9dba36 f0869f1f 96ddf454] pre_cont=[9b9dba36 f0869f1f 96ddf454]
+    RUN H5-install-fail mode=apply fail='install2' gate_wait=8 rc=5
+    H5 rc=5 want=5 install_failed=1 rb_reason=1 rb_ok=1 rb_fail=0 compose_back=yes send_back=yes host=[9b9dba36 f0869f1f 96ddf454] cont=[9b9dba36 f0869f1f 96ddf454]
+    --- H6 compose_ensure 失败 ---
+    CASE H6-compose-edit base=core-16 setup=FAKE_RECREATE upn=1 force=no FAKE_MOUNTS_SYNCED 3 upn=1 modes= pre_compose=60dd2d73 pre_host=[5bb3f075 338cca5f 96ddf454] pre_cont=[5bb3f075 338cca5f 96ddf454]
+    RUN H6-compose-edit mode=apply fail='compose_edit' gate_wait=8 rc=5
+    H6 rc=5 want=5 py_fail=1 rb_reason=1 rb_ok=1 compose_untouched=yes host_untouched=yes host=[5bb3f075 338cca5f 96ddf454] cont=[5bb3f075 338cca5f 96ddf454]
+    --- H7a 配置不变 + 宿主件换 inode：v2 用 force-recreate 才能生效 ---
+    CASE H7-force base=core-17 setup=FAKE_RECREATE upn=1 force=no FAKE_MOUNTS_SYNCED 3 upn=1 modes= pre_compose=498365cd pre_host=[5bb3f075 338cca5f 96ddf454] pre_cont=[5bb3f075 338cca5f 96ddf454]
+    RUN H7-force mode=apply fail='' gate_wait=8 rc=0
+    H7a rc=0 want=0 apply_ok=1 compose_mode=COMPOSE_EDIT mode=insert compose_content_same=yes recreate=1 no_recreate=0 host=[5bb3f075 338cca5f a4d907e3] cont=[5bb3f075 338cca5f a4d907e3]
+    --- H7b 对照：配置不变、宿主件已换，但 up 不带 --force-recreate 时不重建（容器持旧路由） ---
+    CASE H7-control base=core-17 setup=FAKE_RECREATE upn=1 force=no FAKE_MOUNTS_SYNCED 3 upn=1 modes= pre_compose=498365cd pre_host=[5bb3f075 338cca5f 96ddf454] pre_cont=[5bb3f075 338cca5f 96ddf454]
+    H7b host=[5bb3f075 338cca5f a4d907e3] cont=[5bb3f075 338cca5f 96ddf454] no_recreate=1
+    H7c 加 --force-recreate 后 cont=[5bb3f075 338cca5f a4d907e3] recreate=1
+    --- H8 连续两次 apply 的恢复点（第二次失败回滚到第一次后的已部署态） ---
+    CASE H8-two-applies base=pristine-16 setup=FAKE_RECREATE upn=1 force=no FAKE_MOUNTS_SYNCED 3 upn=1 modes= pre_compose=60dd2d73 pre_host=[9b9dba36 f0869f1f 96ddf454] pre_cont=[9b9dba36 f0869f1f 96ddf454]
+    RUN H8-two-applies mode=apply fail='' gate_wait=8 rc=0
+    H8a rc=0 want=0 ok=1 TS=20261016-013847 HOST_BACKUP_DIR=C:/AITOY/_tmp/gate/final-deploy-test/run/H8-two-applies/state/bak/backup-20261016-013847 host=[5bb3f075 338cca5f a4d907e3] cont=[5bb3f075 338cca5f a4d907e3]
+    RUN H8-two-applies mode=apply fail='install2' gate_wait=8 rc=5
+    H8b rc=5 want=5 TS=20261016-013854 HOST_BACKUP_DIR=C:/AITOY/_tmp/gate/final-deploy-test/run/H8-two-applies/state/bak/backup-20261016-013854 ts_changed=yes rb_ok=1 host=[5bb3f075 338cca5f a4d907e3] cont=[5bb3f075 338cca5f a4d907e3] note17=1
+    H8c bak1=[9b9dba36 f0869f1f 96ddf454] bak2=[5bb3f075 338cca5f a4d907e3]
+
+逐条结论：
+  * H1（pristine 起点、apply 那次漏挂 rate）：rc=9 want=9；GATE_FAIL container sha mismatch 命中；AUTO_ROLLBACK_BEGIN/OK 各 1 次、无 FAILED；compose 回到动作前 sha、[17] 注记 0 行；宿主与容器三件都回到 pristine [9b9dba36 f0869f1f 96ddf454]。
+  * H2（容器恒 starting）：rc=11 want=11；AUTO_ROLLBACK_FAILED step=healthy reason=gate_failed；无 AUTO_ROLLBACK_OK；RESTORE_HEALTH 命中（还原已做，但健康无法确认 ⇒ 如实报失败，不谎报）。
+  * H3（回滚时容器 rate 与 PRE_CONT_RATE 不等）：rc=11 want=11；STATE_DIFF cont_rate got=f0869f1f… want=338cca5f…；step=state；无 OK。
+  * H4（回滚时重建失败）：rc=11 want=11；AUTO_ROLLBACK_FAILED step=recreate；容器停在 [5bb3f075 f0869f1f a4d907e3]（部分更新），脚本如实报失败。
+  * H5（install 第 2 件失败）：rc=5 want=5；INSTALL_FAILED audioRateController.py；AUTO_ROLLBACK_OK；宿主与容器回到 pristine。
+  * H6（compose_ensure 失败）：rc=5 want=5；compose 与宿主件字节未变；AUTO_ROLLBACK_OK。
+  * H7a（配置内容不变 + 换 inode）：rc=0；COMPOSE_EDIT mode=insert 且 compose 内容与预置形态同 sha；FAKE_RECREATE force=yes、FAKE_NO_RECREATE 0 次；容器与宿主三件 = 目标 [5bb3f075 338cca5f a4d907e3]。
+  * H7b/H7c（对照）：不带 --force-recreate ⇒ FAKE_NO_RECREATE、容器持旧路由 96ddf454（宿主已是 a4d907e3）；带 --force-recreate ⇒ 容器变 a4d907e3。
+  * H8（连续两次 apply）：第一次 rc=0 成功（pristine → 目标）；第二次 install2 失败 rc=5、回滚回到「第一次之后的已部署态」；恢复点 TS 20261016-013847 → 20261016-013854（已变）、备份目录 1 内容=pristine、备份目录 2 内容=已部署目标、compose 保留 [17]。
+
+----- H1 全文 -----
+    APPLY_BEGIN compose=C:/AITOY/_tmp/gate/final-deploy-test/run/H1-gate-fail/opt/xiaozhi/docker-compose.cloud.yml hostp=C:/AITOY/_tmp/gate/final-deploy-test/run/H1-gate-fail/opt/xiaozhi/patches src=C:/AITOY/_tmp/gate/final-deploy-test/run/H1-gate-fail/stage container=xiaozhi-esp32-server service=xiaozhi-esp32-server
+    SRC_SHA_OK
+    COMPOSE_CONFIG_OK
+    CURRENT_STATE_KNOWN host=9b9dba36e4f110017596f975503d893d1a134071bf953ce9021020b8d0436c6e,f0869f1f2f670d09522ba86611a155bbe2f5924573e9769dcc9e4de84adb3b40,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df cont=9b9dba36e4f110017596f975503d893d1a134071bf953ce9021020b8d0436c6e,f0869f1f2f670d09522ba86611a155bbe2f5924573e9769dcc9e4de84adb3b40,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df state=PRISTINE
+    BACKUP compose=C:/AITOY/_tmp/gate/final-deploy-test/run/H1-gate-fail/opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-013737 hosts=C:/AITOY/_tmp/gate/final-deploy-test/run/H1-gate-fail/state/bak/backup-20261016-013737 pre_host=9b9dba36e4f110017596f975503d893d1a134071bf953ce9021020b8d0436c6e,f0869f1f2f670d09522ba86611a155bbe2f5924573e9769dcc9e4de84adb3b40,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df pre_cont=9b9dba36e4f110017596f975503d893d1a134071bf953ce9021020b8d0436c6e,f0869f1f2f670d09522ba86611a155bbe2f5924573e9769dcc9e4de84adb3b40,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+    COMPOSE_EDIT mode=insert total_lines=18
+    COMPOSE_CONFIG_OK
+    INSTALLED host send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+    FAKE_RECREATE upn=2 force=yes
+    FAKE_SKIP_MOUNT audioRateController.py upn=2 modes=sha
+    FAKE_MOUNTS_SYNCED 2 upn=2 modes=sha
+    UP_DONE force-recreate --no-deps service=xiaozhi-esp32-server
+    GATE_HEALTH status=running health=healthy restarts=0
+    GATE_SHA cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,f0869f1f2f670d09522ba86611a155bbe2f5924573e9769dcc9e4de84adb3b40,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+    GATE_SHA host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+    GATE_FAIL container sha mismatch want=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+    AUTO_ROLLBACK_BEGIN reason=gate_failed code=9
+    RESTORED compose=C:/AITOY/_tmp/gate/final-deploy-test/run/H1-gate-fail/opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-013737 hosts=C:/AITOY/_tmp/gate/final-deploy-test/run/H1-gate-fail/state/bak/backup-20261016-013737
+    FAKE_RECREATE upn=3 force=yes
+    FAKE_MOUNTS_SYNCED 3 upn=3 modes=sha
+    AUTO_ROLLBACK_STATE host=9b9dba36e4f110017596f975503d893d1a134071bf953ce9021020b8d0436c6e,f0869f1f2f670d09522ba86611a155bbe2f5924573e9769dcc9e4de84adb3b40,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df cont=9b9dba36e4f110017596f975503d893d1a134071bf953ce9021020b8d0436c6e,f0869f1f2f670d09522ba86611a155bbe2f5924573e9769dcc9e4de84adb3b40,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df state=PRISTINE
+    AUTO_ROLLBACK_OK pre_state_restored reason=gate_failed
+----- H2 全文 -----
+    APPLY_BEGIN compose=C:/AITOY/_tmp/gate/final-deploy-test/run/H2-rb-health/opt/xiaozhi/docker-compose.cloud.yml hostp=C:/AITOY/_tmp/gate/final-deploy-test/run/H2-rb-health/opt/xiaozhi/patches src=C:/AITOY/_tmp/gate/final-deploy-test/run/H2-rb-health/stage container=xiaozhi-esp32-server service=xiaozhi-esp32-server
+    SRC_SHA_OK
+    COMPOSE_CONFIG_OK
+    CURRENT_STATE_KNOWN host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+    BACKUP compose=C:/AITOY/_tmp/gate/final-deploy-test/run/H2-rb-health/opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-013746 hosts=C:/AITOY/_tmp/gate/final-deploy-test/run/H2-rb-health/state/bak/backup-20261016-013746 pre_host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df pre_cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+    COMPOSE_EDIT mode=insert total_lines=18
+    COMPOSE_CONFIG_OK
+    INSTALLED host send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+    FAKE_RECREATE upn=2 force=yes
+    FAKE_MOUNTS_SYNCED 3 upn=2 modes=health
+    UP_DONE force-recreate --no-deps service=xiaozhi-esp32-server
+    GATE_FAIL health=status=starting health=starting restarts=0
+    AUTO_ROLLBACK_BEGIN reason=gate_failed code=9
+    RESTORED compose=C:/AITOY/_tmp/gate/final-deploy-test/run/H2-rb-health/opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-013746 hosts=C:/AITOY/_tmp/gate/final-deploy-test/run/H2-rb-health/state/bak/backup-20261016-013746
+    FAKE_RECREATE upn=3 force=yes
+    FAKE_MOUNTS_SYNCED 3 upn=3 modes=health
+    RESTORE_HEALTH status=starting health=starting restarts=0
+    AUTO_ROLLBACK_FAILED step=healthy reason=gate_failed
+----- H3 全文 -----
+    APPLY_BEGIN compose=C:/AITOY/_tmp/gate/final-deploy-test/run/H3-rb-state/opt/xiaozhi/docker-compose.cloud.yml hostp=C:/AITOY/_tmp/gate/final-deploy-test/run/H3-rb-state/opt/xiaozhi/patches src=C:/AITOY/_tmp/gate/final-deploy-test/run/H3-rb-state/stage container=xiaozhi-esp32-server service=xiaozhi-esp32-server
+    SRC_SHA_OK
+    COMPOSE_CONFIG_OK
+    CURRENT_STATE_KNOWN host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+    BACKUP compose=C:/AITOY/_tmp/gate/final-deploy-test/run/H3-rb-state/opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-013802 hosts=C:/AITOY/_tmp/gate/final-deploy-test/run/H3-rb-state/state/bak/backup-20261016-013802 pre_host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df pre_cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+    COMPOSE_EDIT mode=insert total_lines=18
+    COMPOSE_CONFIG_OK
+    INSTALLED host send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+    FAKE_RECREATE upn=2 force=yes
+    FAKE_SKIP_MOUNT audioRateController.py upn=2 modes=sha2
+    FAKE_MOUNTS_SYNCED 2 upn=2 modes=sha2
+    UP_DONE force-recreate --no-deps service=xiaozhi-esp32-server
+    GATE_HEALTH status=running health=healthy restarts=0
+    GATE_SHA cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,f0869f1f2f670d09522ba86611a155bbe2f5924573e9769dcc9e4de84adb3b40,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+    GATE_SHA host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+    GATE_FAIL container sha mismatch want=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+    AUTO_ROLLBACK_BEGIN reason=gate_failed code=9
+    RESTORED compose=C:/AITOY/_tmp/gate/final-deploy-test/run/H3-rb-state/opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-013802 hosts=C:/AITOY/_tmp/gate/final-deploy-test/run/H3-rb-state/state/bak/backup-20261016-013802
+    FAKE_RECREATE upn=3 force=yes
+    FAKE_SKIP_MOUNT audioRateController.py upn=3 modes=sha2
+    FAKE_MOUNTS_SYNCED 2 upn=3 modes=sha2
+    STATE_DIFF cont_rate got=f0869f1f2f670d09522ba86611a155bbe2f5924573e9769dcc9e4de84adb3b40 want=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68
+    AUTO_ROLLBACK_FAILED step=state reason=gate_failed
+----- H4 全文 -----
+    APPLY_BEGIN compose=C:/AITOY/_tmp/gate/final-deploy-test/run/H4-rb-recreate/opt/xiaozhi/docker-compose.cloud.yml hostp=C:/AITOY/_tmp/gate/final-deploy-test/run/H4-rb-recreate/opt/xiaozhi/patches src=C:/AITOY/_tmp/gate/final-deploy-test/run/H4-rb-recreate/stage container=xiaozhi-esp32-server service=xiaozhi-esp32-server
+    SRC_SHA_OK
+    COMPOSE_CONFIG_OK
+    CURRENT_STATE_KNOWN host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+    BACKUP compose=C:/AITOY/_tmp/gate/final-deploy-test/run/H4-rb-recreate/opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-013811 hosts=C:/AITOY/_tmp/gate/final-deploy-test/run/H4-rb-recreate/state/bak/backup-20261016-013811 pre_host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df pre_cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+    COMPOSE_EDIT mode=insert total_lines=18
+    COMPOSE_CONFIG_OK
+    INSTALLED host send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+    FAKE_RECREATE upn=2 force=yes
+    FAKE_SKIP_MOUNT audioRateController.py upn=2 modes=sha,up2
+    FAKE_MOUNTS_SYNCED 2 upn=2 modes=sha,up2
+    UP_DONE force-recreate --no-deps service=xiaozhi-esp32-server
+    GATE_HEALTH status=running health=healthy restarts=0
+    GATE_SHA cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,f0869f1f2f670d09522ba86611a155bbe2f5924573e9769dcc9e4de84adb3b40,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+    GATE_SHA host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+    GATE_FAIL container sha mismatch want=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+    AUTO_ROLLBACK_BEGIN reason=gate_failed code=9
+    RESTORED compose=C:/AITOY/_tmp/gate/final-deploy-test/run/H4-rb-recreate/opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-013811 hosts=C:/AITOY/_tmp/gate/final-deploy-test/run/H4-rb-recreate/state/bak/backup-20261016-013811
+    Error response from daemon: fake up failure upn=3
+    AUTO_ROLLBACK_FAILED step=recreate reason=gate_failed
+----- H5 全文 -----
+    APPLY_BEGIN compose=C:/AITOY/_tmp/gate/final-deploy-test/run/H5-install-fail/opt/xiaozhi/docker-compose.cloud.yml hostp=C:/AITOY/_tmp/gate/final-deploy-test/run/H5-install-fail/opt/xiaozhi/patches src=C:/AITOY/_tmp/gate/final-deploy-test/run/H5-install-fail/stage container=xiaozhi-esp32-server service=xiaozhi-esp32-server
+    SRC_SHA_OK
+    COMPOSE_CONFIG_OK
+    CURRENT_STATE_KNOWN host=9b9dba36e4f110017596f975503d893d1a134071bf953ce9021020b8d0436c6e,f0869f1f2f670d09522ba86611a155bbe2f5924573e9769dcc9e4de84adb3b40,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df cont=9b9dba36e4f110017596f975503d893d1a134071bf953ce9021020b8d0436c6e,f0869f1f2f670d09522ba86611a155bbe2f5924573e9769dcc9e4de84adb3b40,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df state=PRISTINE
+    BACKUP compose=C:/AITOY/_tmp/gate/final-deploy-test/run/H5-install-fail/opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-013819 hosts=C:/AITOY/_tmp/gate/final-deploy-test/run/H5-install-fail/state/bak/backup-20261016-013819 pre_host=9b9dba36e4f110017596f975503d893d1a134071bf953ce9021020b8d0436c6e,f0869f1f2f670d09522ba86611a155bbe2f5924573e9769dcc9e4de84adb3b40,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df pre_cont=9b9dba36e4f110017596f975503d893d1a134071bf953ce9021020b8d0436c6e,f0869f1f2f670d09522ba86611a155bbe2f5924573e9769dcc9e4de84adb3b40,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+    COMPOSE_EDIT mode=insert total_lines=18
+    COMPOSE_CONFIG_OK
+    install: FAKE_FAIL install call=2
+    INSTALL_FAILED audioRateController.py
+    AUTO_ROLLBACK_BEGIN reason=install_failed:audioRateController.py code=5
+    RESTORED compose=C:/AITOY/_tmp/gate/final-deploy-test/run/H5-install-fail/opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-013819 hosts=C:/AITOY/_tmp/gate/final-deploy-test/run/H5-install-fail/state/bak/backup-20261016-013819
+    FAKE_RECREATE upn=2 force=yes
+    FAKE_MOUNTS_SYNCED 3 upn=2 modes=install2
+    AUTO_ROLLBACK_STATE host=9b9dba36e4f110017596f975503d893d1a134071bf953ce9021020b8d0436c6e,f0869f1f2f670d09522ba86611a155bbe2f5924573e9769dcc9e4de84adb3b40,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df cont=9b9dba36e4f110017596f975503d893d1a134071bf953ce9021020b8d0436c6e,f0869f1f2f670d09522ba86611a155bbe2f5924573e9769dcc9e4de84adb3b40,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df state=PRISTINE
+    AUTO_ROLLBACK_OK pre_state_restored reason=install_failed:audioRateController.py
+----- H6 全文 -----
+    APPLY_BEGIN compose=C:/AITOY/_tmp/gate/final-deploy-test/run/H6-compose-edit/opt/xiaozhi/docker-compose.cloud.yml hostp=C:/AITOY/_tmp/gate/final-deploy-test/run/H6-compose-edit/opt/xiaozhi/patches src=C:/AITOY/_tmp/gate/final-deploy-test/run/H6-compose-edit/stage container=xiaozhi-esp32-server service=xiaozhi-esp32-server
+    SRC_SHA_OK
+    COMPOSE_CONFIG_OK
+    CURRENT_STATE_KNOWN host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+    BACKUP compose=C:/AITOY/_tmp/gate/final-deploy-test/run/H6-compose-edit/opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-013827 hosts=C:/AITOY/_tmp/gate/final-deploy-test/run/H6-compose-edit/state/bak/backup-20261016-013827 pre_host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df pre_cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+    FAKE_PY_FAIL compose_edit argv1=-
+    AUTO_ROLLBACK_BEGIN reason=compose_edit_failed code=5
+    RESTORED compose=C:/AITOY/_tmp/gate/final-deploy-test/run/H6-compose-edit/opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-013827 hosts=C:/AITOY/_tmp/gate/final-deploy-test/run/H6-compose-edit/state/bak/backup-20261016-013827
+    FAKE_RECREATE upn=2 force=yes
+    FAKE_MOUNTS_SYNCED 3 upn=2 modes=compose_edit
+    AUTO_ROLLBACK_STATE host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+    AUTO_ROLLBACK_OK pre_state_restored reason=compose_edit_failed
+----- H8 第二次 apply 全文 -----
+    APPLY_BEGIN compose=C:/AITOY/_tmp/gate/final-deploy-test/run/H8-two-applies/opt/xiaozhi/docker-compose.cloud.yml hostp=C:/AITOY/_tmp/gate/final-deploy-test/run/H8-two-applies/opt/xiaozhi/patches src=C:/AITOY/_tmp/gate/final-deploy-test/run/H8-two-applies/stage container=xiaozhi-esp32-server service=xiaozhi-esp32-server
+    SRC_SHA_OK
+    COMPOSE_CONFIG_OK
+    CURRENT_STATE_KNOWN host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef state=FINAL_DEPLOYED
+    BACKUP compose=C:/AITOY/_tmp/gate/final-deploy-test/run/H8-two-applies/opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-013854 hosts=C:/AITOY/_tmp/gate/final-deploy-test/run/H8-two-applies/state/bak/backup-20261016-013854 pre_host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef pre_cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+    COMPOSE_EDIT mode=insert total_lines=18
+    COMPOSE_CONFIG_OK
+    install: FAKE_FAIL install call=4
+    INSTALL_FAILED sendAudioHandle.py
+    AUTO_ROLLBACK_BEGIN reason=install_failed:sendAudioHandle.py code=5
+    RESTORED compose=C:/AITOY/_tmp/gate/final-deploy-test/run/H8-two-applies/opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-013854 hosts=C:/AITOY/_tmp/gate/final-deploy-test/run/H8-two-applies/state/bak/backup-20261016-013854
+    FAKE_RECREATE upn=3 force=yes
+    FAKE_MOUNTS_SYNCED 3 upn=3 modes=install2
+    AUTO_ROLLBACK_STATE host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef state=FINAL_DEPLOYED
+    AUTO_ROLLBACK_OK pre_state_restored reason=install_failed:sendAudioHandle.py
+
+===== §D 旧脚本对照（同一注入、同一假 docker，ab-summary.txt 原文） =====
+    RUN A1-old-health old-script fail='health' gate_wait=4 rc=9
+    A1 注入：容器永不 healthy（inspect 恒 status=starting）；旧脚本 apply
+    A1 rc=9 old_gate_fail=1 old_ok=1 old_failed=0 old_health_verified=0 health_now=status=starting health=starting restarts=0 host=[5bb3f075 338cca5f 96ddf454] cont=[5bb3f075 338cca5f 96ddf454]
+    RUN A2-old-state old-script fail='sha2' gate_wait=8 rc=9
+    A2 注入：setup 之后每次 up 都漏挂 audioRateController.py；旧脚本 apply（pre_rate=338cca5f）
+    A2 rc=9 old_gate_fail=1 old_ok=1 old_failed=0 host=[5bb3f075 338cca5f 96ddf454] cont=[5bb3f075 f0869f1f 96ddf454]
+----- A1（旧脚本，容器恒 starting）全文 -----
+    APPLY_BEGIN compose=C:/AITOY/_tmp/gate/final-deploy-test/run/A1-old-health/opt/xiaozhi/docker-compose.cloud.yml hostp=C:/AITOY/_tmp/gate/final-deploy-test/run/A1-old-health/opt/xiaozhi/patches src=C:/AITOY/_tmp/gate/final-deploy-test/run/A1-old-health/stage container=xiaozhi-esp32-server service=xiaozhi-esp32-server
+    SRC_SHA_OK
+    COMPOSE_CONFIG_OK
+    CURRENT_STATE_KNOWN host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+    BACKUP compose=C:/AITOY/_tmp/gate/final-deploy-test/run/A1-old-health/opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-013902 hosts=/tmp/final-deploy/backup-20261016-013902 pre=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+    COMPOSE_EDIT mode=insert total_lines=18
+    COMPOSE_CONFIG_OK
+    INSTALLED host send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+    FAKE_RECREATE upn=2 force=no
+    FAKE_MOUNTS_SYNCED 3 upn=2 modes=health
+    UP_DONE --no-deps service=xiaozhi-esp32-server
+    GATE_HEALTH status=starting health=starting restarts=0
+    GATE_FAIL health=status=starting health=starting restarts=0
+    AUTO_ROLLBACK_BEGIN reason=gate_failed
+    RESTORED compose=C:/AITOY/_tmp/gate/final-deploy-test/run/A1-old-health/opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-013902 hosts=/tmp/final-deploy/backup-20261016-013902
+    FAKE_RECREATE upn=3 force=no
+    FAKE_MOUNTS_SYNCED 3 upn=3 modes=health
+    AUTO_ROLLBACK_STATE host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+    AUTO_ROLLBACK_OK pre_state_restored reason=gate_failed
+结论：旧脚本 rc=9 且打了 AUTO_ROLLBACK_OK，但它从未等待 healthy；随后用 FAKE_FAIL=health 复核容器仍是 status=starting health=starting ⇒ 这就是复核指出的「假成功」。新脚本同一注入打 AUTO_ROLLBACK_FAILED step=healthy 退 11（H2）。
+----- A2（旧脚本，回滚后容器 rate 仍是上游件）全文 -----
+    APPLY_BEGIN compose=C:/AITOY/_tmp/gate/final-deploy-test/run/A2-old-state/opt/xiaozhi/docker-compose.cloud.yml hostp=C:/AITOY/_tmp/gate/final-deploy-test/run/A2-old-state/opt/xiaozhi/patches src=C:/AITOY/_tmp/gate/final-deploy-test/run/A2-old-state/stage container=xiaozhi-esp32-server service=xiaozhi-esp32-server
+    SRC_SHA_OK
+    COMPOSE_CONFIG_OK
+    CURRENT_STATE_KNOWN host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+    BACKUP compose=C:/AITOY/_tmp/gate/final-deploy-test/run/A2-old-state/opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-013913 hosts=/tmp/final-deploy/backup-20261016-013913 pre=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+    COMPOSE_EDIT mode=insert total_lines=18
+    COMPOSE_CONFIG_OK
+    INSTALLED host send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+    FAKE_RECREATE upn=2 force=no
+    FAKE_SKIP_MOUNT audioRateController.py upn=2 modes=sha2
+    FAKE_MOUNTS_SYNCED 2 upn=2 modes=sha2
+    UP_DONE --no-deps service=xiaozhi-esp32-server
+    GATE_HEALTH status=running health=healthy restarts=0
+    GATE_SHA cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,f0869f1f2f670d09522ba86611a155bbe2f5924573e9769dcc9e4de84adb3b40,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+    GATE_SHA host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+    GATE_FAIL container sha mismatch want=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+    AUTO_ROLLBACK_BEGIN reason=gate_failed
+    RESTORED compose=C:/AITOY/_tmp/gate/final-deploy-test/run/A2-old-state/opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-013913 hosts=/tmp/final-deploy/backup-20261016-013913
+    FAKE_RECREATE upn=3 force=no
+    FAKE_SKIP_MOUNT audioRateController.py upn=3 modes=sha2
+    FAKE_MOUNTS_SYNCED 2 upn=3 modes=sha2
+    AUTO_ROLLBACK_STATE host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,f0869f1f2f670d09522ba86611a155bbe2f5924573e9769dcc9e4de84adb3b40,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+    AUTO_ROLLBACK_OK pre_state_restored reason=gate_failed
+结论：旧脚本自己的 AUTO_ROLLBACK_STATE 行里 host 已还原（…338cca5f…）而 cont 的 rate 仍是 f0869f1f（上游件）、不是动作前值，紧接着仍打 AUTO_ROLLBACK_OK pre_state_restored ⇒ 状态层面的假成功。新脚本同一注入打 STATE_DIFF cont_rate + AUTO_ROLLBACK_FAILED step=state 退 11（H3）。
+
+===== §E W 系列（窗口一键脚本）回归 =====
+  同一次改动后用同一套桩重跑六情形，结果与证据见 music-batch/evidence/final-deploy/window-runner-selftest.txt（本轮已用新部署脚本 sha 刷新）；W3 的 apply 内部门禁失败仍是 rc=5（窗口脚本层）+ 内部 rc=9 + AUTO_ROLLBACK_OK + 生产回到动作前（route 回 96ddf454）。
+
+===== §F 复现命令（本机 Git Bash） =====
+  C:/Program Files/Git/bin/bash.exe /c/AITOY/_tmp/gate/final-deploy-test/chk.sh         # 桩与脚本语法自检
+  C:/Program Files/Git/bin/bash.exe /c/AITOY/_tmp/gate/final-deploy-test/drive-fix.sh   # H 系列 8 个用例
+  C:/Program Files/Git/bin/bash.exe /c/AITOY/_tmp/gate/final-deploy-test/drive-ab.sh    # 旧/新对照 2 个用例
+  C:/Program Files/Git/bin/bash.exe /c/AITOY/_tmp/gate/final-deploy-test/drive-window.sh # W 系列 6 情形
+
+===== §G 边界与未覆盖（如实说明） =====
+  * 全部结论来自本机假 docker：compose 内容哈希、健康状态、up 失败、install 失败、挂载未同步都是注入出来的，不是真机测量。
+  * 真实 docker 的「配置未变化是否重建」行为由假 docker 复刻（FAKE_NO_RECREATE 分支），真机上仍以 --force-recreate 兜底，不做依赖。
+  * 未覆盖：真实宿主上的 apply 时长（预估 40–70 s）、真实健康探测的时序、容器内 import 探针在真机的表现（这些只能等窗口，由 _host_window_run.sh go + 部署后复核脚本覆盖）。
+  * 本轮未触碰生产；生产仍是「B9 核心两件已部署（2026-10-16 00:34:28 CST）+ 路由 R12-FINAL 96ddf454…」。
+
+注：本证据只引用本机演练目录与不可变荷载件的 sha；部署单/清单自身的 sha 不在此文件内。

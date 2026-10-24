@@ -1,0 +1,58 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。任务：**给云端的火山 TTS 补丁加"403 自动重试"**，把偶发的并发拒绝吞掉。
+
+## 已确诊（别重新论证）
+- 现象：容器日志里偶发 `[core.providers.tts.REDACTED]-ERROR-建立连接失败: server rejected WebSocket connection: HTTP 403`，紧接着 `启动TTS会话失败` → 那一段话没声音（用户听感："云端对话时好时坏"）
+- 同时刻用 `C:\AITOY\doll-voice\volc_tts.py` 直连同一把 Key/同一 resource 却成功 → **不是 Key 失效、不是大模型欠费**（DeepSeek 直连 HTTP 200 正常）
+- 判定：火山的 `REDACTED` 资源在**并发/瞬时限流**下会拒新连接（HTTP 403）。项目历史上已记录过"连开 session 瞬时限流"，当时的对策就是**退避重试**（`volc_tts.py` 里对合成失败做 2/5/10 秒退避）。
+
+## 要改的文件
+`C:\AITOY\xiaozhi-server\patches\REDACTED.py`（它挂载进容器，改完**重启容器**才生效）
+- 在**建立连接**那一步（`建立连接失败` 日志附近，就是 websockets.connect 的地方）加**重试**：
+  - 命中 `HTTP 403`（或任何 WebSocket handshake 失败）时，按 **0.6s / 1.5s / 3s** 退避重试，最多 **3 次**（连第一次共 4 次尝试）
+  - 每次重试打一行日志，形如 `[aitoy] 火山 TTS 握手被拒（403），0.6s 后重试（第 2/4 次）`
+  - 全部失败才按原来的方式报错（保留原有 ERROR 日志与失败路径）
+  - **成功时不要改变任何既有行为**（不改音色/语速/pitch/回声逻辑、不改 ws 复用）
+- 同样处理**启动会话**失败的路径（如果它与握手是两个地方）
+- 注意：这个补丁是 `:ro` bind-mount 进容器的 → 改完本机文件后 `docker restart xiaozhi-esp32-server`（**不要 `docker compose down -v`**），等 30~60 秒服务就绪
+
+## 验证（必须给原始输出）
+1. **改前的 403 计数**：`docker logs --since 60m xiaozhi-esp32-server 2>&1 | grep -c "HTTP 403"`
+2. 重启后跑**至少 3 套**（每套一次，串行）：例如
+   `powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/tools/loadtest/sweep_variants.ps1' -Variants zh -OnlyRoles elf -Clip boot.ogg`（换不同角色跑 3 次）
+   → 每次贴 `结果 PASS/FAIL` 与 `回复:` 前 60 字
+3. 再数一次 403（应显著减少；若仍有，贴出重试日志行证明重试在起作用）
+4. `docker logs` 里搜 `[aitoy]` 与 `重试`，贴出你新增的日志行原文（若有）
+5. **反向验证**：把重试次数临时改成 0（或在代码里制造必然失败）证明"不做重试时会失败、做了会成功"——如果做起来太麻烦可以跳过，但要在报告里说明
+
+## 汇报
+1. 改动（文件 + 改动行 + 改前/改后原文）
+2. 上面 5 项验证的原始输出
+3. 403 是否被重试吞掉（结论 + 数字）
+4. 若发现 403 不是"偶发"而是持续（例如每次都在第 N 次后必然 403），如实说明并给出你看到的规律
+
+## 硬约束
+- 只改 `xiaozhi-server\patches\REDACTED.py`（如需同一目录下的其它 patch 一起改，先说明理由）
+- **不要**改 `doll-voice\` 下的任何东西、不改 voices.json/音频/资源包/固件/菜单
+- 危险操作禁止：**不 `docker compose down -v`**（会删 MySQL 数据卷）、不 `erase-flash`、不碰 COM5（用户可能在真机测试，**跑 sweep 前先确认没有真机在会话**——sweep 只用设备模拟器，不占串口，安全）
+- 密钥不外发/不打印
+- 不编造数据
+
+assistant: I'll start by examining the patch file to understand its structure.
+
+assistant: Now let me check the container and the upstream provider to find the "启动TTS会话失败" path.
+
+assistant: 18 hits of HTTP 403 in the last 60 min. Let me read the upstream provider's connection/session code.
+
+assistant: Let me check the websockets version, exception classes, and `tts_timeout` (since retries must fit inside the outer timeout).
+
+assistant: The patch already overrides `_ensure_connection` — good. Let me check whether any other failure mode exists (`ConnectionClosed`) and verify the mount is live.
+
+assistant: Only one failure mode: the 403 handshake (6 events, 3 propagated lines each). The mount is live (md5 matches). Now let me look at the test tooling.
+
+assistant: I have everything I need. Now let me implement the retry in the patch file.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now the retry helper and the `_ensure_connection` change.
+
+assistant: Code is in place. Now restarting the container to load the patched provider.

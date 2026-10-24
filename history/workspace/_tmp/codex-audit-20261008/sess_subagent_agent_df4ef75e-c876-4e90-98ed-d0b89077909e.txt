@@ -1,0 +1,44 @@
+user: 你是只读勘察代理（Windows + Git Bash）。任务：**摸清 `C:\JoPark-AI-toy` 这个项目**——它是用户给"要做 App"的参考思路来源。**只读、不改任何文件。**
+
+## 要回答的问题（每条都要 文件:行 或原文引用）
+1. **它是什么**：项目定位、给谁用、解决什么问题（读 README / docs / 目录名判断）
+2. **目录结构**：顶层 2~3 层树（重要目录说明用途），是 git 仓库吗？大小、最后修改时间
+3. **有没有 App**：是移动端 App（Android/iOS/Flutter/RN/uni-app/小程序）？还是网页/后台？技术栈是什么（看 package.json / pubspec.yaml / build.gradle / requirements.txt 等）
+4. **App 的设计**（重点）：把它的**界面结构、页面清单、主要流程**整理出来（登录/产品列表/设备连接/对话记录/设置…）；如果有 UI 设计稿/截图/设计文档，指出路径并摘录要点
+5. **设备连接方案**（重点，用户特别关心）：它怎么连设备？蓝牙 BLE？二维码？WiFi 配网？端口绑定？把关键实现（文件:行 + 关键代码/协议）摘出来
+6. **对话记录与个性化**：它有没有"对话历史云端存储 / 超限自动压缩 / 让产品更懂用户"这类机制？怎么设计的？
+7. **后端/云**：它连的是什么服务（自建？小智官方？），接口怎么调（列出关键 API 路径与鉴权方式）
+8. **可直接借鉴的**：列出 5~10 条"值得抄/值得改"的具体做法（编号，每条一句话 + 出处）
+
+## 汇报格式（**控制在 200 行以内**，结构化、别整篇贴文件）
+- 一节"一句话结论"
+- 上面 8 个问题逐条作答（用短句 + 文件:行）
+- 最后一节"给我们的 App 的直接启发"（编号列表）
+
+## 硬约束
+- **只读**：不改文件、不装依赖、不联网、不跑构建
+- 不编造：没有的东西就写"没有"；路径不存在就说明你搜了哪些位置
+
+assistant: I'll start by checking whether the target directory exists and getting its basic structure.
+
+assistant: Found it. Let me read the key documents and explore the main folder.
+
+assistant: This is an ESP32 AI plush toy. Let me dig into the README, cloud app, and look for any App/frontend.
+
+assistant: No mobile app so far — firmware + cloud only. Let me check the big design docs for any App/parent-side design, and read the device-connection code.
+
+assistant: Found the App section in 任务一 §3.6. Let me read the key design sections.
+
+assistant: Now let me verify whether any actual App code exists, and dig into device connection + memory implementation.
+
+assistant: Confirmed: zero App source files. Now the device connection + memory details.
+
+assistant: Now the memory pipeline and parent REST API.
+
+assistant: Let me read the memory extraction prompt, compression logic, and enumerate all cloud API routes.
+
+assistant: Now the protocol frames, BluFi device naming, and any UI/screenshot assets.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me check the session context management, server-side auth, and directory stats.

@@ -1,0 +1,23 @@
+AITOY 云端对话测试 2026-10-13 12:09:32
+目标      : ws://8.138.210.26:8000/xiaozhi/v1/
+设备      : 10 路，轮数/时长: turns=3 duration=1800.0s，总墙钟 1819.2s
+成功/失败 : 7 / 3
+
+zh-01-bear_r08         OK     hello=4251 ms turns=97  tts=1720691  
+zh-02-santa_r05        FAIL   hello=4105 ms turns=80  tts=1811455  [no_tts_audio] turn 72(talk)：没有收到 TTS 音频（已重试一次）
+zh-03-gnome_r10        FAIL   hello=4251 ms turns=111 tts=1360537  [no_tts_audio] turn 95(talk)：没有收到 TTS 音频（已重试一次）
+zh-04-skeleton_r31     OK     hello=4178 ms turns=103 tts=1795423  
+en-05-elf_r06          OK     hello=4246 ms turns=107 tts=1392914  
+en-06-snowman_r15      FAIL   hello=4254 ms turns=118 tts=977925   [no_tts_audio] turn 10(talk)：没有收到 TTS 音频（已重试一次）
+en-07-tree_r09         OK     hello=4245 ms turns=83  tts=1955808  
+es-08-pumpkin_r23      OK     hello=4229 ms turns=92  tts=2135593  
+es-09-reindeer_r07     OK     hello=4218 ms turns=109 tts=1752470  
+es-10-duck             OK     hello=4152 ms turns=155 tts=857321   
+
+首音延迟 talk   : n=1052  P50=1743.0ms  P95=3335.8ms  max=5614ms
+首音延迟 talk*  : n=1052  P50=1743.0ms  P95=3335.8ms  max=5614ms
+  * 从本路音频发送结束算起；服务端 VAD 提前收尾时该值可为负/≈0，不能单独当容量指标
+服务端响应 talk : n=1052  P50=896.0ms  P95=2071.0ms  max=2711ms  （收到 STT 结果 → 第一帧 TTS，恒正，用于 1/3/10 路对比）
+端到端 talk    : n=1052  P50=1786.5ms  P95=3372.2ms  max=5658ms  （我方最后一帧音频 → 第一帧 TTS，含服务端 VAD 判定，最有现场意义）
+early_tts 次数  : 0  （服务端在我方发完音频前就已作答的回合数）
+错误分类        : {'no_tts_audio': 3}

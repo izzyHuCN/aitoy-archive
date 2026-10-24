@@ -1,0 +1,318 @@
+离线随机点播证据（任务单第 ④ 项）
+=====================================
+生成日期：2026-10-14（Asia/Shanghai）
+范围：C:\AITOY\_tmp\takeover-20261013\music-candidate
+被测模块：patches/aitoy_music_route.py  sha256=b82a327868d5ae1af399dad1ff7b69cf51307db0ad85d47ffc3d317c88b93da6
+自测脚本：selftest_music.py              sha256=73035d5a89cbdc3f55cf0b36033119dc308e56638e66b9ab3d0d8081882093d1
+PREV 基线：patches/aitoy_music_route.py.PREV  sha256=ee8db2c6f80e8bb404498a38104c549cb11f13c334492eeec0624d2adbdbafb5
+统一 diff：music_route_v3.diff            sha256=357f70934c88dc3c9c881e8db25c802f6fa8d25c5fc2a4067905d064b7430b42
+README：README_MUSIC.md                   sha256=16cc73017cdb8263142d573d29875c551b2af954ca03925d9a7dcb39bd70476d
+设计：RANDOM_SELECTION_DESIGN.md          sha256=49d341df6f316354b17af8e9a7cea94f48982235432760168bae634817e81de2
+
+【断言：本证据全部离线，无真实 API 调用】
+------------------------------------------------------------
+* 本轮所有测试都在本机离线跑，**没有访问 api.jamendo.com 或任何网络地址**：
+  - 所有 HTTP 出口要么被 `_stub_packages()` 里装的假模块截断，要么被
+    `selftest_music.py` 的 `patch_io()` 替换成 `FakeServer`（内存里按 offset 返回合成曲目）；
+  - 测试进程里**没有任何 socket 客户端**：导出被测模块所需的第三方模块（requests / aiohttp /
+    websockets …）全部由 stub 顶替，真身从未被 import；
+  - 音频"下载"由 `patch_io()` 里的假下载器把包内合成 wav 拷到目标路径，
+    转码由 `FakeProc` 顶替（读 cmd 末参数、写 `fixtures/tone_b_24k_mono.wav`），**未启动真 ffmpeg**。
+* 没有读取、打印或写入任何真实凭据：测试用的 client_id 固定字符串
+  `selftest-client-id-not-a-real-key`；私有凭据文件全程未打开。
+* 真实 API 的证据只有 `evidence/jamendo-api-verify-20261014.txt`（第一轮）与
+  `evidence/jamendo-calibration-round2-20261014.txt` / `jamendo-calibration-round3-20261014.txt`，
+  均为**之前**由用户执行的真实调用留下的脱敏记录，本轮**没有新增任何真实调用**。
+* 台账：`data/aitoy_music_ledger.jsonl` 仍是 0 字节（测试写的是 `_selftest_tmp/` 下的副本）；
+  `evidence/sample-ledger-selftest.jsonl`（4 行）是自测产出样例，每次重跑都会重新生成。
+
+1. 测试命令（可复跑）
+------------------------------------------------------------
+前置：本机 Python 3.12，工作目录 = 包根。
+
+  cd C:\AITOY\_tmp\takeover-20261013\music-candidate
+  $env:PYTHONUTF8="1"; $env:PYTHONIOENCODING="utf-8"
+  python -u selftest_music.py                    # 普通跑法：只打 PASS/FAIL 与总数
+  $env:AITOY_SELFTEST_SHOW_VALUES="1"; python -u selftest_music.py   # 证据跑法：把观测值也打出来
+
+本轮实际命令（等价，外层用 Node 包一层，便于把 UTF-8 输出落到 `_run_values.txt` /
+`_run_plain.txt`，避开 PowerShell 重定向默认写 UTF-16 的坑）：
+  spawn(python, ["-u","selftest_music.py"], env={PYTHONUTF8:1, PYTHONIOENCODING:utf-8, AITOY_SELFTEST_SHOW_VALUES:1})
+  spawn(python, ["-u","selftest_music.py"], env={PYTHONUTF8:1, PYTHONIOENCODING:utf-8, AITOY_SELFTEST_SHOW_VALUES:0})
+
+自测用的关键环境（每次 reset 后由用例显式设置，避免跨组泄漏）：
+  AITOY_MUSIC_MIN_INTERVAL=0（离线时钟不前进，钉死限流窗口）
+  AITOY_MUSIC_PAGE_LIMIT / AITOY_MUSIC_MAX_PROBE / AITOY_MUSIC_RECENT_AVOID / AITOY_MUSIC_RANDOM_SEED 按用例注入
+
+2. 结果
+------------------------------------------------------------
+| 跑法 | 输出 | 结论 |
+| --- | --- | --- |
+| 普通（无观测值）   | `SELFTEST PASS 263/263`，FAIL 0 | PASS |
+| 证据（带观测值）   | `SELFTEST PASS 263/263`，FAIL 0 | PASS |
+| 再跑一次（确定性） | 两次一致（同一种子 ⇒ 同一次抽样） | PASS |
+
+失败数：**0**。崩溃：无（进程 exit code = 0）。
+
+3. 分组统计（共 263 项）
+------------------------------------------------------------
+| 分组 | 数量 |
+| --- | --- |
+| A 开关与授权 | 9 |
+| B client_id | 6 |
+| C 句式解析 | 35 |
+| D 拉取与缓存 | 30 |
+| E 播放全链路 | 32 |
+| E2 转码参数与 30s 硬上限 | 9 |
+| F 打断与换歌 | 20 |
+| F2 停止 | 10 |
+| G 失败语义 | 19 |
+| H reply_limit 与清理 | 7 |
+| P1 随机 offset 抽样（非首页、非首项） | 17 |
+| P2 有界 offset 探测（折半 -> 0） | 16 |
+| P3 换一首避开最近曲目 | 14 |
+| P59/P60 限流窗口与等待预算 | 7 |
+| P4 回合有效性与停止取消 | 12 |
+| P61/P62 回合失效：探针返回后即作废 | 20 |
+
+其中 P 组（本轮新增，随机点播）共 86 项：P1 随机抽样 17 项、P2 有界探测 16 项、
+P3 换曲去重 14 项、P59/P60 限流窗口 7 项、P4 回合有效性/停止 12 项、P61/P62 回合失效与
+缓存直链 20 项。原有用例（A 开关授权 / B client_id / C 句式 / D 报文与缓存 / E 播放全链路与
+30s 硬上限 / F 打断换歌停止 / G 失败语义 / H reply_limit 与清理）**全部保留**，其中 C/D/E/F/G 组
+按新语义扩充（曲风维度、force_fresh、随机选曲、未知类别），见第 4、5 节。
+
+4. 十项必须用例 → 断言位置与实测结果（任务书 A–D 的验收面）
+------------------------------------------------------------
+== ① 三句解析：曲风与情绪分别落位 ==
+  C8  `parse_request("我想要一首愤怒的音乐")`  → angry_is_mood   [{'kind': 'play', 'mood': '愤怒', 'genre': None, 'unknown': []}]
+  C8b 愤怒不得落成曲风（genre 必须 None）        → angry_has_no_genre   [{'kind': 'play', 'mood': '愤怒', 'genre': None, 'unknown': []}]
+  C8c 愤怒不得等同摇滚                          → angry_not_rock   [{'kind': 'play', 'mood': '愤怒', 'genre': None, 'unknown': []}]
+  C8d 「愤怒」带 `approximate: True`（近似映射标记，非官方分类）
+  C8e 「愤怒」的实测非空近似标签 = `aggressive`
+  C9  `parse_request("我想要一首放克风格的音乐")` → funk_is_genre   [{'kind': 'play', 'mood': None, 'genre': '放克', 'unknown': []}]
+  C9b 放克是曲风、不是情绪（mood 必须 None）     → funk_no_mood   [{'kind': 'play', 'mood': None, 'genre': '放克', 'unknown': []}]
+  C10 `parse_request("我想要一首轻快的放克风格的音乐")` → combo_mood   [{'kind': 'play', 'mood': '轻快', 'genre': '放克', 'unknown': []}]
+  C10b/C10c 情绪与曲风各自落位、unknown 为空     → combo_no_unknown   [{'kind': 'play', 'mood': '轻快', 'genre': '放克', 'unknown': []}]
+
+== ② 未知类别 → 0 次 fetch + 明确短说明 ==
+  C15 `parse_request("放一首蒸汽波音乐")` → unknown_genre_flagged   [{'kind': 'play', 'mood': None, 'genre': None, 'unknown': ['genre']}]
+  C16 `parse_request("我想要一首忧伤一点的音乐")`（表外情绪）→ unknown_mood_flagged   [{'kind': 'play', 'mood': None, 'genre': None, 'unknown': ['mood']}]
+  C17 两个维度都表外 → unknown_both_flagged   [{'kind': 'play', 'mood': None, 'genre': None, 'unknown': ['mood', 'genre']}]
+  C18 已知词不得被误标 unknown → PASS
+  G8  未知曲风被本模块接住（route 返回 True）→ PASS
+  G9  **未知曲风：fetch 次数 = 0**（不发 HTTP）→ PASS
+  G10 未知曲风话术 → unknown_text   [['这个曲风我这儿暂时还没有。']]
+  G11 **未知情绪：fetch 次数 = 0** → PASS
+  G12 未知情绪话术 → unknown_mood_text   [['这个心情的曲子我这儿暂时还没有。']]
+
+== ③ 随机 offset 能选到「非首页、非首项」 ==
+  P1  探测结果 = reason_ok   [ok]
+  P2  首个 offset ≠ 0（不是首页）        → offset = random_offset_not_zero   [24]
+  P3  该 offset 页 = sampled_page_beyond_first_page   [(24, 24, ['1000240', '1000241', '1000242', '1000243', '1000244', '1000245',  …
+  P4  选中曲目 ≠ 该页第一首（**不是 tracks[0]**）→ not_first_item_of_page   [('1000253', ['1000240', '1000241', '1000242', '1000243', '100024 …
+  P5  选中曲目确实来自预期页              → picked_from_expected_page   [('1000253', ['1000240', '1000241', '1000242', '1000243', '100 …
+  P6  恰好 1 次 GET                      → one_get_request   [1]
+  P7  只探测 1 段                        → PASS
+  P8  该段原始条数 = 该页条数 20          → PASS
+  P9  同种子可复现（seed 相同 ⇒ 同一首）  → seeded_reproducible   [('1000253', '1000253')]
+  P10 换种子会移动（seed=5）              → different_seed_may_move   [('1000398', 39)]
+
+== ④ 空页 → 折半 → offset=0，且 HTTP ≤ MAX_PROBE ==
+  P17 折半序列 = empty_page_halving_sequence   [([12, 6, 0], [12, 6, 0])]（与模块 `offset_sequence()` 同源推导）
+  P18 回落次数 = 预算 3           → attempts_equals_zero_fallback   [3]
+  P19 HTTP = (get_requests, 服务端计数) = http_within_max_probe   [(3, 3)]，≤ max_probe()
+  P20 三段 offset 全部记账        → three_offsets_recorded   [3]
+  P21 池子为空时的 reason         → empty_pool_reason   [no_result]
+  P22 越界折半 ([24,12,0])        → out_of_range_halving   [([(24, 0), (12, 0), (0, 4)], [24, 12, 0])]
+  P23 最后一次强制 offset=0 且真有货 → fallback_offset0_has_results   [[(24, 0), (12, 0), (0, 4)]]
+  P24 回落成功仍能选到曲目        → fallback_picks_track   [{'id': '9000002', 'name': 'Fixture Tone B', 'artist': 'AITOY Fixtu …
+  P25 抽样元数据                  → get_requests_capped   [{'tags': ['happy'], 'page_limit': 20, 'budget': 3, 'offsets': [24, 12, 0], 'get_requests': 3, 'distinct_off …
+  P26 服务端 HTTP 计数 = http_calls_capped   [3]，硬上限 5
+  P27 `AITOY_MUSIC_MAX_PROBE=1` 被尊重 → 预算 = max_probe_env_honored   [1]
+  P28 预算 1 时只有 1 个 offset   → budget_one_single_offset   [([24], [24])]
+  P29 预算 1 时恰好 1 次请求       → budget_one_single_request   [(1, 1)]
+  P30 预算 1 且首页为空 ⇒ 如实说明（不越预算回放）→ budget_one_no_fallback_play   [no_result]
+  P31 预算硬上限 = 5              → max_probe_hard_cap_5   [5]
+  P32 预算默认值 = 3              → max_probe_default_3   [3]
+
+== ⑤ 换一首避开最近曲目 ==
+  P33 台账读出的最近 id 序列 = recent_ids_from_ledger   [['8800001', '8800000']]
+  P34 换一首选中 = avoids_recent   [({'id': '8800003', 'name': 'Fixture 8800003', 'artist': 'AITOY  …（依次避开 8800000/8800001）
+  P35 被剔除条数 = excluded_count_reported   [2]
+  P36 全被剔除时 reason = all_recent_reason   [all_recent]（不重复放同一首）
+  P37 全被剔除时 track=None 且如实给出抽样范围 → PASS
+  P38 excluded_recent 如实记账 = all_recent_excluded_reported   [4]
+  P39 默认避开数 = recent_avoid_default_5   [5]（AITOY_MUSIC_RECENT_AVOID）
+  P40 env 覆盖 = recent_avoid_env   [2]
+  P41 台账读取也按 env 收窄 = recent_ids_limited_by_env   [['8800003', '8800002']]
+  P42 硬上限 = recent_avoid_hard_cap_20   [20]（0–20）
+  P43 换一首两次选到不同 id = next_online_reselect   [['7000009', '7000007']]
+  P44 换一首不得重复上一首   → next_not_same_track   [['7000009', '7000007']]
+  P45 换一首真的又发了请求（服务端计数）→ next_made_new_request   [4]
+  P46 台账两行都 delivered=True → PASS
+
+== ⑥ 过滤后无合法候选 ⇒ 如实说明且不发第二次请求 ==
+  G3  话术 = no_playable_text   [['好呀，给你放一首轻快的音乐。', '找到的曲子这会儿都放不了，换一首试试吧。']]
+  G4  HTTP 次数 = no_playable_within_probe_budget   [3]，1 ≤ n ≤ max_probe()（在预算内，不额外重试）
+  G5  无合法候选 ⇒ 0 次下载 → PASS
+  G6  组合查询 0 结果 ⇒ 如实说明 = combo_empty_text   [['好呀，给你放一首轻快的放克风格的音乐。', '这首一时找不到，等会儿再试吧。']]
+  G7  组合为空**不降级**（不回落到只按情绪/只按曲风，也不放本地备曲）→ PASS
+  G8a 只有「剥掉 audio 的缓存页」时仍在预算内（不无限重试）→ stale_cache_bounded   [1]
+  G8b 同上场景必须「如实说明**或**正常交付」→ stale_cache_reason_honest_or_delivered   [(['好呀，给你放一首轻快的音乐。'], ['ACTION', 'TEXT', 'FILE',  …
+
+== ⑦ 旧回合结果被丢弃（回合失效） ==
+  P47 下载确实开始了（构造真并发）→ PASS
+  P48 回合失效后不投递 FILE，只有引导语 → stale_turn_no_file_delivered   [[<ContentType.ACTION: 'ACTION'>, <ContentType.TEXT: 'TEXT'>]]
+  P49 `sentence_id` 未被旧回合覆盖 = stale_turn_no_new_sid   [another-turn]
+  P50 不把旧结果/失败话术回给 LLM = stale_turn_no_fail_text   [['好呀，给你放一首轻快的音乐。']]
+  P51 失效回合不留 track_id → PASS
+  P61a–P61f 「探针返回后才失效」：不下载 / 不投递 / 不覆盖 sid / 不写台账 → 全 PASS（P61e sid=stale_no_sid_overwrite   [spoken-over]）
+  P62a–P62i 「转码中途失效」：下载已发生、任务仍活、停止被接住、任务被取消、无 FILE、无残留 mp3、台账 delivered=False → 全 PASS
+
+== ⑧ 停止取消待播放结果 ==
+  P52 待播期间下载已开始（说明确实有"待播放结果"）→ PASS
+  P53 「停止播放」在待播期被模块接住 → PASS
+  P54 停止后不再投递 FILE → stop_canceled_pending_file   [[<ContentType.ACTION: 'ACTION'>, <ContentType.TEXT: 'TEXT'>, <ContentType.ACTION: 'ACTION'>]]
+  P55 stop_counter 挡住回放 = stop_counter_blocks_replay   [1]
+  P56 停止后没有残留 *.mp3 → PASS
+  P57 停止话术只出现一次 = stop_text_once   [['好的，已经停了。']]
+  P58 停止路径不写"已投递"台账 → PASS
+
+== ⑨ 音频直链不被缓存 ==
+  D17 新取页里**有** audio 直链（fresh 页才给候选）→ PASS
+  D18 缓存页里**没有** audio 字段 → cached_page_has_no_audio   [{'id': '9000001', 'name': 'Fixture Tone A', 'artist': 'AITOY F …
+  D19 缓存 payload 里不含 `/audio/` 直链（正则扫全量 JSON）→ PASS
+  P11 同一类别连点两次 ⇒ 服务端收到 2 次 GET（第二次不吃缓存）= repeat_query_refetches   [(2, 'ok', 'ok')]
+  P12 第二次仍然 ok 且有曲目（缓存页不会被当成 0 候选）= repeat_probe_ok   [('ok', [{'offset': 8, 'raw_count': 20, 'filtered':  …
+  P13 缓存页全部无 audio 字段 → PASS
+  P13b 缓存 dump 里搜不到 `example.invalid/audio`（即没有任何直链残留）→ PASS
+  P14 两次播放的 offset 与 id 都是**新取**的 → second_play_is_fresh_fetch   [(8, 8, '1000098', '1000098')]
+  P63  forced_fresh 下普通读缓存永远不交付 stale audio = (cached, fresh, n) = forced_fresh_never_serves_stale_audio   [(False, True, 4)]
+  P63b 普通读缓存仍如实标 stale=True = plain_read_reports_stale   [(True, True)]
+  P64  即便缓存里塞了过期元数据页，完整播放仍走新 GET 且只投递 1 个 FILE → PASS
+
+== ⑩ tags= AND 组合查询的参数序列化 ==
+  D8  单情绪查询报文 = tags_from_mood   [{'client_id': 'selftest-client-id-not-a-real-key', 'format': 'json', 'limit': '20', 'offset': '0', 'tags': 'happy', 'include': 'licenses+musicinfo', 'au …
+  C10 组合解析（轻快 + 放克）→ combo_mood   [{'kind': 'play', 'mood': '轻快', 'genre': '放克', 'unknown': []}]
+  组合查询报文（selftest 里对 `build_query("轻快", cid, genre="放克")` 的断言；
+  与 `_smoke_prev.py` 的 NEW 侧一致）：
+    tags='funk,happy'  ← **逗号连接 = tags= 的 AND 交集语义**（不是 fuzzytags= 的 OR）
+    limit='20' / offset='0' / include='licenses+musicinfo' / audioformat='mp31' / order='popularity_total'
+  D7  limit 默认值 = 20（旧实现是 10）
+  D23/D24/D25 分页线索（`next`）与 offset 传参 → PASS
+  D13/D14 `AITOY_MUSIC_STRICT_DOWNLOAD` 语义保持 → PASS
+  D15/D16 许可允许表（LICENSE_ALLOW）语义保持 → PASS
+
+5. P 组逐项观测值（本轮新增 86 项）
+------------------------------------------------------------
+说明：方括号里是断言实际看到的观测值（`AITOY_SELFTEST_SHOW_VALUES=1` 跑法打出）；
+长数组/长字典为可读性截断（截断处标 …）。
+
+### 5.1 随机抽样与 offset 探测（P1/P2 组，33 项）
+
+| check | 观测值 |
+| --- | --- |
+| P1 | `reason_ok   [ok]` |
+| P2 | `random_offset_not_zero   [24]` |
+| P3 | `sampled_page_beyond_first_page   [(24, 24, ['1000240', '1000241', '1000242', '1000243', '1000244', '1000245', '1000246', …` |
+| P4 | `not_first_item_of_page   [('1000253', ['1000240', '1000241', '1000242', '1000243', '1000244', '1000245', '1000246', '100 …` |
+| P5 | `picked_from_expected_page   [('1000253', ['1000240', '1000241', '1000242', '1000243', '1000244', '1000245', '1000246', ' …` |
+| P6 | `one_get_request   [1]` |
+| P7 | `segment_single_offset   [[{'offset': 24, 'raw_count': 20, 'filtered': 20, 'cached': False, 'fresh': True, 'next': '44',  …` |
+| P8 | `single_page_raw_count   [(20, 20)]` |
+| P9 | `seeded_reproducible   [('1000253', '1000253')]` |
+| P10 | `different_seed_may_move   [('1000398', 39)]` |
+| P11 | `repeat_query_refetches   [(2, 'ok', 'ok')]` |
+| P12 | `repeat_probe_ok   [('ok', [{'offset': 8, 'raw_count': 20, 'filtered': 20, 'cached': False, 'fresh': True, 'next': '28',  …` |
+| P13 | `cached_page_has_no_audio   [[{'tracks': [{'id': '1000080', 'name': 'MP 1000080', 'artist': 'AITOY Fixture', 'shareurl':  …` |
+| P13b | `no_audio_link_in_cache_dump   [[{'tracks': [{'id': '1000080', 'name': 'MP 1000080', 'artist': 'AITOY Fixture', 'shareurl …` |
+| P14 | `second_play_is_fresh_fetch   [(8, 8, '1000098', '1000098')]` |
+| P15 | `fresh_page_filtered_nonzero   [{'offset': 8, 'raw_count': 20, 'filtered': 20, 'cached': False, 'fresh': True, 'next': '2 …` |
+| P16 | `first_play_still_ok   [ok]` |
+| P17 | `empty_page_halving_sequence   [([12, 6, 0], [12, 6, 0])]` |
+| P18 | `attempts_equals_zero_fallback   [3]` |
+| P19 | `http_within_max_probe   [(3, 3)]` |
+| P20 | `three_offsets_recorded   [3]` |
+| P21 | `empty_pool_reason   [no_result]` |
+| P22 | `out_of_range_halving   [([(24, 0), (12, 0), (0, 4)], [24, 12, 0])]` |
+| P23 | `fallback_offset0_has_results   [[(24, 0), (12, 0), (0, 4)]]` |
+| P24 | `fallback_picks_track   [{'id': '9000002', 'name': 'Fixture Tone B', 'artist': 'AITOY Fixture', 'audio': 'https://example …` |
+| P25 | `get_requests_capped   [{'tags': ['happy'], 'page_limit': 20, 'budget': 3, 'offsets': [24, 12, 0], 'get_requests': 3, 'di …` |
+| P26 | `http_calls_capped   [3]` |
+| P27 | `max_probe_env_honored   [1]` |
+| P28 | `budget_one_single_offset   [([24], [24])]` |
+| P29 | `budget_one_single_request   [(1, 1)]` |
+| P30 | `budget_one_no_fallback_play   [no_result]` |
+| P31 | `max_probe_hard_cap_5   [5]` |
+| P32 | `max_probe_default_3   [3]` |
+
+### 5.2 换曲去重（P3 组，14 项）
+
+| check | 观测值 |
+| --- | --- |
+| P33 | `recent_ids_from_ledger   [['8800001', '8800000']]` |
+| P34 | `avoids_recent   [({'id': '8800003', 'name': 'Fixture 8800003', 'artist': 'AITOY Fixture', 'audio': 'https://example.inva …` |
+| P35 | `excluded_count_reported   [2]` |
+| P36 | `all_recent_reason   [all_recent]` |
+| P37 | `all_recent_no_track   [{'track': None, 'allowed_tags': ['happy'], 'value_tags': [], 'reason': 'all_recent', 'raw_count': …` |
+| P38 | `all_recent_excluded_reported   [4]` |
+| P39 | `recent_avoid_default_5   [5]` |
+| P40 | `recent_avoid_env   [2]` |
+| P41 | `recent_ids_limited_by_env   [['8800003', '8800002']]` |
+| P42 | `recent_avoid_hard_cap_20   [20]` |
+| P43 | `next_online_reselect   [['7000009', '7000007']]` |
+| P44 | `next_not_same_track   [['7000009', '7000007']]` |
+| P45 | `next_made_new_request   [4]` |
+| P46 | `ledger_two_delivered   [[{'agent': 'ag_rabbit_r26_zh', 'artist': 'AITOY Fixture', 'audiodownload_allowed': True, 'delive …` |
+
+### 5.3 回合有效性 / 停止取消（P4、P61/P62 组，32 项 + 限流 7 项）
+
+| check | 观测值 |
+| --- | --- |
+| P59a | `throttle_window_armed   [{'selfte|happy': 1791912992.9230397}]` |
+| P59b | `waited_then_delivered   [('ok', [{'offset': 3, 'raw_count': 1, 'filtered': 0, 'cached': False, 'fresh': True, 'next': No …` |
+| P59c | `real_requests_counted   [({'tags': ['happy'], 'page_limit': 20, 'budget': 3, 'offsets': [3, 3, 1, 1], 'get_requests': 2, …` |
+| P59d | `wait_budget_used   [3]` |
+| P60a | `skipped_without_wait   [ok]` |
+| P60b | `reported_requests_are_real   [(2, 3)]` |
+| P60c | `offsets_recorded   [{'tags': ['happy'], 'page_limit': 20, 'budget': 3, 'offsets': [3, 1], 'get_requests': 2, 'distinct_o …` |
+| P47 | `download_started   [[('json', 'https://api.jamendo.com/v3.0/tracks/', {'client_id': 'selftest-client-id-not-a-real-key', …` |
+| P48 | `stale_turn_no_file_delivered   [[<ContentType.ACTION: 'ACTION'>, <ContentType.TEXT: 'TEXT'>]]` |
+| P49 | `stale_turn_no_new_sid   [another-turn]` |
+| P50 | `stale_turn_no_fail_text   [['好呀，给你放一首轻快的音乐。']]` |
+| P51 | `stale_turn_no_track_id` |
+| P52 | `pending_download_started   [[('json', 'https://api.jamendo.com/v3.0/tracks/', {'client_id': 'selftest-client-id-not-a-re …` |
+| P53 | `stop_claimed_while_pending` |
+| P54 | `stop_canceled_pending_file   [[<ContentType.ACTION: 'ACTION'>, <ContentType.TEXT: 'TEXT'>, <ContentType.ACTION: 'ACTION' …` |
+| P55 | `stop_counter_blocks_replay   [1]` |
+| P56 | `stop_left_no_mp3` |
+| P57 | `stop_text_once   [['好的，已经停了。']]` |
+| P58 | `stop_no_ledger_delivery` |
+| P61a | `claimed` |
+| P61b | `probe_in_flight   [['probe_entered']]` |
+| P61c | `stale_no_download   [[('json', 'https://api.jamendo.com/v3.0/tracks/', {'client_id': 'selftest-client-id-not-a-real-key' …` |
+| P61d | `stale_no_file   [[<ContentType.ACTION: 'ACTION'>, <ContentType.TEXT: 'TEXT'>]]` |
+| P61e | `stale_no_sid_overwrite   [spoken-over]` |
+| P61f | `stale_no_ledger` |
+| P62a | `claimed` |
+| P62b | `transcode_started   [[('json', 'https://api.jamendo.com/v3.0/tracks/', {'client_id': 'selftest-client-id-not-a-real-key' …` |
+| P62c | `download_happened   [[('json', 'https://api.jamendo.com/v3.0/tracks/', {'client_id': 'selftest-client-id-not-a-real-key' …` |
+| P62d | `still_active   [<Task pending name='Task-24' coro=<_play_after_intro() running at C:\AITOY\_tmp\takeover-20261013\music- …` |
+| P62e | `stop_claimed` |
+| P62f | `task_canceled   [<Task cancelled name='Task-24' coro=<_play_after_intro() done, defined at C:\AITOY\_tmp\takeover-202610 …` |
+| P62g | `no_file_delivered   [[<ContentType.ACTION: 'ACTION'>, <ContentType.TEXT: 'TEXT'>, <ContentType.ACTION: 'ACTION'>]]` |
+| P62h | `no_mp3_left` |
+| P62i | `ledger_not_delivered` |
+| P63 | `forced_fresh_never_serves_stale_audio   [(False, True, 4)]` |
+| P63b | `plain_read_reports_stale   [(True, True)]` |
+| P64 | `stale_cache_still_plays   [['C:\\AITOY\\_tmp\\takeover-20261013\\music-candidate\\_selftest_tmp\\tts-out\\aitoy_music\\c …` |
+| P64b | `stale_cache_needed_fresh_get   [4]` |
+| P64c | `stale_cache_no_second_file   [['C:\\AITOY\\_tmp\\takeover-20261013\\music-candidate\\_selftest_tmp\\tts-out\\aitoy_music …` |
+
+6. 未覆盖 / 未验收（与本证据边界有关，不得当已验收）
+------------------------------------------------------------
+* 真机（ESP32 + 容器）出声、≤30 秒收住、聆听态恢复：**未跑**，本证据不涉及真机。
+* 容器内真 ffmpeg 转码：**未跑**（离线用 FakeProc）。
+* 真实 Jamendo 的 `headers.next` / 限流 / 配额行为：**未观测**（离线用 FakeServer 的 next 与限流分支）。
+* 情绪/曲风映射中模块标 `verified: False` 的项：**未校准**（不等于不可用，见 RANDOM_SELECTION_DESIGN.md §8）。
+* 抽样覆盖宽度（冷启动 `observed_ceiling`）与「不是全库均匀随机」：见 README §10.2 的口径说明。

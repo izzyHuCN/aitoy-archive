@@ -1,0 +1,99 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + PowerShell 5.1）。任务：**复核 30 个新 SKU 角色的"云端对话"是否真的到位**（用户测试时感觉"有一部分角色的云端对话没有做好"）。用设备模拟器逐套实测，不要只看数据库。
+
+## 背景
+- 135 个云端智能体（`ag_<角色>_<语言>`）已建好；此前的 90 槽 sweep 是 90/90 PASS，但用户体感"有些没做好"，所以要**逐套看回复内容是否与本角色匹配**（不只是"有回复"）
+- 工具：`C:\AITOY\tools\loadtest\sweep_variants.ps1`（设备模拟器，不占串口；**必须串行**；用本机 Docker 不加 `-Server`）
+- 30 个新角色 slug：`santa_r05 santa_r27 santa_r30 elf_r06 elf_r12 reindeer_r07 bear_r08 tree_r09 tree_r21 snowman_r15 snowman_r22 snowman_r28 beard_r17 beard_r19 beard_r20 beard_r29 hat_r29 pumpkin_r23 skeleton_r24 cookie_r25 rabbit_r26 gnome_r10 gnome_r11 gnome_r13 gnome_r16 gnome_r19 gnome_r20 mouse_r18 kangaroo_r18 elf_elder_r14`
+
+## 你要做的
+1. **zh 全量 30 套**逐套跑（串行），每套判定：
+   - 脚本 `PASS`、回复非空、音频字节 > 0、音色一致（这三项此前已过，仍要记录）
+   - **重点新增：回复内容是否对得上这个角色/这一款** ——
+     - 是否**自称**为该角色（例如 `gnome_r10` 应像"守门的小地精"、`mouse_r18` 像小鼠、`elf_elder_r14` 像老精灵）
+     - 对**复用型 SKU**：是否体现**本款特征**（如 `santa_r05` 像"六只立式摆件"、`tree_r21` 提"带腿"、`beard_r20` 提"黄光"、`santa_r30` 提"电动扭动/摆头"）——**人设模板里【本款说明】那一行就是判据**
+     - 有没有**串味**迹象（回复像别的角色，例如 gnome 回复得像 beard / 老鼠回复得像鸭子——那些是它们的**占位基线**，若还像占位就说明智能体没更新到新音色/新人设）
+   - 对每套记：`角色 | PASS | 前 40 字 | 是否自称本角色(是/否/不确定) | 是否体现本款特征(是/否/N.A.) | 备注`
+2. **en/es 抽查**：每语抽 6 套（覆盖 gnome/mouse/kangaroo/elf_elder + 2 个复用型），同样判定
+3. 任何一套"回复为空/答非所问/像别的角色" → **单独重跑一次**确认是否偶发；仍异常则贴原始证据（sweep 输出 + `docker logs --since 5m` 相关行 + 该 agent 的 `system_prompt` 前 200 字）并给根因判断
+4. 结束后：设备绑定**还原成跑前的原值**（sweep 会临时改 `ai_device.agent_id`）；CSV 用独立文件名（`christmas-assets\cloud-persona-audit-<lang>.csv`）
+5. 统计 `docker logs --since 90m xiaozhi-esp32-server 2>&1 | grep -c "HTTP 403"`
+
+## 汇报
+1. **zh 30 行表**（含"是否自称本角色""是否体现本款特征"两列）
+2. en/es 抽查表（各 6 行）
+3. 异常槽位的原始证据与根因（若有）
+4. 403 计数
+5. 一句话结论：哪几套"云端对话没做好"（列名 + 具体症状）；如果全都正常，也明确说"30/30 内容与角色相符"
+
+## 硬约束
+- **只读运行**：不改任何脚本/配置/音频/资源包/固件/菜单/DB（绑定切换用脚本自带参数并还原）
+- **不烧录、不碰 COM5**（另一代理正在烧板子）、不 `docker restart`、不 `docker compose down -v`
+- 跑测期间不额外发火山合成请求
+- 不编造数据
+
+assistant: I'll start by exploring the codebase to understand the sweep tooling, the persona templates, and the current state of the cloud agents before planning.
+
+assistant: No Agent tool is available in this session, so I'll explore directly with read-only tools.
+
+assistant: The Bash python call was blocked in plan mode. I'll read files directly.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Very useful. Now let me check the sweep console log and the voices.json entries for the new slugs.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: I have a clear picture now. Two decisions genuinely need your input before I execute.
+
+assistant: 已完成踏勘（只读）。下面是可执行计划，含两个改变方法的关键发现。
+
+## 踏勘结论（决定审计方法的三件事）
+
+1. **sw那么 sweep 的"本槽归属"用的是人设首行签名，而同族 SKU 首行完全相同**（6 个 gnome、4 个 santa、5 个 beard、3 个 snowman 都共用首行）→ 90/90 PASS 只能证明"有回复、音色对"，**无法证明每套服务的是本款人设**。这正是必须补的洞，也是"感觉有些没做好"的最可能藏身处。
+2. **设备会话的日志行里带完整 system_prompt**：`docker logs --since <窗> xiaozhi-esp32-server | grep 异步获取差异化配置成功`，实测该行 `"prompt"` 字段含 `【本款说明】` 原文（rabbit_r26/zh 已验证）→ 可以在**设备链路上**逐款核对"喂给模型的设定是不是这一款"，不必只看 DB。
+3. **判据已就位**：30 款的 `zh/persona.txt` 逐款不同（`【本款的本事】` + `【本款说明】`），en/es 对应 `【This product】`/`【Este producto】`。默认 clip `nose_1.ogg` 只有约一半角色的台词点到本款（如 `beard_r20` 的 nose_1 正是"锥子身子是黄的，会发光"），另一半需换该角色自己点到本款的那条 clip。
+
+现状基线：今日 90 槽 sweep 30/30 zh PASS；`santa_r05/zh` 第 1 次空回复、第 2 次 PASS（日志是"超时检查任务已退出/WebSocket连接已关闭"，非 403）；近 90 分钟 `HTTP 403` = **0**；另一代理 17:41 刚跑 prep-group（切同一 MAC 绑定），最近云端活动 17:51。
+
+## 执行计划
+
+**Step 0 预检（只读）**
+- `docker ps` 确认 4 容器；只读 `SELECT mac_address, agent_id FROM ai_device`（经 `docker exec mysql`，只读）
+- **按你的选择**：挑一台没被真机/另一代理占用的设备行作审计专用 `-DeviceId`，记下它的原绑定 `ORIG_BIND`；若只有 `d0:cf:13:31:64:4c` 一行可用 → 停下来问你，不擅自打断
+
+**Step 1 zh Pass A：全量 30 套（默认 clip，串行一次调用，约 15 分钟）**
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\tools\loadtest\sweep_variants.ps1 `
+  -Variants zh -OnlyRoles "<30 slug 逗号串>" -Clip nose_1.ogg -Retries 1 `
+  -DeviceId <审计 MAC> -RestoreAgent <ORIG_BIND> `
+  -OutFile "C:\AITOY\christmas-assets\cloud-persona-audit-zh.csv"
+```
+日志存 `C:\AITOY\tools\loadtest\logs\persona-audit-zh-passA-<ts>.log`。`-Retries 1` 是刻意的：第1次空/第2次好=抖动，两次都空或都串味=真问题。
+
+**Step 2 本槽人设逐款核对（只读日志，30/30）** — 本次新增的关键检查
+- 对 Pass A 整个窗口 `grep 异步获取差异化配置成功`，解析每行 prompt：
+  - (a) 本款会话的 prompt 是否含**本款** `【本款说明】`/`【本款的本事】` 原文
+  - (b) **同族互串**：窗口内 gnome 应出现 6 段互不相同的 prompt、santa 4 段、beard 5 段、snowman 3 段；若某族只出现一种、或出现别款的说明 → 即"智能体没更新到本款"
+
+**Step 3 zh 按需启发（只跑 Pass A 未体现本款特征的角色）**
+- 选 clip 规则：读该角色 `zh\lines.json`，在 boot/wake/nose_1/belly_1..4/hat_1/foot_1/hand_1/neck_1/head_1 里挑正文点到本款关键词的那条（如 `gnome_r10` → `belly_1`「我守在门边…」或 `foot_1`「我用滑雪杖点一点」）
+- 逐角色单独调用 `-OnlyRoles <role> -Clip <clip>`，写到同一个 zh CSV（表头一致脚本会自动追加，ASR 列可区分第几轮），预计 8~15 套、约 +10~15 分钟
+
+**Step 4 en/es 抽查（各 6 套）**
+- 角色：`gnome_r10 mouse_r18 kangaroo_r18 elf_elder_r14` + 复用型 `santa_r27 tree_r21`
+- 每语两轮：①默认 clip（保留 sweep 标准口径）②对未体现本款的按需启发
+- 输出 `cloud-persona-audit-en.csv` / `cloud-persona-audit-es.csv`
+
+**Step 5 异常处置**：任何"空/答非所问/像别的角色"→ 同条件**单独重跑一次**；仍异常则取证：sweep 原始行 + `docker logs --since 5m` 相关行 + 该 agent `system_prompt` 前 200 字（从日志配置行取，必要时只读 SELECT）。根因三分：本款说明缺失/是别款说明（人设未更新、写串）｜prompt 正确但回复跑偏（模型行为）｜两次都空且日志见 ws 关闭/403（链路抖动）
+
+**Step 6 收尾**：每次调用都带 `-RestoreAgent <ORIG_BIND>`，末尾只读回读确认绑定==原值；`docker logs --since 90m ... | grep -c "HTTP 403"`
+
+## 交付
+zh 30 行表（角色 | PASS | 前40字 | 是否自称本角色 | 是否体现本款特征 | 备注）、en/es 各 6 行表、异常槽位原始证据+根因、403 计数、一句话结论（列名+症状，或"30/30 内容与角色相符"），并附 Step 2 的逐款人设核对结果（唯一能证伪同族写串的检查）。
+
+## 约束遵守
+只做只读查询 + sweep 自带绑定切换并还原；不重启容器、不烧录、不碰 COM5、不改脚本/配置/音频/资源包/固件/菜单/DB；不发任何额外火山合成请求（仅 sweep 会话本身消耗 TTS，约 50 次会话）；新增文件只有 3 个 CSV 与审计日志。预计总时长 45~55 分钟。
+
+计划已按你选的两项（先找空闲设备行、按需补跑）定稿，确认后我即开始 Step 0。

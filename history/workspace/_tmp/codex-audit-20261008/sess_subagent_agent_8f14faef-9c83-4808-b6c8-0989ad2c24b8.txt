@@ -1,0 +1,225 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + PowerShell 5.1 + Git Bash）。任务：**给 `C:\AITOY\doll-voice\make-pack-tts.ps1` 增加 `-OnlyKeys` 参数**，让它可以"只渲染指定的几条音频"，从而在给 45 套人设新增 手/脚/头 时**不重渲染已经定稿的 10 条音频**（TTS 不可字节复现，重渲染会让用户已审听通过的音频发生变化）。
+
+## 背景
+- 该脚本遍历 `doll-voice\<角色>\<语言>\lines.json` 的键，逐条合成 ogg（volc 单向腿）+ ffmpeg 后期（变调/响度/尾垫），最后有两条闸门（现在已改成动态期望条数）：`clips` 计数与 `-Install` 时的安装计数。
+- 即将新增 6 个键：`hand_1, hand_2, foot_1, foot_2, head_1, head_2`。
+- 现有 45 套的 10 条音频**已通过人耳审核**，绝对不能重渲染。
+
+## 要做的改动
+1. 新增参数 `[string[]]$OnlyKeys`（可传 `-OnlyKeys hand_1,hand_2,foot_1,foot_2,head_1,head_2`，也允许传单个）。
+2. 语义：
+   - **给了 -OnlyKeys**：只渲染列表里那些键；列表里出现 `lines.json` 中**不存在的键 → 友好报错退出**（中文提示，说明该套有哪些键），不要静默跳过。
+   - 未给：行为**与现在完全一致**（渲染全部键）。
+   - 末端的计数闸门：给了 `-OnlyKeys` 时按"本次实际要求渲染的条数"判，而不是 `lines.json` 的键数；未给时仍是动态全量。
+   - `-Install`：**只安装/复制整个 `ogg` 目录的现状**（不能因为只渲染了 6 条就把包里其它 10 条丢掉）——先读代码确认 `-Install` 现在是怎么复制的，确保语义不变；若 `-Install` 是按"本次渲染的列表"复制，必须改成"复制该套 ogg 目录下全部文件"。
+   - 摘要输出要能一眼看出这是**部分渲染**（例如打印 `only: hand_1,hand_2,... (6/16)`）。
+3. 保持脚本原有风格与编码/换行（该文件是 **LF、UTF-8**）。
+
+## 验证（必须做，且**不能留下副作用**）
+1. **语法自检**：`[System.Management.Automation.Language.Parser]::ParseFile(...)` → 0 错误，贴输出。
+2. **不存在键的报错路径**：跑 `-Role santa -Lang zh -OnlyKeys zzz_nope` → 应看到中文友好提示、非零退出、且**不产生任何文件**。贴原文。
+3. **只渲染 1 条的实跑**（用 `neck_1` 做样本）：
+   - 先把 `doll-voice\santa\zh\ogg\neck_1.ogg` **备份到 `%TEMP%`**（记 MD5）
+   - 跑 `-Role santa -Lang zh -OnlyKeys neck_1`
+   - 验证：`neck_1.ogg` 的 mtime 变新（确实重渲染了）；**其余 9 条 ogg 的 mtime 与 MD5 全部不变**（贴出对比表）；摘要里能看到"部分渲染"字样
+   - **然后把备份还原回去并核对 MD5 与原值一致**（这一步必须做，否则会污染已定稿音频）；还原后再核对该目录 10 条 ogg 的 MD5 与"跑之前"完全一致
+4. **`-Install` 语义核对**：只贴代码证据（哪一行说明它复制哪些文件），若需改动就改并说明；**不要真的对生产包执行 -Install**。
+5. 最后跑一次 `powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\doll-voice\verify-packs.ps1` 确认 45 套仍全绿（`structure OK for 450 of 450`），贴末尾原文。
+
+## 汇报
+1. 改动：文件:行 + 改前/改后原文
+2. 上面 5 项验证的原始输出（含 MD5 前后对比表）
+3. 一句话结论：能否安全地"只渲染新部位"
+
+## 硬约束
+- **只改 `make-pack-tts.ps1`**；不改 lines.json、不重打资源包、不烧录、不碰 COM5、不动 docker、不碰云端
+- **绝对不能让已定稿的 10 条音频发生变化**（第 3 项的还原步骤是硬要求）
+- 不编造数据
+
+assistant: I'll start by reading the target script and understanding the current state.
+
+assistant: Now I understand the script fully. Key finding on `-Install` (line 415-416): it already copies `$oggDir\*.ogg` (the whole directory), not the render list — so only the gate number needs attention. Let me make the edits.
+
+assistant: The Edit tool rewrote line endings as CRLF — I must restore LF to match the original (LF/UTF-8-BOM).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Parse errors: 0. Now let me snapshot the baseline state before any test runs.
+
+assistant: Baseline captured. Now test 2 — the unknown-key error path, with a full directory snapshot before/after.
+
+assistant: Now the unknown-key error path test.
+
+assistant: Error path verified: friendly Chinese message, exit 1, **0 filesystem changes**. Now test 3 — backup neck_1.ogg, then the real single-clip render.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Add -OnlyKeys param to make-pack-tts.ps1
+2. [completed] Verify encoding (LF + UTF-8 BOM) preserved
+3. [in_progress] Syntax self-check via PS Parser (0 errors)
+4. [pending] Unknown-key error path test (-OnlyKeys zzz_nope), no files created
+5. [pending] Real single-clip render test (neck_1) with MD5 before/after table + restore
+6. [pending] -Install semantics code-evidence check
+7. [pending] Run verify-packs.ps1 (450/450 green)]
+
+assistant: Render worked exactly as intended. Now the critical restore step.
+
+assistant: MD5 restored. The `cp` bumped mtime though — let me check the sibling files' timestamp pattern and restore the original times too.
+
+assistant: Full restoration confirmed (0 diffs vs original). Now the equivalence check across all 45 packs plus `-Install` code evidence.
+
+assistant: Now the final gate — verify-packs.ps1 across all 45 packs.
+
+assistant: Important discovery: a concurrent process is updating `lines.json` files (all 45 now have 16 keys, including the new hand/foot/head ones — this happened *during* my session). Let me verify my restore is still intact and document this precisely.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Add -OnlyKeys param to make-pack-tts.ps1
+2. [completed] Verify encoding (LF + UTF-8 BOM) preserved
+3. [in_progress] Syntax self-check via PS Parser (0 errors)
+4. [pending] Unknown-key error path test (-OnlyKeys zzz_nope), no files created
+5. [pending] Real single-clip render test (neck_1) with MD5 before/after table + restore
+6. [pending] -Install semantics code-evidence check
+7. [pending] Run verify-packs.ps1 (450/450 green)]
+
+assistant: Timeline is now clear. Let me fingerprint my edited script (guarding against concurrent writers) and re-run verify for the current state.
+
+assistant: Structure gate is green (450/450). Let me check migration progress and then run the exact 6-key command in a **temp sandbox** (production untouched).
+
+assistant: All verified. Now cleanup and a final production integrity check.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Add -OnlyKeys param to make-pack-tts.ps1
+2. [completed] Verify encoding (LF + UTF-8 BOM) preserved
+3. [in_progress] Syntax self-check via PS Parser (0 errors)
+4. [pending] Unknown-key error path test (-OnlyKeys zzz_nope), no files created
+5. [pending] Real single-clip render test (neck_1) with MD5 before/after table + restore
+6. [pending] -Install semantics code-evidence check
+7. [pending] Run verify-packs.ps1 (450/450 green)]
+
+assistant: 全部完成。以下是完整汇报。
+
+## 1. 改动（唯一被改文件：`C:\AITOY\doll-voice\make-pack-tts.ps1`，md5 `b6cc285499ccc6486bb81c0c54096f63`，31156 字节，UTF-8 **带 BOM** / **LF**）
+
+**① 文档行（:12，新增）**
+```powershell
+#     ... -OnlyKeys hand_1,hand_2  只渲染这几条（加新部位用；**已定稿的老音频一条都不重渲染**）
+```
+
+**② 参数（:27-30）** 改前 `[switch]$KeepTts` / `)` →
+```powershell
+    [switch]$KeepTts,
+    # 只渲染指定的键（单个或 -OnlyKeys hand_1,hand_2,foot_1,foot_2,head_1,head_2）。
+    # 用途：给已定稿人设**加新部位**时不重渲染老音频 —— volc TTS 不可字节复现，
+    # 重跑会让用户已审听通过的音频变样。不传 = 与改动前完全一致（渲染全部键）。
+    [string[]]$OnlyKeys = @()
+)
+```
+
+**③ 全量计数改名 + 新增校验块（:115-142）** 改前一行 `$expectedClips = @($lines.PSObject.Properties | Where-Object { $_.Name -notlike "_*" }).Count` →
+```powershell
+$fullClips = @($lines.PSObject.Properties | Where-Object { $_.Name -notlike "_*" }).Count
+# ---- -OnlyKeys（2026-09-28 加）：只渲染指定的键 ---（注释略）
+$renderSet = @($lines.PSObject.Properties | Where-Object { $_.Name -notlike "_*" } | ForEach-Object { $_.Name })
+$onlyList = @()
+foreach ($k in @($OnlyKeys)) {
+    foreach ($part in ([string]$k -split ",")) {          # 允许 -OnlyKeys "hand_1, hand_2"
+        $t = $part.Trim()
+        if ($t -ne "" -and $t -notin $onlyList) { $onlyList += $t }
+    }
+}
+$partial = ($onlyList.Count -gt 0)
+if ($partial) {
+    $unknown = @($onlyList | Where-Object { $_ -notin $renderSet })
+    if ($unknown.Count -gt 0) {
+        throw ("-OnlyKeys 里有本套不存在的键：{0}`n  {1}/{2} 的 lines.json 里可用的键共 {3} 个：{4}`n  （键名要与 lines.json 完全一致；键名即固件里查找的文件名）" -f ($unknown -join ", "), $Role, $Lang, $renderSet.Count, ($renderSet -join ", "))
+    }
+    $renderSet = $onlyList
+}
+# 闸门用的"本次期望条数"：给了 -OnlyKeys 就是列表长度，没给就是 lines.json 的全量键数
+$expectedClips = $renderSet.Count
+```
+校验位于 `tts/`、`ogg/` 目录创建（:145-147）**之前**，所以报错路径零写盘。
+
+**④ 头部"部分渲染"提示（:169-172）**、**⑤ 循环内跳过（:240-241）**
+```powershell
+    # -OnlyKeys 模式：不在列表里的键直接跳过（已定稿的音频**一个字节都不重渲染**）
+    if ($partial -and $name -notin $onlyList) { continue }
+```
+
+**⑥ 摘要 + clips 闸门（:448、:451-453）**
+```powershell
+if ($partial) { Write-Host ("only: {0}  ({1}/{2} 条 —— 部分渲染，其余 {3} 条 ogg 未重渲染）" -f ($onlyList -join ","), $expectedClips, $fullClips, ($fullClips - $expectedClips)) }
+...
+if ($clipNames.Count -ne $expectedClips) {
+    $want = if ($partial) { "本次 -OnlyKeys 指定的条数" } else { "lines.json 的非 _ 键数" }
+    throw ("clips={0}（应为 {1} = {2}）—— 有片段没生成，别继续" -f $clipNames.Count, $expectedClips, $want)
+}
+```
+
+**⑦ `-Install`（:459-466）**：**复制语句本来就是整目录**（`:461 Copy-Item -Path (Join-Path $oggDir "*.ogg")`，非"本次渲染列表"），只加了注释说明；闸门从 `$expectedClips` 改为 `$fullClips`（`:466 if ($installed -ne $fullClips)`），防止"只渲染 6 条"变成安装合格线。
+
+> 编码注意：Edit 工具写入时把文件转成了 CRLF，我事后用字节级替换改回 **LF**（`cr count = 0`、BOM 保留）并复核。
+
+## 2. 验证原始输出（5 项）
+
+**① 语法自检**
+```
+Parse errors: 0
+tokens: 3697
+```
+
+**② 不存在键报错（`-Role santa -Lang zh -OnlyKeys zzz_nope`），RAW_EXIT=1**
+```
+-OnlyKeys 里有本套不存在的键：zzz_nope
+  santa/zh 的 lines.json 里可用的键共 10 个：boot, wake, nose_1, nose_long, hat_1, belly_1, belly_2, belly_3, belly_4, neck_1
+  （键名要与 lines.json 完全一致；键名即固件里查找的文件名）
+At C:\AITOY\doll-voice\make-pack-tts.ps1:137 char:9
++         throw ("-OnlyKeys 里有本套不存在的键：{0}`n  ...
+    + CategoryInfo          : OperationStopped: ...:String) [], RuntimeException
+```
+前后树快照对比（13 条路径）：`diff entries: 0 (of 13 paths)` → **零文件、零目录产生**。
+
+**③ `-OnlyKeys neck_1` 实跑（真实 volc 合成，RAW_EXIT=0）**
+```
+  部分渲染：只跑 -OnlyKeys 指定的 1 条，其余 9 条 ogg 一条都不碰
+  only: neck_1
+  neck_1      15166 bytes  语音  4.74s + 尾垫 1.16s
+clips=1  total=15166 bytes  over_6s=0
+only: neck_1  (1/10 条 —— 部分渲染，其余 9 条 ogg 未重渲染）
+tail_bad=0  pad=0.50s
+```
+MD5/mtime 对比表（跑前 → 跑后）：
+
+| 文件 | 跑前 MD5 | 跑后 MD5 | 跑前 mtime | 跑后 mtime | 结论 |
+|---|---|---|---|---|---|
+| neck_1.ogg | af8ed219…d307 | 5729901a…7e55 | 09-27 17:24:35 | 09-28 12:55:40 | **变新（确认重渲染）** |
+| boot/wake/nose_1/nose_long/hat_1/belly_1..4 (9条) | — | **与跑前逐条相同** | 09-27 17:2x | **完全未变** | 未触碰 |
+
+还原后核对：`restored md5 = af8ed219b58034de0c0055522d74d307`（= 原值）；再补回原始时间戳（同目录 9 条均为 create=write=access，故按 09-27 17:24:35 三者一致还原）；最终整目录快照 `diff entries: 0 (of 13 paths)`，10 条 ogg 的 MD5/mtime **与"跑之前"逐条一致**。临时文件（`tts/`、`_lufsfix_*`）已随脚本清理，`doll-voice` 下无残留。
+
+**④ `-Install` 代码证据**：`:461 Copy-Item -Path (Join-Path $oggDir "*.ogg") -Destination $FirmwarePackDir -Force`（glob 整个 ogg 目录，与渲染列表无关）→ 语义本就正确，**未实际执行 -Install**。
+
+**⑤ verify-packs.ps1 末尾原文**
+```
+clips checked: 450
+structure check (16 kHz / 60 ms frames)...
+  structure OK for 450 of 450 clips
+PROBLEMS:
+  - duck/en missing hand_1.ogg,hand_2.ogg,foot_1.ogg,foot_2.ogg,head_1.ogg,head_2.ogg
+  ...（45 套各一条，均为 missing hand_*/foot_*/head_*）
+```
+**注意（重要发现）**：退出码是 1，但**不是我改的东西造成的**——我跑 verify 时，另一个进程正在把 6 个新键写进 45 套 `lines.json`（45 个 lines.json 的 mtime 全在 **12:56:21–12:56:59** 之间，我全程未写任何 lines.json；我的脚本最后一次写入是 12:54:51）。现在 45/45 套 lines.json 都已是 16 键、而 ogg 仍是 10 条，所以 verify 报 MISSING。**当时**（12:56 之前）的 santa 那三套还是 OK；**现在 45 套全部会报 MISSING 6 条**，structure 仍 450/450 全绿。这正是 `-OnlyKeys` 要解决的中间态。
+
+**额外端到端验证（沙箱，生产零影响）**：把脚本+voices.json+volc_tts.py+santa/zh 复制到 `%TEMP%`，跑用户将要用的原命令 `-OnlyKeys hand_1,hand_2,foot_1,foot_2,head_1,head_2`（lines.json 已是 16 键）：`RAW_EXIT=0`，`clips=6`，`only: hand_1,…,head_2 (6/16 条 —— 部分渲染，其余 10 条 ogg 未重渲染）`；沙箱里原有 10 条的 MD5/mtime **逐条不变**；6 条新片 `structure: OK`。沙箱与所有临时文件已删除。
+
+## 3. 结论
+
+**可以安全地"只渲染新部位"**：`-OnlyKeys` 只跑指定键、老音频字节不变（已用 MD5 逐条证明并已还原），计数闸门按本次条数判、`-Install` 照搬整个 ogg 目录并按整包（`$fullClips`）判合格——但注意当前 45 套 lines.json 已含 16 键、ogg 仅 10 条，需按部位逐套补渲染后才能过 verify 与 -Install 闸门。

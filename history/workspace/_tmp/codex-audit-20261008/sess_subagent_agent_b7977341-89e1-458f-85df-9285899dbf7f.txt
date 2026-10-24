@@ -1,0 +1,212 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + PowerShell + cmd）。任务：**优化测试菜单 UI（编号化、一行一个）+ 两个默认项调整**。只改显示与输入映射，**不动内部数据与流程**。现在不是计划模式，可直接执行。
+
+## 用户要求（原话）
+"可以给每一个角色一个编号，比如圣诞组 a 开头，万圣组 b 开头，是同一个产品的就用一样的第二位数字，比如都是圣诞老人就是 a-1-1，a-1-2 这样，这样我输入的时候也快一点，然后排列也可以一个一行，其实就是把测试菜单的 ui 优化一下，不用改内部的东西。"
+
+## 要做的事
+1. **编号表（45 个角色全覆盖，编号唯一）**：组字母（**a=圣诞组**、**b=万圣组**，新角色按造型归组并说明理由）+ 产品号（同一产品/同一基础角色的多个 SKU 同号）+ 变体号。示例：`a-1-1`=santa（基础）、`a-1-2`=santa_r05、`a-1-3`=santa_r27…
+2. **`C:\AITOY\tools\list-roles.ps1`**：输出改为**一个角色一行**，带编号、slug、中文名、基础/SKU 标记。**注意它有别的调用方**（菜单、prep-group 等）——若原有格式被依赖，就加开关参数：默认保持原格式，菜单用新格式（先 grep 全项目看清调用方再动）。
+3. **`C:\AITOY\ESP-Spot测试菜单.bat`**：角色输入**接受编号**（`a-1-2`）并**保留 slug**；把映射写进 .bat（或读映射文件）；提示里给一行示例。**保持 GBK + CRLF**（改完用字节检查证明：python gbk 严格解码通过、utf-8 解码失败、无裸 LF）
+4. **第 6 项（音色试听）并入默认**：现在默认只跑 21 槽；改成默认也跑新角色的轮次（`make-voice-audition-volc.ps1 -Round 5`（30 槽）/`-Round 6`（9 槽）——先读脚本确认用法，能一次跑完就一次，否则顺序跑并打清提示）；**不要编造候选**
+5. **`C:\AITOY\doll-test-21.ps1`**：`Restore-Production` 的默认答复从 "Y" 改成 **No**（回车即不刷回生产固件），提示改为"要刷回生产固件请输入 Y"
+
+## 验证（原始证据）
+1. `list-roles.ps1` 新格式输出（**45 行、一行一个**）
+2. **45 行编号表**（编号 | slug | 中文名 | 组 | 基础/SKU）
+3. 菜单输入分支测试（`cmd //c` 跑，**不要真烧录**）：分别输入 `a-1-2`、`santa_r05`、`zz-9-9`（乱码），贴三种结果
+4. 第 6 项与 doll-test 的改动前后原文
+5. `.bat` 的编码证明 + 所有改过的 .ps1 的 AST 语法自检（0 错误）
+
+## 硬约束
+- **不烧录、不碰 COM5**（另一代理正在烧板子，**别抢串口**）
+- 不改 `voices.json`/`lines.json`/音频/资源包/固件/云端/DB；不动合成与烧录流程逻辑
+- `.bat` 保持 GBK+CRLF；`.ps1` 保持各自原有编码与换行
+- 不编造数据
+
+assistant: I'll start by exploring the project structure and understanding the current state before making any changes.
+
+assistant: Let me read the key files.
+
+assistant: Now let me look at voices.json and the audition script.
+
+assistant: Let me look for existing product/SKU grouping docs before deciding the numbering.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now let me check encodings/line endings of the files I'll touch.
+
+user: <task-notification>
+<task-id>exec_8b307855-bf3e-4375-ada6-0e18699e4a50</task-id>
+<tool-use-id>call_00_BLqJwnIDRJcurXZvBJaS9246</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_b7977341-89e1-458f-85df-9285899dbf7f\call_00_BLqJwnIDRJcurXZvBJaS9246-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Check temp file usage and restore prompts" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now I'll write the new `list-roles.ps1` (numbered table + switch). I'll build it in a temp file first, then convert encoding precisely.
+
+assistant: Now let me build the menu patch carefully (GBK in, GBK out, with assertions).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Write numbering table (45 roles) + -Numbered switch in tools/list-roles.ps1
+2. [pending] Update ESP-Spot测试菜单.bat: numbered list, number/slug input mapping, item 6 rounds 4+5+6
+3. [pending] doll-test-21.ps1 Restore-Production default -> No
+4. [pending] Verify: 45-line numbered output, input branches (a-1-2 / santa_r05 / zz-9-9), encoding, AST syntax]
+
+assistant: Now let me build a stubbed copy of the menu (every `start`/`pause` neutered, real `list-roles.ps1` kept) to test the input branches without burning anything.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Write numbering table (45 roles) + -Numbered switch in tools/list-roles.ps1
+2. [pending] Update ESP-Spot测试菜单.bat: numbered list, number/slug input mapping, item 6 rounds 4+5+6
+3. [pending] doll-test-21.ps1 Restore-Production default -> No
+4. [pending] Verify: 45-line numbered output, input branches (a-1-2 / santa_r05 / zz-9-9), encoding, AST syntax]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Write numbering table (45 roles) + -Numbered switch in tools/list-roles.ps1
+2. [pending] Update ESP-Spot测试菜单.bat: numbered list, number/slug input mapping, item 6 rounds 4+5+6
+3. [pending] doll-test-21.ps1 Restore-Production default -> No
+4. [pending] Verify: 45-line numbered output, input branches (a-1-2 / santa_r05 / zz-9-9), encoding, AST syntax]
+
+assistant: The pre-patch menu fails identically, so this is a harness artifact — let me bisect it precisely.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Write numbering table (45 roles) + -Numbered switch in tools/list-roles.ps1
+2. [pending] Update ESP-Spot测试菜单.bat: numbered list, number/slug input mapping, item 6 rounds 4+5+6
+3. [pending] doll-test-21.ps1 Restore-Production default -> No
+4. [pending] Verify: 45-line numbered output, input branches (a-1-2 / santa_r05 / zz-9-9), encoding, AST syntax]
+
+assistant: Found the root cause: piped/redirected stdin + `goto` in cmd. Let me check whether a real console is available for authentic input injection.
+
+assistant: Let me try authentic console input injection (the real menu is unusable with piped stdin due to a cmd `goto` quirk).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Write numbering table (45 roles) + -Numbered switch in tools/list-roles.ps1
+2. [pending] Update ESP-Spot测试菜单.bat: numbered list, number/slug input mapping, item 6 rounds 4+5+6
+3. [pending] doll-test-21.ps1 Restore-Production default -> No
+4. [pending] Verify: 45-line numbered output, input branches (a-1-2 / santa_r05 / zz-9-9), encoding, AST syntax]
+
+assistant: Console injection now works. Let me drive the menu (stubbed copy) exactly like a user typing — all four cases.
+
+assistant: Cases work. Let me extract just the decision lines for all four cases.
+
+assistant: Cases 1-4 verified. Now the `doll-test-21.ps1` change (before/after text preserved).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Write numbering table (45 roles) + -Numbered switch in tools/list-roles.ps1
+2. [pending] Update ESP-Spot测试菜单.bat: numbered list, number/slug input mapping, item 6 rounds 4+5+6
+3. [pending] doll-test-21.ps1 Restore-Production default -> No
+4. [pending] Verify: 45-line numbered output, input branches (a-1-2 / santa_r05 / zz-9-9), encoding, AST syntax]
+
+assistant: Item 6 dispatch verified. Now the fallback path for future roles, plus all syntax/encoding checks.
+
+assistant: One refinement — the new-family hint is suppressed in the menu (always redirected); let me make it visible there.
+
+assistant: All green. Final read-through of the changed menu sections, then cleanup.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Write numbering table (45 roles) + -Numbered switch in tools/list-roles.ps1
+2. [pending] Update ESP-Spot测试菜单.bat: numbered list, number/slug input mapping, item 6 rounds 4+5+6
+3. [pending] doll-test-21.ps1 Restore-Production default -> No
+4. [pending] Verify: 45-line numbered output, input branches (a-1-2 / santa_r05 / zz-9-9), encoding, AST syntax]
+
+assistant: Let me diff the final menu against the pre-change backup to audit every line touched.
+
+assistant: Diff confirms only intended changes. Now cleanup and the final evidence excerpts.
+
+assistant: Now a live (board-safe) test of the new Restore-Production default.
+
+assistant: Found a real regression (null on EOF) — fixing with a string cast.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Write numbering table (45 roles) + -Numbered switch in tools/list-roles.ps1
+2. [pending] Update ESP-Spot测试菜单.bat: numbered list, number/slug input mapping, item 6 rounds 4+5+6
+3. [pending] doll-test-21.ps1 Restore-Production default -> No
+4. [pending] Verify: 45-line numbered output, input branches (a-1-2 / santa_r05 / zz-9-9), encoding, AST syntax]
+
+assistant: One last robustness case (prefix-collision-prone slug `hat`), then I'll compose the report.
+
+assistant: 全部完成并验证。三处改动、零内部数据改动，全程未烧录、未碰 COM5。
+
+## 1) 编号表（45 角色全覆盖，编号唯一 | 组 | 基础/SKU）
+
+**归组规则**：`a`=圣诞组、`b`=万圣组；第二位=产品号（同一基础角色/同一产品同号）；第三位=变体号（基础角色=1，SKU 按 slug 里的 `rNN` 升序）。依据：`voices.json` 的 zh.name 前缀 + `选品-人设对照表_30套_20260928.csv` 的「复用/来源」列（rNN = 选品表行号）。
+
+| 编号 | slug | 中文名 | 组 | 类型 |
+|---|---|---|---|---|
+| a-1-1…a-1-4 | santa / santa_r05 / santa_r27 / santa_r30 | 圣诞老人 / ·立式摆件 / ·雪橇款 / ·电动扭动款 | a | 基础+3 SKU |
+| a-2-1 | child | 圣诞小孩 | a | 基础 |
+| a-3-1…2 | bear / bear_r08 | 圣诞小熊 / ·泰迪款 | a | 基础+SKU |
+| a-4-1…2 | reindeer / reindeer_r07 | 圣诞麋鹿 / ·毛绒款 | a | 基础+SKU |
+| a-5-1 | duck | 圣诞鸭子 | a | 基础 |
+| a-6-1…4 | elf / elf_r06 / elf_r12 / **elf_elder_r14** | 圣诞精灵 / ·悬挂款 / ·长腿款 / **·老人版** | a | 基础+3 SKU |
+| a-7-1…2 | hat / hat_r29 | 圣诞帽子 / ·发光挂饰款 | a | 基础+SKU |
+| a-8-1…4 | snowman / _r15 / _r22 / _r28 | 圣诞雪人 / ·发光款 / ·挂件款 / ·球状发光款 | a | 基础+3 SKU |
+| a-9-1…2 | rabbit / rabbit_r26 | 圣诞兔子 / ·发光款 | a | 基础+SKU |
+| a-10-1…2 | cookie / cookie_r25 | 圣诞饼干 / ·姜饼人款 | a | 基础+SKU |
+| a-11-1…3 | tree / tree_r09 / tree_r21 | 圣诞树 / ·锥形款 / ·带腿款 | a | 基础+2 SKU |
+| a-12-1…5 | beard / _r17 / _r19 / _r20 / _r29 | 圣诞胡须 / ·挂件款 / ·白胡挂饰款 / ·黄光锥款 / ·发光挂饰款 | a | 基础+4 SKU |
+| a-13-1…6 | gnome_r10 / r11 / r13 / r16 / r19 / r20 | 圣诞小矮人 一族 | a | 6 SKU |
+| a-14-1 | mouse_r18 | 圣诞老鼠 | a | SKU |
+| a-15-1 | kangaroo_r18 | 圣诞袋鼠 | a | SKU |
+| b-1-1 | pumpkin_pillow | 万圣幽灵 | b | 基础 |
+| b-2-1…2 | pumpkin_monster / pumpkin_r23 | 南瓜怪 / ·抱枕款 | b | 基础+SKU |
+| b-3-1…2 | skeleton / skeleton_r24 | 骷髅怪 / ·抱枕款 | b | 基础+SKU |
+
+合计 **45 = 基础 15 + SKU 30**（a 组 40、b 组 5），编号无重复（脚本内自检）。
+**新角色归组理由**：gnome（小矮人，6 槽整族同音色）/mouse/kangaroo 的 zh.name 都是「圣诞…」、造型是圣诞选品（北欧侏儒、戴圣诞帽的毛绒老鼠、袋鼠版同款 CY202429）→ 归 a；b 组只放 幽灵/南瓜怪/骷髅怪 三个万圣造型。
+**一处判断（请核）**：`elf_elder_r14` 名字是「圣诞精灵·老人版」，按造型归了 elf 族（a-6-4）；它的音色是复用 santa 的（那是音色来源、不是产品归属）。要独立成号只需在 `list-roles.ps1` 族表把 `'elf_elder' = 'a-6'` 改成 `'a-16'`。
+
+## 2) 改了什么（3 个文件；原件备份在 `_archive/*_20260928_备份.*`）
+
+- `C:\AITOY\tools\list-roles.ps1`：**默认输出一个字没改**（老格式 4 个一行，其他调用方/文档不受影响）；新增 `-Numbered`（菜单用）= 一行一个角色（编号/slug/中文名/[基础|SKU] 四列、中文按 2 列宽对齐）+ 组小标题 + 尾部合计。编号表就是脚本里的族表；未登记的新族会自动排到 a 组最后并在清单里打一行提示。
+- `C:\AITOY\ESP-Spot测试菜单.bat`（保持 GBK+CRLF）：1/2/5 三项的清单改用 `-Numbered`；角色输入**编号或英文名都认**（`a-1-2`、`santa_r05` 均可，大小写不敏感），`:check_role` 在清单里首列反查后把 **slug 交给下游**，并回显「已选：santa_r05 = 圣诞老人·立式摆件」；提示里加一行**从清单现取**的示例（`例：a-1-1 = santa（圣诞老人）`）；第 6 项改成三轮顺序跑（见下）。改动的 33 行/新增 159 行已逐行 diff 核对，无夹带改动。
+- `C:\AITOY\doll-test-21.ps1`：`Restore-Production` 默认答复由 Y 改成 **No**——提示 `要刷回生产固件请输入 Y（直接回车 = 不刷回）`，只有 Y/y 才刷，否则打「没刷回：板子上还是刚才那套测试包」。
+
+## 3) 第 6 项：三轮并入默认
+
+脚本 `make-voice-audition-volc.ps1` 一次只认一轮（`-Round 4/5/6`），且三轮共用同一个临时目录 `%TEMP%\aitoy-audition-volc`，并行会互相删中间文件 → **串行**跑，写在同一窗口（`:run_aud_voc`，主菜单 `start` 时带 `aud_voc_run` 参数重新进自己）。顺序：`-Force`（21 槽）→ `-Round 5 -Force`（30 槽）→ `-Round 6 -Out C:\AITOY\音色试听6_火山 -KeepCandidates -Force`（9 槽），共 294 条候选、约 30~45 分钟；每轮打 `[x/3] 开始/完成`，任一轮失败即停并说明常见原因。
+两个刻意的选择：① 第 6 轮**显式给目录** `音色试听6_火山`——脚本对第 6 轮的默认输出目录是第 4 轮的（`音色试听4_火山`），不给就会把第 4 轮的产物删掉；② 之前手工跑的 `音色试听10_新角色9槽_20260928` **保持不动**（`-Force` 会清空目标目录，不去碰那份留档证据）。候选表全部用脚本里现成的 `$CAND/$CAND5/$CAND6`，**没有编造任何候选**。
+
+## 4) 验证（原始证据）
+
+- **编号清单 45 行、一行一个**：`C:\AITOY\tools\list-roles.ps1 -Numbered` 实跑输出（`%TEMP%\aitoy-verify\roles-numbered.txt`，GBK 严格解码通过），含 a 组 40 / b 组 5、基础 15 + SKU 30。
+- **菜单输入分支**（真实控制台注入按键驱动，`start`/`pause` 已打成桩、`:run_aud_voc` 段整段裁掉，**无任何烧录/联网**）：
+  - `a-1-2` → `已选：santa_r05 = 圣诞老人·立式摆件`，下游收到 `prep-group.ps1 -Role santa_r05 -Lang zh -Line console`
+  - `santa_r05` → 同上（两条路等效）
+  - `zz-9-9` → `[提示] 认不出这个角色/编号：zz-9-9   可输编号（形如 a-1-2）或英文名（形如 santa_r05）`，重新提示
+  - 额外：`a-6-4`→`elf_elder_r14`、`b-3-2`→`skeleton_r24`、`hat`（前缀陷阱）→`hat`、`A-1-2`（大写）→`santa_r05`、第 6 项子窗口→三轮按 1/3→2/3→3/3 顺序打印且参数正确。输出留档在 `%TEMP%\aitoy-verify\case*.txt`。
+  - 说明：整菜单**无法用管道/文件喂输入**验证——cmd 在「重定向 stdin 且有未读数据」时 `goto` 必报 `命令语法不正确`（改动前后的 .bat 表现完全一致，非本次引入）；故改用真实控制台输入注入（`inject2.py`），这也是用户实际的使用方式。
+- **第 6 项 / doll-test 改动前后原文**：均在 diff 与上下文中逐行贴出（见上）。
+- **编码证明**：`.bat` → `gbk=OK / utf8=FAIL / BOM=False / CRLF=471 / bareLF=0`；`doll-test-21.ps1`、`tools/list-roles.ps1` → `utf8=OK / BOM=True / LF`（各自原编码与换行未变）。
+- **语法自检**：`list-roles.ps1`、`doll-test-21.ps1` AST 均 **0 errors**；`tools\ps1-bom-check.ps1` → `fine 41 / missing BOM 0`；`tools\selfcheck.py` → 全部就位。
+- **不碰内部数据**：`doll-voice\voices.json`、`xiaozhi-server\patches\voice_fx.json` 的 mtime 仍是 09-28 15:27（只读）；造出来的假 voices.json 只在 `%TEMP%\aitoy-verify\fake\` 下用来自测「未来新角色自动编号」（新 SKU→`a-1-5`，新族→`a-16-1`，无冲突）。
+
+## 5) 顺手修掉的一个真 bug（本次改动引入、已修）
+
+`Restore-Production` 里若写成 `$ans.Trim()`，在「输入已到结尾」（`-AutoVerdict`/重定向跑）时 `Read-Host` 返回 `$null` → 抛「不能对 Null 值表达式调用方法」。已改为 `if ($ans -eq "Y")`（PS 的 `-eq` 本身不区分大小写、`$null -eq "Y"` 为 False）。**实测**：空回车/n/其它 → 不刷回；Y/y → 走刷回分支（用真实函数体、只把烧录那行换成打印做的单测，未烧板子）。

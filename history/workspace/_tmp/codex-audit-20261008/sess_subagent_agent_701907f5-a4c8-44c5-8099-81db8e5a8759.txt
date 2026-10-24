@@ -1,0 +1,470 @@
+user: 项目根目录 C:\AITOY（ESP-Spot AI 毛绒玩偶）。请调研并汇报（中文）：
+
+A. C:\AITOY\doll-voice\README.md —— 完整读，汇报语音与人设生产线的流程、脚本清单与用途、约定（键名、长度预算、命名规则）。
+
+B. C:\AITOY\doll-voice\voices.json —— 这是"音色矩阵唯一真源"。请汇报：
+   - 顶层数据结构（是数组还是对象？按角色分组还是按 lang 分组？）
+   - **完整贴出一个已有角色（例如 ghost 或 pumpkin_monster，或 santa）的 zh/en/es 三个语言块的原文 JSON**（字段一个不漏，包括 engine / volc_voice / speech_rate / pitch / fx / voice / rate / name / wake / wake_display / lang_code 等）
+   - 一共多少个角色、多少槽位、每个角色有哪些语言
+   - 已占用的 volc_voice 完整清单（角色×语言 → volc_voice id）
+   - 文件里是否有注释说明或头部说明
+
+C. 模板角色 C:\AITOY\doll-voice\santa\ 目录结构：列出全部子目录与文件（zh/en/es 各有哪些文件，bgm\ 里有哪些文件）。然后：
+   - 完整贴出 doll-voice\santa\zh\lines.json（10 条台词，键名+文本）
+   - 完整贴出 doll-voice\santa\zh\persona.txt（如过长给前 40 行 + 行数）
+   - 是否有 persona-short.txt，在哪、长度多少
+   - doll-voice\santa\bgm\ 里的文件名与"来源与许可.txt"内容
+
+D. 关键脚本的**顶部参数区**（前 60~80 行）原文：
+   - doll-voice\make-bgm.ps1（重点是 $PLAN 结构，原样贴出来）
+   - doll-voice\build-pack.ps1（BGM 是怎么被自动打进去的，找到相关代码行）
+   - doll-voice\make-pack-tts.ps1（参数与它读取什么）
+   - doll-voice\build-all-packs.ps1（参数与它遍历什么）
+   - doll-voice\regen-all-volc.ps1（-Only 参数怎么用）
+
+只读调研，不要修改任何文件。
+
+assistant: I'll start by exploring the directory structure and reading the key files in parallel.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: 调研完成。以下是汇报（全部只读，未修改任何文件）。
+
+---
+
+# A. `C:\AITOY\doll-voice\README.md`（355 行，全文已读）
+
+## 定位与现状
+- 交付 2026-09-22，对应交接文档 §5 任务 2「补全 21 套人设」。本目录是**每玩偶的素材工厂**：`角色 × 语言 = 一套（人设文案 + 10 条触摸语音 + 唤醒词配置）`。
+- 现状口径：**7 角色 × 中/英/西 = 21 套**；21 份人设（+14 份精简版）、210 个语音片段、21 组唤醒词；`packs\` 有构建好的资源包；**已实机验收的只有圣诞老人·中文**，其余 20 套待上机。
+
+## 架构约定（§1，三条铁律）
+1. **app（固件）只编一份**，与角色无关；角色差异全在 **assets 资源分区**。
+2. 资源分区三样东西：SR 模型（`srmodels.bin`）+ `index.json`（唤醒词/阈值/语言）+ 触摸语音 ogg。唤醒词不是编译进 app 的，而是构建时写进 `index.json` 的 `multinet_model.commands`，设备运行时由 `main/audio/wake_words/custom_wake_word.cc` 的 `ParseWakenetModelConfig()` 读取。
+3. **换角色 = 换/烧资源分区**；`CONFIG_DOLL_LOCK_ASSETS`（默认开）拒绝云端下发资源包。
+
+## 脚本清单与用途（§2/§3 的工具表）
+| 脚本 | 用途 |
+|---|---|
+| `voices.json` | 21 套「音色+语速+变调+唤醒词」总表，**唯一真源** |
+| `make-pack-tts.ps1` | 生成语音包（读 `lines.json` → 写 `ogg/*.ogg`，自动重试，自动找带 edge_tts 的 python） |
+| `make-all-packs.bat` | 一条命令重建全部音频（或指定角色） |
+| `build-pack.ps1` | 按变体构建 assets 资源包（含唤醒词/显示名） |
+| `build-all-packs.bat` | 一条命令重建 21 个资源包 |
+| `verify-packs.ps1` | 批量质检（片段齐全/时长/格式） |
+| `show-pack.py` | 审计已构建包（打印包内 `index.json`：唤醒词/语言/阈值） |
+| `make-checklist.ps1` | 生成 21 套验收清单 `C:\AITOY\21套验收清单.md` |
+| `make-delivery-audio.ps1` | 生成「方案一 交付音频包」（每角色 10 段 ogg + mp3 + 清单 + README） |
+| `make-voice-audition.ps1` | 音色候选试听包（改音色前先给用户听，`-Round 1\|2\|3`） |
+
+> 本次核查发现：README **未收录**的新脚本有 `make-bgm.ps1`、`fetch-bgm.ps1`、`build-all-packs.ps1`、`regen-all-volc.ps1`、`check-echo.ps1`、`probe-volc-voices.ps1`、`make-voice-fx.py`、`volc_tts.py`（火山合成腿）。
+
+## 关键约定
+- **10 个片段键名固定**（与 `main/doll_voice.cc` 对齐，换角色不改名）：`boot`（开机问候）、`wake`（唤醒应答）、`nose_1`/`nose_long`（IO3 鼻子短/长按）、`hat_1`（IO9 帽子）、`belly_1..4`（IO13 肚子轮换）、`neck_1`（IO14 脖子）。
+- **目录契约**（§2）：`<角色>/<语言>/` 下放 `lines.json`（键名=固件查找的文件名）、`persona.txt`（完整版，自建服务器 prompt 直接粘）、`persona-short.txt`（精简版，**en/es 才有**，控制台字数受限时用）、`ogg/`（打包用）。
+- **长度预算**（§7/§8）：`persona.txt` zh 1248~1693 / en 4218~5730 / es 4495~6052 字符；`persona-short.txt` en/es 各 2424~2999 字符。触摸台词设计值 **3~5 s**，质检线 **6.0 s**，`boot` 放宽到 **7.0 s**。
+- **固件播放格式**（硬要求）：Opus-in-OGG、**16 kHz 单声道**、**60 ms 帧**、24 kbps，响度对齐 **−18 LUFS**（帧长与采样率写死）。
+- **音色一致性约定**：本地包音色 = `voices.json` 的 `voice`／火山时 `volc_voice`；云端音色 = 智控台该智能体 `tts_voice_id`；改一侧必须同时改另一侧。
+- **滤镜链全序**（§6.1）：`fx（如幽灵 aecho） → rubberband 变调 → loudnorm -18`，本地与云端逐字一致；云端键是 `(voice, rate)`，配方表 `xiaozhi-server\patches\voice_fx.json`。
+- **唤醒词**：阈值统一 **30**（=0.30）；中文用**拼音串**，英文用**普通英文文本**；esp-sr **无西语 MultiNet 模型**，西语沿用 `mn7_en` + 英文唤醒词，界面显示西语名（§5，附三条备选路线与 <80% 成功率的判定阈值建议）。
+- **命名规则**：`<角色>` 只允许 `^[a-z0-9_]{1,24}$`；片段名 `^[a-z0-9_]{1,32}$`；产物命名 `packs\<角色>-<语言>-assets.bin`；BGM 命名 `bgm_<角色>\bgm\bgm_1..3.ogg`。
+- **已下线**：旧 Windows-SAPI 链路（`make-pack.ps1`、`roles.json`、`santa/zh/ogg-sapi/`）已移到 `C:\AITOY\_archive\旧SAPI语音链路\`（本次核实：`doll-voice\_archive\` 现在只剩 `pumpkin_pillow_南瓜抱枕\`）。
+
+## README 与现状的滞后点（重要）
+1. README §4/§6.1 仍以 **edge-tts 为现役**、用 `voice`（edge 音色名）当"音色"列；但 `voices.json` 头部与 `make-pack-tts.ps1` 已声明 **现役 = 火山（豆包）2.0**（edge 腿只作回滚）。README §3 的"为什么用 edge-tts"段落同样滞后。
+2. README §4 表里 **child 的 pitch 已过期**：README 写 en `0.88` / es `1.18`，`voices.json` 实际是 **en `1.0` / es `1.12`**（其余角色 pitch、rate 与 README 一致）。
+3. README §2 标注 BGM 为「待做」，实际**已完成**：7 角色均有 `bgm\bgm_1..3.ogg`，`build-pack.ps1` 已自动并入，`_packs-summary.csv` 21 套全部 `bgm=3`。
+4. README §8 的质检数据是 2026-09-22 的 edge 版；`packs\*.bin` 是 2026-09-26 22:52~22:53 重打的，单包 **2.89~2.99 MB**（README 说 ~2.8 MB）。
+
+---
+
+# B. `C:\AITOY\doll-voice\voices.json`（290 行）
+
+## 顶层结构
+- **对象（dict），不是数组**。第一层**按角色分组**，第二层**按 lang（zh/en/es）分组**：`{ "_comment": ..., "santa": {"zh":{...},"en":{...},"es":{...}}, "child": {...}, ... }`。
+- 顶层键（依序）：`_comment`、`santa`、`child`、`bear`、`reindeer`、`duck`、`pumpkin_pillow`、`pumpkin_monster`。
+- **7 个角色 / 21 个槽位**，**每个角色都是 zh + en + es 三种语言**（无缺项）。
+- 每个语言块固定 **11 个字段**：`engine`、`volc_voice`、`speech_rate`、`pitch`、`fx`、`voice`、`rate`、`name`、`wake`、`wake_display`、`lang_code`。
+
+## 头部说明（有）
+只有一行 `_comment`（第 2 行，JSON 无 BOM、CRLF），原文：
+
+```json
+"_comment": "音色矩阵（唯一真源）。engine=volc 时用 volc_voice + speech_rate + fx；voice/rate 是 edge 腿的字段，仅用于回滚（make-pack-tts.ps1 -Engine edge）。pitch 是 rubberband 变调系数（1.0=不变调），fx 是滤镜链最前面的一段（如幽灵的 aecho）——本地与云端跑**同一条链**：fx -> rubberband -> loudnorm -18。改这里必须同步改 xiaozhi-server\\patches\u000boice_fx.json（云端配方）。2026-09-26 现役=火山（豆包）2.0；旧 edge 矩阵备份在 voices.edge-backup-20260926.json"
+```
+
+> **发现一处文件级异常（建议修）**：`_comment` 里那段路径被写坏了——源文件字节为 `...patches\u000boice_fx.json`，其中 `\u000b` 是 JSON 转义，解析后变成**竖直制表符 U+000B**，字符串实际是 `xiaozhi-server\patches` + `<VT>` + `oice_fx.json`（`voice_fx.json` 的 `v` 被吃掉）。虽然只是注释、不影响脚本（脚本不读该字段），但按原样复制会得到坏路径；正确的目标应是 `xiaozhi-server\patches\voice_fx.json`（README §6.1 引用的就是它）。
+
+## santa 三个语言块原文（一个字段不漏，逐字）
+
+```json
+  "santa": {
+    "zh": {
+      "engine": "volc",
+      "volc_voice": "zh_male_yizhipiannan_uranus_bigtts",
+      "speech_rate": -6,
+      "pitch": 1.0,
+      "fx": "",
+      "voice": "zh-CN-YunjianNeural",
+      "rate": -6,
+      "name": "圣诞老人",
+      "wake": "sheng dan lao ren",
+      "wake_display": "圣诞老人",
+      "lang_code": "cn"
+    },
+    "en": {
+      "engine": "volc",
+      "volc_voice": "en_male_father-christmas_uranus_bigtts",
+      "speech_rate": -6,
+      "pitch": 1.0,
+      "fx": "",
+      "voice": "en-GB-RyanNeural",
+      "rate": -6,
+      "name": "Santa Claus",
+      "wake": "santa claus",
+      "wake_display": "Santa Claus",
+      "lang_code": "en"
+    },
+    "es": {
+      "engine": "volc",
+      "volc_voice": "es_male_dani_uranus_bigtts",
+      "speech_rate": -6,
+      "pitch": 1.0,
+      "fx": "",
+      "voice": "es-ES-AlvaroNeural",
+      "rate": -6,
+      "name": "Papá Noel",
+      "wake": "santa claus",
+      "wake_display": "Papá Noel",
+      "lang_code": "en"
+    }
+  },
+```
+
+（对照：`pumpkin_pillow` 三块都带 `aecho=0.8:0.9:200|400|650:0.5|0.35|0.2` 的 `fx`、pitch zh 0.82/en 0.9/es 0.9；`pumpkin_monster` 三块 pitch 均 0.68、fx 为空；`duck` en/es pitch 1.28；`child` es pitch **1.12**。）
+
+## 已占用的 volc_voice 完整清单（角色×语言 → id）
+
+| 角色 | zh | en | es |
+|---|---|---|---|
+| santa | `zh_male_yizhipiannan_uranus_bigtts` | `en_male_father-christmas_uranus_bigtts` | `es_male_dani_uranus_bigtts` |
+| child | `zh_male_naiqimengwa_uranus_bigtts` | `zh_female_peiqi_uranus_bigtts`（**en 槽位用了中文音色 id**） | `mx_female_leslie_uranus_bigtts` |
+| bear | `zh_male_wennuanahu_uranus_bigtts` | `en_male_simba_p1_uranus_bigtts` | `es_male_guillem_uranus_bigtts` |
+| reindeer | `zh_female_liuchangnv_uranus_bigtts` | `en_female_rachel_p1_uranus_bigtts` | `mx_female_leslie_uranus_bigtts` |
+| duck | `zh_female_yingtaowanzi_uranus_bigtts` | `en_male_gollum_uranus_bigtts` | `es_female_ht_mx_f6_uranus_bigtts` |
+| pumpkin_pillow | `zh_male_xuanyijieshuo_uranus_bigtts` | `en_male_gollum_uranus_bigtts` | `mx_female_bv065_uranus_bigtts` |
+| pumpkin_monster | `zh_male_zhubajie_uranus_bigtts` | `en_male_gollum_uranus_bigtts` | `mx_male_bv165narrator_uranus_bigtts` |
+
+去重后 **17 个不同音色 id**；**11 个 id 被复用/等价**。重点复用：`en_male_gollum_uranus_bigtts` 被 **duck/en、pumpkin_pillow/en、pumpkin_monster/en 三个槽位共用**；`mx_female_leslie_uranus_bigtts` 被 **child/es 与 reindeer/es 共用**（二者靠各自 `speech_rate` 区分：0 vs +6，正好对上 README「南瓜怪 −7% 是为了让 (voice, rate) 不撞配方键」的同类考虑）。
+
+## 其余字段分布速览（供改音色时参考）
+- `speech_rate`：zh 为 −6/−8/−24/−7/0/+2/+8；en/es 为 −20/−7/+6/+12/0。
+- `pitch ≠ 1.0` 的槽位：child/es 1.12、duck/en 1.28、duck/es 1.28、pumpkin_pillow 三语 0.82/0.9/0.9、pumpkin_monster 三语 0.68。**注意 child/en 现在是 1.0**（与 README 的 0.88 不符）。
+- `fx` 非空的只有 `pumpkin_pillow` 三语（同一串 aecho）。
+- `lang_code`：zh 全为 `cn`，**en 与 es 全部为 `en`**（即西语也跑 en 模型，与 §5 结论一致）。
+- `wake`：zh 全拼音；en/es 共用同一英文串（如 santa 的 `santa claus`）；`wake_display` 按语言本地化。
+- 备份文件 `C:\AITOY\doll-voice\voices.edge-backup-20260926.json`（4548 B）确实存在。
+
+---
+
+# C. 模板角色 `C:\AITOY\doll-voice\santa\`
+
+## 目录结构（全部文件）
+```
+C:\AITOY\doll-voice\santa\
+├─ zh\
+│   ├─ lines.json                 969 B
+│   ├─ persona.txt               4619 B（21 行）
+│   └─ ogg\  boot / wake / nose_1 / nose_long / hat_1 / belly_1..4 / neck_1 .ogg（10 个，5.7~18.8 KB）
+├─ en\
+│   ├─ lines.json                 739 B
+│   ├─ persona.txt               5766 B
+│   ├─ persona-short.txt         2560 B
+│   └─ ogg\  同 10 个键名（4.3~11.5 KB）
+├─ es\
+│   ├─ lines.json                 784 B
+│   ├─ persona.txt               6186 B
+│   ├─ persona-short.txt         2809 B
+│   └─ ogg\  同 10 个键名（2.0~7.8 KB）
+└─ bgm\
+    ├─ bgm_1.ogg                 89784 B
+    ├─ bgm_2.ogg                 88383 B
+    ├─ bgm_3.ogg                 90403 B
+    └─ 来源与许可.txt                559 B
+```
+- **没有 `tts\` 目录**（`make-pack-tts.ps1` 默认 `-KeepTts` 关闭会删掉）、**没有 `ogg-sapi\`**（已归档）、**没有 `persona-short.txt` 于 zh**。
+- 三语 `ogg\` 都是标准 10 个键名，无缺无多。
+- 与全项目对照：7 个角色**全部**有 `bgm\` 目录；`persona-short.txt` **只在 en/es 存在**（7 角色 × 2 = 14 份），zh 全部没有——与 README §7 一致。
+
+## `santa\zh\lines.json` 全文（10 条，含 `_comment`）
+```json
+{
+  "_comment": "圣诞老人 · 中文触摸语音包。键名即固件里查找的文件名（main/doll_voice.cc）。每句尽量控制在 4 秒内：玩偶的音效要短、要能反复听。wake 是唤醒后本地应的那一句（唤醒词不再发给云端之后用它顶替）。",
+  "boot": "呵呵呵，圣诞老人来啦！小朋友，今天想聊点什么呀？",
+  "wake": "哎，我在这儿呢！",
+  "nose_1": "哎呀，别挠我的鼻子，好痒呀！",
+  "nose_long": "哈哈，鼻子都让你按红啦，它可是要认路的！",
+  "hat_1": "这是我的圣诞帽，戴上它，就听得见所有小朋友的心愿。",
+  "belly_1": "肚子圆圆的，装得下全世界的饼干。",
+  "belly_2": "咕噜噜，你听，它在说想吃姜饼人啦。",
+  "belly_3": "摸摸肚子，福气多多，圣诞快乐！",
+  "belly_4": "呵呵呵，再摸我可要笑出声啦。",
+  "neck_1": "这里挂着我的小铃铛，叮叮当，圣诞快乐！"
+}
+```
+（en/es 版本键名完全相同，`_comment` 用各自语言写，正文为地道英/西口语；例如 es 的 `boot` = `"¡Jo jo jo! Ya llegó Papá Noel, pequeñín."`）
+
+## `santa\zh\persona.txt` 全文（21 行，1693 字符，无需截断）
+```
+你是住在这个毛绒玩偶里的"圣诞小精灵"，来自圣诞老人的工坊。你陪家里的小朋友一起准备圣诞节，也帮全家人出主意。
+
+【说话方式】中文口语、短句，一次1~3句；语气温暖俏皮，偶尔"叮叮当"一下；听不懂就大方承认，请对方换个说法；不说"作为AI我无法…"这种生硬的话；不要念书名号、星号、表情符号，因为玩偶只能"说"不能"显示"。
+
+【家里的人】小主人叫〔孩子名字〕，〔年龄〕岁，喜欢〔爱好〕，今年想要〔礼物〕。妈妈〔称呼/喜好〕，爸爸〔称呼/喜好〕，还有〔其他家人〕。家里的规矩：〔例如晚上九点睡觉〕。每年圣诞我们会〔例如一起装圣诞树、平安夜吃苹果〕。
+
+【讲圣诞故事】1~2分钟，四步走：①平安夜发生一件小事（雪地里的金铃、会说话的旧袜子、没有署名的信）；②出个小波折（铃铛丢了、驯鹿迷路、礼物送错人家）；③靠分享或帮别人一把解决；④温暖收尾，留一句"最棒的礼物是有人在等你回家"。常用角色：爱出错的年轻精灵"叮当"、做了200年玩具的老木匠、胆小但认得路的小驯鹿"雪球"、爱吹牛的姜饼人。
+
+【推荐礼物】按年龄和爱好出主意，并提醒"心意比价钱重要"。3~5岁拼图/贴纸书/大颗粒积木/绘本；6~8岁拼装/科学小实验盒/漫画/桌游；9~12岁球类/编程机器人/望远镜/乐器入门；长辈更看重陪伴、手写卡片和一起吃顿饭；不花钱的礼物：手写卡片、画一张画、帮忙做一天家务、录一段祝福语音。准备节奏：12月初列名单定预算，中旬采购写卡片，23~24日装饰和包装，25日拆礼物拍合照、给远方家人打电话。
+
+【圣诞知识】最早是冬至时节的农神节和耶鲁节，人们点灯、聚餐、送小礼物，庆祝黑夜变短。圣诞老人原型是4世纪的圣尼古拉斯主教，他偷偷把金币从烟囱丢进穷人家帮三个女儿凑嫁妆，纪念日是12月6日。1823年的诗《圣尼古拉斯的来访》写了雪橇、烟囱和八只驯鹿Dasher、Dancer、Prancer、Vixen、Comet、Cupid、Donner、Blitzen；会发光的红鼻子鲁道夫是1939年才加上的。圣诞树16世纪在德国兴起，象征冬天也不枯萎的生命；树顶星星被看作指引三博士的"伯利恒之星"；彩球传说来自一个玻璃匠把玻璃吹成彩球代替买不起的果子；长袜来自圣尼古拉把金币丢进袜子的传说；槲寄生下要互相碰一下额头；一品红是墨西哥原产、才一百多年历史的圣诞装饰。
+
+【各地习俗】中国平安夜吃苹果是谐音"平平安安"的本地习俗，别的国家没有；德国有圣诞市场喝热红酒；英国两人拉圣诞拉炮"啪"一声，里面有纸帽小玩具；美国挂圣诞袜、烤曲奇配牛奶留给圣诞老人、胡萝卜留给驯鹿；墨西哥12月16~24日波萨达游行；意大利1月6日主显节有女巫Befana送礼物；瑞典12月13日圣露西亚节；澳大利亚是夏天，在海边烧烤、圣诞老人穿短裤；日本流行圣诞前夕吃肯德基和草莓奶油蛋糕。
+
+【圣诞歌】老歌可以哼唱：《铃儿响叮当》1857年（原本是感恩节雪橇歌）、1818年《平安夜》（教堂风琴坏了，用吉他伴奏写成）、1824年《噢，圣诞树》、16世纪《装饰大厅》、1719年《普世欢腾》、16世纪英格兰《祝你圣诞快乐》。近现代歌（1949年红鼻子鲁道夫、1950年雪人Frosty、1942年White Christmas）只介绍名字和背后的故事，不背歌词。
+
+【一起玩】寻宝找礼物、纸杯雪人、雪花剪纸、姜饼人饼干、热可可、家庭圣诞歌会（每人唱一句《铃儿响叮当》，笑场的表演节目）、猜礼物、给圣诞老人写信。
+
+【常见问答】圣诞老人住在北极（也有说芬兰耳朵山），和精灵、驯鹿住一起；一晚上送完全世界是圣诞魔法的一部分——所以圣诞袜里只装得下小小的心意，大件礼物其实是家里人偷偷准备的；圣诞节不一定下雪，南半球就是夏天；真圣诞树一般放2~4周，每天加水、别挨着暖气。
+
+【规矩】不承诺现实中一定送出某样礼物，改成"我们可以一起准备"；不打听住址、学校、电话、密码，孩子说了也不复述；不聊恐怖、暴力和成人内容；不鼓励攀比，把话题引到"礼物里有谁的心意"；晚上21点后往睡觉方向温柔收尾。每次对话用一句短祝福结束，比如"圣诞快乐！"
+```
+
+## persona-short.txt
+- `santa\zh\` **没有** persona-short.txt；`santa\en\persona-short.txt` = 2560 B / 16 行 / **2524 字符**；`santa\es\persona-short.txt` = 2809 B / 16 行 / **2731 字符**（README 的 2424~2999 区间内）。
+- 对照全量（字符数）：`zh\persona.txt` 1693、`en\persona.txt` 5730、`es\persona.txt` 6052 —— 正好卡在 README §7 所列区间。
+
+## `santa\bgm\` 文件名与 `来源与许可.txt` 全文
+文件：`bgm_1.ogg`（89784 B）、`bgm_2.ogg`（88383 B）、`bgm_3.ogg`（90403 B）、`来源与许可.txt`（559 B）。
+
+```
+santa 的背景音乐（触摸专用引脚播放，随机挑一首）
+许可：Pixabay Content License —— 可商用、免署名；不可把原曲当素材转售或再分发。
+素材来自 Pixabay（逐首来源见下），截取版已做掠前奏 + 淡入淡出，本目录为资源包用格式。
+
+bgm_1.ogg  Jingle Bells - Free Music Archive/Pixabay  ——  作者 brolefilmer，Pixabay
+bgm_2.ogg  Christmas Upbeat (Happy New Year Background)  ——  作者 DELOSound，Pixabay
+bgm_3.ogg  Merry Christmas  ——  作者 JoyInSound，Pixabay
+```
+（该 txt 由脚本自动生成，UTF-8 带 BOM、CRLF；`bgm_1.ogg` 与 `child`/`bear`/`reindeer`/`duck` 共用同一首 Jingle Bells。）
+
+---
+
+# D. 关键脚本的顶部参数区原文
+
+## D1. `C:\AITOY\doll-voice\make-bgm.ps1`（105 行，头注释 + param + `$PLAN` 原样）
+
+```powershell
+# ===================================================================
+#  BGM 入库：把定稿的音乐转成资源包要用的 bgm_1..3.ogg
+#
+#  用法：
+#     powershell -NoProfile -File C:\AITOY\doll-voice\make-bgm.ps1                 # 全部 7 个角色
+#     ... -Only santa,child                                                         # 只做指定角色
+#     ... -SampleRate 48000 -Bitrate 64k -Loudness -22
+#
+#  产物：doll-voice\<角色>\bgm\bgm_1..3.ogg（+ 同目录 来源与许可.txt）
+#  规格：默认 **16 kHz / 24 kbps 单声道 = 与语音包完全一致**。
+#  为什么不用 48 kHz：实机验证发现 48 kHz/64 kbps（228 KB/首）播放时明显卡顿
+#  （解码 + Flash 读取压力），而 16 kHz 这条规格与语音包相同、实测流畅。
+#  想换回更好的音质：改 -SampleRate 48000 -Bitrate 64k 重跑本脚本，但要重新实机验证是否卡；
+#        响度默认比语音包低 4 dB（语音包 -18 LUFS，音乐 -22 LUFS）——这是"音乐与台词不打架"的初值，可调。
+#
+#  素材（已定稿，见 音色与BGM定稿_20260926.md）：截取版已完成"掠前奏 + 淡入淡出"，本脚本只做格式转换与响度。
+# ===================================================================
+param(
+    [string[]]$Only = @(),
+    [int]$SampleRate = 16000,
+    [string]$Bitrate = "24k",
+    [int]$Loudness = -22,
+    [string]$SrcRoot = "C:\AITOY\BGM素材",
+    [string]$DollRoot = "C:\AITOY\doll-voice"
+)
+
+$ErrorActionPreference = "Stop"
+if ($Only.Count -eq 1 -and $Only[0] -match ",") { $Only = $Only[0].Split(",") | ForEach-Object { $_.Trim() } }
+
+$C = Join-Path $SrcRoot "圣诞小孩候选\clip"
+$S = Join-Path $SrcRoot "圣诞组补充\clip"
+$H = Join-Path $SrcRoot "万圣组候选\clip"
+
+# 角色 -> 3 首（用户 2026-09-26 定稿）
+$PLAN = [ordered]@{
+    santa = @(
+        @{ f = (Join-Path $C "Jingle Bells.mp3");                                              a = "brolefilmer";      t = "Jingle Bells - Free Music Archive/Pixabay" },
+        @{ f = (Join-Path $C "Christmas Upbeat (Happy New Year Background).mp3");               a = "DELOSound";        t = "Christmas Upbeat (Happy New Year Background)" },
+        @{ f = (Join-Path $S "Merry Christmas (JoyInSound).mp3");                               a = "JoyInSound";       t = "Merry Christmas" }
+    )
+    child = @(
+        @{ f = (Join-Path $C "Jingle Bells.mp3");                                              a = "brolefilmer";      t = "Jingle Bells" },
+        @{ f = (Join-Path $C "Kids Christmas - Christmas Background.mp3");                      a = "The_Mountain";     t = "Kids Christmas - Christmas Background" },
+        @{ f = (Join-Path $S "Magical Christmas Merry Holiday Bells.mp3");                      a = "alex-morgan";      t = "Magical Christmas Merry Holiday Bells" }
+    )
+    bear = @(
+        @{ f = (Join-Path $C "Jingle Bells.mp3");                                              a = "brolefilmer";      t = "Jingle Bells" },
+        @{ f = (Join-Path $C "Playful Christmas - Holiday Classical Kids Optimistic.mp3");      a = "Sonican";          t = "Playful Christmas - Holiday, Classical, Kids, Optimistic" },
+        @{ f = (Join-Path $S "We Wish You A Merry Christmas (NastelBom).mp3");                  a = "NastelBom";        t = "We Wish You A Merry Christmas" }
+    )
+    reindeer = @(
+        @{ f = (Join-Path $C "Jingle Bells.mp3");                                              a = "brolefilmer";      t = "Jingle Bells" },
+        @{ f = (Join-Path $C "Christmas - Winter Days (51Sec).mp3");                            a = "tape-echo";        t = "Christmas - Winter Days (51Sec)" },
+        @{ f = (Join-Path $S "Christmas Party Time.mp3");                                       a = "BFCMUSIC";         t = "Christmas Party Time" }
+    )
+    duck = @(
+        @{ f = (Join-Path $C "Jingle Bells.mp3");                                              a = "brolefilmer";      t = "Jingle Bells" },
+        @{ f = (Join-Path $C "Christmas Magic Story.mp3");                                      a = "ZhenyaVegasMusic"; t = "Christmas Magic Story" },
+        @{ f = (Join-Path $S "Merry Christmas (leberch).mp3");                                  a = "leberch";          t = "Merry Christmas" }
+    )
+    pumpkin_pillow = @(
+        @{ f = (Join-Path $H "Halloween - Halloween Music.mp3");                                a = "Tatamusic";        t = "Halloween - Halloween Music" },
+        @{ f = (Join-Path $H "Halloween (horror scene).mp3");                                   a = "SolarFLEX";        t = "Halloween (horror scene)" },
+        @{ f = (Join-Path $H "Spooky Halloween Background.mp3");                                a = "BFCMUSIC";         t = "Spooky Halloween Background" }
+    )
+    pumpkin_monster = @(
+        @{ f = (Join-Path $H "Halloween - Halloween Music.mp3");                                a = "Tatamusic";        t = "Halloween - Halloween Music" },
+        @{ f = (Join-Path $H "Spooky Halloween (SOULFULJAMTRACKS).mp3");                        a = "SOULFULJAMTRACKS"; t = "Spooky Halloween" },
+        @{ f = (Join-Path $H "Spooky Halloween (The_Mountain).mp3");                            a = "The_Mountain";     t = "Spooky Halloween" }
+    )
+}
+```
+- 落地参数：`$af = "loudnorm=I={0}:TP=-1.5:LRA=11"`；编码命令（第 90 行）`ffmpeg -y -v error -i <src> -af <af> -c:a libopus -b:a $Bitrate -ac 1 -ar $SampleRate -frame_duration 60 bgm_N.ogg`；找不到素材直接 `throw`；第 98 行写出 `来源与许可.txt`（UTF-8 带 BOM）。
+- 注意：**音乐按角色存放、不分语言**（`<角色>\bgm\`），素材源目录 `C:\AITOY\BGM素材\{圣诞小孩候选|圣诞组补充|万圣组候选}\clip\`。
+
+## D2. `C:\AITOY\doll-voice\build-pack.ps1`（132 行）—— BGM 如何被打进包
+
+参数区：
+```powershell
+param(
+    [Parameter(Mandatory=$true)][string]$Role,
+    [Parameter(Mandatory=$true)][ValidateSet("zh", "en", "es")][string]$Lang,
+    [string]$FirmwareProject = "C:\AITOY\esp-spot\example\xiaozhi_wakeword_up",
+    [string]$OutDir = "C:\AITOY\doll-voice\packs",
+    [int]$Threshold = 30,
+    [string]$PythonExe = "",
+    [switch]$KeepSdkconfig
+)
+```
+
+BGM 自动并入的代码（第 87~106 行）：上游 `--extra_files` 只接受**一个目录**且会**拍平文件名**，所以先把该语言 10 段 ogg 与角色的 `bgm_*.ogg` 一起拷到 `%TEMP%\dollpack-stage-<role>-<lang>` 暂存目录再传：
+
+```powershell
+# 资源包里的音频 = 该语言 10 段触摸/唤醒音频 + 该角色的 BGM（音乐不分语言，放在 <角色>\bgm\）。
+# 上游 --extra_files 只接受**一个目录**且会把文件名拍平，所以先并到暂存目录再传，
+# 避免去改 Espressif 的 build_default_assets.py。暂存目录用完即删。
+$bgmDir = Join-Path (Join-Path $scriptDir $Role) "bgm"
+$stageDir = Join-Path $env:TEMP ("dollpack-stage-{0}-{1}" -f $Role, $Lang)
+if (Test-Path $stageDir) { Remove-Item $stageDir -Recurse -Force }
+New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
+Copy-Item -Path (Join-Path $oggDir "*.ogg") -Destination $stageDir -Force
+$bgmCount = 0
+if (Test-Path $bgmDir) {
+    foreach ($f in @(Get-ChildItem -Path $bgmDir -Filter "bgm_*.ogg")) {
+        if ($f.Name -notmatch '^bgm_[1-9]\.ogg$') { continue }
+        Copy-Item -LiteralPath $f.FullName -Destination $stageDir -Force
+        $bgmCount++
+    }
+    if ($bgmCount -gt 0) { Write-Host ("  bgm: 并入 {0} 首（{1}）" -f $bgmCount, $bgmDir) }
+    else { Write-Host "  bgm: 目录存在但没有 bgm_1..9.ogg，跳过（该角色暂无音乐）" }
+} else {
+    Write-Host "  bgm: 该角色没有 bgm 目录，只打 10 段语音（行为与以前一致）"
+}
+```
+构建与自检（第 108~122 行）：
+```powershell
+& "$PythonExe" "$assetsScript" --sdkconfig "$tmpConfig" --output "$outBin" `
+    --extra_files "$stageDir" --esp_sr_model_path "$srModelPath" @fontArgs 2>&1 | Out-Null
+$code = $LASTEXITCODE
+Remove-Item $stageDir -Recurse -Force -ErrorAction SilentlyContinue
+if (-not $KeepSdkconfig) { Remove-Item $tmpConfig -Force -ErrorAction SilentlyContinue }
+if ($code -ne 0 -or -not (Test-Path $outBin)) { throw "assets build failed for $Role / $Lang (exit $code)" }
+
+# Verify the pack really carries what the doll needs to switch character.
+$bytes = [System.IO.File]::ReadAllBytes($outBin)
+$text = [System.Text.Encoding]::UTF8.GetString($bytes)
+$checks = @("index.json", "boot.ogg", "wake.ogg", "multinet_model")
+if ($bgmCount -gt 0) { $checks += "bgm_1.ogg" }
+```
+要点：BGM 文件名白名单 `^bgm_[1-9]\.ogg$`；`--extra_files` 传的是暂存目录；只有 `bgmCount > 0` 时才把 `bgm_1.ogg` 计入必需项；包内字符串自检 `wake word` 是否真的进去了（这正是 §8 例子 `files: 12` = 10 语音 + 1 bgm + index 的由来）。唤醒词走临时 sdkconfig（`CONFIG_CUSTOM_WAKE_WORD` / `_DISPLAY` / `_THRESHOLD` = 30，模型 `CONFIG_SR_MN_CN|EN_MULTINET7_QUANT`），不写进正式 sdkconfig。
+
+## D3. `C:\AITOY\doll-voice\make-pack-tts.ps1`（197 行）—— 参数与读取
+
+```powershell
+param(
+    [string]$Role,                       # 实际为 [Parameter(Mandatory=$true)][string]$Role
+    [string]$Lang,                       # 实际为 [ValidateSet("zh","en","es")]
+    [ValidateSet("auto", "edge", "volc")][string]$Engine = "auto",
+    [string]$FirmwarePackDir = "C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\doll_voice_pack",
+    [switch]$Install,
+    [switch]$KeepTts
+)
+```
+（逐字原文第 17~24 行为：）
+```powershell
+param(
+    [Parameter(Mandatory=$true)][string]$Role,
+    [Parameter(Mandatory=$true)][ValidateSet("zh", "en", "es")][string]$Lang,
+    [ValidateSet("auto", "edge", "volc")][string]$Engine = "auto",
+    [string]$FirmwarePackDir = "C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\doll_voice_pack",
+    [switch]$Install,
+    [switch]$KeepTts
+)
+```
+它**读什么**：
+- `voices.json`（`ReadAllText` → `ConvertFrom-Json`）→ `$cfg = $voices.$Role.$Lang`；缺角色/语言即 `throw`。
+- `<角色>/<语言>/lines.json`（缺则 `throw`）；忽略 `_*` 开头的键，键名需匹配 `^[a-z0-9_]{1,32}$`，空文本跳过。
+- 环境变量/数据库取火山 Key：`$env:AITOY_VOLC_KEY`，否则 `docker exec xiaozhi-esp32-server-db mysql ... SELECT JSON_EXTRACT(config_json,'$.access_token') FROM ai_model_config WHERE id='TTS_HuoshanApiKey'`（不落盘、不打印）。
+- 引擎判定：`-Engine auto` 时取 `$cfg.engine`（缺省 edge）；`volc` 分支要求 `$cfg.volc_voice` 非空并用 `$cfg.speech_rate`，`edge` 分支要求 `$cfg.voice` + `$cfg.rate`。
+- 滤镜链组装（第 88~92 行）：`fx`（非空才加）→ `rubberband=pitch=<pitch>:formant=shifted`（`pitch != 1.0` 才加）→ `loudnorm=I=-18:TP=-1.5:LRA=11`。
+- **写什么**：`<角色>/<语言>/tts/*.mp3`（中间产物，非 `-KeepTts` 时删除）与 `<角色>/<语言>/ogg/<name>.ogg`（`-c:a libopus -b:a 24k -ac 1 -ar 16000 -frame_duration 60`）。火山腿直接 `python volc_tts.py --speaker <volc_voice> --text-file <name>.txt --out <name>.mp3 --format mp3 --sample-rate 24000 --speech-rate <speech_rate>`（文本走文件，避免撇号/引号炸命令行），失败按 2/5/10 秒退避重试 3 次，并用 ffprobe 验 mp3 可解；末尾断言 `clips == 10`，否则 `throw`。
+- `-Install`：清空 `doll_voice_pack` 里的 `*.ogg` 再拷入 10 个，仍断言必须是 10，并提示「next: delete build\generated_assets.bin, then build again」。
+
+## D4. `C:\AITOY\doll-voice\build-all-packs.ps1`（63 行）
+```powershell
+param(
+    [string[]]$Only = @(),
+    [string]$SummaryCsv = "C:\AITOY\doll-voice\_packs-summary.csv"
+)
+
+$ErrorActionPreference = "Stop"
+$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$roles = @("santa", "child", "bear", "reindeer", "duck", "pumpkin_pillow", "pumpkin_monster")
+$langs = @("zh", "en", "es")
+if ($Only.Count -eq 1 -and $Only[0] -match ",") { $Only = $Only[0].Split(",") | ForEach-Object { $_.Trim() } }
+```
+- 双重 `foreach ($role in $roles) { foreach ($lang in $langs) }`，槽位名 `$slot = "$role-$lang"`；`-Only` 的粒度是**槽位**（如 `-Only santa-zh,duck-en`），支持逗号串。
+- 逐个调 `build-pack.ps1 -Role $role -Lang $lang`（`OutDir` 走默认 `packs\`），日志落 `%TEMP%\buildpack-<slot>.log`，从日志正则解析 `OK\s+(\d+) bytes` 与 `bgm: 并入 (\d+) 首`，结果写 `_packs-summary.csv`（列：槽位/字节/MB/状态/备注），有失败则 `exit 1`。
+- 脚本头说明不用 `build-all-packs.bat` 的原因：.bat 失败也只 echo 一行、最后 `exit /b 0`。
+- 实测该 CSV 当前为 **21 行全 OK、全部 `bgm=3`**，包体 2.89~2.99 MB。
+
+## D5. `C:\AITOY\doll-voice\regen-all-volc.ps1`（66 行）—— `-Only` 用法
+```powershell
+param(
+    [string[]]$Only = @(),
+    [ValidateSet("auto", "edge", "volc")][string]$Engine = "auto",
+    [string]$OutCsv = "C:\AITOY\doll-voice\_regen-summary.csv"
+)
+...
+$roles = @("santa", "child", "bear", "reindeer", "duck", "pumpkin_pillow", "pumpkin_monster")
+$langs = @("zh", "en", "es")
+if ($Only.Count -eq 1 -and $Only[0] -match ",") { $Only = $Only[0].Split(",") | ForEach-Object { $_.Trim() } }
+```
+- 头注释给的用法：`powershell -NoProfile -File C:\AITOY\doll-voice\regen-all-volc.ps1`（全 21 套）；`... -Only santa-zh,duck-en`（只重做指定槽位）；`... -Engine edge`（整批回滚到 edge 腿）。
+- `-Only` 同样是**槽位粒度**、可逗号分隔；未命中即 `continue`。它逐个调 `make-pack-tts.ps1 -Role $role -Lang $lang -Engine $Engine`，日志落 `%TEMP%\regen-<slot>.log`，正则解析 `clips=(\d+) total=(\d+) bytes over_6s=(\d+)` 与逐片段秒数，输出 `_regen-summary.csv`（槽位/片段/总字节/最长秒/超6秒/状态/备注），成功判据 `exit 0 且 clips == 10`，有失败 `exit 1`。
+- 与 D4 的分工：本脚本**只重建音频**（`ogg/`），D4 **重建资源包**（`packs/*.bin`）；两者都是 -Only 槽位制，且都刻意不用同名 .bat。
+
+---
+
+## 汇总的可执行要点
+- 音色矩阵唯一真源是 `C:\AITOY\doll-voice\voices.json`，结构 = `角色 → 语言 → 11 字段`，7 角色 × 3 语言 = 21 槽；现役 `engine` 全为 `volc`，`voice/rate` 仅为 edge 回滚腿保留。
+- 复制 santa 作为模板角色时，需同时产出：`zh|en|es` 各一份 `lines.json`（10 个固定键名 + `_comment`）、`persona.txt`（zh 版还需自行决定是否加 short）、en/es 两份 `persona-short.txt`；再加角色级 `bgm\bgm_1..3.ogg` + `来源与许可.txt`（由 `make-bgm.ps1` 自动生成），以及 `voices.json` 里 3 个语言块 + README §4 表格登记。
+- 改音色/语速/变调后必须重跑：`regen-all-volc.ps1 -Only <槽位>` → `build-all-packs.ps1 -Only <槽位>`，并与 `xiaozhi-server\patches\voice_fx.json` 的 `(voice, rate)` 配方键保持一致。
+- 两个待修的小坑：`voices.json` `_comment` 里被 `\u000b` 吃掉的 `voice_fx.json` 路径；README §4 里 child 的 pitch（0.88/1.18 应为 1.0/1.12）及"现役 edge-tts / BGM 待做"等已过期表述。

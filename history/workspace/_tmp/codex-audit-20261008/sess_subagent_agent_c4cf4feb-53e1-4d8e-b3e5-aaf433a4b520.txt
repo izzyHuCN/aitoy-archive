@@ -1,0 +1,242 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + Git Bash + Docker）。任务：**把 30 个新角色 × 3 语言 = 90 个云端智能体与音色行建起来**（本机 Docker 自建栈）。
+
+## 现成条件（都已就绪）
+- `C:\AITOY\doll-voice\voices.json` 现有 **45 角色 × 3 语 = 135 槽**，30 个新角色的音色/语速**已定稿**
+- `C:\AITOY\xiaozhi-server\patches\voice_fx.json` 已重生成（**106 条配方**），`make-voice-fx.py --check` 绿灯
+- 每个新角色的 `doll-voice\<slug>\<lang>\persona.txt` 已写好（30×3 = 90 份，含末行【本款说明】/【Este producto】/【This product】）
+- 现成工具：`C:\AITOY\tools\loadtest\apply-voice-matrix.ps1`（按 voices.json 写 `ai_agent.tts_voice_id/tts_rate/tts_pitch/agent_name` + 补 `ai_tts_voice` 行 + 清 Redis + 重启 -web 与语音服务）、`C:\AITOY\tools\check-consistency.ps1`、`C:\AITOY\tools\loadtest\add-agents.ps1`（幂等建智能体）、`C:\AITOY\xiaozhi-server\seed_agents.sql`（种子，由 make-seed-sql.ps1 导出）
+
+## 你要做的
+1. **先跑一次 `-WhatIf`**（若有该参数）看差异表：应新增/更新 90 个 `ag_<role>_<lang>`（新角色全部是**新建**；已验证的 45 个基础智能体不应被改动）→ 把差异表贴出来
+2. **落库**：正式跑 `apply-voice-matrix.ps1`（不要 `docker compose down -v`！）；若它只处理音色行不建 agent，则配合 `add-agents.ps1` 建 90 个 agent（system_prompt = 对应 `persona.txt` 全文）
+3. **清缓存 + 重启**（脚本里已有的步骤），等 30~60 秒
+4. **回读自检**（给原始 SQL 输出）：
+   - `SELECT COUNT(*) FROM ai_agent;`（应为 135，即 45+90）
+   - 抽 3 个新角色（如 gnome_r10-zh、mouse_r18-en、elf_elder_r14-es）查 `tts_voice_id / tts_rate / tts_pitch / agent_name / LENGTH(system_prompt)`
+   - 与 `voices.json` 逐字段比对（pitch 口径 = `round(12*log2(系数))`）：抽的 3 个 + 全量计数
+   - 悬空引用 0（`tts_voice_id` 都能在 `ai_tts_voice` 里找到）与缺音色行 0
+5. **重导种子**：`seed_agents.sql`（按项目既有脚本 `make-seed-sql.ps1` 导出，保持 45→135 口径；文件名/注释里的"45 智能体"文案同步）
+6. 跑 `powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\tools\check-consistency.ps1`：**已有的 45 槽应仍全 OK**；90 个新槽现在"有 lines.json 但还没打包" → 预期报缺失（资源包未建），如实贴统计并说明
+
+## 汇报
+1. WhatIf/差异表原文
+2. 落库与重启的原始输出（含耗时）
+3. 回读自检的 SQL 原文与比对结论（135 个 agent、悬空 0、抽 3 个字段级核对）
+4. `check-consistency.ps1` 的统计（区分"基础 45 槽全 OK"与"新 90 槽待打包"）
+5. 一句话结论 + 有没有踩到坑（如 uid1000 冲突、缓存未清导致配置不生效）
+
+## 硬约束
+- **不许 `docker compose down -v`**（会删 MySQL 数据卷）、不 `erase-flash`、不碰 COM5、不烧录
+- 不改 `voices.json` / `lines.json` / 音频素材 / `voice_fx.json`（只读用）
+- 密钥不外发、不打印完整值
+- 不编造数据：回读不到就说回读不到
+
+assistant: I'll start by exploring the environment to understand what's already in place.
+
+assistant: Let me read the key scripts.
+
+assistant: All 30 new roles have 3 personas; DB currently has 45 agents. Now let me run the WhatIf previews and read the remaining scripts.
+
+assistant: Git Bash mangled the backslash path. Let me retry with forward slashes.
+
+assistant: WhatIf shows exactly the expected shape. Let me capture the full output to a file (head + summary), and run `add-agents.ps1 -WhatIf`.
+
+assistant: Both previews are clean: 45 base = "=", 90 new = "*", 6 new voice rows needed. Let me snapshot the pre-change state and read the remaining scripts.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now I have the full picture. Let me set up a task list and execute.
+
+assistant: Now creating the 90 agents (real run).
+
+assistant: 135 agents now. Running the real voice-matrix calibration (this restarts services).
+
+assistant: Applied: 6 new voice rows, 78 agents updated, self-check passed (135 agents). Now let me wait for services to settle and then run read-back verification.
+
+assistant: Samples look right, dangling = 0. Now the full field-by-field comparison against voices.json and a check that the base 45 are untouched.
+
+assistant: Path expansion issue with `$TEMP` between Git Bash and Windows Python. Let me inline the script via stdin instead.
+
+assistant: All 135 slots match voices.json (810 field checks, 0 mismatches), and the base 45 rows are byte-identical. Now updating the seed exporter's wording (21 → 135) and re-exporting.
+
+assistant: Now re-exporting the seed.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Pre-flight: WhatIf previews (voice-matrix + add-agents)
+2. [completed] Backup/snapshot pre-change ai_agent + ai_tts_voice
+3. [in_progress] Create 90 agents via add-agents.ps1 (real run)
+4. [pending] Calibrate voice/rate/pitch + add voice rows + clear cache + restart via apply-voice-matrix.ps1
+5. [pending] Wait 30-60s for services to come back
+6. [pending] Read back: COUNT 135, sample 3 new agents, dangling 0, missing voice row 0
+7. [pending] Field-by-field compare all 135 slots vs voices.json
+8. [pending] Re-export seed_agents.sql with 135 wording
+9. [pending] Run check-consistency.ps1 and split base-45 vs new-90 stats]
+
+assistant: Seed exported. The 271 vs 270 needs explaining — let me check.
+
+assistant: 271 explained: 270 from `ai_agent` (id + agent_code) + 1 from the `ai_device` binding to `ag_cookie_es`. Let me sharpen that self-check wording, then run the consistency pre-check.
+
+assistant: Base 45 all OK. Now the new-90 lines and the summary.
+
+assistant: Exactly the expected shape. Let me pull the summary block and CSV stats.
+
+assistant: Let me do a final health check on the restarted services.
+
+assistant: Web and voice services are healthy (0 errors). Let me confirm the restarted voice server actually pulled the agent config from the console.
+
+assistant: The voice server shows 3 failed POST retries to `/config/server-base` during the restart window. Let me look closer.
+
+assistant: This `/config/server-base` retry is chronic (17 historical occurrences, present before my change). Let me verify the console actually caches/serves a new agent.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Pre-flight: WhatIf previews (voice-matrix + add-agents)
+2. [completed] Backup/snapshot pre-change ai_agent + ai_tts_voice
+3. [completed] Create 90 agents via add-agents.ps1 (real run)
+4. [completed] Calibrate voice/rate/pitch + add voice rows + clear cache + restart
+5. [completed] Wait 30-60s for services to come back
+6. [completed] Read back: COUNT 135, sample 3 new agents, dangling 0, missing voice row 0
+7. [completed] Field-by-field compare all 135 slots vs voices.json
+8. [in_progress] Re-export seed_agents.sql with 135 wording (explain 271 hits)
+9. [pending] Run check-consistency.ps1 and split base-45 vs new-90 stats]
+
+assistant: The `agent:device:lastConnected:*` keys are just device-side tracking — agent config is read from MySQL per connection, so the cache-clear risk is covered. Let me try one end-to-end check of the console's agent config API.
+
+assistant: The voice server syncs config via `/config/server-base` and `/config/agent-models`. Let me restart it once more now that the console is fully up, to confirm a clean config sync.
+
+assistant: Zero config-sync failures on a clean restart. Let me do the final verification of the seed file and startup.
+
+assistant: 全部完成。以下是汇报。
+
+## 1. WhatIf / 差异表（原文摘录）
+
+**A) `tools\loadtest\apply-voice-matrix.ps1 -WhatIf`**（全文：`C:\AITOY\_logs-90slots\whatif-voice-matrix.txt`）
+
+```
+目标：local
+库里现有音色行：EdgeTTS 21 条 / 火山 44 条
+  + 新增火山音色行 TTS_HuoshanApiKey_0045 -> zh_male_liufei_uranus_bigtts  (name=liufei(volc))
+  + 新增火山音色行 TTS_HuoshanApiKey_0046 -> en_male_joker_uranus_bigtts  (name=joker(volc))
+  + 新增火山音色行 TTS_HuoshanApiKey_0047 -> en_male_godfather_uranus_bigtts  (name=godfather(volc))
+  + 新增火山音色行 TTS_HuoshanApiKey_0048 -> en_male_adam-imitation_uranus_bigtts  (name=adam-imitation(volc))
+  + 新增火山音色行 TTS_HuoshanApiKey_0049 -> saturn_zh_male_shuanglangshaonian_tob  (name=saturn_zh_male_shuan)
+  + 新增火山音色行 TTS_HuoshanApiKey_0050 -> en_male_valentino_uranus_bigtts  (name=valentino(volc))
+
+差异（* = 需要改，= = 已一致）：
+  = ag_santa_zh            zh_male_yizhipiannan_uranus_bigtts           rate   -6 ->   -6   名字: 圣诞老人·中文
+  = ag_child_es            mx_female_leslie_uranus_bigtts               rate    0 ->    0   名字: Niño de Navidad·Espanol
+  ...（45 行基础槽全部 "="，无 pitch 变更提示）
+  * ag_gnome_r10_zh        zh_male_liufei_uranus_bigtts                 rate      ->   -6   名字: 圣诞小矮人·中文  [ -> TTS_HuoshanApiKey]  pitch  -> 0
+  * ag_mouse_r18_en        en_male_adam-imitation_uranus_bigtts         rate      ->    8   名字: Christmas Mouse·English  [ -> TTS_HuoshanApiKey]  pitch  -> 3
+  * ag_elf_elder_r14_es    es_male_dani_uranus_bigtts                   rate      ->   -6   名字: Elfo Anciano de Navidad·Espanol  [ -> TTS_HuoshanApiKey]  pitch  -> 0
+  ...（共 90 行 * ）
+
+汇总：新增音色行 6 条，需要改的智能体 90 个（本轮遍历 45 个角色）  —— -WhatIf：没有动库
+```
+计数：`^  \* ag_` = **90**，`^  = ag_` = **45**。基础 45 槽零改动，符合预期。
+
+**B) `add-agents.ps1 -WhatIf`**（全文：`whatif-add-agents.txt`）— 确认它才是建 agent 的那一步（`apply-voice-matrix.ps1` 只 UPDATE，不 INSERT）：
+```
+目标：local
+库里现有智能体：45 个
+模板：zh=ag_santa_zh  en=ag_santa_en  es=ag_santa_es
+  + ag_santa_r05_zh  (圣诞老人·立式摆件·中文, 人设 1761 字符, 模板 ag_santa_zh)
+  ...（90 行）
+待新建 90 个 / 已存在跳过 45 个（共 45 个角色 × 3 语言）
+  —— -WhatIf：没有动库
+```
+
+## 2. 落库与重启（原始输出）
+
+**Step 1 — `add-agents.ps1`（7 秒）**
+```
+待新建 90 个 / 已存在跳过 45 个（共 45 个角色 × 3 语言）
+  自检：ai_agent 现有行数 = 135（新增 90）
+  自检：ag_santa_r05_zh 的 agent_name 回读 = 圣诞老人·立式摆件·中文
+```
+**Step 2 — `apply-voice-matrix.ps1`（50 秒，含改库+清缓存+重启）**
+```
+目标：local
+[目标] 本机 Docker：运行中容器 4 个（应为 4）
+库里现有音色行：EdgeTTS 21 条 / 火山 44 条
+  + 新增火山音色行 TTS_HuoshanApiKey_0045 ... 0050        ← 共 6 条
+汇总：新增音色行 6 条，需要改的智能体 78 个（本轮遍历 45 个角色）
+  中文自检通过（ag_santa_zh agent_name = 圣诞老人·中文）
+  缓存已清（server:config / sys:params / model:data:* / timbre:details:*）
+  已重启智控台与语音服务（local）
+  自检通过：135 个智能体的音色行都存在 ✅
+```
+78 而非 90：`santa_r05 / santa_r27 / santa_r30 / elf_elder_r14` 这 12 槽的音色三件套与模板 `ag_santa_*` 完全相同，add-agents 复制过来就已一致，无需 UPDATE（WhatIf 阶段它们已是 `*` 因为当时行还不存在）。
+
+**Step 3 — 等 45 秒后状态**：4 容器全 Up；语音服务干净重启后日志 **0 条** `异步请求失败/error/exception`，websocket `ws://172.19.0.4:8000/xiaozhi/v1/` 正常监听。
+
+## 3. 回读自检（SQL 原文）
+
+```
+=== Q1 ===
+total_agents
+135
+
+=== Q2 ===
+id                   tts_voice_id             tts_voice                              tts_model_id         tts_rate  tts_pitch  agent_name                        prompt_len
+ag_elf_elder_r14_es  REDACTED   es_male_dani_uranus_bigtts             TTS_HuoshanApiKey    -6        0          Elfo Anciano de Navidad·Espanol   4775
+ag_gnome_r10_zh      TTS_HuoshanApiKey_0045   zh_male_liufei_uranus_bigtts           TTS_HuoshanApiKey    -6        0          圣诞小矮人·中文                   4277
+ag_mouse_r18_en      TTS_HuoshanApiKey_0048   en_male_adam-imitation_uranus_bigtts   TTS_HuoshanApiKey    8         3          Christmas Mouse·English           4527
+
+=== Q3a 悬空引用 ===  dangling = 0
+=== Q3b 缺音色行 ===  missing_voice_row = 0
+=== Q3c ===  ai_tts_voice 合计 295（原 289 + 新增 6），TTS_HuoshanApiKey 50 行
+```
+**全量逐字段比对（脚本 `voices.json` vs MySQL，pitch 口径 `round(12*log2(系数))`）**
+```
+slots compared : 135   (45 roles x 3 langs)
+field checks   : 810   (每槽 6 项: tts_model_id / tts_voice / tts_rate / tts_pitch / agent_name / 音色行引擎)
+mismatches     : 0     -> ALL CONSISTENT
+new 90 slots LENGTH(system_prompt): min=3651 max=6357 avg=4690 字节
+```
+**基础 45 未被改动**：改前后 `ai_agent` 导出 TSV 的 MD5 完全相同（`c3609bf3b9431c1b4d436c37e50c7bf1`，45 行 ID 一致、逐字段 diff 为空）。
+
+## 4. `check-consistency.ps1` 统计
+
+```
+voices.json：45 角色 x 3 语言 = 135 槽（已开工 135 槽，未开工 0 槽）
+voice_fx.json：106 条配方
+云端读回 135 个 ag_ 智能体
+...
+有 180 处不一致（见上）
+  报表：C:\AITOY\christmas-assets\consistency-20260928.csv
+```
+| 分组 | 槽数 | 结果 |
+|---|---|---|
+| **基础 45 槽** | 45 | **45/45 全 OK**（pack 2.94–3.17MB、唤醒词 OK、音色 OK、语速 OK、变调 OK、配方 OK） |
+| **新 90 槽** | 90 | `pack ✗(缺文件)` + `唤醒词✗`；**但音色/语速/变调/配方 全 OK** |
+
+问题直方图：`90 × 资源包缺文件 + 90 × 唤醒词（show-pack.py 里没有这个包）` = 180，无其它类别。CSV 135 行 = 45「一致」+ 90「不一致: 资源包;唤醒词」。即**云端侧 90 槽已全部就位，缺的只是资源包**（`doll-voice\packs\<角色>-<语言>-assets.bin` 还没打包）。
+
+## 5. 种子重导
+
+`C:\AITOY\xiaozhi-server\seed_agents.sql` 已重导（718 KB，旧文件备份为 `seed_agents.backup-20260928-1542.sql`）：
+- 头部文案由「21 智能体」改为「**135 智能体**」
+- 自检：`distinct agent ids = 135`（其中 r 编号新槽 90 个）、乱码检测 False
+- 修了导出脚本 self-check 的一个真 bug：计数正则原来是 `'ag_[a-z_]+_(zh|en|es)'`，**不匹配带数字的新角色**（如 `santa_r05`），会漏数；已改为 `[a-z0-9_]+` 并更新文案。实测命中 271 = 270（`ai_agent` 的 id + agent_code）+ 1（`ai_device.agent_id = ag_cookie_es`），已把这条口径写进提示语。
+- 文件：`C:\AITOY\xiaozhi-server\make-seed-sql.ps1`
+
+## 6. 一句话结论 + 踩坑记录
+
+**结论**：90 个云端智能体与音色行全部建好并校准到 `voices.json`（135 agent / 810 字段 0 偏差 / 悬空 0 / 基础 45 与改前 MD5 一致），种子已按 135 口径重导；剩余唯一缺口是 90 个资源包尚未打包，这不属本次任务范围。
+
+**踩到的 / 观察到的情况**：
+1. **没触发任何硬约束**：全程未 `docker compose down -v`、未 `erase-flash`、未碰 COM5、未烧录；只做了 `docker restart`。`voices.json` / `voice_fx.json` mtime 仍是 15:27（本次之前），只读未改。
+2. **`apply-voice-matrix.ps1` 不建 agent** —— 这点确认了，必须先 `add-agents.ps1` 再校准，顺序反了那 90 条 UPDATE 会静默空转（无报错），容易误判成功。
+3. **重启竞态**：`Restart-AitoyServices` 先重启 -web 再重启语音服务，而 -web 要 ~30s 才 ready，语音服务启动时 `/config/server-base` 异步请求失败并重试 3 次（日志里有，但最终成功、模块照常初始化）。这是**历史性现象**（全量日志里 17 次，本次之前就有），不是本次引入。为排除「缓存未清/配置未生效」的疑虑，我在 -web 完全就绪后单独重启了一次语音服务，**0 条同步失败**，确认配置链路干净。
+4. **没有 uid1000 冲突**：本机路径全走 `docker exec`（容器内 root），不涉及宿主挂载属主问题。
+5. 未踩到缓存问题：`server:config` / `sys:params` 清后已重新生成；且 Redis 里根本没有 per-agent 配置缓存（只有 `agent:device:lastConnected:*` 这类上次连接记录），agent 配置是每连接从 MySQL 直读，不存在"旧 agent 配置残留"。
+6. **一个非缺陷但会误导的显示**：`check-consistency.ps1` 打印 `配方表：命中 270/106 条` —— `recipeHit` 统计的是「槽×腿」命中数（135 槽 × volc+edge = 270），`recipeTotal` 是 `voice_fx.json` 里的唯一配方数（106），两个量纲不同。属既有显示口径问题，未改（改动会影响其他人）。
+7. 未做端到端音频验收（`sweep_variants.ps1`，需真机/消耗火山配额），按要求留作下一步。
+
+证据文件（含全部原始输出）保留在 `C:\AITOY\_logs-90slots\`：`whatif-voice-matrix.txt`、`whatif-add-agents.txt`、`add-agents-run.txt`、`apply-voice-matrix-run.txt`、`check-consistency-run.txt`、`BEFORE-ai_agent.tsv` / `AFTER-base45.tsv`。

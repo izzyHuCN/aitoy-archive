@@ -1,0 +1,204 @@
+user: 只读侦察（不要修改任何文件）。目标：在 `C:\AITOY` 仓库里找出"中文人设名 ↔ 角色 slug ↔ 部位片段键"的权威对应关系，供我把 D 盘一批"按中文人设名组织"的音频文件夹做删除/保留/替换（**我不会改动 C:\AITOY，只是读它取映射**）。
+
+背景：ESP-Spot AI 玩偶项目；`C:\AITOY\doll-voice\` 是音频生产线：`voices.json`（45 个角色 slug，每个含 zh/en/es，字段 name / wake_display / wake）、每个角色一个目录（内含 `lines.json` 与分语言音频）。每套 16 键：`boot、wake、nose_1、nose_long、hat_1、belly_1..4、neck_1、hand_1、hand_2、foot_1、foot_2、head_1、head_2`；角色级另有 `bgm_1..3`。
+
+请回答：
+
+1. **45 个角色 slug 全表**：`slug | zh.name | wake_display | wake`（按 voices.json 顺序逐字）。
+2. **中文名 → slug 映射**：下面这些中文名各对应哪个 slug（一名多 slug 就全列；找不到就写"未找到"）：
+   圣诞老人、圣诞老人·立式摆件、骷髅怪、南瓜怪（南瓜/南瓜抱枕）、圣诞袋鼠（袋鼠）、圣诞老鼠（老鼠）、圣诞胡须（胡须/大胡子）、圣诞帽子（帽子）、圣诞麋鹿（麋鹿/驯鹿）、圣诞树、圣诞小矮人（小矮人/侏儒）、圣诞小孩、圣诞雪人（雪人）、圣诞鸭子（鸭子）、万圣幽灵（幽灵）、圣诞精灵（精灵）、圣诞小熊（泰迪/小熊）、圣诞饼干（姜饼人）。
+3. **选品对照表**：仓库里有没有把"26 款产品（含造型编号 rNN）"与角色 slug 对上号的表（如 `AI玩偶选品对照表*.xlsx`、`选品-人设对照表*`、`doll-product\*` 下的表，或任何 md/csv 含"产品名/编号/人设"三列的文件）？给路径与可读出的映射（xlsx 可用 python 只读解析）。
+4. **片段键差异**：抽查 3~4 个角色的 `doll-voice\<slug>\zh\lines.json`，确认上述部位键是否**所有角色都齐全**（16 键）；有无缺键的角色？是否每个角色都有 `bgm` 目录/键？bgm 命名与数量。
+5. **交付包/试听包**：有没有已打好的"交付包/试听包"（45 角色 / 855 音频/语 的 zip 或目录）？路径、总大小、每角色每语言体积（样例 + 总量）——当"体积基线"用。
+6. `C:\AITOY\_tmp\` 里有没有存过"每套小计/按角色汇总"的体积表（`硬件选型_音频清单_20260928.xlsx` 或 csv 导出）？路径与关键数字。
+
+输出中文、分组清晰；名字/slug/路径**逐字照抄**；找不到写"未找到"，不要猜。
+
+assistant: 我先做一轮并行侦察，摸清仓库结构和关键文件位置。
+
+assistant: 找到关键文件了。继续并行读取 voices.json 和对照表。
+
+assistant: 选品对照表命中了。现在读取 voices.json 全文并检查其他关键文件。
+
+assistant: 45 个 slug 全部取得。现在核对 JSON 结构（确认 name/wake 是否分语言）、找 xlsx 和交付包。
+
+assistant: 发现 `christmas-assets/audio-size-45-20260928.csv` 疑似体积汇总表。继续深挖。
+
+assistant: 关键文件浮现，逐一读取。
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: 根目录 CSV 尾部含汇总行，需解析其分节结构。
+
+assistant: 补最后几项：zip 内 ogg 体积基线、筛选工程试听包性质、_tmp 汇总表终检。
+
+assistant: 最后一轮精确取样（供体积基线）与 _tmp 终检。
+
+assistant: 侦察完成。以下为全部结论（所有名称/路径逐字照抄自仓库）。
+
+---
+
+# 1. 45 个角色 slug 全表（`C:\AITOY\doll-voice\voices.json` 一级键顺序，取 zh 块）
+
+顺序 = 先 15 个基线角色，后 30 个 SKU（带 `_rNN`）。基础 15 角色**无** rNN 编号。
+
+| # | slug | zh.name | wake_display | wake |
+|---|---|---|---|---|
+| 1 | santa | 圣诞老人 | 圣诞老人 | sheng dan lao ren |
+| 2 | child | 圣诞小孩 | 圣诞小孩 | sheng dan xiao hai |
+| 3 | bear | 圣诞小熊 | 圣诞小熊 | sheng dan xiao xiong |
+| 4 | reindeer | 圣诞麋鹿 | 圣诞麋鹿 | sheng dan mi lu |
+| 5 | duck | 圣诞鸭子 | 圣诞鸭子 | sheng dan ya zi |
+| 6 | pumpkin_pillow | 万圣幽灵 | 万圣幽灵 | wan sheng you ling |
+| 7 | pumpkin_monster | 南瓜怪 | 南瓜怪 | nan gua guai |
+| 8 | elf | 圣诞精灵 | 圣诞精灵 | sheng dan jing ling |
+| 9 | hat | 圣诞帽子 | 圣诞帽子 | sheng dan mao zi |
+| 10 | snowman | 圣诞雪人 | 圣诞雪人 | sheng dan xue ren |
+| 11 | rabbit | 圣诞兔子 | 圣诞兔子 | sheng dan tu zi |
+| 12 | cookie | 圣诞饼干 | 圣诞饼干 | sheng dan bing gan |
+| 13 | skeleton | 骷髅怪 | 骷髅怪 | ku lou guai |
+| 14 | tree | 圣诞树 | 圣诞树 | sheng dan shu |
+| 15 | beard | 圣诞胡须 | 圣诞胡须 | sheng dan hu xu |
+| 16 | santa_r05 | 圣诞老人·立式摆件 | 圣诞老人 | sheng dan lao ren |
+| 17 | elf_r06 | 圣诞精灵·悬挂款 | 圣诞精灵 | sheng dan jing ling |
+| 18 | reindeer_r07 | 圣诞麋鹿·毛绒款 | 圣诞麋鹿 | sheng dan mi lu |
+| 19 | bear_r08 | 圣诞小熊·泰迪款 | 圣诞小熊 | sheng dan xiao xiong |
+| 20 | tree_r09 | 圣诞树·锥形款 | 圣诞树 | sheng dan shu |
+| 21 | elf_r12 | 圣诞精灵·长腿款 | 圣诞精灵 | sheng dan jing ling |
+| 22 | snowman_r15 | 圣诞雪人·发光款 | 圣诞雪人 | sheng dan xue ren |
+| 23 | beard_r17 | 圣诞胡须·挂件款 | 圣诞胡须 | sheng dan hu xu |
+| 24 | beard_r19 | 圣诞胡须·白胡挂饰款 | 圣诞胡须 | sheng dan hu xu |
+| 25 | beard_r20 | 圣诞胡须·黄光锥款 | 圣诞胡须 | sheng dan hu xu |
+| 26 | tree_r21 | 圣诞树·带腿款 | 圣诞树 | sheng dan shu |
+| 27 | snowman_r22 | 圣诞雪人·挂件款 | 圣诞雪人 | sheng dan xue ren |
+| 28 | pumpkin_r23 | 南瓜怪·抱枕款 | 南瓜怪 | nan gua guai |
+| 29 | skeleton_r24 | 骷髅怪·抱枕款 | 骷髅怪 | ku lou guai |
+| 30 | cookie_r25 | 圣诞饼干·姜饼人款 | 圣诞饼干 | sheng dan bing gan |
+| 31 | rabbit_r26 | 圣诞兔子·发光款 | 圣诞兔子 | sheng dan tu zi |
+| 32 | santa_r27 | 圣诞老人·雪橇款 | 圣诞老人 | sheng dan lao ren |
+| 33 | snowman_r28 | 圣诞雪人·球状发光款 | 圣诞雪人 | sheng dan xue ren |
+| 34 | beard_r29 | 圣诞胡须·发光挂饰款 | 圣诞胡须 | sheng dan hu xu |
+| 35 | hat_r29 | 圣诞帽子·发光挂饰款 | 圣诞帽子 | sheng dan mao zi |
+| 36 | santa_r30 | 圣诞老人·电动扭动款 | 圣诞老人 | sheng dan lao ren |
+| 37 | gnome_r10 | 圣诞小矮人 | 圣诞小矮人 | sheng dan xiao ai ren |
+| 38 | mouse_r18 | 圣诞老鼠 | 圣诞老鼠 | sheng dan lao shu |
+| 39 | kangaroo_r18 | 圣诞袋鼠 | 圣诞袋鼠 | sheng dan dai shu |
+| 40 | elf_elder_r14 | 圣诞精灵·老人版 | 圣诞精灵·老人版 | sheng dan lao jing ling |
+| 41 | gnome_r11 | 圣诞小矮人·姜饼款 | 圣诞小矮人 | sheng dan xiao ai ren |
+| 42 | gnome_r13 | 圣诞小矮人·点纹尖帽款 | 圣诞小矮人 | sheng dan xiao ai ren |
+| 43 | gnome_r16 | 圣诞小矮人·挂件款 | 圣诞小矮人 | sheng dan xiao ai ren |
+| 44 | gnome_r19 | 圣诞小矮人·毛衣挂饰款 | 圣诞小矮人 | sheng dan xiao ai ren |
+| 45 | gnome_r20 | 圣诞小矮人·黄光锥款 | 圣诞小矮人 | sheng dan xiao ai ren |
+
+注：`name`/`wake_display`/`wake` 是**分语言**字段（zh/en/es 各一套，见 `voices.json` 每角色的 `zh`/`en`/`es` 子字典）；上表取 zh 块。文件还有 `_comment`（音色矩阵唯一真源说明）与 `_todo`（定稿记录）两个下划线键。
+
+# 2. 中文名 → slug 映射
+
+| 询问的中文名 | slug（全部） |
+|---|---|
+| 圣诞老人 | `santa`、`santa_r05`、`santa_r27`、`santa_r30` |
+| 圣诞老人·立式摆件 | `santa_r05`（zh.name 逐字即"圣诞老人·立式摆件"） |
+| 骷髅怪 | `skeleton`、`skeleton_r24` |
+| 南瓜怪（南瓜/南瓜抱枕） | `pumpkin_monster`、`pumpkin_r23`（"南瓜抱枕"见选品表第 22 行，明确"就是南瓜怪"） |
+| 圣诞袋鼠（袋鼠） | `kangaroo_r18` |
+| 圣诞老鼠（老鼠） | `mouse_r18` |
+| 圣诞胡须（胡须/大胡子） | `beard`、`beard_r17`、`beard_r19`、`beard_r20`、`beard_r29` |
+| 圣诞帽子（帽子） | `hat`、`hat_r29` |
+| 圣诞麋鹿（麋鹿/驯鹿） | `reindeer`、`reindeer_r07` |
+| 圣诞树 | `tree`、`tree_r09`、`tree_r21` |
+| 圣诞小矮人（小矮人/侏儒） | `gnome_r10`、`gnome_r11`、`gnome_r13`、`gnome_r16`、`gnome_r19`、`gnome_r20`（无基础 `gnome` slug） |
+| 圣诞小孩 | `child` |
+| 圣诞雪人（雪人） | `snowman`、`snowman_r15`、`snowman_r22`、`snowman_r28` |
+| 圣诞鸭子（鸭子） | `duck` |
+| 万圣幽灵（幽灵） | `pumpkin_pillow` |
+| 圣诞精灵（精灵） | `elf`、`elf_r06`、`elf_r12`；另有 `elf_elder_r14`（zh.name=圣诞精灵·老人版，音色复用 santa） |
+| 圣诞小熊（泰迪/小熊） | `bear`、`bear_r08` |
+| 圣诞饼干（姜饼人） | `cookie`、`cookie_r25`（旁注：`gnome_r11` 造型是"捧姜饼人"，但人设是小矮人，不是饼干） |
+
+**两个易踩的坑（务必留意）**：
+- `pumpkin_pillow` 的 zh.name 现在是**"万圣幽灵"**，不是南瓜；`C:\AITOY\doll-voice\_archive\pumpkin_pillow_南瓜抱枕\` 这个归档目录保留了它**曾用中文名"南瓜抱枕"**——D 盘若见"南瓜抱枕"文件夹，按仓库现行口径应归 `pumpkin_r23`（南瓜怪·抱枕款），不是 `pumpkin_pillow`。
+- `santa_r05` 的 zh.name 是"圣诞老人·立式摆件"但 `wake_display` 是"圣诞老人"；`elf_elder_r14` 的 `wake` 是 `sheng dan lao jing ling`（"圣诞老精灵"），4 个 santa 系 SKU 共用唤醒词 `sheng dan lao ren` + 显示名"圣诞老人"，仅凭唤醒/显示名反查不唯一（验收记录 A1c 已注明）。
+
+# 3. 选品 ↔ 角色对照表
+
+**权威表 = `C:\AITOY\选品-人设对照表_30套_20260928.csv`**（30 数据行；列：序号/人设 slug/对应行号/品类/代表选品/货号/规格尺寸/造型判定（看图）/基线·音色来源/复用 or 新建/需新建内容/备注）。**编号共 26 个（r05–r30），其中 r18/r19/r20/r29 各拆两行（同一货号两个版本供裁决），故 30 行**。逐字映射：
+
+| rNN | slug | 代表选品 | 货号 |
+|---|---|---|---|
+| r05 | santa_r05 | 圣诞老人有眼大 | EE3-11-16 |
+| r06 | elf_r06 | Z1-25/26 | Z1-25/26 |
+| r07 | reindeer_r07 | 圣诞鹿/圣诞麋鹿 | 圣诞麋鹿 |
+| r08 | bear_r08 | 泰迪熊/爱心泰迪熊 | 爱心泰迪熊 |
+| r09 | tree_r09 | 圣诞树 | 圣诞树 |
+| r10 | gnome_r10 | CY202212 | CY202212 |
+| r11 | gnome_r11 | CY202323 | CY202323 |
+| r12 | elf_r12 | CY202413 | CY202413 |
+| r13 | gnome_r13 | 发光小中 | CY202315 |
+| r14 | elf_elder_r14 | E2-1/2（港恋） | E2-1/2 |
+| r15 | snowman_r15 | P3-18 | P3-18/19/20 |
+| r16 | gnome_r16 | CY202121 | CY202121 |
+| r17 | beard_r17 | yiyi202602 | yiyi202602 |
+| r18 | mouse_r18 与 kangaroo_r18（双行） | CY202429 | CY202429 |
+| r19 | beard_r19 与 gnome_r19（双行） | CY202320 | CY202320 |
+| r20 | beard_r20 与 gnome_r20（双行） | CY202321 | CY202321 |
+| r21 | tree_r21 | CY202532 | CY202532 |
+| r22 | snowman_r22 | 蓝围巾雪人 | 蓝围巾雪人挂件 |
+| r23 | pumpkin_r23 | 南瓜抱枕 | 南瓜抱枕 |
+| r24 | skeleton_r24 | 骷髅怪 | 骷髅怪 |
+| r25 | cookie_r25 | 扁平类 | yiyi202605 |
+| r26 | rabbit_r26 | 带发光兔子 | D1-1/2（港恋） |
+| r27 | santa_r27 | 发光圣诞老人 | Y2-42/GG3-36/37 |
+| r28 | snowman_r28 | 发光公仔 | E2-5/6 |
+| r29 | beard_r29 与 hat_r29（双行） | 发光挂件·圣诞老人挂饰 | 圣诞老人挂饰 |
+| r30 | santa_r30 | 自带音乐舞蹈款 | V1-32/33 |
+
+**第二张表 = `C:\AITOY\硬件选型_音频清单_20260928.csv` 的 Sheet3「按角色汇总」**（第 2451–2497 行，45 行）：每行含"角色, 角色中文名, 三语语音总大小(KB), 三语+BGM 总大小(KB), 备注"，备注逐字写明"该表里复用本套音色的 SKU：santa_r05、elf_elder_r14、santa_r27、santa_r30"这类反查，正好闭合"中文名→slug→SKU 编号"。第 2449 行注释说明：该汇总表中文名统一取自 `voices.json` 的 zh 定稿人设名。
+
+**xlsx 未找到**：全仓库（除 `esp-adf` 的无关 `test_results.xlsx`）**没有任何 xlsx**。`C:\AITOY\音频体积核算_20260926.md` 引用的 `C:\AITOY\硬件选型_音频清单_20260928.xlsx`（3 sheet：逐条明细/每套小计/按角色汇总）**在仓库里不存在**，落盘存在的是同内容的 **CSV 导出**（见第 6 节），3 个 sheet 以注释行分节合并在这一个 CSV 里。
+
+# 4. 片段键差异（全量程序化核对，非抽查）
+
+`C:\AITOY\doll-voice\<slug>\zh|en|es\lines.json` 共 45 角色 × 3 语言 = 135 个文件，**全部**含 16 个部位键 + 1 个 `_comment`：
+
+`boot、wake、nose_1、nose_long、hat_1、belly_1、belly_2、belly_3、belly_4、neck_1、hand_1、hand_2、foot_1、foot_2、head_1、head_2`
+
+**结论：无任何角色缺键、无多余键**（抽查的 santa、gnome_r10、kangaroo_r18、elf_elder_r14、pumpkin_monster、child 与全量扫描结果一致）。
+
+BGM：**45 个角色目录全部有 `bgm\`**，命名固定 `bgm_1.ogg`、`bgm_2.ogg`、`bgm_3.ogg`（3 首，角色级三语共用），另有 `来源与许可.txt`。无缺 BGM、无命名异常的角色。每角色 ogg 结构 = `zh|en|es\ogg\*.ogg` 各 16 个 + `bgm\*.ogg` 3 个 = 每语言 19 个 × 45 = 855/语言，三语语音 2160 条 + BGM 135 文件 = 2295 个 .ogg。BGM 单首实测 30.0065 s、85~91 KB（16 kHz/24 kbps/Opus-OGG/−22 LUFS）；135 个 BGM 文件只有 45 个不同内容（30 个 SKU 逐字节复制其基线角色）。
+
+# 5. 交付包 / 试听包（体积基线）
+
+已打好的包共 4 组（都在仓库根或 `筛选工程_交接`，另有 2 组音色试听不属部位音频）：
+
+**(A) 三语交付 zip（45 角色 / 855 音频每语，含 ogg + mp3 双格式）** — 各 1727 个文件、47 个顶层项（45 角色目录 + README.md + 音频清单.csv）、每角色 19 个 ogg：
+
+| 文件（绝对路径） | zip 压缩后 | 解压总大小 | 855 ogg 纯音频合计 | 每角色(含3 BGM) ogg 均值 / 最小 / 最大 |
+|---|---|---|---|---|
+| `C:\AITOY\交付素材_方案一_中文音频.zip` | 63,438,737 B（60.5 MiB） | 64,099,177 B（61.1 MiB） | 20,111,844 B（19.18 MiB） | 446,930 / 400,122（cookie）/ 545,573 B（万圣幽灵） |
+| `C:\AITOY\交付素材_方案一_英文音频.zip` | 63,114,047 B | 63,622,272 B | 20,164,939 B（19.23 MiB） | 448,110 / 387,891（rabbit）/ 564,535 B（pumpkin_pillow） |
+| `C:\AITOY\交付素材_方案一_西语音频.zip` | 62,164,599 B | 62,654,008 B | 19,760,055 B（18.84 MiB） | 439,112 / 390,078（duck）/ 525,551 B（pumpkin_pillow） |
+
+- 单角色样例：`圣诞老人`（zh）= 19 个 ogg 共 490,070 B（语音 221,500 + BGM 268,570）；en 块名为 `Santa Claus（圣诞老人）`、es 块名为 `Papá Noel（圣诞老人）`——**en/es zip 的顶层文件夹名 = 该语言 name（zh.name）**（如 `Christmas Bear · Teddy（圣诞小熊·泰迪款）`、`Barba de Navidad · Barba Blanca（圣诞胡须·白胡挂饰款）`）；**只有中文 zip 用纯中文名**。D 盘按中文名组织时，对 en/es 文件夹需先剥掉外语前缀括号再对中文名。
+- `C:\AITOY\doll-voice\packs\` 另有 135 个 `.bin` 资源包共 405 MB（含模型，不是纯音频交付包），逐包体积见 `doll-voice\_packs-summary.csv`（每套 2.94~3.17 MB）。
+
+**(B) 试听包（15 基线 × 3 语连播 mp3）**：`C:\AITOY\音频试听_45套_16条_20260928\`，共 20 MB，45 个 mp3（`<slug>-<lang>.mp3`）+ `清单.csv`（721 行 = 45 槽 × 16 条，逐条时长/台词）。注意只覆盖 15 个基线角色。
+
+**(C) 筛选工作台试听（30 个新 SKU × 3 语）**：`C:\AITOY\筛选工程_交接\试听\`，共 39 MB，90 个 mp3（如 `santa_r05-zh.mp3`）+ `清单.csv` + `筛选清单.csv`（2161 行 = 135 套 × 16 条，带"保留(是/否)"空列，SKU 编号 a-1-1 式）。
+
+**(D) 音色试听（非部位音频）**：`C:\AITOY\音色试听10_新角色9槽_20260928\`（9 槽 mp3 + 候选对照.csv）、`C:\AITOY\音色试听4_火山\`。
+
+# 6. `_tmp` 的体积汇总表
+
+**`C:\AITOY\_tmp\` 里未找到** `硬件选型_音频清单_20260928.xlsx`，也未找到其 csv 导出、或任何"每套小计/按角色汇总"体积表。\_tmp 全目录 xlsx 数量 = 0；仅有的 4 个 csv 是烧录台账/计划（`_tmp\ledger.bak.csv`、`ledger.bak-before-elf.csv`、`plan.bak.csv`、`plan.bak-before-elf.csv`），字段为 时间/MAC/角色/语言/结果，不含体积。
+
+**权威体积表实际位置（仓库根，非 _tmp）**：
+
+- `C:\AITOY\硬件选型_音频清单_20260928.csv`（2499 行，单文件含 3 节）：
+  - Sheet1「逐条明细」第 5–2303 行：135 套 × 16 条语音 + 45 角色 × 3 首 BGM = 2295 行；总计行（2303 行）：**2295 个 .ogg、时长 13306.6 s、有效语音 11494.55 s、35,949,862 B = 35107.45 KB**。
+  - Sheet2「每套小计」第 2309–2445 行：135 行（45 角色 × 3 语），列为 角色/语言/语音条数/语音总时长/**语音总大小(KB)**/BGM 时长/**BGM 大小(KB)**/**合计大小(KB)**；总计行（2445）：语音 23346.23 KB + BGM 11761.22 KB = **合计 35107.45 KB**。
+  - Sheet3「按角色汇总」第 2451–2497 行：45 行，三语语音总大小 / 三语+BGM 总大小 + 复用 SKU 备注（即第 3 节的闭合映射）。
+- `C:\AITOY\christmas-assets\audio-size-45-20260928.csv`：15 基线角色 × 3 语 = 45 行的中间产物，列为 角色/语言/语音条数/**语音总字节**/语音总时长秒/BGM 条数/**BGM 总字节**/BGM 总时长秒/**合计总字节**（如 santa-zh = 490070 B；skeleton、tree 等基线各语言值可直接引用作"体积基线"）。
+
+另外 `C:\AITOY\doll-voice\_packs-summary.csv`（135 槽的 bin 包字节/MB/状态，如 `santa-zh,3173221,3.03,OK,bgm=3`）与 `C:\AITOY\135套验收清单.md`（135 套逐套验收总表，含唤醒词与显示名列）也可交叉核对。
+
+**建议给 D 盘批处理的锚点**：用 `voices.json` 的 zh.name 作中文名权威（第 1 节表），用 `选品-人设对照表_30套_20260928.csv` 把 rNN 造型编号并到 slug，用 `audio-size-45-20260928.csv` 的"合计总字节"或第 5 节 zip 的每角色 ogg 体积（约 0.38–0.57 MB/角色/语）做删除前的体积比对。

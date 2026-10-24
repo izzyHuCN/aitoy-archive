@@ -1,0 +1,379 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + cmd + PowerShell）。任务：**做一个"批量烧录台"脚本 + 旧测试板保护闸**，让用户能一块一块给多台板子烧固件/烧资源包/绑智能体，且**绝不会误动他那台旧测试板**。
+
+## 背景事实（已核实，直接用）
+- **旧测试板（要保护）**：MAC `d0:cf:13:31:64:4c`，`ai_device` 里已有行 `dev_d0cf1331644c`，现绑 `ag_santa_zh`。用户还要插回来继续测 → **不许被烧固件、不许被改绑定**（除非他显式允许）
+- **当前插着的新板**：MAC `d0:cf:13:31:64:48`，DB 里**还没有行**（首次联网才会自动建行）。用户打算：先配网 → 联网建行 → 给它烧**测试固件**（第 15 项那套：`build-test\xiaozhi.bin` = 中文唤醒 + 智控台 + `IO13→hand_1/2`、`IO14→foot_1/2`）+ `santa-zh` 包 + 绑 `ag_santa_zh`
+- **后面还会加约 30 块新板**
+- 已就绪的工具（都要复用，别重造）：
+  - `tools\find-com-port.ps1`（stdout 一行端口名，认不到非零退出）、`tools\find-board-mac.ps1`（stdout 一行小写冒号 MAC）
+  - `build-console.bat`（中文+智控台，`cn flash [端口]`）、`build-console-en.bat`（英文，`en flash …`）、`build-test.bat`（测试映射，`flash [端口]`）
+  - `flash-assets.bat <角色> <语言> [端口] [MAC]`（烧 `doll-voice\packs\<角色>-<语言>-assets.bin` + 绑 `ag_<角色>_<语言>` + 回读自检）
+  - `ESP-Spot测试菜单.bat` 第 15 项 = 测试固件流程；第 16 项 = 自动验收
+
+## 交付物
+### 1) `C:\AITOY\批量烧录计划.csv`（UTF-8 带 BOM，模板 + 说明行）
+列：`板子MAC,角色slug,语言,固件类型,备注`
+- `固件类型` 取值：`生产中文` / `生产英文` / `测试触摸`（测试=只对 zh 有意义）
+- 里面**预置两行**：新板一行（`d0:cf:13:31:64:48,santa,zh,测试触摸,首块新板`）+ 旧板一行（`d0:cf:13:31:64:4c,santa,zh,生产中文,【受保护·勿动】插回来继续测用`）
+
+### 2) `C:\AITOY\tools\batch-flash.ps1`（新脚本，UTF-8 BOM + LF，与同目录脚本同款）
+行为：
+1. 自动识别串口与**当前插着的板子 MAC**（复用上面两个脚本；认不到就中文提示 + 非零退出，**不猜**）
+2. 到计划表里找该 MAC 的行：
+   - **找不到行** → 打印"这块板不在计划表里"+ 中文提示（让它先联网建行 / 或你手工加一行），**不执行**，非零退出
+   - **找到了** → 打印一张"将要做什么"的确认表（板子MAC / 角色 / 语言 / 要烧的固件与包 / 要绑的 agent / 端口），**必须带 `-Yes` 才真执行**（不带就只打印 + 退出 0，方便先看）
+3. **旧板保护闸（核心）**：内置受保护 MAC 默认 = `d0:cf:13:31:64:4c`；若当前板子是受保护 MAC → **一律拒绝**（打印原因："这是你的旧测试板，按用户要求不烧不改；确实要动就加 `-AllowProtected`"），非零退出
+4. 执行顺序：① 烧固件（按 `固件类型` 选 `build-console.bat cn flash` / `build-console-en.bat en flash` / `build-test.bat flash`，端口显式传）② 烧资源包 + 绑 agent（`flash-assets.bat <角色> <语言> <端口> <MAC>`）③ 回读校验（SQL 只读 `SELECT agent_id FROM ai_device WHERE mac_address=...`，与期望一致才算过）
+5. 追加一行到 `C:\AITOY\批量烧录对账.csv`（UTF-8 BOM）：`时间,板子MAC,角色,语言,固件类型,固件结果,资源包结果,绑定结果,备注`；每块板另存完整日志到 `C:\AITOY\_tmp\batch\<MAC>-<时间戳>.log`
+6. 支持 `-DryRun`（把两条烧录命令替换为打印，走完整流程但不写任何硬件/数据库）
+7. 结尾打印"下一块怎么插"的一句话提示 + 汇总（本批成功/失败）
+
+### 3) 给第 15 项加同一道保护闸
+`build-test.bat flash` 与测试菜单第 15 项的流程里，**烧测试固件之前先认板子 MAC**；若是受保护 MAC → 拒绝并提示（避免用户插着旧板误跑第 15 项把生产固件覆盖掉）。保持 **GBK + CRLF**，编号不动。
+
+### 4) 一页使用说明
+`C:\AITOY\批量烧录_怎么用.md`：① 单块流程（配网→联网建行→跑本脚本）② 30 块怎么批（插一块烧一块，或以后做 NVS 复制省配网，标注"未验证"）③ 旧板插回来怎么办（默认拒绝，要恢复加 `-AllowProtected`）④ 常见错误与自救
+
+## 验证（**绝对不要烧任何东西**）
+1. `-DryRun` 跑一遍：当前插着的新板（`…64:48`）应能匹配计划表 → 打印确认表 → 显示要烧的固件/包/agent（贴输出）
+2. **保护闸**：临时把受保护 MAC 改成当前板子（或用 `-Mac` 显式指定成旧板 MAC）→ 必须拒绝并给中文原因（贴输出）
+3. **不在计划表里**：用 `-Mac` 指定一个计划表里没有的 MAC → 拒绝并提示（贴输出）
+4. **旧板路径**：显式 `-Mac d0:cf:13:31:64:4c -AllowProtected -DryRun` → 能走到执行前一步（贴输出，证明"真要做也能做"）
+5. 编码：`.ps1` AST 0 错误 + BOM/换行；改过的 `.bat` **GBK 严格解码 + 无裸 LF + CRLF**；`tools\ps1-bom-check.ps1` 跑一遍
+6. 零副作用：`ai_device` 只读回读确认**一行未变**（仍是旧板那行 `ag_santa_zh`）、`doll-voice\packs\` 与四个生产 bin 的 mtime 未变
+
+## 汇报
+1. 交付的 4 个文件路径 + 计划表/对账表列名
+2. 六项验证原始输出
+3. **一段"用户现在照着做"的步骤**（配网 → 建行 → 跑脚本 → 验收），要能直接复制
+4. 一句话结论
+
+## 硬约束
+- **不烧录、不 `erase-flash`、不 `docker compose down -v`**；不改固件源码/素材/资源包/云端生产配置；**不改旧板在 DB 里的任何字段**
+- **临时文件只放 `C:\AITOY\_tmp\`（自建）；绝对不在 `C:\AITOY` 之外新建任何文件**
+- `.bat` 保持 **GBK + CRLF**；`.ps1` 保持各自编码与换行
+- 不编造数据
+
+assistant: I'll start by exploring the project structure and the existing tools I need to reuse.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Read existing tools (find-com-port, find-board-mac, build-console, build-test, flash-assets, menu item 15)
+2. [pending] Create 批量烧录计划.csv (UTF-8 BOM, template + 2 preset rows)
+3. [pending] Create tools/batch-flash.ps1 (UTF-8 BOM + LF) with protection gate
+4. [pending] Add protected-MAC gate to build-test.bat flash + menu item 15 (GBK+CRLF)
+5. [pending] Write 批量烧录_怎么用.md
+6. [pending] Verify: DryRun, protection gate, unknown MAC, old-board path, encoding, zero side effects]
+
+assistant: Now I have everything I need. Let me create the plan CSV.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Read existing tools (find-com-port, find-board-mac, build-console, build-test, flash-assets, menu item 15)
+2. [pending] Create 批量烧录计划.csv (UTF-8 BOM, template + 2 preset rows)
+3. [pending] Create tools/batch-flash.ps1 (UTF-8 BOM + LF) with protection gate
+4. [pending] Add protected-MAC gate to build-test.bat flash + menu item 15 (GBK+CRLF)
+5. [pending] Write 批量烧录_怎么用.md
+6. [pending] Verify: DryRun, protection gate, unknown MAC, old-board path, encoding, zero side effects]
+
+assistant: The heredoc mangled backslashes. Let me use the Write tool and convert encoding afterward.
+
+assistant: Let me validate the process-invocation mechanics with a probe before embedding them.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read existing tools (find-com-port, find-board-mac, build-console, build-test, flash-assets, menu item 15)
+2. [completed] Create 批量烧录计划.csv (UTF-8 BOM, template + 2 preset rows)
+3. [in_progress] Create tools/batch-flash.ps1 (UTF-8 BOM + LF) with protection gate
+4. [pending] Add protected-MAC gate to build-test.bat flash + menu item 15 (GBK+CRLF)
+5. [pending] Write 批量烧录_怎么用.md
+6. [pending] Verify: DryRun, protection gate, unknown MAC, old-board path, encoding, zero side effects]
+
+assistant: Works with the right quote form. Let me verify the exact formula plus live polling.
+
+assistant: Mechanics verified. Now the main script.
+
+assistant: Two bugs found. Let me fix them.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read existing tools (find-com-port, find-board-mac, build-console, build-test, flash-assets, menu item 15)
+2. [completed] Create 批量烧录计划.csv (UTF-8 BOM, template + 2 preset rows)
+3. [in_progress] Create tools/batch-flash.ps1 (UTF-8 BOM + LF) with protection gate
+4. [pending] Add protected-MAC gate to build-test.bat flash + menu item 15 (GBK+CRLF)
+5. [pending] Write 批量烧录_怎么用.md
+6. [pending] Verify: DryRun, protection gate, unknown MAC, old-board path, encoding, zero side effects]
+
+assistant: Now fixing the method-call comma trap in the log header.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read existing tools (find-com-port, find-board-mac, build-console, build-test, flash-assets, menu item 15)
+2. [completed] Create 批量烧录计划.csv (UTF-8 BOM, template + 2 preset rows)
+3. [in_progress] Create tools/batch-flash.ps1 (UTF-8 BOM + LF) with protection gate
+4. [pending] Add protected-MAC gate to build-test.bat flash + menu item 15 (GBK+CRLF)
+5. [pending] Write 批量烧录_怎么用.md
+6. [pending] Verify: DryRun, protection gate, unknown MAC, old-board path, encoding, zero side effects]
+
+assistant: Now I'll move the log-path computation before the confirm table so the table can show it.
+
+assistant: Now the full verification suite. Verification 1 and 2 first.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read existing tools (find-com-port, find-board-mac, build-console, build-test, flash-assets, menu item 15)
+2. [completed] Create 批量烧录计划.csv (UTF-8 BOM, template + 2 preset rows)
+3. [in_progress] Create tools/batch-flash.ps1 (UTF-8 BOM + LF) with protection gate
+4. [pending] Add protected-MAC gate to build-test.bat flash + menu item 15 (GBK+CRLF)
+5. [pending] Write 批量烧录_怎么用.md
+6. [pending] Verify: DryRun, protection gate, unknown MAC, old-board path, encoding, zero side effects]
+
+assistant: Now let me add the protection gate to `build-test.bat` (GBK + CRLF preserved).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read existing tools (find-com-port, find-board-mac, build-console, build-test, flash-assets, menu item 15)
+2. [completed] Create 批量烧录计划.csv (UTF-8 BOM, template + 2 preset rows)
+3. [in_progress] Create tools/batch-flash.ps1 (UTF-8 BOM + LF) with protection gate
+4. [pending] Add protected-MAC gate to build-test.bat flash + menu item 15 (GBK+CRLF)
+5. [pending] Write 批量烧录_怎么用.md
+6. [pending] Verify: DryRun, protection gate, unknown MAC, old-board path, encoding, zero side effects]
+
+assistant: Now the menu gate patch.
+
+assistant: Now let me integration-test the menu gate in a sandbox copy (never touching real hardware).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read existing tools (find-com-port, find-board-mac, build-console, build-test, flash-assets, menu item 15)
+2. [completed] Create 批量烧录计划.csv (UTF-8 BOM, template + 2 preset rows)
+3. [in_progress] Create tools/batch-flash.ps1 (UTF-8 BOM + LF) with protection gate
+4. [pending] Add protected-MAC gate to build-test.bat flash + menu item 15 (GBK+CRLF)
+5. [pending] Write 批量烧录_怎么用.md
+6. [pending] Verify: DryRun, protection gate, unknown MAC, old-board path, encoding, zero side effects]
+
+assistant: The escape hatch failed because `set VAR=1 && ...` swallows a trailing space into the value. Let me make the comparison whitespace-tolerant.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read existing tools (find-com-port, find-board-mac, build-console, build-test, flash-assets, menu item 15)
+2. [completed] Create 批量烧录计划.csv (UTF-8 BOM, template + 2 preset rows)
+3. [in_progress] Create tools/batch-flash.ps1 (UTF-8 BOM + LF) with protection gate
+4. [pending] Add protected-MAC gate to build-test.bat flash + menu item 15 (GBK+CRLF)
+5. [pending] Write 批量烧录_怎么用.md
+6. [pending] Verify: DryRun, protection gate, unknown MAC, old-board path, encoding, zero side effects]
+
+assistant: Now the usage doc.
+
+assistant: Now the full verification battery. Encoding checks and `ps1-bom-check` first.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read existing tools (find-com-port, find-board-mac, build-console, build-test, flash-assets, menu item 15)
+2. [completed] Create 批量烧录计划.csv (UTF-8 BOM, template + 2 preset rows)
+3. [completed] Create tools/batch-flash.ps1 (UTF-8 BOM + LF) with protection gate
+4. [completed] Add protected-MAC gate to build-test.bat flash + menu item 15 (GBK+CRLF)
+5. [in_progress] Write 批量烧录_怎么用.md
+6. [pending] Verify: DryRun, protection gate, unknown MAC, old-board path, encoding, zero side effects]
+
+assistant: Let me sandbox-test the execution + ledger path (the only code never exercised yet) without touching hardware.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read existing tools (find-com-port, find-board-mac, build-console, build-test, flash-assets, menu item 15)
+2. [completed] Create 批量烧录计划.csv (UTF-8 BOM, template + 2 preset rows)
+3. [completed] Create tools/batch-flash.ps1 (UTF-8 BOM + LF) with protection gate
+4. [completed] Add protected-MAC gate to build-test.bat flash + menu item 15 (GBK+CRLF)
+5. [in_progress] Write 批量烧录_怎么用.md
+6. [pending] Verify: DryRun, protection gate, unknown MAC, old-board path, encoding, zero side effects]
+
+assistant: Good catch by the sandbox — my stub lacked `echo`. Let me fix it and exercise the success path.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read existing tools (find-com-port, find-board-mac, build-console, build-test, flash-assets, menu item 15)
+2. [completed] Create 批量烧录计划.csv (UTF-8 BOM, template + 2 preset rows)
+3. [completed] Create tools/batch-flash.ps1 (UTF-8 BOM + LF) with protection gate
+4. [completed] Add protected-MAC gate to build-test.bat flash + menu item 15 (GBK+CRLF)
+5. [in_progress] Write 批量烧录_怎么用.md
+6. [pending] Verify: DryRun, protection gate, unknown MAC, old-board path, encoding, zero side effects]
+
+user: <task-notification>
+<task-id>exec_40a31fcc-717b-4eb6-aa17-8ecc69e36768</task-id>
+<tool-use-id>call_00_Fc5G4LqsqfJzlDRvfj5K9226</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_9731e7d3-4f18-4d5b-a050-a5c6a02ac7a4\call_00_Fc5G4LqsqfJzlDRvfj5K9226-stdout.log</output-file>
+<status>killed</status>
+<summary>Background command "Clean temp files and list changed files" was stopped</summary>
+</task-notification>
+
+assistant: Final consolidated verification run on the frozen deliverables.
+
+assistant: 全部完成。**没有烧录任何东西、没有改任何固件/素材/资源包、`ai_device` 一行未变。**
+
+## 1. 交付的 4 个文件
+
+| 文件 | 说明 |
+| --- | --- |
+| `C:\AITOY\批量烧录计划.csv` | UTF-8 BOM + CRLF。列名 = `板子MAC,角色slug,语言,固件类型,备注`；表头前是 `#` 说明行 + 一行注释掉的模板；预置两行：`d0:cf:13:31:64:48,santa,zh,测试触摸,首块新板` 与 `d0:cf:13:31:64:4c,santa,zh,生产中文,【受保护·勿动】插回来继续测用` |
+| `C:\AITOY\tools\batch-flash.ps1` | UTF-8 BOM + 纯 LF，650 行。复用 `find-com-port.ps1`／`find-board-mac.ps1`／`doll-identity.ps1`／`build-console.bat`／`build-test.bat`／`flash-assets.bat`，自己不含任何 esptool/idf.py 命令行 |
+| `C:\AITOY\批量烧录_怎么用.md` | 一页说明：单块流程 / 30 块怎么批（含"NVS 复制省配网"标注**未验证**）/ 旧板怎么办 / 常见错误与自救 + 退出码表 + 副作用边界 |
+| `C:\AITOY\build-test.bat`、`C:\AITOY\ESP-Spot测试菜单.bat` | 各加同一道保护闸（GBK + CRLF，编号 1~16 与 0 一个没动）；另**新建** `C:\AITOY\批量烧录对账.csv`（UTF-8 BOM，列名 `时间,板子MAC,角色,语言,固件类型,固件结果,资源包结果,绑定结果,备注`，脚本每次真跑追加一行） |
+
+**踩到的一个事实差异**：项目里**没有** `build-console-en.bat`（全项目文档都写 `build-console.bat en flash`）。我复用现成的 `build-console.bat en flash <口>`，没有另造一个脚本。
+
+## 2. 六项验证原始输出
+
+**V1 `-DryRun`（插着的新板 …64:48）→ 匹配计划表第 27 行 → 打印 → exit 0**
+
+```
+  串口    ：COM7（自动识别；要指定就加 -Port COMx）
+  板子 MAC：d0:cf:13:31:64:48（从 USB 认出来的）
+  计划表行：第 27 行 —— santa / zh / 测试触摸
+  受保护闸    ：通过（受保护的是 d0:cf:13:31:64:4c；要动它得显式加 -AllowProtected）
+  角色 / 语言 ：santa / zh   （圣诞老人 · zh，唤醒词 sheng dan lao ren）
+  固件类型    ：测试触摸
+  要烧的固件  ：build-test.bat flash COM7
+                -> 中文唤醒 + 智控台 + 触摸测试映射（IO13=hand_1/2、IO14=foot_1/2）
+                bin：…\build-test\xiaozhi.bin（2,300,752 字节，2026-09-28 22:29:26）
+  要烧的资源包：C:\AITOY\doll-voice\packs\santa-zh-assets.bin   3,173,221 字节
+  烧完绑的 agent：ag_santa_zh（云端已有这个智能体）
+  回读校验    ：SELECT agent_id FROM ai_device WHERE mac_address='d0:cf:13:31:64:48'  应为 ag_santa_zh
+  [真跑前得先解决 1 件事]
+   1) ai_device 里还没有这块板子的行（MAC d0:cf:13:31:64:48）—— 新板要先配网、上电联网跑一次，云端才会自动给它建行；建完再回来跑本脚本
+  [-DryRun] 只打印，不执行 —— 下面两条命令就是真跑时会敲的
+        cmd /c "C:\AITOY\build-test.bat" flash COM7
+        cmd /c "C:\AITOY\flash-assets.bat" santa zh COM7 d0:cf:13:31:64:48
+        SELECT agent_id FROM ai_device WHERE mac_address='d0:cf:13:31:64:48'   应为 ag_santa_zh
+  下一块怎么插：拔掉这块 -> 插上下一块新板 -> 先配网、等它联网建行 -> 再跑一次本脚本（先不加 -Yes 看一遍，再加 -Yes 烧）。
+==== exit=0 ====
+```
+
+**V2 保护闸（两条分支都过）→ exit 5**
+
+分支 a（`-Mac` 显式给旧板）：
+```
+============================================================
+  [拒绝] 这是你的旧测试板 —— 按你的要求不烧、不改绑定
+============================================================
+  要操作的板子：d0:cf:13:31:64:4c  正好是受保护的那块（d0:cf:13:31:64:4c）
+  这块是你插回来继续测的那台（DB 里 dev_d0cf1331644c，现绑 ag_santa_zh）：
+    烧固件会把它的生产固件覆盖掉；改绑定会让它听起来换了个角色。
+  确实要动它（比如真要把测试固件烧给它）—— 显式点名，加 -AllowProtected：
+  只是想烧别的板子、它恰好在旁边插着 —— 拔掉它，插上要烧的那块，再跑本脚本。
+==== exit=5 ====
+```
+分支 b（临时把受保护 MAC 改成当前插着的板子，跑 `_tmp` 里的临时副本、用完删掉）：
+```
+  板子 MAC：d0:cf:13:31:64:4c（你指定的）
+  [拒绝] 这是你的旧测试板 —— 按你的要求不烧、不改绑定
+  现在插着的板子：d0:cf:13:31:64:48  也正好是受保护的那块（d0:cf:13:31:64:48）
+==== exit=5 ====
+```
+（这条分支很关键：**只要插着的是旧板，哪怕 `-Mac` 指了别的板子也一律拒绝**）
+
+**V3 不在计划表里（`-Mac d0:cf:13:31:64:49`，就是模板里被注释掉的那个值）→ exit 6**
+
+```
+  [注意] 现在插着的是 d0:cf:13:31:64:48，而这次要操作的是 d0:cf:13:31:64:49 —— 两块不是同一块。
+  [失败] 这块板不在计划表里：d0:cf:13:31:64:49
+  计划表：C:\AITOY\批量烧录计划.csv（现在共 2 块板）
+     d0:cf:13:31:64:48   santa/zh   测试触摸   首块新板
+     d0:cf:13:31:64:4c   santa/zh   生产中文   【受保护·勿动】插回来继续测用
+  下一步（二选一）：
+    1) 新板：先按流程让它配网 -> 联网跑一次（云端会自动在 ai_device 给它建行），再把它的 MAC 加进计划表…
+  一个字都没烧、一个字都没改。
+==== exit=6 ====
+```
+
+**V4 旧板路径（`-Mac d0:cf:13:31:64:4c -AllowProtected -DryRun`）→ 走到执行前一步 → exit 0**
+
+```
+  [已放行] -AllowProtected 生效：受保护的那块旧测试板（d0:cf:13:31:64:4c）—— 出了事是你点名要动的。
+  计划表行：第 28 行 —— santa / zh / 生产中文
+  角色 / 语言 ：santa / zh   （圣诞老人 · zh，唤醒词 sheng dan lao ren）
+  要烧的固件  ：build-console.bat cn flash COM7   bin：…\build-console\xiaozhi.bin（2,300,512 字节）
+  烧完绑的 agent：ag_santa_zh（云端已有这个智能体）
+        cmd /c "C:\AITOY\build-console.bat" cn flash COM7
+        cmd /c "C:\AITOY\flash-assets.bat" santa zh COM7 d0:cf:13:31:64:4c
+==== exit=0 ====
+```
+唯一那条拦路提示是"`-Mac` 与**现在插着的**板子不是同一块"（此刻插着的是新板）；真烧旧板时插上它这条自然消失 —— 上面这段已经证明对旧板的两项库检查都过了（agent 有、`dev_d0cf1331644c` 行有，只列了那 1 条问题）。
+
+**V5 编码**
+```
+[OK] AST 0 errors                              （batch-flash.ps1 语法解析）
+tools\batch-flash.ps1   BOM=True  CRLF=0    bareLF=650   UTF-8
+批量烧录计划.csv            BOM=True  CRLF=28   bareLF=0
+批量烧录对账.csv            BOM=True  CRLF=1    bareLF=0
+批量烧录_怎么用.md          BOM=False CRLF=175  bareLF=0
+build-test.bat          GBK严格解码=OK CRLF=141  bareLF=0 BOM=False   编码round-trip=True
+ESP-Spot测试菜单.bat      GBK严格解码=OK CRLF=781  bareLF=0 BOM=False   编码round-trip=True
+tools\ps1-bom-check.ps1 -> ps1 with non-ASCII: fine 66 / missing BOM 0
+```
+
+**V6 零副作用**
+```
+dev_d0cf1331644c  d0:cf:13:31:64:4c  ag_santa_zh          ← 仍是唯一一行，agent_id 没动
+对账表：1 行 —— 时间,板子MAC,角色,语言,固件类型,固件结果,资源包结果,绑定结果,备注
+doll-voice/packs/santa-zh-assets.bin          2026-09-28 15:48:29   ← 未变
+build\xiaozhi.bin 2026-09-28 13:46:47 ｜ build-en 13:47:36 ｜ build-console 23:23:41 ｜ build-console-en 13:49:13 ｜ build-test 22:29:26  ← 未变
+```
+
+**额外做的验证（超出六项，全部零副作用）**
+- `build-test.bat` 闸：把受保护 MAC 临时换成当前板子 → `[拒绝]…` **exit 5，连编译都没进**；不带参数（只编译）→ 闸不查直接走；`AITOY_ALLOW_PROTECTED=1` → 放行。
+- 菜单第 15 项流程：用 `_tmp` 沙箱副本（工具真货 + 两条命令换成 echo）跑 `shell_test_run` —— 模拟旧板 → 拒绝 exit 5 且没调用 `build-test.bat`；真实探测 → 两级闸都放行、走到 `[OK] 四步都跑完了`；加 `AITOY_ALLOW_PROTECTED=1` → 放行。
+- 沙箱端到端真跑（`$Root` 指向 `_tmp` 沙箱、命令全是 echo 桩）：三步骤全 OK → 对账表建表 + 追加 `…,OK,OK,OK,…` → exit 0；资源包失败 → `失败(exit 5)`、后面步骤不再跑、exit 9、日志含两条 .bat 的**完整输出**。
+- `-Yes` 但检查没过 → **exit 8，"一个字都没烧、一个字都没改"**。
+- 计划表异常：MAC 不合法 / MAC 重复 / 全角逗号 / 文件不存在 → 中文原因 + exit 2；角色不存在 / 语言与固件不搭 → 列出拦路问题（含全部 44 个可选角色）+ exit 0（只打印）。
+
+## 3. 你现在照着做（可直接复制）
+
+```bat
+:: ① 插上新板 → 配网（BLE）→ 等它联网跑一次（云端自动在 ai_device 建行）
+:: ② 把它的 MAC 加进计划表：复制 C:\AITOY\批量烧录计划.csv 里那行「# 模板」，去掉开头 "# "，填好 5 列存盘
+
+:: ③ 先看一遍（不烧、不写）
+powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\tools\batch-flash.ps1
+
+:: ④ 确认表里「要烧的固件 / 资源包 / agent / 端口」都对 → 真烧
+powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\tools\batch-flash.ps1 -Yes
+
+:: ⑤ 验收：把板子塞进玩偶 → 菜单第 16 项（或摸五个点 + 说「圣诞老人」）
+ESP-Spot测试菜单.bat
+
+:: 下一块：拔掉 → 插上下一块 → 重复 ①→④（对账表会自动多一行，失败会说清哪一步）
+```
+
+旧板插着时任何一条都会被 `[拒绝]… exit 5` 拦下；**它插着想烧别的板子 → 拔掉它再跑**；确实要动旧板才加 `-AllowProtected`（菜单第 15 项用 `set "AITOY_ALLOW_PROTECTED=1"`）。
+
+## 4. 结论一句话
+
+批量烧录台已就绪（插一块跑一次、认表不认猜、失败不往下跑、每块留完整日志与对账行），旧测试板 `d0:cf:13:31:64:4c` 现在有三道闸（批量脚本 / `build-test.bat` / 菜单第 15 项）——**要操作它是它、或者它只是插着，都会被拒绝并给出中文原因**，只有显式点名才放行。
+
+备份与变更脚本（含两个 `.bat` 的改前原件）都在 `C:\AITOY\_tmp\batch\`（`*.bak`、`_patch_*.py`），验证日志也在同目录 `d0cf13316448-*.log` / `d0cf1331644c-*.log`。

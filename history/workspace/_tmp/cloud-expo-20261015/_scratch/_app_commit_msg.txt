@@ -1,0 +1,11 @@
+feat(首页): 「我的设备」改三语遍历 + 详情页按设备实际 agent 查历史
+
+- 首页原先只遍历型号的 zh agent：设备若绑在 en/es agent 上就整台从「我的设备」消失
+  （云端人设三语 ag_xxx_{zh,en,es}；联调期 63:d4 随三语云测在 zh/en/es 间切换）
+  → 改为遍历型号级 + SKU 级全部语言 agent（28 型号 zh/en/es + 4 个 SKU 级人设 = 90 个），
+  再按 mac 去重
+- 列表项带「查到该设备的 agentId」并传给详情页：原先详情页回落 agentIdFor('zh')，
+  绑在 es agent 上的设备点进去历史/记忆恒空（本轮云端联调踩到的真实 bug）
+- debug 明文清单加入云端验收 IP 8.138.210.26（仅 debug 源集，release 不受影响）
+- 新增回归用例：es agent 上的设备需出现，且详情页只用 es agent 查（第 152 条测试）
+- flutter analyze: No issues found! / flutter test: 152 全绿

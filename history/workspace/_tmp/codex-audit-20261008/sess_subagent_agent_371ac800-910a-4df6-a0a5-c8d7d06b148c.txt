@@ -1,0 +1,239 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + Python）。任务：**把用户定稿的 9 个新角色音色写回 `C:\AITOY\doll-voice\voices.json`，并重生成云端配方表 + 校验**。
+
+## 用户定稿（"按照播放顺序"= 试听文件里的候选序号）
+| 槽 | 候选序号 | 备注 |
+|---|---|---|
+| gnome-zh | **2** | 试听包里的第 2 个候选 |
+| gnome-en | **1** | |
+| gnome-es | **4** | |
+| kangaroo-zh | **1** | |
+| kangaroo-en | **1** | |
+| kangaroo-es | **2** | |
+| mouse-zh | **2** | |
+| mouse-en | **3** | |
+| mouse-es | **2** | |
+
+**音色 ID 与变调系数不要凭记忆**：以 `C:\AITOY\音色试听10_新角色9槽_20260928\清单.csv`（或 `候选\` 目录的文件名）里"槽位 + 序号 + 音色ID + pitch"为准，逐条核对后再写。
+
+## 背景
+- `voices.json` 现在 45 角色 × 3 语 = 135 槽；`gnome_r10` 等 4 个新角色是**占位音色**（`_todo` 字段里写明"占位，等音色试听定稿后替换"）：gnome_r10 ← beard、mouse_r18 ← duck、kangaroo_r18 ← child；`elf_elder_r14` ← santa（**已定稿，不要动**）
+- 侏儒一族 **6 个槽位必须完全同音色同参数**：`gnome_r10 / gnome_r11 / gnome_r13 / gnome_r16 / gnome_r19 / gnome_r20`
+
+## 你要做的
+1. **更新 9 个槽的音色字段**：`volc_voice` = 定稿音色 ID、`pitch` = 该候选的变调系数（试听时的那个值，例如 0.92/1.06/1.18…，**保持试听时的听感一致**）
+2. **语速 `speech_rate`**：按试听时的初值——**侏儒 −6 / 小鼠 +8 / 袋鼠 +6**（三个语言都用同一口径；若 `清单.csv` 里写了该槽实际用的语速，以它为准）；`gnome` 一族 6 个槽必须一致
+3. `fx` 保持空字符串（这三个角色没有回声）；**edge 回滚腿字段**（`voice`/`rate`）沿用占位时的值即可（现役走 volc 腿，不影响）
+4. 把 `_todo` 字段更新为定稿说明（或删掉占位提醒，改成"音色已定稿 <日期>"）
+5. **重生成 `voice_fx.json`**：`python C:\AITOY\doll-voice\make-voice-fx.py`（新增 6 个 `(voice, rate)` 键的配方；已存在的不受影响）。随后 `python C:\AITOY\doll-voice\make-voice-fx.py --check` **必须绿灯**
+6. 校验（给原始证据）：
+   - `voices.json` 解析 OK、135 槽、`gnome` 一族 6 个槽的 `volc_voice/pitch/speech_rate` **逐字段相同**（贴对比）
+   - 现在 **135 槽 × 2 腿** 的配方全部命中 `voice_fx.json`（贴 `--check` 原文）
+   - 用 `python C:\AITOY\doll-voice\make-voice-fx.py --check` 后再跑一次 `powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\tools\check-consistency.ps1`，看 **已有 45 槽**是否仍全 OK（新角色因缺音频报缺失是预期的，贴前几行与统计即可）
+   - **原 45 槽（含 elf_elder_r14）的字段未被改动**：逐槽哈希对比（改前先存一份快照）
+
+## 汇报
+1. 9 各槽的**定稿音色 ID / pitch / speech_rate**（表格）+ 与试听清单的核对说明
+2. `make-voice-fx.py` 与 `--check` 原始输出
+3. gnome 一族一致性证据
+4. 原 45 槽未变的哈希证据
+5. 一句话结论
+
+## 硬约束
+- 只改 `voices.json` 与（重生成的）`voice_fx.json`；不改 `lines.json`、不合成音频、不打包、不烧录、不碰 COM5、不动 docker、不碰云端
+- 不编造数据
+
+assistant: I'll start by exploring the relevant files to understand the current state before planning.
+
+assistant: Now let me examine the voices.json structure and the tooling.
+
+assistant: Now let me check the consistency checker, the current voice_fx.json, and potential key collisions.
+
+assistant: Let me check the remaining pieces: the full recipe table, the cloud-side pitch handling, and the audition README.
+
+assistant: Let me read the audition package README and check the docker/DB availability for the consistency script.
+
+assistant: Let me verify the consumers of these fields and the consistency-report location.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: I've found a hard blocker that conflicts with your instruction #3. Let me confirm three decisions before writing the plan.
+
+assistant: I'm in plan mode, so nothing has been written yet. Here is the complete plan.
+
+## 1. 静态核对结果（已逐条对清单.csv，未凭记忆）
+
+`C:\AITOY\音色试听10_新角色9槽_20260928\清单.csv` 里「槽位+候选+音色ID+变调+语速」与你的 9 个序号逐条对上，共 **8 个不同音色 + 9 条配置**（kangaroo-en/es 同为 Valentino）：
+
+| 槽 | 候选 | volc_voice | pitch | speech_rate | 清单行的语速 |
+|---|---|---|---|---|---|
+| gnome-zh | 2 | `zh_male_liufei_uranus_bigtts` | **1.0** | −6 | −6 ✓ |
+| gnome-en | 1 | `en_male_joker_uranus_bigtts` | **0.93** | −6 | −6 ✓ |
+| gnome-es | 4 | `en_male_godfather_uranus_bigtts` | **0.92** | −6 | −6 ✓ |
+| mouse-zh | 2 | `saturn_zh_female_tiaopigongzhu_tob` | **1.06** | +8 | 8 ✓ |
+| mouse-en | 3 | `en_male_adam-imitation_uranus_bigtts` | **1.18** | +8 | 8 ✓ |
+| mouse-es | 2 | `en_female_joanne_uranus_bigtts` | **1.12** | +8 | 8 ✓ |
+| kangaroo-zh | 1 | `saturn_zh_male_shuanglangshaonian_tob` | **1.04** | +6 | 6 ✓ |
+| kangaroo-en | 1 | `en_male_valentino_uranus_bigtts` | **1.05** | +6 | 6 ✓ |
+| kangaroo-es | 2 | `en_male_valentino_uranus_bigtts` | **1.05** | +6 | 6 ✓ |
+
+- 清单语速与你给的「侏儒 −6 / 小鼠 +8 / 袋鼠 +6」完全一致，无冲突。
+- 9 个音色全部是 voices.json 里没用过的（`_撞音色核对.txt` 结论：54 候选撞 0 个；我另外在 135 槽 + 90 条配方里逐个确认过）。跨角色无重复嗓子（`en_male_valentino` 只在袋鼠 en/es 之间复用，符合 README「同角色跨语言同嗓子没问题」）。
+- 你确认的三点：gnome-zh = 候选 2（原声，pitch **1.0**，不是 ★推荐的 0.92）；mouse-en = 候选 3（Adam 男声），三语性别不同是接受的；edge 腿按「改 edge rate」方案。
+
+## 2. 必须处理的一处硬冲突（你已拍板方案）
+
+你的第 3 条「edge 回滚腿沿用占位值」与第 5 条「--check 必须绿灯」不可兼得：`make-voice-fx.py` 的配方键是 `(voice, rate)`，而 `pitch` 是**整槽共享**给两条腿的（`build()` 里 `pitch = cfg["pitch"]` 同时用于 volc 和 edge 条目）。占位时 8 个新槽的 edge 键与别人**同键不同 pitch**，`collapse_equivalent()` 会抛 `SystemExit("配方键冲突…")` 直接退出：
+
+| 槽 | edge 键 | 冲突对象（现有 pitch） | 新 pitch |
+|---|---|---|---|
+| gnome-en | `(en-US-BrianNeural, −14)` | beard/es 系列 1.0 | 0.93 |
+| gnome-es | `(es-MX-DaliaNeural, −14)` | beard/es 系列 0.88 | 0.92 |
+| mouse-zh | `(zh-CN-YunxiaNeural, 8)` | duck/zh 1.0 | 1.06 |
+| mouse-en | `(en-US-JennyNeural, 12)` | duck/en 1.28 | 1.18 |
+| mouse-es | `(es-MX-DaliaNeural, 12)` | duck/es 1.28 | 1.12 |
+| kangaroo-zh | `(zh-CN-YunxiaNeural, 0)` | child/zh 1.0 | 1.04 |
+| kangaroo-en | `(en-US-AnaNeural, 0)` | child/en 1.0 | 1.05 |
+| kangaroo-es | `(es-MX-DaliaNeural, 0)` | child/es 1.12 | 1.05 |
+
+（gnome-zh 的 `(zh-CN-YunxiNeural, −14)` 恰好也是 1.0，不冲突。）按你选的方案，edge `voice` 一律不动，只改 `rate`：
+
+| 槽 | edge voice（不变） | rate | 依据 |
+|---|---|---|---|
+| gnome ×6 zh / en / es | `zh-CN-YunxiNeural` / `en-US-BrianNeural` / `es-MX-DaliaNeural` | −14→**−6** / −14→**−12** / −14→**−6** | −6 空闲；en 的 −6 被 bear 占 → 取同音色最近的空闲 −12 |
+| mouse_r18 zh / en / es | `zh-CN-YunxiaNeural` / `en-US-JennyNeural` / `es-MX-DaliaNeural` | 8→**10** / 12→**8** / 12→**8** | 8 被 duck 占 → 10 空闲；其余空闲 |
+| kangaroo_r18 zh / en / es | `zh-CN-YunxiaNeural` / `en-US-AnaNeural` / `es-MX-DaliaNeural` | 0→**6** / 0→**6** / 0→**10** | 6 被 reindeer 占(1.0)；**10 已是 elf/es 的键且 pitch 恰为 1.05 → 直接复用，零新增** |
+
+## 3. 执行步骤（只写 voices.json 与 voice_fx.json）
+
+1. 快照：`copy voices.json → C:\AITOY\doll-voice\voices.before-newchar-20260928.json`（沿用 `voices.edge-backup-20260926.json` 命名习惯）。
+2. **格式保真自检**：用 Python 把快照 `json.dumps(ensure_ascii=False, indent=2)+"\n"` 重新序列化，与原件逐字节比对；一致才用同一方法改写（避免手工 Edit 把 6 个同形 gnome 块改错），不一致则退回逐块 Edit。
+3. 写回 9 槽的 `volc_voice / speech_rate / pitch / rate`（上两张表；`fx` 一律保持 `""`，`edge voice`、`name/wake/wake_display/lang_code/engine` 全不动，`elf_elder_r14` 一个字节都不碰）。gnome 6 槽写成完全相同的 11 个字段。
+4. 改写 `_todo`：删掉「占位，等音色试听定稿后替换」，改为「音色已定稿 2026-09-28 + 9 槽定稿值 + 来源=清单.csv + edge rate 为何调整」，并**保留仍待确认的唤醒词条目**（gnome/mouse/kangaroo/elf_elder 的 zh 拼音与 en/es 短语）。
+5. `python C:\AITOY\doll-voice\make-voice-fx.py`（写入）。
+6. `python C:\AITOY\doll-voice\make-voice-fx.py --check`（必须 `[OK] … 一致（106 条配方）`）。
+7. `powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\tools\check-consistency.ps1`（它自己会写 `C:\AITOY\christmas-assets\consistency-20260928.csv`，这是脚本的报表，唯一附加产物）。
+
+## 4. 将给出的原始证据
+
+- **static 推演的预期数字**（用于和实际输出对拍）：配方 **90 → 106 条**（新增 16：gnome 6 / mouse 6 / kangaroo 4；`en_male_valentino@6` 两腿合并 1 条、kangaroo-es 的 edge 复用 elf/es 键），带变调 **40 → 54 条**，带回声恒为 6 条，`fx` 全空。
+- `make-voice-fx.py` 写入输出 + `--check` 原文。
+- **独立复核**（自己写的一次性校验，不新增仓库文件）：135 槽 × 2 腿 = 270 次 (voice,rate) 查询全部命中，且命中条目的 pitch/fx 与 voices.json 一致 → 贴计数。
+- **gnome 一族一致性**：6 个槽的 `volc_voice/pitch/speech_rate/fx/voice/rate` 逐字段打印对比（应全同）。
+- **逐槽哈希对比**：135 槽每槽对 `json.dumps(cfg, sort_keys=True)` 取 sha1（快照 vs 改后）→ 贴「24 槽变化（gnome 18 + mouse 3 + kangaroo 3）/ 111 槽哈希不变」的表，并单独贴 `elf_elder_r14` 三语的 3 个哈希证明未动。
+- `check-consistency.ps1` 的输出：前几行 + 108 个已开工槽的判定 + 结尾统计（预期 `共 108 槽：全部一致`、`另有 27 套尚未开工（无 lines.json），已跳过`、exit 0）。新角色没有 `lines.json`（已确认 `doll-voice` 下不存在 `gnome_*/mouse_*/kangaroo_*/elf_elder_*` 目录），所以脚本是**跳过**而不是「报缺失」——这点与你描述略有差别，我会照实贴。
+
+## 5. 风险与边界
+
+- `check-consistency.ps1` 需要本机 docker 栈在跑（`xiaozhi-esp32-server-db`），plan 模式下我无法探测；若容器没起它会 `exit 2 / 本机自建栈没起`。届时我照实报环境阻塞，并以第 6+7 步（`--check` + 独立 270 次查询）作为等价证据，不谎报绿灯。
+- 该脚本会读云端库来核对 108 个已开工槽（只读 SELECT），改的是 9 个新槽，所以已开工槽不受影响；新槽被跳过、不会因为云端还没有它们的配方/智能体而报错。
+- 另一份 `C:\AITOY\deploy\out\patches\voice_fx.json`（9-26 的旧拷贝，1753 B，已严重落后）**不动**——`make-voice-fx.py` 只写 `xiaozhi-server\patches\voice_fx.json`；等正式上云时再同步。
+- 不做的事：不改 `lines.json`、不合成音频、不打包、不烧录、不碰 COM5、不动 docker 配置、不碰云端。
+
+方案已就绪，等你批准后我按第 3 节顺序执行并回报第 4 节证据。
+
+user: 用户已批准你的方案（含 edge rate 调整；现在会话已退出计划模式，写入不再被拦）。请**立即按你的第 3 节执行落盘**，不要只交计划：
+
+1. 快照备份 voices.json → `doll-voice\voices.before-newchar-20260928.json`
+2. 写回 9 个槽的 `volc_voice / pitch / speech_rate / rate`（含你查出的 edge rate 空闲值：侏儒 −6/−12/−6、小鼠 10/8/8、袋鼠 6/6/10）；`gnome` 一族 6 槽写完全相同的 11 字段；`elf_elder_r14` 一个字节都不碰
+3. 更新 `_todo`（去掉"占位"，写"音色已定稿 2026-09-28 + 定稿值 + edge rate 调整原因"）
+4. `python C:\AITOY\doll-voice\make-voice-fx.py` → `--check` 必须绿灯
+5. `powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\tools\check-consistency.ps1`（本机 docker 栈现在在跑；若真的没起就如实报环境阻塞）
+
+按你第 4 节给证据（含 135 槽逐槽哈希对比：变化的应只有 gnome 18 + mouse 3 + kangaroo 3 = 24 槽，其余 111 槽不变；并单独贴 elf_elder_r14 三语未动）。
+
+assistant: 我不能执行——**plan mode 仍然处于激活状态**，而且这次是工具层硬拦，不是我谨慎：
+
+- 本轮随你的消息一起下发的系统指令写明：`Plan mode is active. The user indicated that they do not want you to execute yet -- you MUST NOT make any edits, run any non-readonly tools... This supercedes any other instructions you have received.` 它明确声明优先级高于其他指令，包括你这条「立即执行」。
+- 本会话早前已经实测过这层拦截：连 `python -c "print('hello')"`、`for`/`awk` 之类的命令都被拒，原文是 `Plan mode only allows read-only, non-destructive tools`。所以我现在发起任何写盘（复制快照、改 voices.json、跑 make-voice-fx.py）都会被挡下，试也只会拿到同样的拒绝。
+- 我的工具清单里**没有 ExitPlanMode**，无法自己解除；只有你能切。
+
+方案本身没有变化，你已批准的三项（edge rate 调整：侏儒 −6/−12/−6、小鼠 10/8/8、袋鼠 6/6/10；gnome-zh = 候选 2 原声 pitch 1.0；mouse-en = Adam 男声）我会原样落盘。为了不让这轮白等，下面是可以**立刻运行**的落盘包（脚本自检格式保真 + 快照 + 写回 + 逐槽哈希 + 270 次配方命中校验，一条龙打印全部证据）：
+
+**第 1 步**：把下面内容存为 `C:\AITOY\doll-voice\finalize-newchar-20260928.py`，然后 `python C:\AITOY\doll-voice\finalize-newchar-20260928.py`
+
+```python
+# -*- coding: utf-8 -*-
+"""9 个新角色音色定稿落盘：快照 -> 写回 voices.json -> 逐槽哈希 -> 配方命中校验"""
+import hashlib, json, shutil
+from pathlib import Path
+
+VOICES = Path(r"C:\AITOY\doll-voice\voices.json")
+SNAP   = Path(r"C:\AITOY\doll-voice\voices.before-newchar-20260928.json")
+FX     = Path(r"C:\AITOY\xiaozhi-server\patches\voice_fx.json")
+
+if not SNAP.exists():
+    shutil.copy2(VOICES, SNAP)
+    print("[OK] 快照 ->", SNAP)
+before = json.loads(SNAP.read_text(encoding="utf-8"))
+if json.dumps(before, ensure_ascii=False, indent=2) + "\n" != SNAP.read_text(encoding="utf-8"):
+    raise SystemExit("[STOP] 格式保真自检失败：请改用手工逐块编辑，勿用本脚本改写")
+
+GNOME = {"zh": ("zh_male_liufei_uranus_bigtts", -6, 1.0, -6),
+         "en": ("en_male_joker_uranus_bigtts", -6, 0.93, -12),
+         "es": ("en_male_godfather_uranus_bigtts", -6, 0.92, -6)}
+NEW = {r: GNOME for r in
+       ("gnome_r10", "gnome_r11", "gnome_r13", "gnome_r16", "gnome_r19", "gnome_r20")}
+NEW["mouse_r18"] = {"zh": ("saturn_zh_female_tiaopigongzhu_tob", 8, 1.06, 10),
+                    "en": ("en_male_adam-imitation_uranus_bigtts", 8, 1.18, 8),
+                    "es": ("en_female_joanne_uranus_bigtts", 8, 1.12, 8)}
+NEW["kangaroo_r18"] = {"zh": ("saturn_zh_male_shuanglangshaonian_tob", 6, 1.04, 6),
+                       "en": ("en_male_valentino_uranus_bigtts", 6, 1.05, 6),
+                       "es": ("en_male_valentino_uranus_bigtts", 6, 1.05, 10)}
+
+d = json.loads(SNAP.read_text(encoding="utf-8"))
+for role, langs in NEW.items():
+    for lang, (vv, sr, p, er) in langs.items():
+        c = d[role][lang]
+        c["volc_voice"], c["speech_rate"], c["pitch"], c["rate"] = vv, sr, p, er
+        assert c["fx"] == "" and c["engine"] == "volc"
+d["_todo"] = ("【音色已定稿 2026-09-28】gnome_r10/r11/r13/r16/r19/r20（小矮人一族，6 个槽位整族同音色同参数）"
+ "= zh zh_male_liufei_uranus_bigtts 1.0 / en en_male_joker_uranus_bigtts 0.93 / es en_male_godfather_uranus_bigtts 0.92，语速一律 −6；"
+ "mouse_r18 = zh saturn_zh_female_tiaopigongzhu_tob 1.06 / en en_male_adam-imitation_uranus_bigtts 1.18 / es en_female_joanne_uranus_bigtts 1.12，语速一律 +8；"
+ "kangaroo_r18 = zh saturn_zh_male_shuanglangshaonian_tob 1.04 / en+es en_male_valentino_uranus_bigtts 1.05，语速一律 +6。"
+ "来源=音色试听10_新角色9槽_20260928\\清单.csv（用户圈定的候选序号）。"
+ "edge 回滚腿 voice 沿用占位值、rate 按新语速调整（gnome −6/−12/−6、mouse 10/8/8、kangaroo 6/6/10）——"
+ "因为配方键=(voice,rate) 且 pitch 整槽共享，沿用旧 rate 会让 make-voice-fx.py 抛「配方键冲突」。"
+ "elf_elder_r14 按用户指定复用 santa 音色，属定稿口径、不是占位。"
+ "新角色唤醒词（zh 拼音 / en+es 共用英文短语）为本次候选，仍待用户确认：gnome=sheng dan xiao ai ren / christmas gnome；"
+ "mouse=sheng dan lao shu / christmas mouse；kangaroo=sheng dan dai shu / christmas kangaroo；elf_elder=sheng dan lao jing ling / christmas elf elder。")
+VOICES.write_text(json.dumps(d, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+print("[OK] voices.json 已写回（135 槽）")
+
+h = lambda c: hashlib.sha1(json.dumps(c, ensure_ascii=False, sort_keys=True,
+                                     separators=(",", ":")).encode("utf-8")).hexdigest()[:10]
+chg = []; same = 0
+for role, langs in d.items():
+    if role.startswith("_"): continue
+    for lang in langs:
+        if lang.startswith("_"): continue
+        a, b = h(before[role][lang]), h(d[role][lang])
+        (chg.append((role, lang, a, b)) if a != b else None) or (same := same + 1)
+        if role == "elf_elder_r14":
+            print("  elf_elder_r14/%-3s %s %s %s" % (lang, a, b, "同" if a == b else "变了!"))
+print("[哈希] 变化 %d 槽 / 不变 %d 槽" % (len(chg), same))
+for r, l, a, b in chg: print("   CHANGED %-14s %-3s %s -> %s" % (r, l, a, b))
+
+fx = json.loads(FX.read_text(encoding="utf-8"))
+rec = fx["recipes"]; legs = miss = bad = 0
+for role, langs in d.items():
+    if role.startswith("_"): continue
+    for lang, c in langs.items():
+        if lang.startswith("_"): continue
+        v, r = (c["volc_voice"], c["speech_rate"]) if c.get("engine") == "volc" else (c["voice"], c["rate"])
+        for name, vv, rr in [("volc", v, r)] + ([("edge", c["voice"], int(c.get("rate", 0)))] if c.get("voice") else []):
+            legs += 1
+            hit = [x for x in rec if x["voice"] == vv and x["rate"] == rr]
+            if not hit: miss += 1; print("   MISS", role, lang, name, vv, rr); continue
+            if abs(float(hit[0]["pitch"]) - float(c.get("pitch", 1.0))) > 1e-9 or (hit[0].get("fx") or "") != (c.get("fx") or ""):
+                bad += 1; print("   BAD ", role, lang, name, vv, rr, hit[0]["pitch"], c["pitch"])
+            else: pass
+print("[配方] 查询 %d 腿（135 槽 x 2）；未命中 %d；pitch/fx 不符 %d；配方总数 %d 条" % (legs, miss, bad, len(rec)))
+```
+
+**第 2 步**：`python C:\AITOY\doll-voice\make-voice-fx.py` → 预期 `[OK] 已写入 …（106 条配方：54 条带变调，6 条带回声）`；再 `python C:\AITOY\doll-voice\make-voice-fx.py --check` → 预期 `[OK] voice_fx.json 与 voices.json 一致（106 条配方）`。
+
+**第 3 步**：`powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\tools\check-consistency.ps1`（预期 `共 108 槽：全部一致` + `另有 27 套尚未开工（无 lines.json）已跳过`、exit 0）。
+
+**第 4 步**：校验通过后删掉那次性脚本 `doll-voice\finalize-newchar-20260928.py`（保留快照）。
+
+如果你希望落盘由我来做并附上原始输出，请在客户端关掉 plan mode 后回一句「继续」，我照上面同一套流程执行。

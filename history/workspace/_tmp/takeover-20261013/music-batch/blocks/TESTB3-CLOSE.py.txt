@@ -1,0 +1,261 @@
+"""test_b3_close.py —— B3（小项 1：close 之后不再新起下载）离线行为套件。
+
+只测 B3 相对 B2 的**新增**行为（不重复 B2 既有覆盖）：
+  C1  _conn_closed(conn) 语义：无属性 / None / 未置位 / 已置位 / is_set() 抛异常
+  C2  _current() 把「连接已关」并进发布路径判据（其余条件全满足时仍为 False）
+  C3  close 恰好落在「probe 复核之后、下载之前」=> 一次 HTTP 都不发，只记日志 + 台账
+  C4  正例：同样路径未关 => 照旧发起那次下载（证明 C3 不是「下载被整体屏蔽」）
+  C5  close 之后探针取消判据 _cancelled() 立刻为真 => probe 不再继续发请求
+
+跑法：python tests/test_b3_close.py     末行固定打印 CLOSE_RESULT=PASS|FAIL
+"""
+import asyncio
+import sys
+import tempfile
+import threading
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+# 复用同一套 stub / FakeConn / FakeTTS / 被导入的候选模块（它有 __main__ 守卫，导入不会跑 main）
+import test_b3_offline as st
+
+M = st.M
+FAILURES = []
+CHECKS = [0]
+
+TRACK = {"id": "t-close-1", "name": "离线曲子", "artist": "离线歌手",
+         "audio": "http://127.0.0.1:1/x.mp3"}
+PROBE_OK = {"reason": "ok", "track": TRACK, "sampling": {"get_requests": 1, "offsets": [0]}}
+
+
+def check(cond, label):
+    CHECKS[0] += 1
+    if not cond:
+        FAILURES.append(label)
+        print("  FAIL " + label)
+    return bool(cond)
+
+
+def eq(got, want, label):
+    return check(got == want, "%s: got=%r want=%r" % (label, got, want))
+
+
+class _RecLogger(object):
+    """记录模块 logger 的每一条调用（纯假件：不写真实日志，避免噪音混进证据文件）。"""
+
+    def __init__(self, real):
+        object.__setattr__(self, "_real", real)
+        object.__setattr__(self, "lines", [])
+
+    def _record(self, level, msg, args):
+        try:
+            text = msg % args if args else str(msg)
+        except Exception:
+            text = str(msg)
+        self.lines.append(text)
+        return None
+
+    def info(self, msg, *args):
+        return self._record("info", msg, args)
+
+    def warning(self, msg, *args):
+        return self._record("warning", msg, args)
+
+    def __getattr__(self, name):
+        return getattr(object.__getattribute__(self, "_real"), name)
+
+
+class _StopDownload(Exception):
+    """正例里让下载在「已被调用」之后立刻收场，不去碰转码/交付尾巴。"""
+
+
+class _Drive(object):
+    """把 _play_after_intro 的在线依赖全换成离线假件；close_at 指定关闭落点。
+
+    close_at:
+      "none"      —— 全程不关（正例）
+      "music_dir" —— 关闭正好落在「probe 复核（_current）之后、下载（_http_download）之前」
+      "probe"     —— 关闭落在 probe 内部（探针取消判据窗口）
+    """
+
+    def __init__(self, tmpdir, close_at="none"):
+        self.tmpdir = Path(tmpdir)
+        self.close_at = close_at
+        self.http = []
+        self.trim = []
+        self.failed = []
+        self.cancelled_seen = []
+        self.rec = _RecLogger(M.logger)
+        self._saved = {}
+
+    def _patch(self, name, value):
+        self._saved[name] = getattr(M, name)
+        setattr(M, name, value)
+
+    def __enter__(self):
+        conn, tts, _watch = st._new()
+        conn.sentence_id = "sid-b3"
+        conn.stop_event = threading.Event()
+        self.conn, self.tts = conn, tts
+
+        def _recent(limit=None):
+            return []
+
+        async def _probe(mood, genre=None, exclude=None, cancelled=None):
+            if self.close_at == "probe" and cancelled is not None:
+                self.cancelled_seen.append(bool(cancelled()))
+                conn.stop_event.set()
+                self.cancelled_seen.append(bool(cancelled()))
+            return {"reason": "ok", "track": dict(TRACK),
+                    "sampling": {"get_requests": 1, "offsets": [0]}}
+
+        def _music_dir(c):
+            if self.close_at == "music_dir":
+                conn.stop_event.set()  # 关闭落点：probe 复核之后、下载之前
+            return self.tmpdir
+
+        async def _download(url, dest, *, timeout, max_bytes):
+            self.http.append(url)
+            raise _StopDownload("offline: no real download")
+
+        async def _trim(state, raw, wav, *, seconds, sample_rate, gain):
+            self.trim.append(str(wav))
+
+        async def _fail(conn_, state_, gen_, sid_, text, turn=None):
+            self.failed.append(text)
+
+        self._patch("recent_track_ids", _recent)
+        self._patch("probe_play", _probe)
+        self._patch("music_dir", _music_dir)
+        self._patch("_http_download", _download)
+        self._patch("trim_to_wav", _trim)
+        self._patch("ledger_append", lambda record: None)
+        self._patch("_fail_once", _fail)
+        self._patch("logger", self.rec)
+        return self
+
+    def __exit__(self, *exc):
+        for name, value in self._saved.items():
+            setattr(M, name, value)
+        return False
+
+    def run(self, state, gen=0, sid="sid-b3"):
+        asyncio.run(M._play_after_intro(self.conn, state, gen, sid, "xiaozhi", None, "国风",
+                                        turn=None))
+
+
+def _state():
+    return {"gen": 0, "stop_counter": 0, "files": set(), "playing": True, "sid": "sid-b3"}
+
+
+# ------------------------------------------------------------------ tests
+def t_conn_closed_semantics():
+    check(M._conn_closed(object()) is False, "C1 无 stop_event 属性 => 按未关处理（fail-open）")
+    check(M._conn_closed(type("C", (), {"stop_event": None})()) is False,
+          "C1 stop_event=None => 按未关处理")
+    ev = threading.Event()
+    holder = type("C", (), {"stop_event": ev})()
+    check(M._conn_closed(holder) is False, "C1 stop_event 未置位 => 未关")
+    ev.set()
+    check(M._conn_closed(holder) is True, "C1 stop_event 已置位 => 已关")
+    ev.clear()
+    check(M._conn_closed(holder) is False, "C1 清除后 => 又未关（无残留状态）")
+
+    class _Evil(object):
+        def is_set(self):
+            raise RuntimeError("offline boom")
+
+    check(M._conn_closed(_Evil()) is False,
+          "C1 is_set() 抛异常 => 按未关处理（绝不因取值失败误杀正常播放）")
+
+
+def t_current_includes_closed():
+    conn, _tts, _w = st._new()
+    conn.sentence_id = "sid-x"
+    conn.stop_event = threading.Event()
+    state = {"gen": 3, "stop_counter": 0, "files": set()}
+    check(M._current(conn, state, 3, "sid-x") is True, "C2 全部条件满足 + 未关 => True")
+    conn.stop_event.set()
+    check(M._current(conn, state, 3, "sid-x") is False, "C2 stop_event 置位 => 发布路径判死")
+    conn.stop_event.clear()
+    check(M._current(conn, state, 3, "sid-x") is True, "C2 清除后恢复 True")
+    conn.client_abort = True
+    check(M._current(conn, state, 3, "sid-x") is False, "C2 client_abort 照旧判死（旧判据未被削弱）")
+    conn.client_abort = False
+    conn.sentence_id = "sid-other"
+    check(M._current(conn, state, 3, "sid-x") is False, "C2 sentence_id 不符照旧判死（旧判据未被削弱）")
+
+
+def t_no_download_after_close_in_window():
+    with tempfile.TemporaryDirectory() as tmp:
+        with _Drive(tmp, close_at="music_dir") as d:
+            state = _state()
+            d.run(state)
+            eq(d.http, [], "C3 关闭后：一次 HTTP 都没发")
+            eq(state.get("download_skipped_for"), "sid-b3", "C3 关闭后：留 download_skipped_for 台账")
+            eq(state["files"], set(), "C3 关闭后：临时文件登记已清空")
+            eq(sorted(p.name for p in Path(tmp).iterdir()), [], "C3 关闭后：目录里没有残留 src/wav")
+            check(any("download skipped" in line for line in d.rec.lines),
+                  "C3 关闭后：日志如实记一条 download skipped")
+            check(not any("drop stale probe" in line for line in d.rec.lines),
+                  "C3 关闭落点确实在 probe 复核之后（不是被前一道判据拦下）")
+            eq(d.trim, [], "C3 关闭后：不进转码")
+            eq(d.failed, [], "C3 关闭后：不报「失败」（不是失败，是连接没了）")
+
+
+def t_download_still_runs_when_open():
+    with tempfile.TemporaryDirectory() as tmp:
+        with _Drive(tmp, close_at="none") as d:
+            state = _state()
+            d.run(state)
+            eq(len(d.http), 1, "C4 未关：照旧发起那次下载（正例，证明 C3 不是整体屏蔽下载）")
+            check("download_skipped_for" not in state, "C4 未关：不写跳过台账")
+            eq(d.trim, [], "C4 未关但下载异常 => 不进转码")
+            eq(len(d.failed), 1, "C4 未关且下载异常 => 按旧行为报一次失败")
+            check(not any("drop stale probe" in line for line in d.rec.lines),
+                  "C4 未关：probe 复核通过")
+
+
+def t_probe_cancelled_after_close():
+    with tempfile.TemporaryDirectory() as tmp:
+        with _Drive(tmp, close_at="probe") as d:
+            state = _state()
+            d.run(state)
+            eq(d.cancelled_seen, [False, True], "C5 关闭前 cancelled=False，关闭后立刻 True")
+            eq(d.http, [], "C5 probe 后判死 => 不发下载")
+            eq(d.tts.tts_text_queue.items, [], "C5 probe 后判死 => 一个字都不说")
+            check(any("drop stale probe" in line for line in d.rec.lines),
+                  "C5 日志记 drop stale probe（旧回合的回复归它自己）")
+
+
+def main():
+    tests = [
+        ("C1 _conn_closed 语义", t_conn_closed_semantics),
+        ("C2 _current 纳入关闭判据", t_current_includes_closed),
+        ("C3 关闭落在下载窗口 => 不发下载", t_no_download_after_close_in_window),
+        ("C4 未关闭 => 照旧下载（正例）", t_download_still_runs_when_open),
+        ("C5 关闭后探针取消判据立即为真", t_probe_cancelled_after_close),
+    ]
+    for name, fn in tests:
+        print("[%s]" % name)
+        try:
+            fn()
+        except Exception as exc:
+            import traceback
+            traceback.print_exc()
+            FAILURES.append("%s raised %r" % (name, exc))
+    print("")
+    print("B3_CLOSE_CHECKS=%d FAILURES=%d" % (CHECKS[0], len(FAILURES)))
+    if FAILURES:
+        for f in FAILURES:
+            print("  - " + f)
+        print("CLOSE_RESULT=FAIL")
+        return 1
+    print("CLOSE_RESULT=PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

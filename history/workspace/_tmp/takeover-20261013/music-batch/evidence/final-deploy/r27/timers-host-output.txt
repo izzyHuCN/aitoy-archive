@@ -1,0 +1,149 @@
+849df2b7c8fa31e62dd7a7cde3e57bf5c961f0c274a9314f4c43c819a0e491c1  /tmp/r27b-timers.sh
+== TIMERS_AITOY
+NEXT                        LEFT        LAST                        PASSED     UNIT                        ACTIVATES
+Fri 2026-10-16 02:48:35 CST 45s left    Fri 2026-10-16 02:47:35 CST 14s ago    aitoy-memguard.timer        aitoy-memguard.service
+Fri 2026-10-16 02:48:35 CST 45s left    Fri 2026-10-16 02:47:35 CST 14s ago    aitoy-watchdog.timer        aitoy-watchdog.service
+Mon 2026-10-19 09:00:00 CST 3 days left Mon 2026-10-12 09:00:28 CST 3 days ago aitoy-memguard-weekly.timer aitoy-memguard-weekly.service
+
+3 timers listed.
+== CAT_MEMGUARD_TIMER
+# /etc/systemd/system/aitoy-memguard.timer
+[Unit]
+Description=每分钟执行一次内存看门狗（AITOY 展位）
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=60s
+AccuracySec=5s
+Unit=aitoy-memguard.service
+
+[Install]
+WantedBy=timers.target
+== CAT_MEMGUARD_SVC
+# /etc/systemd/system/aitoy-memguard.service
+[Unit]
+Description=AITOY 语音服务内存看门狗（两级：soft 空档重启 / hard 保命重启）
+Documentation=file:/opt/xiaozhi/docs/迁移交接与验收报告_20261010.md
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/xiaozhi/scripts/35-mem-guard.sh --apply
+User=root
+# 失败不影响后续触发；日志由脚本自身写入 /opt/xiaozhi/logs/mem-guard.log
+SuccessExitStatus=0
+== CAT_WATCHDOG_TIMER
+# /etc/systemd/system/aitoy-watchdog.timer
+[Unit]
+Description=Run AITOY expo watchdog every minute
+
+[Timer]
+OnBootSec=120
+OnUnitActiveSec=60
+AccuracySec=5s
+Unit=aitoy-watchdog.service
+
+[Install]
+WantedBy=timers.target
+== CAT_WATCHDOG_SVC
+# /etc/systemd/system/aitoy-watchdog.service
+[Unit]
+Description=AITOY expo container health watchdog
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/xiaozhi/scripts/14-watchdog.sh
+Nice=5
+== STATUS_MEMGUARD
+○ aitoy-memguard.service - AITOY 语音服务内存看门狗（两级：soft 空档重启 / hard 保命重启）
+     Loaded: loaded (/etc/systemd/system/aitoy-memguard.service; static)
+     Active: inactive (dead) since Fri 2026-10-16 02:47:36 CST; 13s ago
+TriggeredBy: ● aitoy-memguard.timer
+    Process: 3634168 ExecStart=/bin/bash /opt/xiaozhi/scripts/35-mem-guard.sh --apply (code=exited, status=0/SUCCESS)
+   Main PID: 3634168 (code=exited, status=0/SUCCESS)
+        CPU: 57ms
+
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ systemd[1]: Starting AITOY 语音服务内存看门狗（两级：soft 空档重启 / hard 保命重启）...
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634172]:     root : PWD=/ ; USER=root ; COMMAND=/usr/bin/docker stats --no-stream --format {{.MemUsage}} xiaozhi-esp32-server
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634172]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ sudo[3634172]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ sudo[3634375]:     root : PWD=/ ; USER=root ; COMMAND=/usr/bin/tee -a /opt/xiaozhi/logs/mem-guard.log
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ sudo[3634375]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ sudo[3634375]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ bash[3634168]: [2026-10-16_02:47:35] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4615MiB → 未超阈值
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ systemd[1]: aitoy-memguard.service: Deactivated successfully.
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ systemd[1]: Finished AITOY 语音服务内存看门狗（两级：soft 空档重启 / hard 保命重启）.
+== STATUS_WATCHDOG
+○ aitoy-watchdog.service - AITOY expo container health watchdog
+     Loaded: loaded (/etc/systemd/system/aitoy-watchdog.service; static)
+     Active: inactive (dead) since Fri 2026-10-16 02:47:35 CST; 14s ago
+TriggeredBy: ● aitoy-watchdog.timer
+    Process: 3634169 ExecStart=/opt/xiaozhi/scripts/14-watchdog.sh (code=exited, status=0/SUCCESS)
+   Main PID: 3634169 (code=exited, status=0/SUCCESS)
+        CPU: 89ms
+
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634201]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634201]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634216]:     root : PWD=/ ; USER=root ; COMMAND=/usr/bin/docker inspect -f {{.State.Running}} xiaozhi-esp32-server
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634216]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634216]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634227]:     root : PWD=/ ; USER=root ; COMMAND=/usr/bin/docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' xiaozhi-esp32-server
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634227]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634227]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ systemd[1]: aitoy-watchdog.service: Deactivated successfully.
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ systemd[1]: Finished AITOY expo container health watchdog.
+== JOURNAL_MEMGUARD
+Oct 16 02:46:34 iZ7xv11mdnfom15jxy272gZ systemd[1]: Starting AITOY 语音服务内存看门狗（两级：soft 空档重启 / hard 保命重启）...
+Oct 16 02:46:34 iZ7xv11mdnfom15jxy272gZ sudo[3633795]:     root : PWD=/ ; USER=root ; COMMAND=/usr/bin/docker stats --no-stream --format {{.MemUsage}} xiaozhi-esp32-server
+Oct 16 02:46:34 iZ7xv11mdnfom15jxy272gZ sudo[3633795]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:46:35 iZ7xv11mdnfom15jxy272gZ sudo[3633795]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:46:35 iZ7xv11mdnfom15jxy272gZ sudo[3633861]:     root : PWD=/ ; USER=root ; COMMAND=/usr/bin/tee -a /opt/xiaozhi/logs/mem-guard.log
+Oct 16 02:46:35 iZ7xv11mdnfom15jxy272gZ sudo[3633861]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:46:35 iZ7xv11mdnfom15jxy272gZ sudo[3633861]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:46:35 iZ7xv11mdnfom15jxy272gZ bash[3633791]: [2026-10-16_02:46:34] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4644MiB → 未超阈值
+Oct 16 02:46:35 iZ7xv11mdnfom15jxy272gZ systemd[1]: aitoy-memguard.service: Deactivated successfully.
+Oct 16 02:46:35 iZ7xv11mdnfom15jxy272gZ systemd[1]: Finished AITOY 语音服务内存看门狗（两级：soft 空档重启 / hard 保命重启）.
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ systemd[1]: Starting AITOY 语音服务内存看门狗（两级：soft 空档重启 / hard 保命重启）...
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634172]:     root : PWD=/ ; USER=root ; COMMAND=/usr/bin/docker stats --no-stream --format {{.MemUsage}} xiaozhi-esp32-server
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634172]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ sudo[3634172]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ sudo[3634375]:     root : PWD=/ ; USER=root ; COMMAND=/usr/bin/tee -a /opt/xiaozhi/logs/mem-guard.log
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ sudo[3634375]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ sudo[3634375]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ bash[3634168]: [2026-10-16_02:47:35] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4615MiB → 未超阈值
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ systemd[1]: aitoy-memguard.service: Deactivated successfully.
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ systemd[1]: Finished AITOY 语音服务内存看门狗（两级：soft 空档重启 / hard 保命重启）.
+== JOURNAL_WATCHDOG
+Oct 16 02:46:34 iZ7xv11mdnfom15jxy272gZ sudo[3633845]:     root : PWD=/ ; USER=root ; COMMAND=/usr/bin/docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' xiaozhi-esp32-server
+Oct 16 02:46:34 iZ7xv11mdnfom15jxy272gZ sudo[3633845]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:46:34 iZ7xv11mdnfom15jxy272gZ sudo[3633845]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:46:34 iZ7xv11mdnfom15jxy272gZ systemd[1]: aitoy-watchdog.service: Deactivated successfully.
+Oct 16 02:46:34 iZ7xv11mdnfom15jxy272gZ systemd[1]: Finished AITOY expo container health watchdog.
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ systemd[1]: Starting AITOY expo container health watchdog...
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634178]:     root : PWD=/ ; USER=root ; COMMAND=/usr/bin/docker inspect -f {{.State.Running}} xiaozhi-esp32-server-web
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634178]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634178]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634201]:     root : PWD=/ ; USER=root ; COMMAND=/usr/bin/docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' xiaozhi-esp32-server-web
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634201]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634201]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634216]:     root : PWD=/ ; USER=root ; COMMAND=/usr/bin/docker inspect -f {{.State.Running}} xiaozhi-esp32-server
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634216]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634216]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634227]:     root : PWD=/ ; USER=root ; COMMAND=/usr/bin/docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' xiaozhi-esp32-server
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634227]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634227]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ systemd[1]: aitoy-watchdog.service: Deactivated successfully.
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ systemd[1]: Finished AITOY expo container health watchdog.
+== UNITS_D
+ls: cannot access '/usr/local/bin/aitoy*': No such file or directory
+ls: cannot access '/opt/aitoy*': No such file or directory
+-rw-r--r-- 1 root root 438 Oct 11 11:52 /etc/systemd/system/aitoy-memguard.service
+-rw-r--r-- 1 root root 195 Oct 11 11:52 /etc/systemd/system/aitoy-memguard.timer
+-rw-r--r-- 1 root root 228 Oct 11 11:52 /etc/systemd/system/aitoy-memguard-weekly.service
+-rw-r--r-- 1 root root 190 Oct 11 11:52 /etc/systemd/system/aitoy-memguard-weekly.timer
+-rw-r--r-- 1 root root 178 Oct 10 19:13 /etc/systemd/system/aitoy-watchdog.service
+-rw-r--r-- 1 root root 175 Oct 10 19:13 /etc/systemd/system/aitoy-watchdog.timer
+== DONE2

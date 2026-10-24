@@ -1,0 +1,26 @@
+feat(玩偶线 B3+B4): 云端唤醒直连 + 打断优先级 + 服务端四个补丁 + 150 包重打
+
+B3 服务端与链路（用户第 4 / 6 条）
+- 固件改动在 esp-spot 仓库 ea46a6c（叫名字直接发云端、摇一摇才本地应答、播放期不喂唤醒检测）
+- 服务端 4 个补丁（xiaozhi-server\patches\README.md 有全表 + 上游/补丁 md5 + 回滚三步）：
+  · listenMessageHandler.py：认 150 个玩偶展示名（64 键）——设备发的是资源包 index.json 的
+    text 字段，不是 command，所以表只用 display 建键（撞键 bug 就是这么抓出来的）
+  · aitoy_wake_words.json：tools\gen-aitoy-wake-words.py 从 voices.json 生成（幂等 + --check）
+  · agent-base-prompt.txt：加 <brevity_directive>（常规 ≤2 句 20 词 / 被叫名字 ≤12 词一句 /
+    长内容只给第一段；改名不发 AI 腔），生成器 xiaozhi-server\b3-make-prompt-patch.py
+  · receiveAudioHandle.py：唤醒后失聪 2 s -> 0.3 s
+- 数据库 4 项（302=20 / 105=12000 / 311=true / VAD 0.4+400）：xiaozhi-server\b3-apply-server-params.py
+  + b3-db-before.json（改前真值 + 4 条回滚 SQL；--apply 不覆盖已存在的备份）
+- 新增 tools\gen-aitoy-wake-words.py、tools\check-wake-words.py（三处唤醒词 + 包内阈值卡尺）、
+  tools\fix-wake-words.py（改唤醒词的幂等脚本）
+- 150 个资源包按 D8 重打：唤醒阈值 0.22 -> 0.18，150/150 OK、0 失败、454.73 MB；
+  doll-voice\build-pack.ps1 顺带修掉两个真 bug（$slotTemp 未赋值导致 exit 1、重复构建一次）
+
+B4 打断优先级（用户第 2 条）
+- 固件见 esp-spot ea46a6c；验收脚本 tools\test-priority.ps1（4 条必过判据 + 1 条反向判据，
+  合成正例 exit 0 / 合成反例 exit 1 / 真机旧日志 exit 1 三份自测）
+- 菜单：新增第 18 项「打断优先级验收」（灵敏度验收顺延为第 19 项，B5 做）
+
+验证：check-wake-words.py -> [OK] 三处唤醒词完全一致（阈值 150/150 = 0.18）；
+verify-pack-contents.py -> 150/150 ALL OK；门禁 4 道全绿。
+真机验收仍待插板：叫名字 1 次命中 / 云端 ≤1.5 s 首句 / 摇晃只本地 / 4 步优先级手测。

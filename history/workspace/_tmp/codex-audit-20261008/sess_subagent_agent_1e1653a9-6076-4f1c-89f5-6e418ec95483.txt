@@ -1,0 +1,240 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + cmd + PowerShell）。任务：**给固件加"每个触摸引脚可独立指定功能"（产品档），并做产品档真源 + 生成器 + 对账脚本**。用户要开始"一款产品一块板"，不同产品的四个触点功能不同（例：小熊=hand/foot/belly/head）。
+
+## 现状（已核实，直接用）
+- 触摸映射现在只有一个全局开关：`main\Kconfig.projbuild:34` `ESP_SPOT_TOUCH_TEST_MAPPING`（bool）→ `main\boards\esp-spot\config.h:129-133` 折成宏 → `main\boards\esp-spot\esp_spot_board_push.cc` 里 `:655-667` 注册：测试档 `IO13=OnHandTouch / IO14=OnFootTouch`，生产档 `IO13=OnBellyTouch / IO14=OnNeckTouch`
+- 回调：`OnHandTouch:536`(`PlayRotating("hand_", n, 2)`)、`OnFootTouch:549`(`foot_`,2)、`OnBellyTouch:523`(`belly_`,4)、`OnNeckTouch:526`(`neck_1`)、`OnNoseTouch:498`(`nose_1`/长按 `nose_long`)、`OnHatTouch`(`hat_1`)
+- pad 通道定义：`config.h:93-96`（nose=IO3、hat=IO9、belly=IO13、neck=IO14）；第 5 pad = `:110` `CONFIG_ESP_SPOT_BGM_TOUCH_CHANNEL`(=7) → `PlayRandomBgm()`
+- 启动日志（第 16 项 A1b 靠它判定）：`:669` `TOUCH TEST MAPPING (belly pad IO%d -> hand_1/hand_2, neck pad IO%d -> foot_1/foot_2)`、`:671` `touch pads ready (test mapping): nose=IO%d hand=IO%d foot=IO%d hat=IO%d bgm=IO%d`；生产日志 `touch pads ready: nose=IO%d hat=IO%d belly=IO%d neck=IO%d bgm=IO%d`
+- `PlayRotating(prefix, n, count)`：`main\doll_voice.cc:250-258`；缺片时只打 `clip %s is not in this doll's voice pack`（`:217`）并静音，**不会跳到下一条**
+- 档位体系真源：`C:\AITOY\tools\touch-levels.txt`（8 列 `编号|tag|阈值|阈值文本|sens|产物目录|sdkconfig|title`）；`build-test-sens.bat <tag>` 负责编；`tools\check-touch-levels.ps1` 做对账
+- **生产四变体不许动**：`sdkconfig`/`sdkconfig.en`/`sdkconfig.console`/`sdkconfig.console-en` 与 `build`/`build-en`/`build-console`/`build-console-en` 的 bin
+- **不烧录、不碰串口**（串口是 COM7，板子在用户手里）
+
+## 要做的
+### A. Kconfig：每引脚一个功能
+- 在 `main\Kconfig.projbuild` 新增 4 个选项（IO3/IO9/IO13/IO14 各一个，建议命名 `ESP_SPOT_PAD_IO3_FUNC` …），取值枚举：`0=默认(跟今天的生产行为一致)`、`1=hand`、`2=foot`、`3=belly`、`4=head`、`5=nose`、`6=hat`、`7=neck`、`8=off`；**default 全 0**
+- **`#error` 守卫**（必须）：老 sdkconfig 里没有这些符号 → 要能在编译期发现并给出中文提示，不能静默退回（项目在 `config.h:100-107` 记录过同类事故）
+- `config.h` 里折成一张 **pad 表**（每项：`功能名 / clip 前缀或固定文件名 / 轮播条数 / 日志名`），生产档（全 0）必须等价于今天的 `nose/hat/belly(4)/neck(1)` 行为
+
+### B. 固件代码参数化
+- `esp_spot_board_push.cc`：把 `OnHandTouch/OnFootTouch/OnBellyTouch/OnNeckTouch/OnNoseTouch/OnHatTouch` 合成**一个参数化回调**（按 pad 索引查表；`nose` 保留"短按 nose_1 / 长按 nose_long"的特例逻辑；`off` 不注册）
+- 注册与启动日志改成读表，**日志必须打真实映射**（例：`touch pads ready (profile): IO3=belly(4) IO9=head(2) IO13=hand(2) IO14=foot(2) bgm=IO7`）——这条是第 16 项判据的依据，请把格式定死并写进报告
+- 轮播条数：hand 2 / foot 2 / belly 4 / head 2 / nose 2 / hat 1 / neck 1
+- **回归硬要求**：构造一个"圣诞老人档"（IO3=nose、IO9=hat、IO13=hand、IO14=foot）编出来，其**行为与现在的 `build-test-v1b` 等价**（日志里对应映射内容一致，日志前缀可以变但内容要能一一对应；请在报告里给出新旧日志串对照）
+
+### C. 产品档真源 + 生成器 + 对账
+- 新建 `C:\AITOY\tools\touch-profiles.txt`（UTF-8+CRLF，注释行 + `#` 表头说明），列：
+  `产品tag | 角色slug | 语言 | 档位tag(引用 touch-levels.txt) | IO3 | IO9 | IO13 | IO14 | 备注`
+  预置两行：
+  - `santa | santa | zh | v1b | nose | hat | hand | foot | 圣诞老人·中文（定稿，行为与现网一致）`
+  - `bear_teddy | bear_r08 | zh | v1b | belly | head | hand | foot | 圣诞小熊·泰迪款（四触点=手/脚/肚子/头）`
+- 新建 `C:\AITOY\build-test-profile.bat <产品tag>`（**GBK+CRLF**）：读 profiles + 该档位 sdkconfig → 生成 `sdkconfig.console-<产品tag>`（档位阈值/摇晃/音量 + 4 个引脚功能）→ 编到 `build-<产品tag>\` → 自检（bin 里 grep 到真实映射日志 + 阈值串），缺则非零退出
+- 新建 `C:\AITOY\tools\check-profiles.ps1`：对账"profiles 真源 ↔ 生成器 ↔ 引用到的档位 tag 存在 ↔ 角色 slug 在 voices.json 里存在"，任一处不一致就报错
+
+## 验证（**不烧录、不碰串口、不动旧板**）
+1. `santa` 档编过，且**与 `build-test-v1b` 的映射行为等价**（给出新旧日志串对照 + bin 内 grep 证据）
+2. `bear_teddy` 档编过：bin 里能 grep 到 `IO3=belly(4) IO9=head(2) IO13=hand(2) IO14=foot(2)` 这类**真实映射日志**与阈值串（贴原文）
+3. **生产零影响**：`build`/`build-en`/`build-console`/`build-console-en` 的 bin 与四份生产 sdkconfig **mtime/size/md5 未变**；现有测试档（`build-test*`）也未被改
+4. `tools\check-profiles.ps1` 跑通（贴输出）；`tools\check-touch-levels.ps1` 仍全绿
+5. `.bat` **GBK+CRLF**（贴证明）；.ps1 AST 0 错误 + `tools\ps1-bom-check.ps1`
+6. 临时文件只放 `C:\AITOY\_tmp\`；`ai_device` 只读回读未变
+
+## 汇报
+1. 每引脚功能的实现（Kconfig 名 + 表结构 + 日志格式定稿）
+2. 新旧映射日志串对照（证明 santa 档与现网等价）
+3. 两档编译结果 + 自检原文 + bin 大小/分区余量
+4. profiles 表 + 生成器用法 + check-profiles 输出
+5. 零影响 + 设备未变证据
+6. 一句话结论 + **用户在第 15 项该怎么选到 bear_teddy 档**（若第 15 项需要改，只说明需要改什么，不要动菜单——菜单由另一路改）
+
+## 硬约束
+- **不烧录、不碰串口、不 `erase-flash`**；不改 `doll-voice\` 素材/资源包/云端/菜单；**不改旧板数据**
+- **临时文件只放 `C:\AITOY\_tmp\`；绝对不在 `C:\AITOY` 之外新建任何文件**
+- `.bat` **GBK + CRLF**；`.ps1` 保持各自编码与换行
+- 不编造数据
+
+assistant: I'll start by exploring the project structure and reading the key files to understand the current state.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Recon: read Kconfig/config.h/board push/tools scripts/encoding rules
+2. [pending] A: Kconfig per-pin PAD func options + #error guard + config.h pad table
+3. [pending] B: parameterize touch callbacks + profile boot log in esp_spot_board_push.cc
+4. [pending] C: tools\touch-profiles.txt true source
+5. [pending] C: build-test-profile.bat (GBK+CRLF) generator+build+selfcheck
+6. [pending] C: tools\check-profiles.ps1 reconciliation
+7. [pending] Verify: build santa + bear_teddy, log equivalence vs build-test-v1b
+8. [pending] Verify: production zero-impact evidence (md5/mtime/size)
+9. [pending] Verify: encodings, ps1 AST, check-touch-levels, _tmp only]
+
+assistant: Now I'll implement part A: the Kconfig options.
+
+assistant: Now the config.h pad table (part A continued):
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Recon: read Kconfig/config.h/board push/tools scripts/encoding rules
+2. [pending] A: Kconfig per-pin PAD func options + #error guard + config.h pad table
+3. [pending] B: parameterize touch callbacks + profile boot log in esp_spot_board_push.cc
+4. [pending] C: tools\touch-profiles.txt true source
+5. [pending] C: build-test-profile.bat (GBK+CRLF) generator+build+selfcheck
+6. [pending] C: tools\check-profiles.ps1 reconciliation
+7. [pending] Verify: build santa + bear_teddy, log equivalence vs build-test-v1b
+8. [pending] Verify: production zero-impact evidence (md5/mtime/size)
+9. [pending] Verify: encodings, ps1 AST, check-touch-levels, _tmp only]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read Kconfig/config.h/board push/tools scripts/encoding rules
+2. [in_progress] A: Kconfig per-pin PAD func options + #error guard + config.h pad table
+3. [pending] B: parameterize touch callbacks + profile boot log in esp_spot_board_push.cc
+4. [pending] C: tools\touch-profiles.txt true source
+5. [pending] C: build-test-profile.bat (GBK+CRLF) generator+build+selfcheck
+6. [pending] C: tools\check-profiles.ps1 reconciliation
+7. [pending] Verify: build santa + bear_teddy, log equivalence vs build-test-v1b
+8. [pending] Verify: production zero-impact evidence (md5/mtime/size)
+9. [pending] Verify: encodings, ps1 AST, check-touch-levels, _tmp only]
+
+assistant: Now part B: the board code. First the callbacks:
+
+assistant: Now the channel list and registration in `InitializeTouch`:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read Kconfig/config.h/board push/tools scripts/encoding rules
+2. [in_progress] A: Kconfig per-pin PAD func options + #error guard + config.h pad table
+3. [pending] B: parameterize touch callbacks + profile boot log in esp_spot_board_push.cc
+4. [pending] C: tools\touch-profiles.txt true source
+5. [pending] C: build-test-profile.bat (GBK+CRLF) generator+build+selfcheck
+6. [pending] C: tools\check-profiles.ps1 reconciliation
+7. [pending] Verify: build santa + bear_teddy, log equivalence vs build-test-v1b
+8. [pending] Verify: production zero-impact evidence (md5/mtime/size)
+9. [pending] Verify: encodings, ps1 AST, check-touch-levels, _tmp only]
+
+assistant: Now let me create the tools. First, check ps1 line-ending conventions:
+
+assistant: The heredoc mangled backslashes. Let me rewrite the file with the Write tool:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read Kconfig/config.h/board push/tools scripts/encoding rules
+2. [in_progress] A: Kconfig per-pin PAD func options + #error guard + config.h pad table
+3. [pending] B: parameterize touch callbacks + profile boot log in esp_spot_board_push.cc
+4. [pending] C: tools\touch-profiles.txt true source
+5. [pending] C: build-test-profile.bat (GBK+CRLF) generator+build+selfcheck
+6. [pending] C: tools\check-profiles.ps1 reconciliation
+7. [pending] Verify: build santa + bear_teddy, log equivalence vs build-test-v1b
+8. [pending] Verify: production zero-impact evidence (md5/mtime/size)
+9. [pending] Verify: encodings, ps1 AST, check-touch-levels, _tmp only]
+
+assistant: Now the generator script. I'll write it as UTF-8 then convert to GBK+CRLF:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read Kconfig/config.h/board push/tools scripts/encoding rules
+2. [in_progress] A: Kconfig per-pin PAD func options + #error guard + config.h pad table
+3. [pending] B: parameterize touch callbacks + profile boot log in esp_spot_board_push.cc
+4. [pending] C: tools\touch-profiles.txt true source
+5. [pending] C: build-test-profile.bat (GBK+CRLF) generator+build+selfcheck
+6. [pending] C: tools\check-profiles.ps1 reconciliation
+7. [pending] Verify: build santa + bear_teddy, log equivalence vs build-test-v1b
+8. [pending] Verify: production zero-impact evidence (md5/mtime/size)
+9. [pending] Verify: encodings, ps1 AST, check-touch-levels, _tmp only]
+
+assistant: Let me snapshot the pre-state before any build, then start the santa build:
+
+assistant: Now the reconciliation script:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read Kconfig/config.h/board push/tools scripts/encoding rules
+2. [in_progress] A: Kconfig per-pin PAD func options + #error guard + config.h pad table
+3. [pending] B: parameterize touch callbacks + profile boot log in esp_spot_board_push.cc
+4. [pending] C: tools\touch-profiles.txt true source
+5. [pending] C: build-test-profile.bat (GBK+CRLF) generator+build+selfcheck
+6. [pending] C: tools\check-profiles.ps1 reconciliation
+7. [pending] Verify: build santa + bear_teddy, log equivalence vs build-test-v1b
+8. [pending] Verify: production zero-impact evidence (md5/mtime/size)
+9. [pending] Verify: encodings, ps1 AST, check-touch-levels, _tmp only]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read Kconfig/config.h/board push/tools scripts/encoding rules
+2. [completed] A: Kconfig per-pin PAD func options + #error guard + config.h pad table
+3. [completed] B: parameterize touch callbacks + profile boot log in esp_spot_board_push.cc
+4. [completed] C: tools\touch-profiles.txt true source
+5. [completed] C: build-test-profile.bat (GBK+CRLF) generator+build+selfcheck
+6. [in_progress] C: tools\check-profiles.ps1 reconciliation (AST + run)
+7. [in_progress] Verify: build santa + bear_teddy, log equivalence vs build-test-v1b
+8. [pending] Verify: production zero-impact evidence (md5/mtime/size)
+9. [pending] Verify: encodings, ps1 AST, check-touch-levels, _tmp only]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read Kconfig/config.h/board push/tools scripts/encoding rules
+2. [completed] A: Kconfig per-pin PAD func options + #error guard + config.h pad table
+3. [completed] B: parameterize touch callbacks + profile boot log in esp_spot_board_push.cc
+4. [completed] C: tools\touch-profiles.txt true source
+5. [completed] C: build-test-profile.bat (GBK+CRLF) generator+build+selfcheck
+6. [in_progress] C: tools\check-profiles.ps1 reconciliation (AST + run)
+7. [in_progress] Verify: build santa + bear_teddy, log equivalence vs build-test-v1b
+8. [pending] Verify: production zero-impact evidence (md5/mtime/size)
+9. [pending] Verify: encodings, ps1 AST, check-touch-levels, _tmp only]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read Kconfig/config.h/board push/tools scripts/encoding rules
+2. [completed] A: Kconfig per-pin PAD func options + #error guard + config.h pad table
+3. [completed] B: parameterize touch callbacks + profile boot log in esp_spot_board_push.cc
+4. [completed] C: tools\touch-profiles.txt true source
+5. [completed] C: build-test-profile.bat (GBK+CRLF) generator+build+selfcheck
+6. [in_progress] C: tools\check-profiles.ps1 reconciliation (AST + run)
+7. [in_progress] Verify: build santa + bear_teddy, log equivalence vs build-test-v1b
+8. [pending] Verify: production zero-impact evidence (md5/mtime/size)
+9. [pending] Verify: encodings, ps1 AST, check-touch-levels, _tmp only]
+
+user: <task-notification>
+<task-id>exec_9c6f4996-c7e1-480e-b649-246ad78ba0a5</task-id>
+<tool-use-id>call_00_97LBM8Mx60A0TrJaVfAd8691</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_1e1653a9-6076-4f1c-89f5-6e418ec95483\call_00_97LBM8Mx60A0TrJaVfAd8691-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Build santa profile (background)" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Two real compile errors to fix:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read Kconfig/config.h/board push/tools scripts/encoding rules
+2. [completed] A: Kconfig per-pin PAD func options + #error guard + config.h pad table
+3. [completed] B: parameterize touch callbacks + profile boot log in esp_spot_board_push.cc
+4. [completed] C: tools\touch-profiles.txt true source
+5. [completed] C: build-test-profile.bat (GBK+CRLF) generator+build+selfcheck
+6. [in_progress] C: tools\check-profiles.ps1 reconciliation (AST + run)
+7. [in_progress] Verify: build santa + bear_teddy, log equivalence vs build-test-v1b
+8. [pending] Verify: production zero-impact evidence (md5/mtime/size)
+9. [pending] Verify: encodings, ps1 AST, check-touch-levels, _tmp only]

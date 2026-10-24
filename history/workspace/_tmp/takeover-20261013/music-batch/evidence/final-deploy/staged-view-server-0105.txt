@@ -1,0 +1,44 @@
+STAGED_VIEW_B9B7_0105 -- 窗口就位只读核对（2026-10-16 01:05 CST 增补上传之后）
+CAPTURE_AT Fri Oct 16 01:08:31 AM CST 2026（生产主机本地时间）
+HOST ecs-user@8.138.210.26:/tmp/final-deploy/   容器 xiaozhi-esp32-server（voice）
+本次动作：scp 上传三件（_host_listen_evidence.sh、LISTEN-KIT-B9B7.md、evidence/final-deploy/listen-kit-selftest.txt）+ 同步改后的 DEPLOY-B9B7.md / RECORD-LISTEN-B9B7.md，随后只读 sha256sum + ls。未写 compose、未碰容器。
+
+--- 宿主 sha256sum（只列荷载件；清单与证据自身不列 sha，避免「改文档→证据失效」循环）
+52d14a1d10baef1929927eeb90195965d742d70fffd999a740975c199f85f74a  _host_final_deploy.sh
+aed6ab402f44c487f60e81cd708c01f2de830d924b9ff5cc655039b44750b538  _host_post_deploy_check.sh
+4a856e508f854eb2485b9b252010707f1e6251a982414448f753c7de3c857f19  _host_listen_evidence.sh
+5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3  patches/sendAudioHandle.py
+338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68  patches/audioRateController.py
+a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef  patches/aitoy_music_route.py
+778d4f22effcabff694e8671b9d806fe8f5b9223c1483d9e7c5f5803930cce7a  tests/test_b9_shared.py
+01612ebf900a55dde6691997b77b7984503d53711a228c6eab73b5fdd73d0019  tests/test_b9_cancel.py
+62620094894cfe4f536e4498bf76d1bf27fba258c08e80473d5f9d9327d351c3  LISTEN-KIT-B9B7.md
+12c4f72313be5f02e456c0bf34a255d1de3ebb60b17ccc87c623f051fe409189  DEPLOY-B9B7.md
+e013267aa16f3bb876775f3abc4ffffc3dd201c9583a1b3532c15876602df3b5  RECORD-LISTEN-B9B7.md
+f4c1f35acfaa726035390e71595dfc6b0c461aee4d74110d7ecb217e8e3b34a4  evidence/final-deploy/listen-kit-selftest.txt
+
+--- ls -l（窗口用交付面顶层）
+-rw-rw-r-- 1 ecs-user ecs-user 17655 Oct 16 01:08 DEPLOY-B9B7.md
+-rw-rw-r-- 1 ecs-user ecs-user 13816 Oct 16 00:46 _host_final_deploy.sh
+-rw-rw-r-- 1 ecs-user ecs-user  8279 Oct 16 01:08 _host_listen_evidence.sh
+-rw-r--r-- 1 ecs-user ecs-user  5789 Oct 16 00:53 _host_post_deploy_check.sh
+-rw-rw-r-- 1 ecs-user ecs-user 11215 Oct 16 01:08 LISTEN-KIT-B9B7.md
+-rw-rw-r-- 1 ecs-user ecs-user  4343 Oct 16 01:08 RECORD-LISTEN-B9B7.md
+-rw-rw-r-- 1 ecs-user ecs-user  3349 Oct 16 00:57 SHA256SUMS-B9B7.txt
+
+--- ls -l patches/ tests/ evidence/final-deploy/
+patches: aitoy_music_route.py 271171 (a4d907e3)，audioRateController.py 8748 (338cca5f)，sendAudioHandle.py 14585 (5bb3f075)
+tests:   test_b9_cancel.py 10167 (01612ebf)，test_b9_shared.py 17303 (778d4f22)
+evidence/final-deploy: listen-kit-selftest.txt 2883 (f4c1f35a)
+
+--- 对照期望（本机 repo tree C:\AITOY\_tmp\takeover-20261013\music-batch\，逐行相等）
+tasks/_host_listen_evidence.sh 8279 4a856e50…   LISTEN-KIT-B9B7.md 11215 62620094…   DEPLOY-B9B7.md 17655 12c4f723…
+RECORD-LISTEN-B9B7.md 4343 e013267a…   evidence/final-deploy/listen-kit-selftest.txt 2883 f4c1f35a…
+tasks/_host_final_deploy.sh 13816 52d14a1d…   tasks/_host_post_deploy_check.sh 5789 aed6ab40…
+code/sendAudioHandle.B9-CORE.py 14585 5bb3f075…   code/audioRateController.B9-CORE.py 8748 338cca5f…   code/aitoy_music_route.B7-PAUSE.py 271171 a4d907e3…
+tests/test_b9_shared.py 17303 778d4f22…   tests/test_b9_cancel.py 10167 01612ebf…
+
+--- 状态说明
+生产容器当前：B9 核心两件已生效（2026-10-16 00:34 部署），路由仍 R12-FINAL 96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df（apply 时才换成 a4d907e3…）。
+窗口内命令顺序见 DEPLOY-B9B7.md §3（plan → apply → verify → _host_post_deploy_check.sh --expect-deployed）。
+试听取证用法见 LISTEN-KIT-B9B7.md §3（mark / snap / report），记录表 RECORD-LISTEN-B9B7.md §0 已加取证行。

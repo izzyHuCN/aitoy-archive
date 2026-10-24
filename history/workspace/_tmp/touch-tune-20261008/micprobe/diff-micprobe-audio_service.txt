@@ -1,0 +1,101 @@
+diff --git "a/C:\\AITOY\\_tmp\\touch-tune-20261008\\micprobe\\audio_service.cc.before" "b/C:\\AITOY\\esp-spot\\example\\xiaozhi_wakeword_up\\main\\audio\\audio_service.cc"
+index 04f58ea..eb556e7 100644
+--- "a/C:\\AITOY\\_tmp\\touch-tune-20261008\\micprobe\\audio_service.cc.before"
++++ "b/C:\\AITOY\\esp-spot\\example\\xiaozhi_wakeword_up\\main\\audio\\audio_service.cc"
+@@ -19,6 +19,53 @@
+ 
+ #define TAG "AudioService"
+ 
++/* ===== MICPROBE（临时诊断，2026-10-08，测完必须整体回滚）=====================
++ * 现象：小熊板短按 KEY 能握手进 listening，但服务端一帧音频都没有
++ * （没有 "正在连接ASR服务"）。要分清两种可能：
++ *   (A) 麦克风压根没信号 —— 输入电平一直是噪声底；
++ *   (B) 信号有，但 AFE/VAD 或上行那一段断了。
++ * 只在三个必经点按 500 ms 限频打一行输入电平：
++ *   wake = 喂唤醒词之前 / proc = 喂 AFE 之前 / send = 上行入队之前
++ * 只加日志：不动增益、不动阈值、不动映射、不动任何控制流。
++ * ========================================================================= */
++#include <cmath>
++#include <esp_timer.h>
++
++static void MicProbeLog(const std::vector<int16_t>& data, const char* where,
++                        bool input_enabled, int channels) {
++    static int64_t s_last_us = 0;
++    static bool s_codec_dumped = false;
++    if (!s_codec_dumped) {
++        s_codec_dumped = true;
++        ESP_LOGI(TAG, "MICPROBE codec: input_enabled=%d channels=%d", (int)input_enabled, channels);
++    }
++    int64_t now_us = esp_timer_get_time();
++    if (now_us - s_last_us < 500000) {
++        return;
++    }
++    s_last_us = now_us;
++    if (data.empty()) {
++        ESP_LOGI(TAG, "MICPROBE %s: empty frame", where);
++        return;
++    }
++    int32_t peak = 0;
++    int32_t nonzero = 0;
++    int64_t sum_sq = 0;
++    int64_t dc_sum = 0;
++    for (int16_t raw : data) {
++        int32_t v = raw;
++        dc_sum += v;
++        if (v != 0) nonzero++;
++        if (v < 0) v = -v;
++        if (v > peak) peak = v;
++        sum_sq += (int64_t)raw * raw;
++    }
++    double n = (double)data.size();
++    ESP_LOGI(TAG, "MICPROBE %s: n=%u rms=%.1f peak=%d dc=%.1f nonzero=%.1f%%",
++             where, (unsigned)data.size(), std::sqrt((double)sum_sq / n), (int)peak,
++             (double)dc_sum / n, 100.0 * (double)nonzero / n);
++}
++
+ /* 触摸过滤层 1 的标记：在每一次"功放/输入电源切换"前记下时刻（见 audio_service.h
+  * 的 LastAudioPowerChangeUs）。AUDIO_SERVICE_TOUCH_BLANK=0（= 老 sdkconfig）时展成
+  * 空语句，编出来的代码与加这一层之前一模一样。 */
+@@ -72,6 +119,7 @@ void AudioService::Initialize(AudioCodec* codec) {
+         if (doll_voice::IsLocalAudioPlaying()) {
+             return;
+         }
++        MicProbeLog(data, "send", codec_->input_enabled(), codec_->input_channels());
+         PushTaskToEncodeQueue(kAudioTaskTypeEncodeToSendQueue, std::move(data));
+     });
+ 
+@@ -225,6 +273,18 @@ void AudioService::AudioInputTask() {
+             continue;
+         }
+ 
++        /* MICPROBE（临时诊断）：5 秒一次心跳 —— 确认输入任务在转、哪一路是开的，
++         * 免得"一条日志都没有"时无法区分"没信号"还是"根本没读"。 */
++        {
++            static int64_t s_hb_us = 0;
++            int64_t hb_now = esp_timer_get_time();
++            if (hb_now - s_hb_us >= 5000000) {
++                s_hb_us = hb_now;
++                ESP_LOGI(TAG, "MICPROBE alive: bits=0x%lx input_enabled=%d",
++                         (unsigned long)bits, (int)codec_->input_enabled());
++            }
++        }
++
+         /* Used for audio testing in NetworkConfiguring mode by clicking the BOOT button */
+         if (bits & AS_EVENT_AUDIO_TESTING_RUNNING) {
+             if (audio_testing_queue_.size() >= AUDIO_TESTING_MAX_DURATION_MS / OPUS_FRAME_DURATION_MS) {
+@@ -254,6 +314,7 @@ void AudioService::AudioInputTask() {
+             int samples = wake_word_->GetFeedSize();
+             if (samples > 0) {
+                 if (ReadAudioData(data, 16000, samples)) {
++                    MicProbeLog(data, "wake", codec_->input_enabled(), codec_->input_channels());
+                     /* 2026-10-07（B3 · 用户第 4 条）：玩偶自己正在放本地台词（boot / 唤醒应答 /
+                      * 触摸音 / BGM）时，不把麦克风数据喂给唤醒检测 —— 否则它自己念到自己的名字就把
+                      * 自己唤醒（自激），表现成"云端叫不动 / 它突然自说自话"。云端 TTS 播放期间唤醒
+@@ -274,6 +335,7 @@ void AudioService::AudioInputTask() {
+             int samples = audio_processor_->GetFeedSize();
+             if (samples > 0) {
+                 if (ReadAudioData(data, 16000, samples)) {
++                    MicProbeLog(data, "proc", codec_->input_enabled(), codec_->input_channels());
+                     audio_processor_->Feed(std::move(data));
+                     continue;
+                 }

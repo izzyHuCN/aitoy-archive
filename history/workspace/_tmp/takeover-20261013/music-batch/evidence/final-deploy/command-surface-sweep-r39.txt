@@ -1,0 +1,414 @@
+# R39 只读实测：执行单**全命令面**实跑清点（13 条围栏命令 + 4 个取证子命令族）
+# 生成：2026-10-16 03:48–03:49 CST（第 39 轮）｜手段：把单上每一条可执行命令（或它等价的实例）在真机逐条实跑，逐条记 rc 与关键输出，前后打生产指纹
+# 边界：**只读 + 只写 /tmp**（listen-marks 的 r39* 标记、window 日志、window-steps）；未碰 compose / 宿主三件 / `.env` / 容器；`go` 与试听条目**不在**本轮范围（前者写生产，后者需设备与曲目）
+
+## §0 结论
+
+1. **单上不再有「从未跑过」的命令**：13 条围栏命令 + `mark/snap/report/all` 四个子命令族的实例共 18 步实跑，rc 与失败码与单上写的一致（§3 全表）。唯二例外 = `go`（写生产）与 §3–§6 试听条目（需设备/曲目）—— 这两类本轮**故意**不跑。
+2. **失败码逐条复核通过**：`report r39a now` ⇒ `LISTEN_REPORT_FAIL no-such-mark now` + **rc=3**（这就把 §4 B3 那条「别写成 report before now」的提醒实证了）；不参数 ⇒ rc=2 + 用法；`mark` 缺标签 ⇒ rc=2 `USAGE mark <label>`；`_host_window_run.sh bogus` ⇒ rc=2 `UNKNOWN_ARG bogus`；`_host_final_deploy.sh plan` rc=0；`dry` rc=0。
+3. **核对器自证（新加进单上的一条）**：宿主 `/tmp/stage-verify.sh` = **28a89e0468bf13e25ef0b0eb98f83cfb655dd02cd8ac77ec2d102655186b6c8c**（= 第 24 轮被审查版本；3,438 B）⇒ §0 第 4 条这道闸门跑的确实是它。之前单上只写「跑到 STAGE_VERIFY_OK」——若这个文件被换/被截断，操作者看不出来；现在第 4 条先跑 `sha256sum /tmp/stage-verify.sh` 再跑闸门（R39 编辑）。
+4. **上窗前基线（§2 的对照基准，首次实测）**：`EXPECT_STATE core=B9 route=other shas=host_eq_cont`；`HEALTH status=running health=healthy restarts=0`；`LEDGER lines=9 bytes=18140 mtime_local=2026-10-15 01:24:23`（末三次 `delivered=True gain=0.25`，`ready_ms` 12496/12236/17882）；`MUSDIR count=0 du=4.0K`；`RESIDUAL_FFMPEG 0`；`STAGE_VERIFY_STATE absent`、`STAGE_VERIFY_FILES total=45`。⇒ `go` 之后只要 `route=other` 变 `route=B7`（`core=B9`、`shas=host_eq_cont` 照旧），就是路由件换成了候选 `a4d907e3…`。
+5. **「空窗口」的输出形态是明确的**：`report` 在有标记但无音乐活动时打 `span_s=1 log_lines=12` + `LEDGER_WINDOW n=0 of 9` + `MUSDIR count=0 du=4.0K` + `RESIDUAL_FFMPEG 0` 并正常 `LISTEN_REPORT_DONE` ⇒ 操作者不会把「今天还没点歌」误读成「取证脚本坏了」。
+6. **零生产写入**：BEFORE 与 AFTER 指纹逐字相等（compose `12792 / 00102cfc…`、宿主三件 `5bb3f075… / 338cca5f… / 96ddf454…`、容器 `running/healthy/restarts=0 started=2026-10-15T16:34:28.072462193Z`、`.env 587 / 1791956195`、`baks=3 backupdirs=0`、`last-apply.env absent`、`stage-verify.sh sha 28a89e04…`）。
+
+## §1 方法
+
+* 驱动脚本：`/tmp/r39/sweep.sh` = **2,108 B / c215401870187c35e343448ee986f1cf3c68a147e6b6ccba7b412a08b7115a89 / 43 行**（宿主上跑；`step()` 逐条回显 `CMDnn:: <命令>` 与 `CMDnn_RC=`，命令的 stdout+stderr 原样夹在中间；首尾各打一次生产指纹）。
+* 与单上原文的关系：§0 第 1/3/4 条、§0.5 的 `mark`+`all`、§1（只跑 `dry` 形态）、§2 的 `snap`、§7 的 `snap`+`report <起> <止>` 都是**同一字符串**；§3–§6 的 `mark/snap/report` 是同一命令族的**实例**，用 `r39*` 标签跑（避免与操作者的标签撞名）。
+* 标签卫生：本轮只用 `r39a` / `r39b` / `s0 位置用 r39s0`，跑完用 `sudo -n rm -f` 清除（§4 第 2 条）；`before.stamp` 未被本轮触碰，仍是 R38 的 `31 B / 03:44:38`。
+
+## §2 命令清单（单上位置 → 本轮实例 → rc）
+
+| 单上位置 | 命令（本轮的等价实例） | rc | 结论 |
+| --- | --- | --- | --- |
+| §0 第 1 条 | `sudo -n bash /tmp/final-deploy/_host_window_run.sh dry` | 0 | `WINDOW_PLAN_OK` + `WINDOW_DRY_OK` |
+| §0 第 2 条 | `… _host_listen_evidence.sh mark r39a` | 0 | `LISTEN_MARK label=… epoch=… local=… utc=…` |
+| §0 第 3 条 | `… docker exec xiaozhi-esp32-server date '+%Y-%m-%d %H:%M:%S'` | 0 | `2026-10-16 03:48:33`（容器本地时间 = UTC+8） |
+| §0 第 4 条 | `sudo -n bash /tmp/stage-verify.sh` | 0 | `rows=37 payload_ok=33 bad=0 refs_not_staged=4` + `STAGE_VERIFY_OK` |
+| §0 第 5/6/7 条 | 两个 `docker exec -i … <<'PY'` + 两条 `docker exec … -c/-lc` | 0 | 第 38 轮已逐条实跑（本单 §0 bullet），本轮未重复 |
+| §0.5 | `… mark r39a`；`… all r39a` | 0；0 | snap+report 全链（含 `LEDGER_WINDOW` / `MUSDIR_NOW`） |
+| §1 `go` | **未跑**（写生产） | — | `dry` 与假世界 40/40 已覆盖同一脚本路径（R36/R38） |
+| §2 | `… snap r39s0` | 0 | `EXPECT_STATE core=B9 route=other shas=host_eq_cont` |
+| §7 | `… snap r39s0`；`… report r39a r39b` | 0；0 | 两标签形态 `from=r39a … to=r39b` + `LISTEN_REPORT_DONE` |
+| §4 B3 提醒 | `… report r39a now` | **3** | `LISTEN_REPORT_FAIL no-such-mark now`（提醒成立） |
+| 用法错 | `… _host_listen_evidence.sh`（无参）；`… mark`（缺标签） | 2；2 | 用法行 + rc=2 |
+| 未知参数 | `… _host_window_run.sh bogus` | 2 | `UNKNOWN_ARG bogus` |
+| §0/§9 底层 | `… _host_final_deploy.sh plan` | 0 | `SRC_SHA_OK / COMPOSE_CONFIG_OK / CURRENT_STATE_KNOWN / FINAL_PLAN_DONE` |
+| 状态 | `_host_window_run.sh dry` 后 `ls -l /tmp/final-deploy` / `ls -1 listen-marks` / `sudo -n rm -f …` | 0；0；0（先用 ecs-user 删失败 rc=1，见 §4） | 暂存面 19 项 + 标记 5 枚 |
+
+## §3 宿主原始输出（逐字；`BEFORE` → 18 步 → `AFTER`）
+
+```
+FP compose 12792 1792082130 00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58
+FP host 5bb3f075f5e59ec2 338cca5ff0fc4599 96ddf454805e4e40
+FP ctr state=running health=healthy restarts=0 started=2026-10-15T16:34:28.072462193Z
+FP marks before.stamp boot.stamp t0.stamp t1.stamp t2.stamp 
+FP stage_top 18 baks=3 backupdirs=0
+FP dotenv 587 1791956195
+FP stageverify_sh 28a89e0468bf13e25ef0b0eb98f83cfb655dd02cd8ac77ec2d102655186b6c8c
+FP lastapply absent
+
+===== CMD01 =====
+CMD01:: sudo -n bash /tmp/stage-verify.sh
+STAGE_VERIFY_TS 2026-10-16 03:48:33 CST
+STAGE_VERIFY_MAN 9c080f6feaaf44e4686ca7f31464b807de540a9d32cd6e76f8df2962fb86d284 9031
+ROW 1 OK patches/sendAudioHandle.py 14585 mtime=2026-10-16 00:46:05
+ROW 2 OK patches/audioRateController.py 8748 mtime=2026-10-16 00:46:06
+ROW 3 OK patches/aitoy_music_route.py 271171 mtime=2026-10-16 00:46:07
+ROW 4 OK _host_final_deploy.sh 17986 mtime=2026-10-16 01:42:50
+ROW 5 OK _host_post_deploy_check.sh 8446 mtime=2026-10-16 01:13:24
+ROW 6 OK _host_window_run.sh 4808 mtime=2026-10-16 01:24:55
+ROW 7 OK _host_listen_evidence.sh 8279 mtime=2026-10-16 01:08:06
+ROW 8 OK tests/test_b9_shared.py 17303 mtime=2026-10-16 00:47:28
+ROW 9 OK tests/test_b9_cancel.py 10167 mtime=2026-10-16 00:53:10
+ROW 10 OK tests/b7/test_b7_offline.py 42070 mtime=2026-10-16 01:11:58
+ROW 11 OK tests/b7/test_b7_tags.py 15397 mtime=2026-10-16 01:11:58
+ROW 12 OK tests/b7/test_b7_close.py 10523 mtime=2026-10-16 01:11:58
+ROW 13 OK tests/b7/test_b7_media.py 41274 mtime=2026-10-16 01:11:58
+ROW 14 OK tests/b7/test_b7_commands.py 27968 mtime=2026-10-16 01:11:58
+ROW 15 OK LISTEN-KIT-B9B7.md 11215 mtime=2026-10-16 01:08:06
+ROW 16 OK DEPLOY-B9B7.md 31218 mtime=2026-10-16 01:45:08
+ROW 17 OK RECORD-LISTEN-B9B7.md 4343 mtime=2026-10-16 01:08:06
+ROW 18 OK evidence/final-deploy/deploy-script-selftest.txt 5077 mtime=2026-10-16 01:16:05
+ROW 19 OK evidence/final-deploy/shared-suite-container.txt 4220 mtime=2026-10-16 01:16:05
+ROW 20 OK evidence/final-deploy/final-plan-server.txt 2868 mtime=2026-10-16 01:16:05
+ROW 21 OK evidence/final-deploy/compose-dryrun-real.txt 2898 mtime=2026-10-16 01:16:05
+ROW 22 OK evidence/final-deploy/postdeploy-before.txt 1001 mtime=2026-10-16 01:16:05
+ROW 23 OK evidence/final-deploy/postdeploy-expect-notdeployed.txt 1011 mtime=2026-10-16 01:16:05
+ROW 24 OK evidence/final-deploy/postdeploy-b7-rehearsal.txt 5382 mtime=2026-10-16 01:16:05
+ROW 25 OK evidence/final-deploy/window-runner-selftest.txt 6229 mtime=2026-10-16 01:42:50
+ROW 26 OK evidence/final-deploy/window-runner-dry-server.txt 4409 mtime=2026-10-16 01:25:53
+ROW 27 OK evidence/final-deploy/deploy-rollback-hardening.txt 40830 mtime=2026-10-16 01:42:50
+ROW 28 OK evidence/final-deploy/listen-kit-selftest.txt 2883 mtime=2026-10-16 01:16:05
+ROW 29 OK evidence/final-deploy/staged-view-server.txt 2330 mtime=2026-10-16 01:16:05
+ROW 30 OK evidence/final-deploy/staged-view-server-0105.txt 3739 mtime=2026-10-16 01:16:05
+ROW 31 OK evidence/final-deploy/staged-view-server-0116.txt 5758 mtime=2026-10-16 01:17:14
+ROW 32 OK evidence/final-deploy/production-b9-live-log.txt 2280 mtime=2026-10-16 01:18:30
+ROW 33 OK evidence/final-deploy/staged-manifest-sweep-0143.txt 8591 mtime=2026-10-16 01:45:08
+ROW 34 REF-not-staged music-batch/CHANGES-B9.md
+ROW 35 REF-not-staged music-batch/CHANGES-B7.md
+ROW 36 REF-not-staged music-batch/DESIGN-S5-INTRO-LATENCY.md
+ROW 37 REF-not-staged music-batch/OPERATE-B6.md
+STAGE_VERIFY_SUMMARY rows=37 payload_ok=33 bad=0 refs_not_staged=4
+STAGE_VERIFY_STATE absent（尚未在真机上 apply 过，go 才是第一次）
+--- extra files（清单未列的暂存面文件：清单自身、运行产物等）---
+EXTRA SHA256SUMS-B9B7.txt 9031 B mtime=2026-10-16 01:45:41
+EXTRA listen-marks/before.stamp 31 B mtime=2026-10-16 03:44:38
+EXTRA listen-marks/boot.stamp 31 B mtime=2026-10-16 01:05:06
+EXTRA listen-marks/t0.stamp 11 B mtime=2026-10-16 01:01:44
+EXTRA listen-marks/t1.stamp 11 B mtime=2026-10-16 01:02:23
+EXTRA listen-marks/t2.stamp 31 B mtime=2026-10-16 01:05:06
+EXTRA production-b9-live-log.txt 2280 B mtime=2026-10-16 01:18:30
+EXTRA tier-apply.py 11902 B mtime=2026-10-16 03:12:02
+EXTRA window-20261016-012527.log 2960 B mtime=2026-10-16 01:25:28
+EXTRA window-20261016-034328.log 3216 B mtime=2026-10-16 03:43:28
+EXTRA window-20261016-034438.log 3216 B mtime=2026-10-16 03:44:38
+EXTRA window-steps/plan.out 2719 B mtime=2026-10-16 03:44:38
+STAGE_VERIFY_FILES total=45
+STAGE_VERIFY_OK
+CMD01_RC=0
+
+===== CMD02 =====
+CMD02:: sudo -n docker exec xiaozhi-esp32-server date +%Y-%m-%d %H:%M:%S
+2026-10-16 03:48:33
+CMD02_RC=0
+
+===== CMD03 =====
+CMD03:: sudo -n bash /tmp/final-deploy/_host_listen_evidence.sh mark r39a
+LISTEN_MARK label=r39a epoch=1792093713 local=2026-10-16 03:48:33 utc=2026-10-15T19:48:33Z
+CMD03_RC=0
+
+===== CMD04 =====
+CMD04:: sudo -n bash /tmp/final-deploy/_host_listen_evidence.sh all r39a
+LISTEN_SNAP label=r39a local=2026-10-16 03:48:33 utc=2026-10-15T19:48:33Z container_local=2026-10-16 03:48:33
+HEALTH status=running health=healthy restarts=0
+HOST_SHA send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+CONT_SHA send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+EXPECT_STATE core=B9 route=other shas=host_eq_cont
+LEDGER lines=9 bytes=18140 mtime_local=2026-10-15 01:24:23
+LEDGER_N 9
+LEDGER_REC local=2026-10-14 22:47:57 name=Spasm mood=欢快 genre= delivered=True gain=0.25 ready_ms=12496 sid=45251eb0
+LEDGER_TEMP /opt/xiaozhi-esp32-server/data/aitoy_music/45251eb08e3c4212bd574f7f1567825c.wav
+LEDGER_REC local=2026-10-14 23:10:55 name=Gnarly (feat. Devyn Rush) mood=轻快 genre= delivered=True gain=0.25 ready_ms=12236 sid=86e00ebb
+LEDGER_TEMP /opt/xiaozhi-esp32-server/data/aitoy_music/86e00ebb00da46a8a92fddef963fe46c.wav
+LEDGER_REC local=2026-10-15 01:24:23 name=Gnarly (feat. Devyn Rush) mood=欢快 genre= delivered=True gain=0.25 ready_ms=17882 sid=bcea5185
+LEDGER_TEMP /opt/xiaozhi-esp32-server/data/aitoy_music/bcea51850cf5408ca9fc903725406806.wav
+MUSDIR count=0 du=4.0K
+total 0
+RESIDUAL_FFMPEG 0
+LISTEN_SNAP_DONE label=r39a
+LISTEN_REPORT from=r39a local=2026-10-16 03:48:33 to=now local=2026-10-16 03:48:34 span_s=1 log_lines=12
+---- SERVERLOG_WINDOW ----
+LOG_FILES /opt/xiaozhi-esp32-server/tmp/server.log 
+SERVERLOG_WINDOW lines=0
+---- SERVERLOG_MARK_COUNTS ----
+MARK[aitoy music]=0
+MARK[本轮已被取代]=0
+MARK[在途音频批次已作废]=0
+MARK[发送第一段语音]=0
+MARK[发送音频消息:]=0
+MARK[已取消音频发送任务_DEBUG级不落盘]=0
+---- SERVERLOG_TAIL5 ----
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - Websocket地址是	ws://172.19.0.5:8000/xiaozhi/v1/
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - =======上面的地址是websocket协议地址，请勿用浏览器访问=======
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - 如想测试websocket请启动digital-human模块，打开浏览器交互测试
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - =============================================================
+
+---- LEDGER_WINDOW ----
+LEDGER_WINDOW n=0 of 9
+---- MUSDIR_NOW ----
+MUSDIR count=0 du=4.0K
+total 0
+RESIDUAL_FFMPEG 0
+LISTEN_REPORT_DONE from=r39a to=now
+CMD04_RC=0
+
+===== CMD05 =====
+CMD05:: sudo -n bash /tmp/final-deploy/_host_listen_evidence.sh mark r39b
+LISTEN_MARK label=r39b epoch=1792093714 local=2026-10-16 03:48:34 utc=2026-10-15T19:48:34Z
+CMD05_RC=0
+
+===== CMD06 =====
+CMD06:: sudo -n bash /tmp/final-deploy/_host_listen_evidence.sh snap r39s0
+LISTEN_SNAP label=r39s0 local=2026-10-16 03:48:34 utc=2026-10-15T19:48:34Z container_local=2026-10-16 03:48:34
+HEALTH status=running health=healthy restarts=0
+HOST_SHA send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+CONT_SHA send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+EXPECT_STATE core=B9 route=other shas=host_eq_cont
+LEDGER lines=9 bytes=18140 mtime_local=2026-10-15 01:24:23
+LEDGER_N 9
+LEDGER_REC local=2026-10-14 22:47:57 name=Spasm mood=欢快 genre= delivered=True gain=0.25 ready_ms=12496 sid=45251eb0
+LEDGER_TEMP /opt/xiaozhi-esp32-server/data/aitoy_music/45251eb08e3c4212bd574f7f1567825c.wav
+LEDGER_REC local=2026-10-14 23:10:55 name=Gnarly (feat. Devyn Rush) mood=轻快 genre= delivered=True gain=0.25 ready_ms=12236 sid=86e00ebb
+LEDGER_TEMP /opt/xiaozhi-esp32-server/data/aitoy_music/86e00ebb00da46a8a92fddef963fe46c.wav
+LEDGER_REC local=2026-10-15 01:24:23 name=Gnarly (feat. Devyn Rush) mood=欢快 genre= delivered=True gain=0.25 ready_ms=17882 sid=bcea5185
+LEDGER_TEMP /opt/xiaozhi-esp32-server/data/aitoy_music/bcea51850cf5408ca9fc903725406806.wav
+MUSDIR count=0 du=4.0K
+total 0
+RESIDUAL_FFMPEG 0
+LISTEN_SNAP_DONE label=r39s0
+CMD06_RC=0
+
+===== CMD07 =====
+CMD07:: sudo -n bash /tmp/final-deploy/_host_listen_evidence.sh report r39a r39b
+LISTEN_REPORT from=r39a local=2026-10-16 03:48:33 to=r39b local=2026-10-16 03:48:34 span_s=1 log_lines=12
+---- SERVERLOG_WINDOW ----
+LOG_FILES /opt/xiaozhi-esp32-server/tmp/server.log 
+SERVERLOG_WINDOW lines=0
+---- SERVERLOG_MARK_COUNTS ----
+MARK[aitoy music]=0
+MARK[本轮已被取代]=0
+MARK[在途音频批次已作废]=0
+MARK[发送第一段语音]=0
+MARK[发送音频消息:]=0
+MARK[已取消音频发送任务_DEBUG级不落盘]=0
+---- SERVERLOG_TAIL5 ----
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - Websocket地址是	ws://172.19.0.5:8000/xiaozhi/v1/
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - =======上面的地址是websocket协议地址，请勿用浏览器访问=======
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - 如想测试websocket请启动digital-human模块，打开浏览器交互测试
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - =============================================================
+
+---- LEDGER_WINDOW ----
+LEDGER_WINDOW n=0 of 9
+---- MUSDIR_NOW ----
+MUSDIR count=0 du=4.0K
+total 0
+RESIDUAL_FFMPEG 0
+LISTEN_REPORT_DONE from=r39a to=r39b
+CMD07_RC=0
+
+===== CMD08 =====
+CMD08:: sudo -n bash /tmp/final-deploy/_host_listen_evidence.sh report r39a
+LISTEN_REPORT from=r39a local=2026-10-16 03:48:33 to=now local=2026-10-16 03:48:35 span_s=2 log_lines=12
+---- SERVERLOG_WINDOW ----
+LOG_FILES /opt/xiaozhi-esp32-server/tmp/server.log 
+SERVERLOG_WINDOW lines=0
+---- SERVERLOG_MARK_COUNTS ----
+MARK[aitoy music]=0
+MARK[本轮已被取代]=0
+MARK[在途音频批次已作废]=0
+MARK[发送第一段语音]=0
+MARK[发送音频消息:]=0
+MARK[已取消音频发送任务_DEBUG级不落盘]=0
+---- SERVERLOG_TAIL5 ----
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - Websocket地址是	ws://172.19.0.5:8000/xiaozhi/v1/
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - =======上面的地址是websocket协议地址，请勿用浏览器访问=======
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - 如想测试websocket请启动digital-human模块，打开浏览器交互测试
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - =============================================================
+
+---- LEDGER_WINDOW ----
+LEDGER_WINDOW n=0 of 9
+---- MUSDIR_NOW ----
+MUSDIR count=0 du=4.0K
+total 0
+RESIDUAL_FFMPEG 0
+LISTEN_REPORT_DONE from=r39a to=now
+CMD08_RC=0
+
+===== CMD09 =====
+CMD09:: sudo -n bash /tmp/final-deploy/_host_listen_evidence.sh report r39a now
+LISTEN_REPORT_FAIL no-such-mark now
+CMD09_RC=3
+
+===== CMD10 =====
+CMD10:: sudo -n bash /tmp/final-deploy/_host_listen_evidence.sh
+USAGE: mark <label> | snap <label> | report <from> [to] | all <label>
+CMD10_RC=2
+
+===== CMD11 =====
+CMD11:: sudo -n bash /tmp/final-deploy/_host_listen_evidence.sh mark
+USAGE mark <label>
+CMD11_RC=2
+
+===== CMD12 =====
+CMD12:: sudo -n bash /tmp/final-deploy/_host_window_run.sh bogus
+UNKNOWN_ARG bogus
+CMD12_RC=2
+
+===== CMD13 =====
+CMD13:: sudo -n bash /tmp/final-deploy/_host_final_deploy.sh plan
+PLAN mode=plan compose=/opt/xiaozhi/docker-compose.cloud.yml hostp=/opt/xiaozhi/patches src=/tmp/final-deploy/patches container=xiaozhi-esp32-server service=xiaozhi-esp32-server
+SRC_SHA_OK
+time="2026-10-16T03:48:35+08:00" level=warning msg="/opt/xiaozhi/docker-compose.cloud.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+COMPOSE_CONFIG_OK
+CURRENT_STATE_KNOWN host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+--- current ---
+HOST send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+CONT send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+HEALTH status=running health=healthy restarts=0
+--- staged ---
+STAGED sendAudioHandle.py sha=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 bytes=14585
+STAGED audioRateController.py sha=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 bytes=8748
+STAGED aitoy_music_route.py sha=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef bytes=271171
+--- target ---
+TARGET send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+--- plan ---
+1) backup compose -> /opt/xiaozhi/docker-compose.cloud.yml.bak.<ts> ; 备份三个宿主件 -> /tmp/final-deploy/backup-<ts>/ ; 记录 PRE_HOST_* 与 PRE_CONT_* 到 /tmp/final-deploy/last-apply.env
+2) compose 保证两条 core mount 行（route 行已在）；需要时插入 # [17] 注记
+3) install 三个宿主件到 /opt/xiaozhi/patches/
+4) sudo -n docker compose -f /opt/xiaozhi/docker-compose.cloud.yml up -d --force-recreate --no-deps xiaozhi-esp32-server
+5) 门禁 healthy（最多 120 s）+ 三件 SHA（宿主/容器）+ import 探针；任一失败进入 auto_rollback
+6) auto_rollback 五步复核（还原 cmp / config -q / force-recreate / healthy / PRE_HOST_*+PRE_CONT_* 全等）后才打 AUTO_ROLLBACK_OK；否则 AUTO_ROLLBACK_FAILED + 退 10 或 11
+7) 成功打 FINAL_DEPLOY_OK
+FINAL_PLAN_DONE
+CMD13_RC=0
+
+===== CMD14 =====
+CMD14:: sudo -n bash /tmp/final-deploy/_host_window_run.sh dry
+WINDOW_BEGIN mode=dry at=2026-10-16 03:48:35 CST host=iZ7xv11mdnfom15jxy272gZ
+WINDOW_FILES deploy=/tmp/final-deploy/_host_final_deploy.sh check=/tmp/final-deploy/_host_post_deploy_check.sh log=/tmp/final-deploy/window-20261016-034835.log self=/tmp/final-deploy/_host_window_run.sh
+WINDOW_STEP plan begin
+PLAN mode=plan compose=/opt/xiaozhi/docker-compose.cloud.yml hostp=/opt/xiaozhi/patches src=/tmp/final-deploy/patches container=xiaozhi-esp32-server service=xiaozhi-esp32-server
+SRC_SHA_OK
+time="2026-10-16T03:48:35+08:00" level=warning msg="/opt/xiaozhi/docker-compose.cloud.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+COMPOSE_CONFIG_OK
+CURRENT_STATE_KNOWN host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+--- current ---
+HOST send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+CONT send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+HEALTH status=running health=healthy restarts=0
+--- staged ---
+STAGED sendAudioHandle.py sha=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 bytes=14585
+STAGED audioRateController.py sha=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 bytes=8748
+STAGED aitoy_music_route.py sha=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef bytes=271171
+--- target ---
+TARGET send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+--- plan ---
+1) backup compose -> /opt/xiaozhi/docker-compose.cloud.yml.bak.<ts> ; 备份三个宿主件 -> /tmp/final-deploy/backup-<ts>/ ; 记录 PRE_HOST_* 与 PRE_CONT_* 到 /tmp/final-deploy/last-apply.env
+2) compose 保证两条 core mount 行（route 行已在）；需要时插入 # [17] 注记
+3) install 三个宿主件到 /opt/xiaozhi/patches/
+4) sudo -n docker compose -f /opt/xiaozhi/docker-compose.cloud.yml up -d --force-recreate --no-deps xiaozhi-esp32-server
+5) 门禁 healthy（最多 120 s）+ 三件 SHA（宿主/容器）+ import 探针；任一失败进入 auto_rollback
+6) auto_rollback 五步复核（还原 cmp / config -q / force-recreate / healthy / PRE_HOST_*+PRE_CONT_* 全等）后才打 AUTO_ROLLBACK_OK；否则 AUTO_ROLLBACK_FAILED + 退 10 或 11
+7) 成功打 FINAL_DEPLOY_OK
+FINAL_PLAN_DONE
+WINDOW_STEP plan rc=0
+WINDOW_PLAN_OK
+WINDOW_DRY_OK 只读预演结束，生产未被触碰
+WINDOW_GO_HINT 真跑：sudo -n bash /tmp/final-deploy/_host_window_run.sh go
+CMD14_RC=0
+
+===== CMD15 =====
+CMD15:: ls -l /tmp/final-deploy
+total 168
+-rw-r--r-- 1 root     root     31218 Oct 16 01:45 DEPLOY-B9B7.md
+drwxrwxr-x 3 ecs-user ecs-user  4096 Oct 16 01:08 evidence
+-rw-r--r-- 1 root     root     17986 Oct 16 01:42 _host_final_deploy.sh
+-rw-rw-r-- 1 ecs-user ecs-user  8279 Oct 16 01:08 _host_listen_evidence.sh
+-rw-r--r-- 1 ecs-user ecs-user  8446 Oct 16 01:13 _host_post_deploy_check.sh
+-rw-rw-r-- 1 ecs-user ecs-user  4808 Oct 16 01:24 _host_window_run.sh
+-rw-rw-r-- 1 ecs-user ecs-user 11215 Oct 16 01:08 LISTEN-KIT-B9B7.md
+drwxr-xr-x 2 root     root      4096 Oct 16 03:48 listen-marks
+drwxrwxr-x 2 ecs-user ecs-user  4096 Oct 16 00:46 patches
+-rw-rw-r-- 1 ecs-user ecs-user  2280 Oct 16 01:18 production-b9-live-log.txt
+-rw-rw-r-- 1 ecs-user ecs-user  4343 Oct 16 01:08 RECORD-LISTEN-B9B7.md
+-rw-r--r-- 1 root     root      9031 Oct 16 01:45 SHA256SUMS-B9B7.txt
+drwxrwxr-x 3 ecs-user ecs-user  4096 Oct 16 01:11 tests
+-rwxr-xr-x 1 root     root     11902 Oct 16 03:12 tier-apply.py
+-rw-r--r-- 1 root     root      2960 Oct 16 01:25 window-20261016-012527.log
+-rw-r--r-- 1 root     root      3216 Oct 16 03:43 window-20261016-034328.log
+-rw-r--r-- 1 root     root      3216 Oct 16 03:44 window-20261016-034438.log
+-rw-r--r-- 1 root     root      3216 Oct 16 03:48 window-20261016-034835.log
+drwxr-xr-x 2 root     root      4096 Oct 16 01:25 window-steps
+CMD15_RC=0
+
+===== CMD16 =====
+CMD16:: ls -1 /tmp/final-deploy/listen-marks
+before.stamp
+boot.stamp
+r39a.stamp
+r39b.stamp
+t0.stamp
+t1.stamp
+t2.stamp
+CMD16_RC=0
+
+===== CMD17 =====
+CMD17:: rm -f /tmp/final-deploy/listen-marks/r39a.stamp /tmp/final-deploy/listen-marks/r39b.stamp /tmp/final-deploy/listen-marks/r39s0.stamp
+rm: cannot remove '/tmp/final-deploy/listen-marks/r39a.stamp': Permission denied
+rm: cannot remove '/tmp/final-deploy/listen-marks/r39b.stamp': Permission denied
+CMD17_RC=1
+
+===== CMD18 =====
+CMD18:: ls -1 /tmp/final-deploy/listen-marks
+before.stamp
+boot.stamp
+r39a.stamp
+r39b.stamp
+t0.stamp
+t1.stamp
+t2.stamp
+CMD18_RC=0
+
+##### AFTER
+FP compose 12792 1792082130 00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58
+FP host 5bb3f075f5e59ec2 338cca5ff0fc4599 96ddf454805e4e40
+FP ctr state=running health=healthy restarts=0 started=2026-10-15T16:34:28.072462193Z
+FP marks before.stamp boot.stamp r39a.stamp r39b.stamp t0.stamp t1.stamp t2.stamp 
+FP stage_top 19 baks=3 backupdirs=0
+FP dotenv 587 1791956195
+FP stageverify_sh 28a89e0468bf13e25ef0b0eb98f83cfb655dd02cd8ac77ec2d102655186b6c8c
+FP lastapply absent
+##### SWEEP_DONE
+```
+
+## §4 本轮自造缺陷两条（已修/已绕过，记此备查）
+
+1. `step()` 里写成 `echo "CMD$n_RC=$?"` ⇒ bash 把它解析成变量 `n_RC`（不是 `$n` + `_RC`）⇒ `set -u` 下第一次就 `unbound variable`、脚本在**第 1 条命令跑完后**中止（那次输出只到 `STAGE_VERIFY_OK`）。修法：`rc=$?` 先落变量，再 `echo "CMD${n}_RC=$rc"`。同一类坑的第三次样本（R33 heredoc 嵌套 / R38 缺 `-i` / R39 变量名粘连）—— **变量名后面紧跟字面量必须用 `${n}`**。
+2. `rm -f /tmp/final-deploy/listen-marks/r39*.stamp` 以 `ecs-user` 跑 ⇒ `rm: cannot remove …: Permission denied`、rc=1：标记目录 `drwxr-xr-x root root`，**删除要 sudo**（创建同样要 sudo，这也是单上一律 `sudo -n bash …` 的原因）。改 `sudo -n rm -f` 后干净退出；`before.stamp` 等 5 枚原样保留。
+
+## §5 边界与残留
+
+* 生产零写入（§0 第 6 条指纹）；容器未重启未重建；未跑 `_host_post_deploy_check.sh`（第 36 轮已确认它不是只读）。
+* 本轮新增/改动只在 `/tmp`：`window-20261016-034835.log`（`dry` 的正常产物，暂存面 19 项）、`window-steps/*.out` 被覆盖、`r39*` 标记 3 枚（已删）。宿主 `/tmp/r39/`（sweep.sh）跑完即删。
+* 本文件面外：不入 `SHA256SUMS-B9B7.txt`、不上传 `/tmp/final-deploy/`。
+## §6 收尾校订：第 4 条新加的自证行**实跑过** + 执行单最终字节
+
+* §0 结论 3 说的「在单上第 4 条先加一行 `sha256sum`」已落地，并且**照单实跑验证**（2026-10-16 03:50:34 CST）：
+  * `sudo -n sha256sum /tmp/stage-verify.sh` ⇒ 打印 `28a89e0468bf13e25ef0b0eb98f83cfb655dd02cd8ac77ec2d102655186b6c8c  /tmp/stage-verify.sh`（rc=0，与单上注释里的期望值逐字一致）；
+  * `sudo -n bash /tmp/stage-verify.sh` ⇒ rc=0，末四行 `EXTRA window-20261016-034835.log 3216 B mtime=2026-10-16 03:48:36` / `EXTRA window-steps/plan.out 2719 B mtime=2026-10-16 03:48:36` / `STAGE_VERIFY_FILES total=46` / `STAGE_VERIFY_OK`；首行 `STAGE_VERIFY_MAN 9c080f6feaaf44e4686ca7f31464b807de540a9d32cd6e76f8df2962fb86d284 9031`（= 交付面清单自身）⇒ 闸门核对的就是被审查的那份清单。
+* `EXTRA` 行与 `total` 从 45 变 46 是 `dry` 在暂存面留下的正常产物（R24 设计上允许 `EXTRA`），不改变 `STAGE_VERIFY_OK` 的判定。
+* 执行单最终字节（四处编辑后）：`music-batch/LISTEN-RUNSHEET-B9B7.md` = **46,083 B / aed5151bad8ddf35eaf0c11d165b59f1e7059424497381f56aef09ae6e83e9a3 / 278 行 / 纯 LF / fence 10（5 块）**，编辑前 = 43,954 B / `79ea4583…` / 272 行。四处编辑的行位（编辑后）：第 4 条自证 = `:16-19`（`:18 sha256sum` / `:19` 闸门）；§0 新增 bullet = `:49`（第 38 轮 bullet 在 `:48`、第 4 条 bullet 在 `:50`）；§2 上窗前基线 = `:136`；§12 第 39 轮指针 = `:276`。
+* 宿主残留清理（03:51）：`/tmp/r39` 已 `rm -rf`（`R39_LEFT=none`）；`listen-marks` 5 枚（`before` 31 B/03:44:38 + `boot/t0/t1/t2`）；`/tmp/final-deploy` 顶层 `19` 项（含 4 个 `window-*.log`）。生产侧自 §3 的 AFTER 起未再触碰。* **本轮结束时的生产指纹（03:53 复核，逐字）**：`COMPOSE 00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58 bytes=12792`；`HOST_THREE 5bb3f075 338cca5f 96ddf454`（路由仍是上游旧件 = 待部署）；`CONTAINER running healthy restarts=0 started=2026-10-15T16:34:28.072462193Z`；`BAKS baks=3 backupdirs=0`；`LASTAPPLY absent`；`ENV 587 1791956195` ⇒ 与 §3 的 BEFORE/AFTER 同值，本轮零写入闭合。
+* **路径精确性（本轮撞到，记此备查）**：线上 compose 是 `/opt/xiaozhi/docker-compose.cloud.yml`（`_host_final_deploy.sh:42` `COMPOSE="$PD/docker-compose.cloud.yml"`、`_host_deploy_b7.sh:22`/`_host_listen_recon.sh:18` 同值）；该机上**不存在** `/opt/xiaozhi/docker-compose.yml`（收尾探针先写错这个名字，`sha256sum/stat` 直接报 No such file）—— 引用 compose 一律带全名，别用裸 `docker-compose.yml`。
+* **pwsh 引号铁律第 N 次样本**：远程命令里带 `{{…}}`/单引号/双引号时，pwsh 会把它拆坏（本轮 `docker inspect -f "{{.State.Status}} …"` 被拆成多个参数，docker 报 `no such object: {{if`）。唯一可靠写法 = **本地写文件 → `scp` → ssh 跑那个文件**（本轮收尾探针 `C:\AITOY\_tmp\gate\r39\final-fp.sh` = 787 B / `179fad227648c7eaa505f3fff7e9826b55fe0cefadad74659654320e0d79d216`，宿主上跑完即删）。

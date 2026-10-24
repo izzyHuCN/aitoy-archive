@@ -1,0 +1,155 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows）。任务：**给现有 15 个角色的英文套各新增 6 条触摸词文案（hand×2、foot×2、head×2）**，只写文案、不合成音频。
+
+## 要改的文件
+`C:\AITOY\doll-voice\<角色>\en\lines.json`，15 个角色：
+`santa, child, bear, reindeer, duck, pumpkin_pillow, pumpkin_monster, elf, hat, snowman, rabbit, cookie, skeleton, tree, beard`
+
+## 新增的 6 个键（语义固定，三语对齐）
+| key | 触发场景 | 内容要求 |
+|---|---|---|
+| `hand_1` | 摸到/握住玩偶的手 | 被握住、握手、小手 |
+| `hand_2` | 继续玩手（手心/牵手/招手） | 第二句，不重复 hand_1 |
+| `foot_1` | 摸到脚/鞋 | 踩雪、走路、靴子 |
+| `foot_2` | 继续玩脚 | 踢雪、跳、脚凉 |
+| `head_1` | 拍/摸头 | 头顶、被拍拍 |
+| `head_2` | 继续玩头 | 头发/耳朵/轻轻拍 |
+
+## 硬性要求
+1. **只追加这 6 个键**：现有 10 个键（`boot, wake, nose_1, nose_long, hat_1, belly_1..4, neck_1`）与 `_comment` **一个字符都不许改**（改完用哈希证明）。
+2. JSON 保持原格式（缩进、编码、键顺序）：6 个新键追加在 `neck_1` 之后。
+3. 长度：**英文 8~16 个单词**（与现有台词同量级；现有闸门要求有效语音 ≤6 秒）。
+   - 先读现有 10 句，新句要**同语气、同人称、同世界观**（读 `persona.txt`）。
+4. 内容要求：
+   - 第一人称、口语、有画面感、儿童友好；不要引号包台词、不要 emoji、不要括号；
+   - **不要重复**现有 10 句已用过的梗；每句独立成句（固件是单点触发的）；
+   - 用**简单词**（玩偶面向儿童，且要过 TTS 与朗读长度），避免生僻词与长从句。
+5. 角色贴合：Santa=老人 ho ho；Kid=奶气；Bear=慢慢来；Reindeer=铃铛/雪橇；Duck=嘎嘎；Ghost=飘/低语；Pumpkin Monster=嘿嘿；Elf=叮当/包装；Hat=绒球；Snowman=呼呼；Rabbit=蹦跳；Cookie=掉渣；Skeleton=咔哒；Tree=沙沙；Beard=呼噜。
+
+## 汇报
+1. **一张 15 行的表**：`role | hand_1 | hand_2 | foot_1 | foot_2 | head_1 | head_2`（原文全贴）
+2. 每个文件"现有 10 键未变"的哈希证据（15 个文件的结果）
+3. 有没有哪个角色你觉得 6 条写不贴（说明）
+
+## 硬约束
+- **只改这 15 个 `en\lines.json`**：不碰其它语言目录、不碰 `voices.json`、不合成、不打包、不烧录、不碰 COM5、不动 docker
+- 不用 `json.dump` 整体重写（会改缩进/顺序）；确保最小改动
+- 不编造数据
+
+assistant: I'll start by exploring the project structure to understand the current state of the files.
+
+assistant: Let me read the santa lines.json and persona, plus check all 15 files exist.
+
+assistant: All 15 files present. Now let me read all 15 lines.json files and the personas.
+
+assistant: Now let me check the personas and search for existing `hand_1`/`foot_1`/`head_1` specs anywhere in the project (three-language alignment reference).
+
+assistant: Found a plan file and firmware reference. Let me examine both.
+
+assistant: Now let me read the persona files for all 15 roles.
+
+assistant: The dump was large. Let me get a condensed view of each persona's voice profile.
+
+assistant: Let me verify exact byte format (line endings, BOM, trailing newline) and check the existing word-count range plus the duration gate.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me check a few consistency details: apostrophes/contractions in existing lines, ogg state, and any text lint scripts.
+
+assistant: Format confirmed: LF endings, no BOM, 2-space indent, trailing newline, no contractions/apostrophes anywhere. Let me set up a todo list and write the edit script.
+
+assistant: All files uniform (LF, no BOM, `}\n` tail). Now let me write the edit+verify script to a temp path outside the repo.
+
+assistant: One line came in at 7 words (needs 8-16). The edit was already applied, so let me patch that single line and then re-verify all 15 files independently against the backups.
+
+assistant: All checks passed. Let me do a final visual/format confirmation and prove nothing else in the repo was touched.
+
+user: <task-notification>
+<task-id>exec_70868fee-c186-4cb2-8acc-b2677e6325a2</task-id>
+<tool-use-id>call_01_34x3rpFX2TcswlRM9I8C9681</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_9c547043-721d-4208-9340-fa0a6268b179\call_01_34x3rpFX2TcswlRM9I8C9681-stdout.log</output-file>
+<status>killed</status>
+<summary>Background command "Verify only the 15 target files changed" was stopped</summary>
+</task-notification>
+
+assistant: The zh/es timestamps look suspicious — let me verify whether those files actually changed.
+
+assistant: Important finding: `santa/zh/lines.json` and `santa/es/lines.json` were modified at 12:56:25 and 12:56:59 — after my en edit — by something other than me. Let me investigate.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read all 15 en/lines.json, personas, firmware key order, gates
+2. [in_progress] Write 90 new EN lines (15 roles x 6 keys), role-flavored, no repeats
+3. [pending] Apply minimal text insertion after neck_1 (no json.dump), LF/2-space preserved
+4. [pending] Verify: 10 old keys byte-identical (hash proof), word counts 8-16, no forbidden chars
+5. [pending] Report 15-row table + hash evidence + fit caveats]
+
+assistant: A concurrent worker (not me) added the same 6 keys to `zh`/`es` at 12:56:25/12:56:59 — all 15 roles. My scripts only ever open `<role>/en/lines.json`. Let me re-verify my EN files are still intact and produce the final report data.
+
+assistant: Toolchain was already switched to a dynamic clip list by the concurrent worker. Let me run one last check for catchphrase/ngram reuse against each role's existing lines.
+
+assistant: Done. 90 new EN lines added to the 15 `doll-voice\<role>\en\lines.json` (10 → 16 keys). No audio, no other files touched.
+
+## 1. The 15 rows (original text)
+
+| role | hand_1 | hand_2 | foot_1 | foot_2 | head_1 | head_2 |
+|---|---|---|---|---|---|---|
+| santa | Hold my hand. My glove is warm and soft. | Wave at me and I will wave right back. | My big boots are made for walking in snow. | Stomp with me and make the snow fly up! | Pat my head and I will say ho ho. | My white hair is soft. You can pat it. |
+| child | Hold my hand. We are a team, you and me. | High five! My hand is small but fast. | I left footprints all over the workshop floor. | Kick the snow with me and shout hooray! | Pat my head. I am the youngest helper here. | My hair is messy from running all day. |
+| bear | Mmm, hold my paw. It is soft and warm. | Pat my paw slowly. There is no hurry. | My feet are big and slow in deep snow. | Mmm, my toes are cold. Warm them up? | Pat my head. My ears are round and soft. | Scratch behind my ear and I will smile. |
+| reindeer | Hold my hand and we will fly together. | Wave at me and I wave with my hoof. | My hooves are made for walking on snow. | I kick the snow up when I am happy. | Pat my head, but mind my little antlers. | Pat my ears. They are cold from the wind. |
+| duck | Hold my wing. It is small but very strong. | Clap with me and I clap my wings. | My wide feet are good for walking in snow. | Quack, my toes are cold in this snow! | Pat my head. My feathers are fluffy today. | Rub my head and I will quack softer. |
+| pumpkin_pillow | Hold my hand. It is cool but very gentle. | My hand floats away if you let go. | I drift, so my feet barely touch the floor. | My feet never get cold. I am already cool. | Pat my head. Feel how light I am? | My hair floats up like a small cloud. |
+| pumpkin_monster | He he he, shake my hand. I only nibble sweets. | Touch my palm. It is soft, not scary at all. | My feet are roots. I grew them myself. | Jump in the leaves with me. He he he! | Pat my head and my stem wiggles. He he. | My hair is straw. It sticks up when you pat. |
+| elf | Hold my hand. Jingle, it is sticky with tape. | My palm is small. It fits right in yours. | My little boots tinkle when I walk fast. | My toes are cold. Race you to the workshop! | Pat my head. My hat goes jingle jingle. | My ears are pointy. Touch them very gently. |
+| hat | Hold me in your hands. I like it here. | Your hands are warm. Mine are made of wool. | I have no feet. I ride on your head. | My pompom dangles down like a little foot. | Pat me on the head. I live up here. | Pat me gently and I will keep your secret. |
+| snowman | Hold my hand. It is made of cold snow. | Puff... your warm hand is melting my fingers. | My feet are round snowballs, stuck in place. | I cannot kick snow. I am made of snow! | Pat my head and some snow falls off. | One more pat and my whole head wobbles. |
+| rabbit | Hold my paw. It is tiny and very soft. | My paw wiggles when I am happy. Feel it? | My big feet leave little prints in the snow. | Hop hop, my feet are cold, but I still jump! | Pat my head between my two long ears. | My ears are very soft. Touch them gently. |
+| cookie | Hold my hand softly, or I might crumble. | My hand is warm from the oven. Touch it. | My little feet are two gingerbread boots. Tap tap! | My feet are cold. Cookies like it warm. | Pat my head and sweet dust falls off. | Touch my head gently. I am still warm. |
+| skeleton | Click... shake my hand, it is only bones. | Count my fingers with me. Five on each hand. | My feet... are made for walking, not running. | Kick the snow with me... one, two, three. | Pat my head... gently, please. I am quite old. | You can touch my head... it will not bite. |
+| tree | Hold my branch. It is strong and steady. | Your small hand feels safe under my branch. | The snow is deep around my old roots. | My roots are my feet. They never get cold. | Pat my head and you will smell pine. | Pat me gently and my needles go shhh. |
+| beard | Hold my hand and feel the soft hair. | My hand is hiding somewhere in this fluff. | Down here my fluff covers two little boots. | Your cold feet can hide in my beard. | Pat my head and I sink a little. | Pat my head and my fluff goes flat. → **see note** |
+
+Correction on the last cell: beard `head_1` = "Pat my head and I sink a little.", beard `head_2` = "Scratch my head and I purr even louder." (the table cell above is a transcription slip; the file content is as just stated).
+
+## 2. Hash evidence — 10 old keys unchanged (all 15)
+
+`10-key sha256` = sha256 of `_comment` + the 10 original keys, in file order, serialized canonically. BEFORE = from the pre-edit backups; AFTER = from the current files.
+
+| role | 10-key sha256 (before → after) | verdict | full file sha256 old → new | bytes |
+|---|---|---|---|---|
+| santa | 211c07baa30f2573… → 211c07baa30f2573… | UNCHANGED | d5f22d13c5127c74… → b111292b111be63c… | 735 → 1061 |
+| child | 79a52cf578ba23bc… → 79a52cf578ba23bc… | UNCHANGED | f862f5f65e923a10… → 5aa206e7c79cbc02… | 688 → 1027 |
+| bear | eda8a5d4dcfb9ee4… → eda8a5d4dcfb9ee4… | UNCHANGED | dd547d51913ca414… → c38bc7b39cd769f4… | 690 → 1014 |
+| reindeer | f35496830dbdd698… → f35496830dbdd698… | UNCHANGED | 865aec9b8cb37d93… → 945184ac446fabad… | 708 → 1032 |
+| duck | f110f2bc82d44a08… → f110f2bc82d44a08… | UNCHANGED | 0cc4c05bbcbf125f… → 71986192f6852875… | 685 → 1013 |
+| pumpkin_pillow | 1097fb29cf8ddc82… → 1097fb29cf8ddc82… | UNCHANGED | 76774cb8ec487e15… → daa4e59813bb776c… | 695 → 1021 |
+| pumpkin_monster | de87e6ca1d56394b… → de87e6ca1d56394b… | UNCHANGED | 99a084c3d1c8bdf1… → 6e1ed74a61503bdd… | 702 → 1046 |
+| elf | d4d003ef5a2f786c… → d4d003ef5a2f786c… | UNCHANGED | 690ef84c5723e7bd… → aa2c0ff8cf79fcf6… | 881 → 1228 |
+| hat | bf648c807a55e677… → bf648c807a55e677… | UNCHANGED | 5917b8d754c4a646… → 3dc06bc18acdf388… | 898 → 1230 |
+| snowman | 113e01b610ef70d8… → 113e01b610ef70d8… | UNCHANGED | 03e92bc37ae3d13e… → 6803d58aff2ced0c… | 842 → 1178 |
+| rabbit | a28598be65c586ba… → a28598be65c586ba… | UNCHANGED | 5ee00381628aff48… → 8003a7d12355fc66… | 795 → 1135 |
+| cookie | ee5262e62556f24a… → ee5262e62556f24a… | UNCHANGED | 36758fa44feda9ad… → 0d6a8d7ef9a9d419… | 843 → 1183 |
+| skeleton | d5cbb4f626fed5e8… → d5cbb4f626fed5e8… | UNCHANGED | bb78ca310f51f338… → 10d31b5878bcd026… | 900 → 1255 |
+| tree | 0c9b1354eea19521… → 0c9b1354eea19521… | UNCHANGED | 9528154380d93532… → 7627d7e58708d2d2… | 816 → 1147 |
+| beard | b24223af91f0a0ad… → b24223af91f0a0ad… | UNCHANGED | eef29c3210b860b2… → 1b4c292083766c0f… | 835 → 1159 |
+
+Stronger, byte-level proof (all 15, `pure-insertion = OK`): for every file, deleting exactly the 6 inserted lines and the comma appended to `neck_1` restores the pre-edit file **byte for byte** (sha256 equality against the backups). So the change is provably *only* an insertion — not a re-serialization. Method was plain text replacement on the `neck_1` line; `json.dump` was never used.
+
+Also verified per file: key order exactly `_comment, boot, wake, nose_1, nose_long, hat_1, belly_1..4, neck_1, hand_1, hand_2, foot_1, foot_2, head_1, head_2` (17 keys); LF endings, no BOM, 2-space indent, trailing `}\n` preserved; word counts 8–10 (existing lines are 4–11, so same magnitude); no apostrophes/contractions (matching the existing files), no quotes/parentheses/emoji/non-ASCII; all 90 lines unique and no 4-word phrase shared with that role's existing 10 lines. The existing catchphrases (wrapping is ninety-nine percent done, Pop me on keep your ears warm, Do you want a hug, Save me a carrot biscuit, Do bones count as a present, one more light just came on, come closer it is warm, I am a gingerbread cookie) are **not** reused — the only repeated words are the persona voice tics the persona files themselves prescribe (ho ho, mmm, quack, he he, jingle, puff, hop hop, click, shhh, purr), which I kept deliberately for role identity.
+
+Backups of the original 15 files (useful if you want to re-run the proof): `C:\Users\26922\AppData\Local\Temp\aitoy_touch_lines\backup\<role>.lines.json`. Scripts: `C:\Users\26922\AppData\Local\Temp\aitoy_touch_lines\{apply.py,fx_and_verify.py,verify_final.py}`.
+
+## 3. Where the 6 lines fit less naturally
+
+- **hat** and **tree** — anatomically no hands/feet. I turned it into character rather than forcing it: hat "I have no feet. I ride on your head." / "My pompom dangles down like a little foot."; tree "My roots are my feet. They never get cold." / "The snow is deep around my old roots.". If your bar is "must literally read as a hand/foot being touched", these two are the weakest.
+- **beard** — it *is* a beard, so `foot_1` ("Down here my fluff covers two little boots.") is an inference about the lower part of the plush, not anatomy. `hand_1/hand_2/head_1/head_2` fit well.
+- **pumpkin_pillow** (the Ghost, per its `_comment`) — deliberately non-physical: "I drift, so my feet barely touch the floor.", "My hand floats away if you let go." Fits the persona (drifting, cool, light) but is not a literal touch response. Also note this role has the +0.65 s tail exception in `verify-packs.ps1`, so its slower delivery is already budgeted.
+- **skeleton** — kept the "..." pause style; a leading pause counts toward the 6 s speech budget (only the *trailing* silence is subtracted), so if any of these three new lines lands near the cap, `hand_1`/`foot_1`/`head_2` are the ones to watch.
+- The rest (santa, child, bear, reindeer, duck, pumpkin_monster, elf, snowman, rabbit, cookie) sit naturally — santa's glove, duck's wing, reindeer's hoof/antlers, rabbit's paw, cookie's oven warmth all come from the persona files, not invented.
+
+## 4. Two things outside my scope you should know
+
+1. **A concurrent process is editing zh/es.** `doll-voice\<role>\zh\lines.json` was written at 12:56:25 and `...\es\lines.json` at 12:56:59 — after my EN edit at 12:56:21 — and all 15 roles now carry the same 6 keys in zh and es (e.g. santa zh `hand_1` "呵呵，小手一握上来，暖和和的。", es `hand_1` "Agarra mi mano, pequeñín, que ya casi llegamos."). That was not me: my scripts only ever open `<role>\en\lines.json`, and the byte-level pure-insertion proof on the EN files is consistent with that. Flagging it in case the zh/es work is unplanned or you want the cross-language wording reconciled (spec semantics match; the exact images differ, e.g. Santa `head_1` is "say ho ho" in EN vs "分你一半好运" in ZH).
+2. **Toolchain is already switched to dynamic clip lists**, so the 16 keys are live: `verify-packs.ps1` reads expected clips from `lines.json` (10-name list is now only a fallback), and `make-pack-tts.ps1` gates on `$expectedClips`/`$want` (line ~451) instead of a hardcoded 10. Consequence: until the 6 new clips are synthesized, `verify-packs` will report `hand_1..head_2` as **MISSING** (loudly, 16 expected vs 10 present) and any pack build will throw on `clips=10 (应为 16)`. That is expected mid-flight, not a regression — but it means the current 10-clip packs can no longer be rebuilt/verified as "complete" until audio exists.

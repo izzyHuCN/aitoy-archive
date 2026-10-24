@@ -1,0 +1,245 @@
+### audioRateController.py FULL (187 lines)
+     1	import time
+     2	import asyncio
+     3	from collections import deque
+     4	from config.logger import setup_logging
+     5	
+     6	TAG = __name__
+     7	logger = setup_logging()
+     8	
+     9	
+    10	class AudioRateController:
+    11	    """
+    12	    音频速率控制器 - 按照60ms帧时长精确控制音频发送
+    13	    解决高并发下的时间累积误差问题
+    14	    """
+    15	
+    16	    def __init__(self, frame_duration=60, send_delay=0):
+    17	        """
+    18	        Args:
+    19	            frame_duration: 单个音频帧时长（毫秒），默认60ms
+    20	            send_delay: 自定义发送间隔（毫秒）。
+    21	                        0 = 按 frame_duration 节奏发；
+    22	                        >0 = 按 send_delay 节奏发（主线程不入队延迟，无预缓冲）
+    23	        """
+    24	        # 流控间隔（毫秒）：send_delay > 0 时用配置值，否则用 frame_duration
+    25	        self.interval_ms = send_delay if send_delay > 0 else frame_duration
+    26	        self.queue = deque()
+    27	        self.play_position = 0  # 虚拟播放位置（毫秒）
+    28	        self.start_timestamp = None  # 开始时间戳（只读，不修改）
+    29	        self.pending_send_task = None
+    30	        self.logger = logger
+    31	        self.queue_empty_event = asyncio.Event()  # 队列清空事件
+    32	        self.queue_empty_event.set()  # 初始为空状态
+    33	        self.queue_has_data_event = asyncio.Event()  # 队列数据事件
+    34	        self._last_queue_empty_time = 0  # 上次队列清空的时间（秒）
+    35	
+    36	    def reset(self):
+    37	        """重置控制器状态"""
+    38	        if self.pending_send_task and not self.pending_send_task.done():
+    39	            self.pending_send_task.cancel()
+    40	            # 取消任务后，任务会在下次事件循环时清理，无需阻塞等待
+    41	
+    42	        self.queue.clear()
+    43	        self.play_position = 0
+    44	        self.start_timestamp = None  # 由首个音频包设置
+    45	        self._last_queue_empty_time = 0  # 重置时间
+    46	        # 相关事件处理
+    47	        self.queue_empty_event.set()
+    48	        self.queue_has_data_event.clear()
+    49	
+    50	    def add_audio(self, opus_packet):
+    51	        """添加音频包到队列"""
+    52	        # 如果队列之前为空，需要调整时间戳以保持播放时间连续
+    53	        # 这样工具调用等待期间，新加入的音频不会提前播放
+    54	        # 如果间隔很短（<1帧），说明是正常的流式传输，不需要重置
+    55	        if len(self.queue) == 0 and self.play_position > 0:
+    56	            elapsed_since_empty = (time.monotonic() - self._last_queue_empty_time) * 1000
+    57	            # 只有间隔超过1帧时长，才认为是真正的"暂停恢复"
+    58	            if elapsed_since_empty >= self.interval_ms:
+    59	                self.start_timestamp = time.monotonic() - (self.play_position / 1000)
+    60	                self.logger.bind(tag=TAG).debug(
+    61	                    f"队列从空恢复，重置时间戳，当前播放位置: {self.play_position}ms，间隔: {elapsed_since_empty:.0f}ms"
+    62	                )
+    63	
+    64	        self.queue.append(("audio", opus_packet))
+    65	        # 相关事件处理
+    66	        self.queue_empty_event.clear()
+    67	        self.queue_has_data_event.set()
+    68	
+    69	    def add_message(self, message_callback):
+    70	        """
+    71	        添加消息到队列（立即发送，不占用播放时间）
+    72	
+    73	        Args:
+    74	            message_callback: 消息发送回调函数 async def()
+    75	        """
+    76	        if len(self.queue) == 0 and self.play_position > 0:
+    77	            elapsed_since_empty = (time.monotonic() - self._last_queue_empty_time) * 1000
+    78	            if elapsed_since_empty >= self.interval_ms:
+    79	                self.start_timestamp = time.monotonic() - (self.play_position / 1000)
+    80	                self.logger.bind(tag=TAG).debug(
+    81	                    f"队列从空恢复，重置时间戳，当前播放位置: {self.play_position}ms，间隔: {elapsed_since_empty:.0f}ms"
+    82	                )
+    83	
+    84	        self.queue.append(("message", message_callback))
+    85	        # 相关事件处理
+    86	        self.queue_empty_event.clear()
+    87	        self.queue_has_data_event.set()
+    88	
+    89	    def _get_elapsed_ms(self):
+    90	        """获取已经过的时间（毫秒）"""
+    91	        if self.start_timestamp is None:
+    92	            return 0
+    93	        return (time.monotonic() - self.start_timestamp) * 1000
+    94	
+    95	    async def check_queue(self, send_audio_callback):
+    96	        """
+    97	        检查队列并按时发送音频/消息
+    98	
+    99	        Args:
+   100	            send_audio_callback: 发送音频的回调函数 async def(opus_packet)
+   101	        """
+   102	        while self.queue:
+   103	            item = self.queue[0]
+   104	            item_type = item[0]
+   105	
+   106	            if item_type == "message":
+   107	                # 消息类型：立即发送，不占用播放时间
+   108	                _, message_callback = item
+   109	                self.queue.popleft()
+   110	                try:
+   111	                    await message_callback()
+   112	                except Exception as e:
+   113	                    self.logger.bind(tag=TAG).error(f"发送消息失败: {e}")
+   114	                    raise
+   115	
+   116	            elif item_type == "audio":
+   117	                if self.start_timestamp is None:
+   118	                    self.start_timestamp = time.monotonic()
+   119	
+   120	                _, opus_packet = item
+   121	
+   122	                # 循环等待直到时间到达
+   123	                while True:
+   124	                    # 计算时间差
+   125	                    elapsed_ms = self._get_elapsed_ms()
+   126	                    output_ms = self.play_position
+   127	
+   128	                    if elapsed_ms < output_ms:
+   129	                        # 还不到发送时间，计算等待时长
+   130	                        wait_ms = output_ms - elapsed_ms
+   131	
+   132	                        # 等待后继续检查（允许被中断）
+   133	                        try:
+   134	                            await asyncio.sleep(wait_ms / 1000)
+   135	                        except asyncio.CancelledError:
+   136	                            self.logger.bind(tag=TAG).debug("音频发送任务被取消")
+   137	                            raise
+   138	                        # 等待结束后重新检查时间（循环回到 while True）
+   139	                    else:
+   140	                        # 时间已到，跳出等待循环
+   141	                        break
+   142	
+   143	                # 时间已到，从队列移除并发送
+   144	                self.queue.popleft()
+   145	                self.play_position += self.interval_ms
+   146	                try:
+   147	                    await send_audio_callback(opus_packet)
+   148	                except Exception as e:
+   149	                    self.logger.bind(tag=TAG).error(f"发送音频失败: {e}")
+   150	                    raise
+   151	
+   152	        # 队列处理完后清除事件
+   153	        self.queue_empty_event.set()
+   154	        self.queue_has_data_event.clear()
+   155	        self._last_queue_empty_time = time.monotonic()  # 记录队列清空时间
+   156	
+   157	    def start_sending(self, send_audio_callback):
+   158	        """
+   159	        启动异步发送任务
+   160	
+   161	        Args:
+   162	            send_audio_callback: 发送音频的回调函数
+   163	
+   164	        Returns:
+   165	            asyncio.Task: 发送任务
+   166	        """
+   167	
+   168	        async def _send_loop():
+   169	            try:
+   170	                while True:
+   171	                    # 等待队列数据事件，不轮询等待占用CPU
+   172	                    await self.queue_has_data_event.wait()
+   173	
+   174	                    await self.check_queue(send_audio_callback)
+   175	            except asyncio.CancelledError:
+   176	                self.logger.bind(tag=TAG).debug("音频发送循环已停止")
+   177	            except Exception as e:
+   178	                self.logger.bind(tag=TAG).error(f"音频发送循环异常: {e}")
+   179	
+   180	        self.pending_send_task = asyncio.create_task(_send_loop())
+   181	        return self.pending_send_task
+   182	
+   183	    def stop_sending(self):
+   184	        """停止发送任务"""
+   185	        if self.pending_send_task and not self.pending_send_task.done():
+   186	            self.pending_send_task.cancel()
+   187	            self.logger.bind(tag=TAG).debug("已取消音频发送任务")
+### who sets conn.sentence_id
+/opt/xiaozhi-esp32-server/core/connection.py:170:        self.sentence_id = None
+/opt/xiaozhi-esp32-server/core/connection.py:1058:        current_sentence_id = None
+/opt/xiaozhi-esp32-server/core/connection.py:1065:            current_sentence_id = str(uuid.uuid4().hex)
+/opt/xiaozhi-esp32-server/core/connection.py:1066:            self.sentence_id = current_sentence_id  # 更新共享属性
+/opt/xiaozhi-esp32-server/core/connection.py:1070:                    sentence_id=current_sentence_id,
+/opt/xiaozhi-esp32-server/core/connection.py:1077:            current_sentence_id = self.sentence_id
+/opt/xiaozhi-esp32-server/core/connection.py:1201:                                                sentence_id=current_sentence_id,
+/opt/xiaozhi-esp32-server/core/connection.py:1226:                                sentence_id=current_sentence_id,
+/opt/xiaozhi-esp32-server/core/connection.py:1239:                        sentence_id=current_sentence_id, sentence_type=SentenceType.MIDDLE,
+/opt/xiaozhi-esp32-server/core/connection.py:1245:                    sentence_id=current_sentence_id,
+/opt/xiaozhi-esp32-server/core/connection.py:1254:                        sentence_id=current_sentence_id,
+/opt/xiaozhi-esp32-server/core/connection.py:1314:                                            sentence_id=current_sentence_id,
+/opt/xiaozhi-esp32-server/core/connection.py:1329:                                    sentence_id=current_sentence_id,
+/opt/xiaozhi-esp32-server/core/connection.py:1407:                    sentence_id=current_sentence_id,
+/opt/xiaozhi-esp32-server/core/handle/intentHandler.py:48:    conn.sentence_id = str(uuid.uuid4().hex)
+/opt/xiaozhi-esp32-server/core/handle/intentHandler.py:239:            sentence_id=conn.sentence_id,
+/opt/xiaozhi-esp32-server/core/handle/intentHandler.py:247:            sentence_id=conn.sentence_id,
+/opt/xiaozhi-esp32-server/core/handle/textHandler/listenMessageHandler.py:183:                    conn.sentence_id = uuid.uuid4().hex
+/opt/xiaozhi-esp32-server/core/handle/textHandler/listenMessageHandler.py:196:                        conn.tts.tts_text_queue.put(TTSMessageDTO(sentence_id=conn.sentence_id, sentence_type=SentenceType.FIRST, content_type=ContentType.ACTION))
+/opt/xiaozhi-esp32-server/core/handle/textHandler/listenMessageHandler.py:198:                        conn.tts.tts_text_queue.put(TTSMessageDTO(sentence_id=conn.sentence_id, sentence_type=SentenceType.LAST, content_type=ContentType.ACTION))
+/opt/xiaozhi-esp32-server/core/handle/sendAudioHandle.py:21:async def sendAudioMessage(conn: "ConnectionHandler", sentenceType, audios, text, sentence_id=None):
+/opt/xiaozhi-esp32-server/core/handle/sendAudioHandle.py:295:        current_sentence_id = conn.sentence_id
+/opt/xiaozhi-esp32-server/core/handle/helloHandle.py:113:    conn.sentence_id = str(uuid.uuid4().hex)
+/opt/xiaozhi-esp32-server/core/providers/tts/huoshan_double_stream.py:312:                            self.conn.sentence_id = uuid.uuid4().hex
+/opt/xiaozhi-esp32-server/core/providers/tts/dto/dto.py:39:        self.sentence_id = sentence_id
+/opt/xiaozhi-esp32-server/core/providers/tts/xunfei_stream.py:182:                            self.conn.sentence_id = uuid.uuid4().hex
+/opt/xiaozhi-esp32-server/core/providers/tts/alibl_stream.py:136:                            self.conn.sentence_id = uuid.uuid4().hex
+/opt/xiaozhi-esp32-server/core/providers/tts/base.py:285:        sentence_id=None,
+/opt/xiaozhi-esp32-server/core/providers/tts/base.py:290:                sentence_id = conn.sentence_id
+/opt/xiaozhi-esp32-server/core/providers/tts/base.py:292:                sentence_id = str(uuid.uuid4().hex)
+/opt/xiaozhi-esp32-server/core/providers/tts/base.py:293:                conn.sentence_id = sentence_id
+/opt/xiaozhi-esp32-server/core/providers/tts/base.py:299:                    sentence_id=sentence_id,
+/opt/xiaozhi-esp32-server/core/providers/tts/base.py:382:                    self.current_sentence_id = message.sentence_id
+/opt/xiaozhi-esp32-server/core/providers/tts/base.py:424:                        sentence_type, audio_datas, text, sentence_id = item
+/opt/xiaozhi-esp32-server/core/providers/tts/base.py:427:                        sentence_id = None
+### client_abort writers
+/opt/xiaozhi-esp32-server/core/connection.py:117:        self.client_abort = False
+/opt/xiaozhi-esp32-server/core/connection.py:1166:                if self.client_abort or (not tool_call_flag and reply_queue.exhausted(current_sentence_id)):
+/opt/xiaozhi-esp32-server/core/connection.py:1234:            if lighting_reply_guard is not None and not self.client_abort and not tool_call_flag:
+/opt/xiaozhi-esp32-server/core/handle/intentHandler.py:103:                conn.client_abort = False
+/opt/xiaozhi-esp32-server/core/handle/intentHandler.py:152:            conn.client_abort = False
+/opt/xiaozhi-esp32-server/core/handle/abortHandle.py:13:    conn.client_abort = True
+/opt/xiaozhi-esp32-server/core/handle/sendAudioHandle.py:223:        if conn.client_abort:
+/opt/xiaozhi-esp32-server/core/handle/sendAudioHandle.py:247:        if conn.client_abort:
+/opt/xiaozhi-esp32-server/core/handle/helloHandle.py:110:    conn.client_abort = False
+/opt/xiaozhi-esp32-server/core/handle/receiveAudioHandle.py:195:    conn.client_abort = False
+/opt/xiaozhi-esp32-server/core/handle/receiveAudioHandle.py:215:            conn.client_abort = False
+/opt/xiaozhi-esp32-server/core/handle/receiveAudioHandle.py:230:    conn.client_abort = False
+/opt/xiaozhi-esp32-server/core/handle/receiveAudioHandle.py:272:        conn.client_abort = False
+/opt/xiaozhi-esp32-server/core/providers/tts/huoshan_double_stream.py:280:                if self.conn.client_abort:
+/opt/xiaozhi-esp32-server/core/providers/tts/xunfei_stream.py:158:                if self.conn.client_abort:
+/opt/xiaozhi-esp32-server/core/providers/tts/xunfei_stream.py:352:                    if self.conn.client_abort:
+/opt/xiaozhi-esp32-server/core/providers/tts/alibl_stream.py:110:                if self.conn.client_abort:
+/opt/xiaozhi-esp32-server/core/providers/tts/base.py:375:                if self.conn.client_abort:
+/opt/xiaozhi-esp32-server/core/providers/tts/base.py:433:                if self.conn.client_abort:
+/opt/xiaozhi-esp32-server/core/providers/tts/aliyun_stream.py:222:                if self.conn.client_abort:

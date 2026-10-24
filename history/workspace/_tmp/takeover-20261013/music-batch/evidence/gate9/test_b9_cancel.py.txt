@@ -1,0 +1,33 @@
+B9_CORE_DIR /tmp/b9-gate/core-cand
+B9_CORE_FILE audioRateController.py sha256=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68
+B9_CORE_FILE sendAudioHandle.py sha256=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3
+B9_IMPORTED sendAudioHandle=/tmp/b9-core-3qm0znex/core/handle/sendAudioHandle.py
+B9_IMPORTED audioRateController=/tmp/b9-core-3qm0znex/core/utils/audioRateController.py
+  ok: candidate sendAudioHandle is the file under test
+  ok: candidate audioRateController is the file under test
+  ok: the candidate adds AudioRateController.cancel_pending
+  ok: the candidate exposes SUPERSEDE_POLL_INTERVAL
+[C1 supersede releases the LAST wait and drops the in-flight batch]
+  ok: the send loop is really running before the switch (sent=5)
+  ok: the wait blocks while the round is still current
+  ok: the wait returned after the round was superseded
+  ok: it returned within 0.20s of the switch (dt=0.000s)
+  ok: the superseded batch is gone (left=0)
+  ok: the in-flight send task was cancelled
+  ok: almost no old-generation frame leaves after the switch (leak=2)
+  ok: cancel_pending logged the purge
+  ok: the wait logged the supersede
+[C2 unchanged round keeps the upstream semantics]
+  ok: every packet of the round was sent (3)
+  ok: the queue drained (left=0)
+  ok: it waited for the drain plus the 0.42s pre-buffer (dt=0.541s)
+  ok: the send loop of the current round is left alive
+[C3/C4 after the purge: no empty-pop, and the new generation still leaves]
+  ok: check_queue on the emptied controller does not pop an empty queue
+  ok: the framework path reuses the same controller
+  ok: the framework restarted the send loop for the new generation
+  ok: flow control now belongs to the new sentence
+  ok: a new-generation packet still leaves (7 -> 8)
+
+CHECKS=22 FAILURES=0
+RESULT=PASS

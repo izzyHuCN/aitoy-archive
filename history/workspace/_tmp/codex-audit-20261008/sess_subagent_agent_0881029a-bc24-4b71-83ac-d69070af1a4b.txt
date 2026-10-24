@@ -1,0 +1,208 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + cmd + PowerShell）。用户说"现在完全没问题了，但 bgm 我很想保留"——即**要把这块板的音乐点重新打开**，同时**不能把"放着不动自己响"的老毛病带回来**。任务：重开音乐点 + 重烧 + 长时静止验证。
+
+## 现状（直接用）
+- 目标板 **`d0:cf:13:31:63:d4`**（端口自动识别，最近 COM10），跑产品档 `cookie_r25`
+- 该档当前：`IO3=belly(4) IO9=head(2) IO13=hat(1) IO14=foot(2)`、**音乐点关闭**（`bgm=off`）、阈值 0.05、音量 100、**触摸过滤 `filter=on`**（四层：消隐 300ms / debounce 3 / 冷却 500ms / 突发 250ms / **播放期屏蔽 playing-guard**）
+- 历史：音乐点当初自触发的真凶是**功放空闲 15 秒断电的电源瞬变**（`AUDIO_POWER_TIMEOUT_MS 15000` → `EnableOutput(false)`）打进**没接线/悬空的 IO7**；这口气现在已被"消隐 300ms"挡住（已在肚子触点上验证：静止 306 秒 0 事件）
+- 产品档真源 `tools\touch-profiles.txt`（11 列；已有备用行 `cookie_r25_bgm`…`|on`）；生成器 `build-test-profile.bat`；对账 `tools\check-profiles.ps1`
+- **不许动**：`…64:4c`(elf_r06) / `…64:48`(santa_r05) / `…64:f4`(bear_r08)；**老档掩掉构建时间戳后必须仍逐字节相同**（对照脚本 `_tmp\_bin_identity_check.py` + 基线 `_tmp\_baseline_bins\`）
+- **Git Bash 调 cmd 必须带 `MSYS_NO_PATHCONV=1`**
+
+## 要做的
+1. **把 `cookie_r25` 那行的 `bgm` 列改回 `on`**（保留 `cookie_r25_bgm` 备用行不动或删掉由你判断，报告里说明）
+2. 编 5 个档（四个老档 + cookie_r25）→ 贴自检；**老档掩码后逐字节相同**；cookie_r25 的 bin 里应有 `touch filter: on (… playing-guard)` 与 `bgm=IO7`
+3. **烧固件 + 资源包（两次都要！）**：
+   `MSYS_NO_PATHCONV=1 cmd /c "C:\AITOY\build-test-profile.bat" cookie_r25 flash <端口>`
+   `MSYS_NO_PATHCONV=1 cmd /c "C:\AITOY\flash-assets.bat" cookie_r25 zh <端口> d0:cf:13:31:63:d4`
+   → 判据：两次 `Hash of data verified`、`[OK] 资源包已写入`、绑定回读 `ag_cookie_r25_zh`；（**注意**：刷固件会把 0x800000 的 assets 覆盖成默认 10/16 版，所以资源包这一遍是必须的）
+4. **长时静止验证（关键）**：`-Reset` 后抓 **≥300 秒** → 判据：**`touch: bgm pad` = 0、`play bgm_*.ogg` = 0、`touch:` 事件总数 = 0**；贴 grep -c 统计与尾部日志
+   - 若音乐点又开始自触发（哪怕偶发）→ **如实报**：频率、时间点、以及是否发生在 `Set output enable to false`（功放断电）之后 → 并给结论与下一步建议（见 5）
+5. **若仍有偶发 BGM 自触发**，给用户两个后备方案（写清楚、别啰嗦）：
+   a. **把音乐点改成"长按 2 秒"才触发**（短按无效）——需要固件改造（可以参考鼻子点的 `OnNoseTouch`/`OnNoseLongTouch` 双回调写法），我可以做；
+   b. **检查 IO7 那根线是否真的接在音乐点上**（悬空电极是最容易漂移误触的），接好后再打开
+6. 记台账 + **给用户的自验步骤**（一句话：摸音乐点应放歌；放着不动 5 分钟不应有任何声音）
+
+## 汇报
+1. 产品档改动原文 + 五档编译/自检 + 老档掩码相同证据
+2. 两次烧录原文 + 绑定回读
+3. **≥300 秒静止统计**（bgm pad / play bgm / touch 总数）+ 关键日志尾部
+4. 台账行 + 用户自验步骤
+5. 一句话结论 + 是否需要走 5a/5b
+
+## 硬约束
+- **不 `erase-flash`、不 `docker compose down -v`**；不改 `doll-voice\` 素材/云端；**不改另外三块板的 DB 行与固件**
+- 临时文件只放 `C:\AITOY\_tmp\`；**不在 `C:\AITOY` 之外新建任何文件**
+- 不编造数据
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now I understand the structure. Let me make the profile edit (byte-exact, UTF-8 no BOM + CRLF) and verify the current state of the level sdkconfig.
+
+assistant: Now editing the profile file with byte-exact Python (UTF-8 no BOM + CRLF).
+
+assistant: The file uses CRLF inside my multi-line match. Let me fix that.
+
+assistant: Edit applied. Now run the profile reconciliation check.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] 改 tools\touch-profiles.txt：cookie_r25 的 bgm 列 off→on
+2. [pending] 编 5 个档并自检（santa/bear_teddy/elf/cookie_r25_bgm 掩码后逐字节相同）
+3. [pending] 烧固件 build-test-profile.bat cookie_r25 flash <端口>
+4. [pending] 烧资源包 flash-assets.bat cookie_r25 zh <端口> d0:cf:13:31:63:d4 + 绑定回读
+5. [pending] ≥300 秒静止验证：bgm pad=0 / play bgm=0 / touch 总数=0
+6. [pending] 台账 + 汇报（含后备方案判断）]
+
+assistant: Two FAILs are expected — they are the stale cookie_r25 artifacts (old bgm=off build); rebuilding cookie_r25 fixes them. Everything else reconciles.
+
+assistant: While the build runs, let me verify what the current baseline bins represent.
+
+assistant: The 4 old-profile baselines represent the state before my change (playing-guard identity check confirmed masked-equal). Now let me check the build progress and board port.
+
+assistant: Board on COM10. While the build runs, let me review flash-assets.bat's contract.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 改 tools\touch-profiles.txt：cookie_r25 的 bgm 列 off→on
+2. [in_progress] 编 5 个档并自检（santa/bear_teddy/elf/cookie_r25_bgm 掩码后逐字节相同）
+3. [pending] 烧固件 build-test-profile.bat cookie_r25 flash <端口>
+4. [pending] 烧资源包 flash-assets.bat cookie_r25 zh <端口> d0:cf:13:31:63:d4 + 绑定回读
+5. [pending] ≥300 秒静止验证：bgm pad=0 / play bgm=0 / touch 总数=0
+6. [pending] 台账 + 汇报（含后备方案判断）]
+
+assistant: PlayRandomBgm's log is `bgm bgm_N.ogg requested (track ...)`. Now waiting on the build.
+
+assistant: cookie_r25 is doing a full rebuild (sdkconfig changed). This takes a while — polling again.
+
+assistant: cookie_r25 built OK. Let me capture its self-check output.
+
+assistant: cookie_r25 self-checks all pass (bgm=IO7 + filter playing-guard). Waiting for the remaining four builds.
+
+user: <task-notification>
+<task-id>exec_cc89e21f-95b2-45a2-8f56-0675ab35f768</task-id>
+<tool-use-id>call_00_ET_bOl9gmymawNfcjHhMrCF3263</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_0881029a-bc24-4b71-83ac-d69070af1a4b\call_00_ET_bOl9gmymawNfcjHhMrCF3263-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Build all 5 profiles (background)" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: All 5 profiles built (exit 0 each). Now run the byte-identity check for the four old profiles.
+
+assistant: All four old profiles are masked-byte-identical (outside-volatile=0). Now grabbing the self-check summaries and bin evidence.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 改 tools\touch-profiles.txt：cookie_r25 的 bgm 列 off→on
+2. [in_progress] 编 5 个档并自检（santa/bear_teddy/elf/cookie_r25_bgm 掩码后逐字节相同）
+3. [pending] 烧固件 build-test-profile.bat cookie_r25 flash <端口>
+4. [pending] 烧资源包 flash-assets.bat cookie_r25 zh <端口> d0:cf:13:31:63:d4 + 绑定回读
+5. [pending] ≥300 秒静止验证：bgm pad=0 / play bgm=0 / touch 总数=0
+6. [pending] 台账 + 汇报（含后备方案判断）]
+
+assistant: All builds good, old four byte-identical. Now flashing firmware to COM10.
+
+user: <task-notification>
+<task-id>exec_79728f48-7f42-4c8a-936e-52f37151752e</task-id>
+<tool-use-id>call_00_nH3SLVDw1WIALrKgCH7m6848</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_0881029a-bc24-4b71-83ac-d69070af1a4b\call_00_nH3SLVDw1WIALrKgCH7m6848-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Flash cookie_r25 firmware to COM10" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Firmware flashed with verification. Now flashing the assets pack + binding.
+
+user: <task-notification>
+<task-id>exec_f6b2c2d1-02cb-4cf2-857f-e6a8289606a7</task-id>
+<tool-use-id>call_00_IDjq3vKSLlCAG0dAzsn28359</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_0881029a-bc24-4b71-83ac-d69070af1a4b\call_00_IDjq3vKSLlCAG0dAzsn28359-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Flash assets pack + binding for cookie_r25 zh" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Assets + binding done and verified. Launching the ≥300 s static capture with reset.
+
+assistant: While the 310 s capture runs, let me check what log lines bgm playback emits and how previous static runs counted them.
+
+user: <task-notification>
+<task-id>exec_0ebfa1bd-c1a6-416a-bd54-893dbd042346</task-id>
+<tool-use-id>call_01_ET_4R5gSfh4WjZQEB1Rcm0P4030</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_0881029a-bc24-4b71-83ac-d69070af1a4b\call_01_ET_4R5gSfh4WjZQEB1Rcm0P4030-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Capture 310s static serial log with reset" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Capture complete. Now the critical statistics.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 改 tools\touch-profiles.txt：cookie_r25 的 bgm 列 off→on
+2. [completed] 编 5 个档并自检（santa/bear_teddy/elf/cookie_r25_bgm 掩码后逐字节相同）
+3. [completed] 烧固件 build-test-profile.bat cookie_r25 flash <端口>
+4. [completed] 烧资源包 flash-assets.bat cookie_r25 zh <端口> d0:cf:13:31:63:d4 + 绑定回读
+5. [in_progress] ≥300 秒静止验证：bgm pad=0 / play bgm=0 / touch 总数=0
+6. [pending] 台账 + 汇报（含后备方案判断）]
+
+assistant: All zeros over 307 s. Now re-run the profile reconciliation (should be 0 FAIL) and grab final flash evidence counts.
+
+assistant: check-profiles fully green now. Appending the ledger row.
+
+assistant: Ledger intact (9 rows × 9 cols, BOM+CRLF preserved). Final hygiene check — make sure no stray files were created outside _tmp.
+
+assistant: 音乐点已重开，重烧完毕，静止 307 秒零自触发——过关，不需要走后备方案。
+
+## 1. 产品档改动 + 五档编译/自检 + 老档掩码相同
+
+**改动**：`C:\AITOY\tools\touch-profiles.txt` 第 79 行（cookie_r25），第 10 列 `off`→`on`，第 11 列保持 `on`：
+
+```
+cookie_r25|cookie_r25|zh|v1b|belly|head|hat|foot|圣诞饼干·姜饼人款（四触点=肚子/头/帽子/脚）；音乐点 IO7 重开（2026-10-02 深夜：filter=on 四层过滤已治根，静止长测过关后恢复）；触摸过滤保持 on（…）|on|on
+```
+
+同时更新了历史注释块。**`cookie_r25_bgm` 备用行保留不删**——本次它作为"老档对照/回归基线"之一参与五档编译（掩码后与基线逐字节相同），平时不烧。`check-profiles.ps1` 现全部 OK（改动前它报的 2 处 FAIL 是 cookie_r25 旧产物，重编后消失）。
+
+**五档编译**（`cookie_r25 / santa / bear_teddy / elf / cookie_r25_bgm`）全部 EXIT=0、8 条自检全过。cookie_r25 关键自检原文：
+
+```
+OK: bin 里有 "touch pads ready (profile): IO3=belly(4) IO9=head(2) IO13=hat(1) IO14=foot(2)"
+OK: 音乐点开着（bgm=on）：sdkconfig.h 里 CONFIG_ESP_SPOT_BGM_TOUCH_CHANNEL=7
+OK: 过滤已编进去（filter=on）：… bin 里有 "touch filter: on (blank 300ms, debounce 3, cooldown 500ms, burst 250ms, playing-guard)"
+```
+
+bin 直查（build-cookie_r25\xiaozhi.bin，sha256 `cc67c450…9ccdc`，2303376 字节）：`playing-guard` 整行 ✓、` bgm=IO7` ✓。
+
+**老档掩码相同证据**（`_tmp\_bin-identity-bgmon.txt`）：santa / bear_teddy / elf / cookie_r25_bgm 四个全部 `outside volatile fields: 0 bytes` + `masked equal : True`（差异只在 app_desc 时间戳 / ELF-SHA / 末尾镜像摘要与校验）。
+
+## 2. 两次烧录原文
+
+- 固件：`保护闸：当前板子 MAC = d0:cf:13:31:63:d4（不是受保护那块 d0:cf:13:31:64:4c）—— 可以继续`；5 段 `Hash of data verified`（含 `Wrote 2303376 bytes … at 0x00020000` = 新 bin、`Wrote 2796152 bytes … at 0x00800000` = generated_assets 覆盖 → 所以资源包这遍必须烧）；`[OK] 已烧录：产品档 cookie_r25 … 串口 COM10`
+- 资源包：`Wrote 3092800 bytes … at 0x00800000` + `Hash of data verified` + `[OK] 资源包已写入 cookie_r25 / zh`；`[OK] 云端绑定 = ag_cookie_r25_zh（已回读确认）`（身份卡：本地=圣诞饼干·zh ｜ 云端=ag_cookie_r25_zh ｜ 唤醒词=sheng dan bing gan）
+
+## 3. ≥300 秒静止统计（-Reset 后抓，实测跨度 0→307.44 秒）
+
+| 计数项 | 结果 |
+|---|---|
+| `touch: bgm pad` | **0** |
+| `play bgm_` / `bgm bgm_ requested` | **0** / **0** |
+| `esp_spot_s3: touch: ` 全部触点事件总数 | **0** |
+| `touch filter: … ignored` | 0 |
+| `Set output enable to false`（15 秒空闲断电那口气） | 1 次（t=15.44s），**其后 292 秒无一事件** |
+
+开机实测行：`touch pads ready (profile): IO3=belly(4) IO9=head(2) IO13=hat(1) IO14=foot(2) bgm=IO7 (threshold 0.05)`、`touch filter: on (… playing-guard)`、`voice pack: 16/16 clips present` + `3 bgm track(s)`、touch lowlevel `5 channels`（IO7 通道已注册且 Baseline found）。尾部日志为纯 `SystemInfo` 每 10 秒一行、无任何 W/E。完整日志：`C:\AITOY\_tmp\cookie-bgmon-static-310s.log`。
+
+## 4. 台账 + 用户自验步骤
+
+台账：`C:\AITOY\批量烧录对账.csv` 追加第 9 行（时间 22:45:12，d0:cf:13:31:63:d4 / cookie_r25 / zh / `产品档cookie_r25(bgm=on+filter=on，四层 playing-guard)` / OK×3 + 全证据备注；BOM+CRLF 保持）。
+
+**用户一句话自验**：插电等开机——**摸音乐点应放歌（bgm_1..3 随机）**；**放着不动 5 分钟不应有任何声音**。注意一条设计行为：若刚摸过别的触点、语音还在播，本次过滤第 4 层是"讲完再听"，等 1~2 秒再摸音乐点即可。
+
+## 5. 结论
+
+音乐点已重开并重烧（固件+资源包+绑定回读齐全），长时静止 307 秒 `bgm pad=0 / play bgm=0 / touch 总数=0`，功放断电瞬变已发生且未打进 IO7——**5a（改长按 2 秒）/ 5b（重查 IO7 接线）本次都不需要**；二者仍留作后备，仅当以后出现哪怕偶发自触发时再启用（届时按 5a 走固件改造）。三块禁动板（64:4c / 64:48 / 64:f4）未触碰，全部临时文件在 `C:\AITOY\_tmp\` 内。

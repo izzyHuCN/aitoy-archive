@@ -1,0 +1,396 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + cmd + PowerShell）。任务两件：**① 把"写死的板子 MAC"改成自动识别（新板在测，写死的旧 MAC 会让绑定改错行）② 补完/验证"玩偶触摸测试自动验收"（菜单第 16 项）**。
+
+## 已核实事实（直接用）
+- **DB 里只有旧板一行**：`dev_d0cf1331644c / d0:cf:13:31:64:4c / board=esp-spot / agent_id=ag_santa_zh / user_id=NULL`
+- **现在插着的是新板**：USB 复合设备序列号 = `D0:CF:13:31:64:48`（`Win32_PnPEntity` 里 `DeviceID` 形如 `USB\VID_303A&PID_1001\D0:CF:13:31:64:48`）→ **可以从 USB 自动读出当前板子的 MAC**（转小写、冒号分隔即可与库里格式一致）
+- **写死旧 MAC 的位置**（`grep` 结果）：
+  - `flash-assets.bat:50` `set DEVICE_MAC=d0:cf:13:31:64:4c` ← **最关键**，它导致第 15 项的"绑 ag_santa_zh"对新板无效（会去改旧板那一行）
+  - 各工具默认值：`tools\loadtest\prep-group.ps1:25`、`tools\check-alignment.ps1:34`、`tools\loadtest\sweep_variants.ps1:39`、`tools\loadtest\set-es-asr.ps1:23`、`tools\loadtest\setup-vosk-es.ps1:23`、`deploy\set-cloud-address.ps1:21`、`tools\touch-test-verify.ps1:42`
+- 参考同一套思路刚做完的"端口自动识别"：`tools\find-com-port.ps1`（stdout 只吐一行值、认不到就非零退出、可点源复用）
+
+## 任务 ①：MAC 自动识别
+1. 新增 `C:\AITOY\tools\find-board-mac.ps1`（编码与同目录脚本一致）：从 `Win32_PnPEntity` 里取 `VID_303A&PID_1001` 且 `DeviceID` 末尾带 MAC 的项 → 输出**小写冒号分隔**的 MAC（如 `d0:cf:13:31:64:48`）；多个/找不到 → 中文提示 + 非零退出（**不猜**）；支持 `-Mac <显式值>` 原样透传校验
+2. **改 `flash-assets.bat`**：`DEVICE_MAC` 改成"显式传参优先 → 否则自动识别 → 认不到就中文提示并**跳过绑定**（只烧包，并明确打印"没识别到板子 MAC，绑定未改"）"。**注意 GBK+CRLF**
+3. 各工具的 `$DeviceId` 默认值：**不要粗暴改掉**（`sweep_variants.ps1` 等用模拟器测试时靠这个默认值，改错会破坏 135 套验收流程）→ 只在**面向真机的入口**（`flash-assets.bat`、`tools\touch-test-verify.ps1`、`prep-group.ps1`）接自动识别，其余保持默认值但**在注释里标明"这是模拟器默认设备"**
+4. 验证（**不烧录**）：① 跑 `find-board-mac.ps1` → 应输出 `d0:cf:13:31:64:48`（贴原文）② 干跑 `flash-assets.bat`（把真正 esptool 与 mysql 写入换成 echo 的**副本**，跑完删）→ 应看到自动识别出的 MAC 被用于 `UPDATE ai_device ... WHERE mac_address='d0:cf:13:31:64:48'` ③ 显式传 MAC 时优先用传入值 ④ 认不到板子时跳过绑定并给中文提示 ⑤ `.bat` GBK/CRLF 证明 + `.ps1` AST 0 错误
+
+## 任务 ②：补完"自动验收"（菜单第 16 项）
+- 先查现状：`tools\touch-test-verify.ps1` 已存在（上一轮创建的），但**菜单第 16 项是否已接上、脚本是否完整跑通**要你确认；缺什么补什么
+- 要求：自动识别串口 → 抓 25s 开机日志（`-Reset`）判 `16/16 clips present` / `3 bgm track(s)` / 两行测试映射日志 → 打印动作表并开 90s 抓取窗口（说「圣诞老人」/ IO13 两下 / IO14 两下 / IO3 短+长 / IO9 / IO7 / 摇一摇 / 唤醒后说「讲个圣诞故事」）→ 逐条判 PASS/FAIL/**未观察到** 并打印证据行 → 同时间窗判 `docker logs` 的 ASR/回复与"本地台词没进 ASR" → 输出记录到 `C:\AITOY\christmas-assets\touch-test-verify-<时间戳>.md`
+- **你自己跑一次**证明脚本可用（无人做动作时动作类条目应"未观察到"，这是预期）；**不要烧固件**（第 15 项已烧过测试固件；只在必要时提示用户重跑第 15 项）
+- 菜单编号：**加在末尾（第 16 项），不动 1~15**
+
+## 汇报
+1. 任务①：新增/改动文件 + 改前改后原文 + 五项验证原始输出
+2. 任务②：`touch-test-verify.ps1` 现状与补完内容 + 菜单第 16 项原文 + 自跑输出
+3. 一句话结论 + **用户现在怎么操作**（配网后先跑什么）
+
+## 硬约束
+- **不烧录、不 `erase-flash`、不 `docker compose down -v`**；不改固件源码/素材/资源包/云端生产配置
+- **临时文件只放 `C:\AITOY\_tmp\`（自建）；绝对不在 `C:\AITOY` 之外新建任何文件**
+- `.bat` 保持 **GBK + CRLF**；`.ps1` 保持各自编码与换行
+- 不编造数据
+
+assistant: I'll start by exploring the project structure and understanding the current state.
+
+assistant: Let me read the key reference files.
+
+assistant: The script looks complete. Now let me check the menu.
+
+assistant: Menu item 16 is already wired. Now let me investigate the MAC situation and file encodings.
+
+assistant: Key encoding facts confirmed. Let me verify the LF finding and inspect the other tools.
+
+assistant: Now I have a clear picture. Let me set up my task list and check the current DB state.
+
+assistant: Now let me create the new `find-board-mac.ps1` tool, mirroring `find-com-port.ps1`'s contract.
+
+assistant: Now let me test the new tool.
+
+assistant: Found the bug — I omitted the `param()` blocks in two functions. Let me fix.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Create tools\find-board-mac.ps1 (USB MAC autodetect, UTF-8 BOM + LF)
+2. [pending] Rewire flash-assets.bat DEVICE_MAC: explicit > autodetect > skip binding (GBK + CRLF)
+3. [pending] Wire autodetect into real-device entries (touch-test-verify.ps1, prep-group.ps1); comment simulator defaults elsewhere
+4. [pending] Verify task 1: run find-board-mac, dry-run flash-assets copy, explicit override, no-board case, encoding/AST checks
+5. [pending] Task 2: confirm menu item 16 wiring + self-run touch-test-verify.ps1]
+
+assistant: Autodetect works. Let me test the remaining contract cases.
+
+assistant: Task ① tool works. Now updating `flash-assets.bat` — I'll do byte-safe GBK edits via Python.
+
+assistant: Now let me write the byte-safe GBK edit script into `_tmp`.
+
+assistant: Let me verify cmd's redirection parsing in REM/echo lines before applying.
+
+assistant: Confirmed: `rem` is safe, `echo` must escape. Let me finalize the edit script.
+
+assistant: Line-ending mismatch in my patterns. Let me normalize.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Create tools\find-board-mac.ps1 (USB MAC autodetect, UTF-8 BOM + LF)
+2. [in_progress] Rewire flash-assets.bat DEVICE_MAC: explicit > autodetect > skip binding (GBK + CRLF)
+3. [pending] Wire autodetect into real-device entries (touch-test-verify.ps1, prep-group.ps1); comment simulator defaults elsewhere
+4. [pending] Verify task 1: run find-board-mac, dry-run flash-assets copy, explicit override, no-board case, encoding/AST checks
+5. [pending] Task 2: confirm menu item 16 wiring + self-run touch-test-verify.ps1]
+
+assistant: Now Task ①-c. Let me read the relevant regions of the other tools.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Create tools\find-board-mac.ps1 (USB MAC autodetect, UTF-8 BOM + LF)
+2. [in_progress] Rewire flash-assets.bat DEVICE_MAC: explicit > autodetect > skip binding (GBK + CRLF)
+3. [pending] Wire autodetect into real-device entries (touch-test-verify.ps1, prep-group.ps1); comment simulator defaults elsewhere
+4. [pending] Verify task 1: run find-board-mac, dry-run flash-assets copy, explicit override, no-board case, encoding/AST checks
+5. [pending] Task 2: confirm menu item 16 wiring + self-run touch-test-verify.ps1]
+
+assistant: All edits applied. Let me verify encodings and run PowerShell AST parse checks.
+
+assistant: Now let me build the dry-run copy for verification. First, check prerequisites.
+
+assistant: Now let me generate the dry-run copies (esptool and SQL writes replaced by echo).
+
+assistant: Now let me run dry-run A (auto-detected MAC, happy path).
+
+assistant: Dry run A proves the auto-detected MAC reaches the UPDATE. Now dry runs B and C.
+
+assistant: Dry run C revealed two real bugs. Let me check for junk files and investigate.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Create tools\find-board-mac.ps1 (USB MAC autodetect, UTF-8 BOM + LF)
+2. [in_progress] Rewire flash-assets.bat DEVICE_MAC: explicit > autodetect > skip binding (GBK + CRLF)
+3. [pending] Wire autodetect into real-device entries (touch-test-verify.ps1, prep-group.ps1); comment simulator defaults elsewhere
+4. [pending] Verify task 1: run find-board-mac, dry-run flash-assets copy, explicit override, no-board case, encoding/AST checks
+5. [pending] Task 2: confirm menu item 16 wiring + self-run touch-test-verify.ps1]
+
+assistant: Caret escaping works in isolation — so something else. Let me look at the full dry-run C log.
+
+assistant: Let me investigate both issues precisely.
+
+assistant: Both issues explained: (1) two junk files were created in `C:\AITOY`, (2) carets inside double quotes are literal. Let me clean up and fix.
+
+assistant: Junk files removed. Now the three escaping fixes.
+
+assistant: Static guard clean. Let me regenerate dry copies and re-run all three cases.
+
+assistant: No junk files this time. Let me verify all three outputs.
+
+assistant: Now let me verify explicit-MAC priority (with a different value to prove it wins over auto-detect).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Create tools\find-board-mac.ps1 (USB MAC autodetect, UTF-8 BOM + LF)
+2. [in_progress] Rewire flash-assets.bat DEVICE_MAC: explicit > autodetect > skip binding (GBK + CRLF)
+3. [pending] Wire autodetect into real-device entries (touch-test-verify.ps1, prep-group.ps1); comment simulator defaults elsewhere
+4. [pending] Verify task 1: run find-board-mac, dry-run flash-assets copy, explicit override, no-board case, encoding/AST checks
+5. [pending] Task 2: confirm menu item 16 wiring + self-run touch-test-verify.ps1]
+
+assistant: Let me surface the explicit-MAC validation error instead of swallowing it.
+
+assistant: DB confirmed unchanged. Let me apply the stderr fix via a proper script file.
+
+assistant: Let me do a final clean re-run of the main dry-run cases.
+
+assistant: Task ① is verified. Let me also sanity-check the prep-group.ps1 integration without flashing.
+
+assistant: Let me build a faithful dry-run copy of prep-group.ps1.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Create tools\find-board-mac.ps1 (USB MAC autodetect, UTF-8 BOM + LF)
+2. [in_progress] Rewire flash-assets.bat DEVICE_MAC: explicit > autodetect > skip binding (GBK + CRLF)
+3. [pending] Wire autodetect into real-device entries (touch-test-verify.ps1, prep-group.ps1); comment simulator defaults elsewhere
+4. [pending] Verify task 1: run find-board-mac, dry-run flash-assets copy, explicit override, no-board case, encoding/AST checks
+5. [pending] Task 2: confirm menu item 16 wiring + self-run touch-test-verify.ps1]
+
+assistant: Let me read that log properly (it's GBK) to see why step 3 was skipped.
+
+assistant: Let me check the real boot log the probe captured — that matters for Task ② too.
+
+assistant: Important finding for Task ②: the board is in AP provisioning mode. Let me improve the A0 message for the "no row" case, then self-test.
+
+assistant: Let me finish the prep-group dry run properly to exercise step 3's real SQL.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Create tools\find-board-mac.ps1 (USB MAC autodetect, UTF-8 BOM + LF)
+2. [in_progress] Rewire flash-assets.bat DEVICE_MAC: explicit > autodetect > skip binding (GBK + CRLF)
+3. [pending] Wire autodetect into real-device entries (touch-test-verify.ps1, prep-group.ps1); comment simulator defaults elsewhere
+4. [pending] Verify task 1: run find-board-mac, dry-run flash-assets copy, explicit override, no-board case, encoding/AST checks
+5. [pending] Task 2: confirm menu item 16 wiring + self-run touch-test-verify.ps1]
+
+assistant: Step 3 exercised for real — 0 rows affected. Let me confirm the DB is unchanged and check the earlier menu-16 selftest.
+
+assistant: Task ① is complete. Now Task ② — self-run the verify script with the current code.
+
+assistant: Self-run succeeded. Let me verify the generated report record.
+
+assistant: Let me statically verify the menu's structure (all labels and dispatch targets resolve).
+
+assistant: All 37 labels resolve. Now cleanup and final verification.
+
+assistant: The `[0]` is a bash `$((...))` arithmetic artifact. Let me re-test dot-source mode properly.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Create tools\find-board-mac.ps1 (USB MAC autodetect, UTF-8 BOM + LF)
+2. [completed] Rewire flash-assets.bat DEVICE_MAC: explicit > autodetect > skip binding (GBK + CRLF)
+3. [completed] Wire autodetect into real-device entries (touch-test-verify.ps1, prep-group.ps1); comment simulator defaults elsewhere
+4. [completed] Verify task 1: run find-board-mac, dry-run flash-assets copy, explicit override, no-board case, encoding/AST checks
+5. [in_progress] Task 2: confirm menu item 16 wiring + self-run touch-test-verify.ps1
+6. [pending] Clean up _tmp dry-run artifacts and report]
+
+assistant: One last compatibility check — all callers of flash-assets.bat.
+
+assistant: Important — let me check how the 135-suite runner uses flash-assets.bat.
+
+assistant: 两件事都做完了。要点如下。
+
+---
+
+# 任务① — 板子 MAC 自动识别
+
+## 新增文件
+
+**`C:\AITOY\tools\find-board-mac.ps1`**（166 行，UTF-8 BOM + LF，与 `tools\find-com-port.ps1` 同款编码/契约）
+- 从 `Win32_PnPEntity` 取 `^USB\VID_303A&PID_1001\(<MAC>)$`（复合设备那一条；`&MI_00`/`&MI_02` 接口实例没有 MAC，自然被过滤）
+- stdout 只有一行小写冒号 MAC；中文提示一律走 stderr（`[Console]::Error.WriteLine`，避开 PS 5.1 `Write-Host` 混进 stdout 的老坑）；0/多个 → 中文提示 + `exit 1`，不猜
+- 可点源：只定义 `ConvertTo-AitoyMac` / `Test-AitoyMac` / `Get-AitoyBoardMacCandidates` / `Find-AitoyBoardMac` / `Format-AitoyMacHint`。param 故意取名 `-Mac` / `-MacList`（**不叫 `-List`**），因为 `find-com-port.ps1` 也叫 `-List`，两个脚本会被同一调用方点源
+- MAC 宽松进、严格出：`d0:cf:13:31:64:48` / `D0-CF-13-31-64-48` / `d0cf13316448` 都认，一律输出小写冒号形式
+
+## 改动文件
+
+| 文件 | 改动 |
+|---|---|
+| `C:\AITOY\flash-assets.bat` | 核心改动（见下） |
+| `C:\AITOY\tools\touch-test-verify.ps1` | 真机入口：接自动识别 |
+| `C:\AITOY\tools\loadtest\prep-group.ps1` | 真机入口：接自动识别 + MAC 透传给 flash-assets |
+| `tools\check-alignment.ps1`、`tools\loadtest\sweep_variants.ps1`、`set-es-asr.ps1`、`setup-vosk-es.ps1`、`deploy\set-cloud-address.ps1` | **默认值一个字没动**，只加注释（模拟器/旧板默认设备） |
+
+### `flash-assets.bat` 改前改后原文
+
+改前（第 49–50 行）：
+```bat
+REM cloud binding target (self-hosted console line)
+set DEVICE_MAC=d0:cf:13:31:64:4c
+```
+改后（第 59–69 行）：
+```bat
+REM 云端绑定目标板子 —— **不写死**：显式（第 4 个参数）优先 -> 否则当场从 USB 认
+set WANTMAC=%~4
+set DEVICE_MAC=
+set "MACDESC=自动识别（从 USB 读）"
+if not "%WANTMAC%"=="" set "MACDESC=%WANTMAC%（显式指定）"
+set MACMAX=%MAC_WAIT_TRIES%
+if "%MACMAX%"=="" set MACMAX=5
+```
+`UPDATE` 那句（改前 176 行 / 改后 211 行）从 `mac_address='%DEVICE_MAC%'` 变成 `mac_address='!DEVICE_MAC!'`（延迟展开，避免块内提前求值）。
+
+新增 `:resolve_mac`（第 251–266 行，显式优先 → 自动识别 → 重试 `MACMAX` 次）、`:align_nomac`（第 273–281 行，中文提示 + **跳过绑定**）、以及一条**新板保护**：UPDATE 前先 `SELECT COUNT(*) FROM ai_device WHERE mac_address=...`，**没有这一行就说清"新板要先上电联网跑一次让云端建行"**，不再打那句误导的"绑定没生效"。
+
+## 五项验证原始输出
+
+**① 跑 `find-board-mac.ps1`**
+```
+$ powershell -NoProfile -ExecutionPolicy Bypass -File "C:\AITOY\tools\find-board-mac.ps1"
+d0:cf:13:31:64:48
+EXIT=0
+```
+`-MacList`（stdout 仍只有一行）：
+```
+=== 板子候选（MAC  PnP 设备名）===
+  d0:cf:13:31:64:48  USB Composite Device  USB\VID_303A&PID_1001\D0:CF:13:31:64:48
+
+d0:cf:13:31:64:48
+```
+
+**② 干跑 `flash-assets.bat`**（副本 `_tmp\_dry_mac_auto.bat`，esptool 与 mysql 写入换成 echo，跑完已删）
+```
+  板子 MAC：d0:cf:13:31:64:48   （自动识别（从 USB 读））
+[DRYRUN] docker exec xiaozhi-esp32-server-db mysql ... -e "UPDATE ai_device SET agent_id='ag_santa_zh' WHERE mac_address='d0:cf:13:31:64:48'"
+  [OK] 云端绑定 = ag_santa_zh（已回读确认）
+```
+真实 DEVCNT 那一版（同样的副本，行存在性查询保持真跑）：
+```
+  板子 MAC：d0:cf:13:31:64:48   （自动识别（从 USB 读））
+  [提示] ai_device 里还没有这块板子（MAC d0:cf:13:31:64:48）—— 本次不改绑定。
+         新板要先上电联网跑一次，云端才会自动给它建行；建完重跑本脚本即可。
+```
+
+**③ 显式传 MAC 优先**（故意给一个和识别值不同的，证明压过自动识别）
+```
+  板子 MAC：aa:bb:cc:dd:ee:ff   （aa:bb:cc:dd:ee:ff（显式指定））
+[DRYRUN] ... -e "UPDATE ai_device SET agent_id='ag_santa_zh' WHERE mac_address='aa:bb:cc:dd:ee:ff'"
+```
+非法显式值 `not-a-mac` → 精确报错 + 跳过绑定：
+```
+[失败] -Mac 给的不是个合法 MAC：not-a-mac
+       应形如 d0:cf:13:31:64:48（12 位十六进制，冒号/横杠/不写分隔符都行）
+  [提示] 没识别到板子 MAC —— **本次绑定未改**（资源包已经烧进去了，不影响使用）。
+```
+
+**④ 认不到板子**（副本指向 `find-board-mac.stub-none.ps1`，已删）
+```
+  [提示] 没识别到板子 MAC —— **本次绑定未改**（资源包已经烧进去了，不影响使用）。
+           1) 板子刚写完正在重启，USB 口还没重新枚举出来 -> 等两秒重跑本脚本；
+           2) 板子在深睡 / USB 线是纯充电线 -> 敲一下板子或按 KEY，再跑菜单第 13 项 -> 1 体检；
+           3) 同时插了两块板子（认不出该用哪块）-> 拔掉一块，或显式指定：
+              flash-assets.bat santa zh [COM口] d0:cf:13:31:64:48
+```
+
+**⑤ 编码 + AST**
+```
+flash-assets.bat          BOM=False CR=295 bareLF=0    gbk=OK     ← GBK+CRLF
+ESP-Spot测试菜单.bat      BOM=False CR=696 bareLF=0    gbk=OK
+find-board-mac.ps1        BOM=True  CR=0   bareLF=166  utf-8=OK   ← 与 find-com-port.ps1 同款
+touch-test-verify.ps1     BOM=True  CR=0   bareLF=635  utf-8=OK
+prep-group.ps1            BOM=True  CR=0   bareLF=467  utf-8=OK
+（含 check-alignment / sweep_variants / set-es-asr / setup-vosk-es / set-cloud-address）
+AST errors = 0   （8 个改动文件 + find-com-port.ps1 全部 0）
+```
+
+**`prep-group.ps1` 也单独干跑过**（固件烧录 + 第 2 步换成 echo，串口抓取与第 3 步绑定 SQL 真跑）：
+```
+  板子 MAC：d0:cf:13:31:64:48（自动识别；要指定就加 -DeviceId）
+      |   板子 MAC：d0:cf:13:31:64:48   （d0:cf:13:31:64:48（显式指定））   ← 第 4 个参数透传到了 flash-assets
+[3/4] 绑定 -> ag_santa_zh（目标：local）
+      [失败] 绑定没生效（影响 0 行，回读=''）
+             ai_device 里没有 MAC=d0:cf:13:31:64:48 这一行（影响 0 行、回读为空）：
+```
+全程 DB 未变：`dev_d0cf1331644c / d0:cf:13:31:64:4c / ag_santa_zh`（唯一一行，和开工前一模一样）。
+
+**两个我自己踩到并修掉的坑**（都在干跑里暴露的）：`:align_nomac` 里两条 `echo ... -> ...` 的 `>` 没转义，cmd 当重定向，**把整行吞掉、并在 `C:\AITOY` 建了两个中文名垃圾文件**（`敲一下板子或按`、`等两秒重跑本脚本；`）；另外双引号内的 `^<...^>` 里 `^` 不是转义符，caret 会原样打印。两处已修，垃圾文件已删，并加了一条静态守卫（echo 行内引号外的裸 `<`/`>` 计数 = 0）。验证过程用的探针文件也都清了。
+
+**135 套不受影响**：`sweep_variants.ps1` 的 `$DeviceId` 默认值原样保留（只加注释），它自己做绑定；`doll-test-21.ps1` 只传 3 个参数，判成功的三条件（`$flashCode -eq 0` / `资源包已写入` / `$NoFlash`）依旧满足。
+
+---
+
+# 任务② — 触摸测试自动验收（菜单第 16 项）
+
+## 现状：菜单已接好，脚本已完整
+
+`C:\AITOY\ESP-Spot测试菜单.bat` **我没有动**（mtime 10:44:38，是上一轮的改动）。静态结构检查：37 个 label、37 个 goto/call 目标，**零缺失**。第 16 项的调用链是完整的：
+```
+第 107 行   if "%choice%"=="16" goto :touch_verify
+第 377 行   :touch_verify          ← 说明面板
+第 407 行   start ... ESP-Spot测试菜单.bat touch_verify_run
+第  46 行   if /i "%~1"=="touch_verify_run" goto :run_touch_verify
+第 667 行   :run_touch_verify      ← 认端口 → 传给 tools\touch-test-verify.ps1 → 按退出码 0/1/2/3/4 给中文结论
+```
+1~15 与 0 的编号一个没动。
+
+## 我补完的内容
+
+1. **`tools\touch-test-verify.ps1` 接上 MAC 自动识别**（第 45 行默认值改为 `""`，第 215–228 行新增）：A0 从"读死掉的旧板那一行"改成读**当前插着的板子**——以前换板以后 A0 会拿旧板的行判 PASS，**是一张假绿验收单**。
+2. **A0 结论分型**：回读为空（该 MAC 在 `ai_device` 里根本没行）不再打误导的 `回读到的是「」，不是 ag_santa_zh`，改说"先让板子配网 + 上电联网跑一次，云端才会自动给它建行；然后跑菜单第 15 项把绑定切到 ag_santa_zh"。
+3. **验收记录新增 `- MAC 来源：` 一行**（第 582 行），写明是人给的还是从 USB 认出来的。
+
+## 自跑输出（默认 25s 开机 + 90s 动作窗口，无人做动作）
+
+```
+  [MAC] 自动识别到板子 d0:cf:13:31:64:48（要指定就加 -DeviceId）
+
+  [FAIL]  A0  云端绑定 = ag_santa_zh（SQL 回读）
+        -> d0:cf:13:31:64:48  agent_id =
+        -> ai_device 里没有 MAC=d0:cf:13:31:64:48 这一行（新板第一次跑就是这样）—— 先让板子配网 + 上电联网跑一次…然后跑菜单第 15 项把绑定切到 ag_santa_zh
+
+  [未观察到]  A1a  资源包完整度（期望 16/16 clips + 3 bgm）
+        -> 开机日志里没有「voice pack:」行 —— 板子没走到资源包那一步（头号原因：没配网，卡在配网模式）
+  [PASS]  A1b  这跑的是测试映射固件（IO13=hand / IO14=foot）
+        W (1290) esp_spot_s3: TOUCH TEST MAPPING (belly pad IO13 -> hand_1/hand_2, neck pad IO14 -> foot_1/foot_2)
+        W (1300) esp_spot_s3: touch pads ready (test mapping): nose=IO3 hand=IO13 foot=IO14 hat=IO9 bgm=IO7 (threshold 0.06)
+  [未观察到]  A1c  板子身份 = santa-zh，线路 = 自建智控台
+        -> 开机日志里没有 CustomWakeWord 行 —— 板子没走到注册唤醒词那一步（日志显示板子在**配网模式**）
+
+  [注意] 板子现在在**配网模式**（热点 Xiaozhi-6449）…修：手机连热点 Xiaozhi-6449 -> 浏览器开 http://192.168.4.1 -> 填家里 Wi-Fi
+
+  [未观察到]  A2 / A3a / A3b / A3c / A3d / A3e / A3f / A4 / A5 / A6    ← 10 条，全部
+        -> 动作窗口里没抓到唤醒 / 没有 IO13 的记录 / 没有摇晃的记录 …（无人做动作，预期）
+
+============================================================
+  汇总：PASS 1 ｜ FAIL 1 ｜ 未观察到 12   （共 14 条）
+============================================================
+  [OK] 验收记录已写：C:\AITOY\christmas-assets\touch-test-verify-20260929-105945.md
+```
+退出码 `1`（有 FAIL）。记录文件 6209 字节，表头两行：
+```
+- 串口：COM7    设备 MAC：d0:cf:13:31:64:48
+- MAC 来源：自动识别（tools\find-board-mac.ps1 从 USB 读）
+```
+动作类 10 条全"未观察到"——**这正是无人做动作时的预期**；有真实动作时逐条会给 PASS/FAIL 并附原始日志行。
+
+**顺带一个重要实况**：新板现在**停在配网模式**（热点 `Xiaozhi-6449`），它没有 Wi-Fi 凭据，所以开机日志里没有 `voice pack` / `CustomWakeWord` / `OTA server in use`——A1a/A1c/A2/A4/A5 缺不是脚本的问题，是板子还没配网。
+
+---
+
+# 一句话结论 + 你现在怎么操作
+
+**结论**：绑定不再写死——`flash-assets.bat` / `prep-group.ps1` / 触摸验收都当场从 USB 读板子 MAC（现在读出 `d0:cf:13:31:64:48`），认不到就明确"绑定未改"；菜单第 16 项本身早已接好，我补齐了它的 MAC 自动识别并自跑通过。
+
+**你现在按顺序做**：
+1. **先配网**（不配网后面全是"未观察到"）：手机连热点 **`Xiaozhi-6449`** → 浏览器开 **`http://192.168.4.1`** → 填家里 Wi-Fi → 板子自动重启。
+2. 让它**联网跑一次**，云端会自动给 `d0:cf:13:31:64:48` 在 `ai_device` 里建行（现在只有旧板 `…64:4c` 一行）。
+3. 跑 **测试菜单第 15 项**「玩偶触摸测试」：刷 build-test 固件 + 烧 santa-zh 包 + 把绑定切到 `ag_santa_zh`（这一步现在会认新板 MAC，不会再改到旧板那一行）。
+4. 跑 **第 16 项**「玩偶触摸测试·自动验收」：按屏上动作表做那 8 个动作（约 90 秒），跑完看 `C:\AITOY\christmas-assets\touch-test-verify-<时间戳>.md`，要 0 FAIL、动作类无"未观察到"才算上壳前过关。
+
+（本次全程未烧录、未 `erase-flash`、未 `docker compose down -v`，DB 与固件/素材/云端生产配置一个字节没动；临时文件都在 `C:\AITOY\_tmp\`，干跑副本与桩已删。）

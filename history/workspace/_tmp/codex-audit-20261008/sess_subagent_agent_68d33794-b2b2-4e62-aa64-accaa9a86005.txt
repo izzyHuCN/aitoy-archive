@@ -1,0 +1,236 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + PowerShell）。任务：**把"圣诞饼干·姜饼人款"（`cookie_r25` / zh）登记为「最终版」**，让测试菜单的角色清单像圣诞老人那样显示 `（最终版·zh）`。用户原话："之前测试的姜饼人已经 ok 了，你需要像之前圣诞老人一样把这个最终版改进测试菜单第一项中，标记为最终版"。
+
+## 现状（已核实）
+- 登记表 `C:\AITOY\人设最终版.csv`（UTF-8 BOM + CRLF，含 2~3 行 `#` 说明）现有 1 行数据：`santa,zh,是,touch-test-verify-20260929-114050.md,2026-09-30,圣诞老人·中文（…）｜FAIL已复核：…`
+- 自检脚本 `C:\AITOY\tools\check-final-personas.ps1`：断言"登记为是的行 → slug 在 voices.json、语言合法、**依据记录文件存在于 `christmas-assets\`**、记录里无 `[FAIL]`（除非备注写了 `FAIL已复核`）、**清单那行确实带「（最终版」标记**"
+- 清单显示由 `tools\list-roles.ps1` 的 `Get-FinalMark` 生成（在中文名列后紧跟全角括号，**不能加空格**——会撞 sieve 脚本 `\S+` 正则）
+- 姜饼人这块板刚烧好并已通过用户真机确认：MAC `d0:cf:13:31:63:d4`、绑 `ag_cookie_r25_zh`、四触点 IO3=belly / IO9=head / IO13=hat / IO14=foot、唤醒词 `sheng dan bing gan`（显示「圣诞饼干」）
+
+## 要做的
+1. **找证据**：在 `C:\AITOY\christmas-assets\` 找有没有针对 **cookie_r25 / 圣诞饼干** 的验收记录（`touch-test-verify-*.md`，看正文里的 `- 槽位：`），列出所有候选与它们的汇总行
+2. **登记**（在 `人设最终版.csv` 追加一行，格式与 santa 那行一致）：
+   `cookie_r25,zh,是,<依据记录文件名>,2026-10-02,圣诞饼干·姜饼人款·中文（真机验收通过，四触点=肚子/头/帽子/脚）`
+   - **有** cookie 的验收记录 → 用它当依据（若记录里有 `[FAIL]`，逐条查明是否属"采集/脚本假阳性"；像 santa 那样在备注里写清 `FAIL已复核：…` 才放行，**不许无理由放行**）
+   - **没有** cookie 的记录 → **不要编造文件名**：把依据写成现有真实产物（例如 `批量烧录对账.csv` 里那一行的时间+M AC，或最近一次相关 md），并在备注里写明"用户真机确认（四触点/唤醒/音乐/云对话均 OK），依据=对账行 …"；同时**最小改动**地扩展 `check-final-personas.ps1`：允许"依据记录"填 `批量烧录对账.csv`（存在且在正文里能查到该 MAC/角色行）+ 备注含"用户真机确认"时放行——**改完必须给反向验证**（把依据改成不存在的名字 → 应报错；再还原）
+3. **核对菜单显示**：跑 `powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\tools\list-roles.ps1 -Numbered` → 应有 `a-10-2   cookie_r25   圣诞饼干·姜饼人款（最终版·zh）  [SKU]` 这样一行（贴实际输出）
+4. **跑自检**：`tools\check-final-personas.ps1` 应 exit 0（贴输出）；santa 那行仍要绿
+5. **反向验证**（必须）：临时把 cookie 行的依据改成不存在的文件名 → 自检应报错并非零退出 → **还原并用哈希证明一致**
+6. **零副作用**：`doll-voice\`、`ESP-Spot测试菜单.bat`、`christmas-assets\` 下既有文件 mtime 未变；`.ps1` 保持原 BOM/换行；`.csv` 保持 UTF-8 BOM + CRLF
+
+## 汇报
+1. 候选验收记录清单与你的选择理由（原文）
+2. `人设最终版.csv` 改前/改后原文
+3. `list-roles.ps1 -Numbered` 里 cookie 与 santa 两行原文
+4. `check-final-personas.ps1` 输出 + 反向验证结果
+5. 若改了检查脚本：改动原文 + 为什么必须改
+6. 一句话结论 + **用户在菜单第 1 项会看到什么**
+
+## 硬约束
+- 只改 `人设最终版.csv`（+ 必要时最小改 `tools\check-final-personas.ps1`）；**不动** `ESP-Spot测试菜单.bat`、`doll-voice\` 素材、固件、云端、DB
+- **不烧录、不碰串口**
+- 临时文件只放 `C:\AITOY\_tmp\`；**不在 `C:\AITOY` 之外新建任何文件**
+- 不编造数据：没有记录就如实说没有，并按第 2 条给替代依据
+
+assistant: I'll start by examining the current state of the registration table and searching for cookie_r25 evidence.
+
+assistant: Now let me search for cookie_r25 evidence and read the tools scripts.
+
+assistant: The listing was truncated at 60 lines. Let me get the full picture and check the record files for slot info.
+
+assistant: No cookie .md verification record exists in christmas-assets. Let me check the other logs and find the reconciliation CSV.
+
+assistant: Found `批量烧录对账.csv` in project root. Let me examine it and the list-roles script.
+
+assistant: This is a key finding: **no cookie_r25 `.md` verification record exists** — only santa records. Let me verify thoroughly across the project and check voices.json.
+
+assistant: voices.json confirms `cookie_r25` zh name is `圣诞饼干·姜饼人款`. Now let me be thorough — searching the entire project for any cookie verification record before concluding none exists.
+
+assistant: There are test records in `_tmp`. Let me check whether any cover cookie_r25.
+
+assistant: No cookie verification record exists anywhere — only santa and bear_r08 dry-run records. The fallback path applies. Let me capture baseline hashes/mtimes before any edits, and inspect file encodings.
+
+assistant: Baseline captured (2951 protected files). Note: the .ps1 files are LF-only while the CSV is CRLF. Let me check the remaining candidate docs and the ledger tooling.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: I now have the complete picture. Let me set up the task list and proceed.
+
+assistant: Baseline check is green. Let me find the cookie/santa lines in the baseline list output.
+
+assistant: The PowerShell output was captured in GBK. Let me re-read it properly.
+
+assistant: Baseline confirmed. Now I'll patch `tools\check-final-personas.ps1` with a byte-exact edit (preserving UTF-8 BOM + LF endings).
+
+assistant: Patch applied. Let me inspect the result and fix a cosmetic stray backslash in one comment.
+
+assistant: Header patch is clean. Let me fix the stray backslash in the code comment and view the new branch.
+
+assistant: Checker patched and still green on santa (BOM preserved, LF-only). Now append the cookie_r25 row to `人设最终版.csv`.
+
+assistant: Typo in my script. Let me fix it.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Baseline: run check + list-roles before changes
+2. [pending] Extend check-final-personas.ps1 for 批量烧录对账.csv evidence (minimal, byte-preserving)
+3. [pending] Append cookie_r25 row to 人设最终版.csv (BOM+CRLF preserved)
+4. [pending] Verify menu shows （最终版·zh） for cookie and santa
+5. [pending] Run check-final-personas.ps1 (expect exit 0)
+6. [pending] Reverse verification: bad record name + note gate, then restore with hash proof
+7. [pending] Zero-side-effect audit vs baseline manifest]
+
+assistant: Row appended successfully. Let me update progress and verify the menu display.
+
+assistant: Menu shows the marker for both. Now run the self-check.
+
+assistant: Exit 0 with both rows green. Now the mandatory reverse verification — plus two extra gate tests. First, let me check the sieve script mentioned in the constraints.
+
+assistant: Let me verify the sieve-compatible regex parses all lines, and how the menu consumes the list.
+
+assistant: The test script lost its Chinese pattern (no BOM). Let me redo this check in Python, which avoids PowerShell encoding pitfalls.
+
+assistant: Backslashes got mangled in the heredoc (`\t` became TAB). Let me use forward slashes.
+
+assistant: All 45 lines parse cleanly. Now let me confirm how the test menu consumes the list (read-only).
+
+assistant: The menu (bat lines 184/303/350) displays exactly this list via `type`. Now the mandatory reverse verification — I'll run three gate tests, restoring after each with hash proof.
+
+assistant: All three gates fired and the file was restored byte-identically. Let me double-check case C's full output (I filtered lines) to be sure I understand section 5's behavior.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Baseline: run check + list-roles before changes
+2. [completed] Extend check-final-personas.ps1 for 批量烧录对账.csv evidence (minimal, byte-preserving)
+3. [completed] Append cookie_r25 row to 人设最终版.csv (BOM+CRLF preserved)
+4. [in_progress] Verify menu shows （最终版·zh） for cookie and santa
+5. [pending] Run check-final-personas.ps1 (expect exit 0)
+6. [pending] Reverse verification: bad record name + note gate, then restore with hash proof
+7. [pending] Zero-side-effect audit vs baseline manifest]
+
+assistant: Case C confirms the marker is live-derived (list-roles itself showed `（最终版·en）`), and only the ledger lookup flagged it — correct. Now the final state verification and zero-side-effect audit.
+
+assistant: Final check is exit 0 with both rows green. Now the zero-side-effect audit.
+
+assistant: All clean. Let me produce the exact diff of the script change and do final byte-level checks.
+
+assistant: Let me grab exact evidence lines for the report (slot/summary lines of all candidate records).
+
+assistant: Airtight: no cookie record exists anywhere. Let me confirm what menu item 1 is in the bat (read-only) for an accurate final statement.
+
+assistant: All verifications complete. Let me finalize the todo list.
+
+assistant: 任务完成。以下是完整汇报。
+
+## 1. 候选验收记录清单与选择理由
+
+**结论：不存在任何针对 cookie_r25 / 圣诞饼干的验收记录。** 已穷尽搜索：`christmas-assets\` 全部 `*.md`（按正文 `- 槽位：` 判定）、全仓库所有 `touch-test-verify*` 文件（含 `_tmp\`、`_tmp\_dry_verify*\`）、以及 `grep -i "cookie|姜饼"` 逐个验证。**没有编造任何文件名。**
+
+全部真实候选（原文）：
+
+| 候选文件 | 槽位/汇总原文 | 适用性 |
+|---|---|---|
+| `C:\AITOY\christmas-assets\touch-test-verify-20260929-105945.md` | `- 槽位：santa-zh`；`- 汇总：PASS 1 ｜ FAIL 1 ｜ 未观察到 12（共 14 条）` | santa，非 cookie |
+| `C:\AITOY\christmas-assets\touch-test-verify-20260929-114050.md` | `- 槽位：santa-zh`；`- 汇总：PASS 8 ｜ FAIL 3 ｜ 未观察到 3（共 14 条）` | santa（已在用），非 cookie |
+| `_tmp\_dry_verify_santa\touch-test-verify-20260930-164234.md` | `- 槽位：santa-zh`；`PASS 10 ｜ FAIL 1 ｜ 未观察到 4` | santa dry-run，非 cookie |
+| `_tmp\_dry_verify\touch-test-verify-2026093{0-164036,164106,164156,164224}.md` | `- 槽位：bear_r08-zh`；`PASS 6~8 ｜ FAIL 2~4 ｜ 未观察到 4` | bear dry-run，非 cookie |
+| 104448 / 164159 的 `.boot/.action.log` | 无 `.md`、无槽位 | 非验收记录，也非 cookie |
+
+对全部 `touch-test-verify*` 文件 `grep -i "cookie|姜饼"` → **0 命中**（唯一疑似命中是 `小智控制台_21智能体操作单.md` 里英文人设文本 "cookies"，不是记录）。
+
+**因此按任务第 2 条兜底**：依据 = 真实产物 `C:\AITOY\批量烧录对账.csv` 的既有行（原样引用，非新造）：
+`2026-10-02 12:14:48,d0:cf:13:31:63:d4,cookie_r25,zh,产品档cookie_r25,OK,OK,OK,姜饼人款·四触点=肚子/头/帽子/脚 ｜ 日志=C:\AITOY\_tmp\cookie-boot.log`
+
+## 2. `人设最终版.csv` 改前/改后原文
+
+**改前**（1984 字节，sha256 `65d10843…eded61`，末行即 santa）：
+```
+santa,zh,是,touch-test-verify-20260929-114050.md,2026-09-30,圣诞老人·中文（真机验收通过，四触点=手/脚/鼻/帽）｜FAIL已复核：…（原行未动）
+```
+
+**改后**（2297 字节，sha256 `5ec00e7b…f20b75`，纯追加第 23 行，注释/表头一字未动）：
+```
+santa,zh,是,touch-test-verify-20260929-114050.md,2026-09-30,圣诞老人·中文（…原样未动…）
+cookie_r25,zh,是,批量烧录对账.csv,2026-10-02,圣诞饼干·姜饼人款·中文（真机验收通过；用户真机确认：四触点=肚子/头/帽子/脚、唤醒/音乐/云对话均 OK）｜无 touch-test-verify 记录，依据=批量烧录对账.csv 2026-10-02 12:14:48 行（MAC d0:cf:13:31:63:d4）
+```
+（备注全用全角标点、恰好 5 个半角逗号 = 6 列；UTF-8 BOM + CRLF 保持，共 23 行、行尾 CRLF）
+
+## 3. `list-roles.ps1 -Numbered` 实际输出（两行）
+
+```
+  a-1-1   santa            圣诞老人（最终版·zh）           [基础]
+  a-10-2  cookie_r25       圣诞饼干·姜饼人款（最终版·zh）  [SKU]
+```
+（`a-10-1 cookie 圣诞饼干 [基础]` 无标记，正确——登记的只有 cookie_r25）。另用 sieve 台同款正则 `^\s*([ab]-\d+-\d+)\s+([a-z0-9_]{1,24})\s+(\S*)\s*\[(基础|SKU)\]\s*$` 逐行复核：**45/45 行可解析、0 未解析**，中文名格内无空格。
+
+## 4. 自检输出 + 反向验证
+
+**自检（最终状态）**：`check-final-personas.ps1` → **exit 0**：
+```
+  [OK]   登记表：2 行数据（表头 + 注释已跳过）
+  [OK]   第 22 行（santa/zh） slug 在 voices.json 里、语言合法、最终版=是
+  [OK]   第 23 行（cookie_r25/zh） slug 在 voices.json 里、语言合法、最终版=是
+  [OK]   （santa/zh） 依据记录在：touch-test-verify-20260929-114050.md（备注写了「FAIL已复核」，按复核结论放行 6 处 [FAIL]）
+  [OK]   （cookie_r25/zh） 依据=批量烧录对账.csv（项目根）在、正文查到 1 条对应对账行、备注写了「用户真机确认」
+           对账行：2026-10-02 12:14:48,d0:cf:13:31:63:d4,cookie_r25,zh,产品档cookie_r25,OK,OK,OK,…
+  [OK]   list-roles.ps1 -Numbered：解析出 45 个角色行
+  [OK]   （santa） 清单该行确实带标记：圣诞老人（最终版·zh）
+  [OK]   （cookie_r25） 清单该行确实带标记：圣诞饼干·姜饼人款（最终版·zh）
+[OK] 人设最终版登记表、依据记录、菜单标记三边一致。
+```
+
+**反向验证**（3 组，每组改完即跑、跑完按字节还原；驱动脚本 `C:\AITOY\_tmp\revtest_driver.py`）：
+- **A（必做）** 依据改为 `__revtest-no-such-record__.csv` → **exit 1**：`[ERR]（cookie_r25/zh） 依据记录不在：C:\AITOY\christmas-assets\__revtest-no-such-record__.csv` → 还原后 sha256 与改前**逐字节一致**（`5ec00e7b…f20b75`）。
+- **B（加分）** 备注删掉「用户真机确认」→ exit 1：`[ERR] …备注 里必须写明「用户真机确认」（对账证明不了真机验收，那是人给的结论）`→ 还原、哈希一致。
+- **C（加分）** 语言 zh→en（对账表里查不到该组合）→ exit 1：`[ERR] …正文里查不到「角色=cookie_r25 / 语言=en / 带MAC」的对账行`→ 还原、哈希一致。
+
+## 5. 检查脚本改动 + 为什么必须改
+
+`C:\AITOY\tools\check-final-personas.ps1`（12096→14356 字节，BOM=True、CRLF=0 不变）。**为什么必须改**：没有 cookie 的 `.md` 验收记录，若不动脚本，唯一能通过自检的路只剩"编造一个 md 文件名/伪造记录"——违背"不编造数据"。而 `批量烧录对账.csv` 在项目根、不在 `christmas-assets\`，原脚本第 2 条会直接判"依据记录不在"。所以最小扩展两处（diff 原文）：
+
+```diff
+-#    2) 「最终版=是」的行：依据记录必须在 christmas-assets\ 里真实存在
++#    2) 「最终版=是」的行：依据记录必须在 christmas-assets\ 里真实存在。
++#       另一种依据：「批量烧录对账.csv」——项目根那张真机烧录对账表（不在
++#       christmas-assets\）。它只证明「按这个角色烧录+绑定 OK」、不是验收结论，
++#       所以还要正文能查到「角色+语言+带MAC」的对账行、且备注写了「用户真机确认」
+...
++    # 依据也可以写「批量烧录对账.csv」（项目根那张对账表，不在 christmas-assets\ 下）——
++    # 对账只能证明「这块板按这个角色烧录+绑定 OK」，真机验收结论必须由人在备注里写明
++    # 「用户真机确认」；两个条件（对账行可查 + 备注签名）都中才放行，见下面分支。
++    $isLedger = ($r.Rec -eq "批量烧录对账.csv")
+     $recPath = Join-Path $recDir $r.Rec
++    if ($isLedger) { $recPath = Join-Path $Root $r.Rec }
+...
++    # ---- 3.5) 依据=批量烧录对账.csv：对账行(角色+语言+带MAC) + 备注「用户真机确认」 ----
++    if ($isLedger) {
++        $hits = @()
++        foreach ($ln in ($recText -split "`r?`n")) {
++            $t = $ln.Trim()
++            if ($t -eq "" -or $t.StartsWith("#") -or $t.StartsWith("时间")) { continue }   # 空行/注释/表头
++            $ff = Split-CsvLine $t
++            if ($ff.Count -lt 4) { continue }
++            if ($ff[1].Trim() -notmatch '^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$') { continue } # 板子MAC 列
++            if ($ff[2].Trim() -ne $r.Slug -or $ff[3].Trim() -ne $r.Lang) { continue }       # 角色/语言列
++            $hits += $t
++        }
++        if ($hits.Count -eq 0) { Bad ("…查不到「角色=… / 语言=… / 带MAC」的对账行"); continue }
++        if ($r.Note -notlike "*用户真机确认*") { Bad ("…备注 里必须写明「用户真机确认」…"); continue }
++        Ok ("…查到 $($hits.Count) 条对应对账行、备注写了「用户真机确认」")
++        foreach ($h in $hits) { Write-Host ("           对账行：" + $h) }
++        continue
++    }
+```
+santa 走 md 路径的逻辑、以及第 5 节"菜单必须真的带标记"的校验完全未动（末次输出仍绿）。
+
+## 6. 结论 + 零副作用证明
+
+**一句话结论**：`cookie_r25/zh` 已按兜底口径登记为最终版（依据=真实对账行 + 备注"用户真机确认"），自检 exit 0、反向验证三组全部拦截成功并逐字节还原，**测试菜单第 1 项的角色清单里，姜饼人那行现在显示 `圣诞饼干·姜饼人款（最终版·zh）`**（位置 `a-10-2`，与 santa 同款标记；菜单第 1 项 `:prep` 就是 `list-roles.ps1 -Numbered` 的 `type` 输出，bat 源码 184-185 行，未改动）。用户在第 1 项会看到：
+```
+  a-10-2  cookie_r25       圣诞饼干·姜饼人款（最终版·zh）  [SKU]
+```
+
+**零副作用审计**（对比开工前基线，2951 个受保护文件）：`doll-voice\`、`christmas-assets\`、`ESP-Spot测试菜单.bat` → **改动 0 / 新增 0 / 丢失 0**（`ESP-Spot测试菜单.bat` mtime 仍 09-30 16:44:11；`批量烧录对账.csv`、`批量烧录计划.csv` mtime 仍 10-02 12:14:48 且哈希不变）。仅动了两处允许范围：`人设最终版.csv`（+313 字节）与 `tools/check-final-personas.ps1`；`.ps1` 保持 BOM+LF、`.csv` 保持 BOM+CRLF。全程只读脚本、未烧录、未碰串口。临时产物全部在 `C:\AITOY\_tmp\`（改前/改后字节备份 `人设最终版.csv.before-append` / `.after-append.bak`、`check-final-personas.ps1.bak`、反向验证驱动 `revtest_driver.py`、自检输出 `_check_final.txt`），可随时复核。

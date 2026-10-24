@@ -1,0 +1,152 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。任务：**刷新三语交付音频件与三个 zip**（本地 24 个槽位的音频刚重做过、响度也统一了，交付件必须跟着更新）。
+
+## 背景
+- 脚本：`C:\AITOY\doll-voice\make-delivery-audio.ps1`（参数 `-Lang zh|en|es`、`-Mp3`、`-Force`；按 voices.json 动态遍历全部 **15 个角色**，每角色拷 10 段 ogg + `bgm\bgm_1..3.ogg` + `来源与许可.txt`，另出 `mp3\` 试听副本、`音频清单.csv`、`README.md`）
+- 输出目录：`C:\AITOY\交付素材_方案一_{中文,英文,西语}音频\`（**已存在**，必须带 `-Force`）
+- 三个 zip 在 `C:\AITOY\` 根：`交付素材_方案一_{中文,英文,西语}音频.zip`
+
+## 怎么做（每语言一条命令，约 5~10 分钟）
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/make-delivery-audio.ps1' -Lang zh -Mp3 -Force
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/make-delivery-audio.ps1' -Lang en -Mp3 -Force
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/make-delivery-audio.ps1' -Lang es -Mp3 -Force
+```
+然后重打三个 zip（`Compress-Archive -Force`，中文名按实际目录名）。
+
+## 核对（必须给数字）
+1. 每语言脚本结尾汇总原文（段数 / 总时长 / 总 MB / mp3 个数）
+2. 每语言：角色目录个数（应 **15**）、每角色 ogg 个数（应 10）、每角色 `bgm\*.ogg`（应 3）、`音频清单.csv` 数据行（应 **195**）
+3. **一致性核对**：抽查 6 个角色（3 个老：`圣诞老人`/`圣诞鸭子`/`万圣幽灵`，3 个新：`圣诞精灵`/`骷髅怪`/`圣诞帽子`），把交付目录里的 ogg 与 `C:\AITOY\doll-voice\<角色id>\<语言>\ogg\` 的**同一文件名 MD5 逐一对比**，贴出"一致/不一致"的结论与对比条数
+4. 三个 zip 的路径 + 字节数/MB + 内含条目数（用 `[System.IO.Compression.ZipFile]::OpenRead` 数一下）
+5. 任何失败：贴原始错误，不要自己改脚本或素材
+
+## 硬约束
+- 只读 `doll-voice\` 素材；只写 `交付素材_*` 目录与三个 zip
+- **不烧录、不占用 COM5**；不动 docker
+- 不跑 regen / build-all-packs / sweep
+- 不编造数据
+
+assistant: I'll start by examining the script and current state of the project.
+
+assistant: Now let me check the current state of the material sources and delivery directories.
+
+assistant: Let me verify the source material state and tool availability.
+
+assistant: All 15 roles have complete sources (10 ogg + 3 bgm + license file). Let me check the temp dir for logs (to avoid writing outside the allowed paths) and disk space.
+
+assistant: Sources and tooling are ready. Starting the three language runs sequentially in the background (each is 5-10 min).
+
+assistant: While that runs, let me gather the role id to folder-name mapping needed for verification.
+
+assistant: Note: folder labels are **per-language** (e.g. zh `圣诞老人`, en `Santa Claus（圣诞老人）`, es `Papá Noel（圣诞老人）`). Also, `万圣幽灵` maps to role id `pumpkin_pillow`, not `pumpkin_monster`. Let me monitor progress.
+
+user: <task-notification>
+<task-id>exec_d44de9f9-9ad3-4731-87c6-2b925e07179d</task-id>
+<tool-use-id>call_00_OqJ9bbo8OgPcMuJf7f2P4287</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_64f71f87-2da3-48b4-9e5e-1c937120e531\call_00_OqJ9bbo8OgPcMuJf7f2P4287-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Run all three language delivery audio builds sequentially" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: All three builds succeeded (rc=0), faster than estimated (~32s each). Let me capture the discovery data and rebuild the zips.
+
+assistant: Exactly the 3 delivery zips and 3 delivery dirs. Now rebuilding the zips, preserving the original zip's internal structure.
+
+assistant: The output was too large and got mojibake'd by the console pipeline. Let me write a proper ASCII-only verification script and capture results as a UTF-8 file instead.
+
+assistant: unzip, tar, and Python 3.12 are available as independent arbiters. Running the verification script.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Verify sources and tooling (ffmpeg/ffprobe, 15 roles, ogg/bgm counts)
+2. [in_progress] Run make-delivery-audio.ps1 -Lang zh -Mp3 -Force
+3. [pending] Run make-delivery-audio.ps1 -Lang en -Mp3 -Force
+4. [pending] Run make-delivery-audio.ps1 -Lang es -Mp3 -Force
+5. [pending] Rebuild 3 delivery zips with Compress-Archive -Force
+6. [pending] Verify per-language: summary line, 15 role dirs, 10 ogg each, 3 bgm each, 195 CSV rows
+7. [pending] MD5 consistency check: 6 roles x 3 langs vs source ogg dirs
+8. [pending] Verify 3 zips: path, bytes/MB, entry count via ZipFile.OpenRead]
+
+assistant: All PowerShell-side checks passed. Now let me independently verify the zip entry-name encoding with Python (arbiter for how standard tools read Chinese names).
+
+assistant: The Python arbiter confirms UTF-8 flag correctness. Let me do a final completeness cross-check: sum of uncompressed zip entry sizes vs on-disk byte totals.
+
+assistant: All checks pass with exact byte-level matches. Let me confirm the source material was untouched and clean up temp files.
+
+assistant: Sources verified untouched. Let me spot-check a delivered README and clean up temp files.
+
+assistant: 三语交付件已全部刷新并核对完毕，无失败、无异常。
+
+## 1. 脚本结尾汇总（原文，三语言 rc=0 / SCRIPT_OK）
+
+运行时间 2026-09-28 00:26:43 → 00:28:20，每语言约 32 秒。
+
+```
+zh: 输出目录: C:\AITOY\交付素材_方案一_中文音频
+    角色 15 个 / 片段 195 段 / 总时长 2,021.9 秒 / 共 5.4 MB / mp3 195 个
+    清单: C:\AITOY\交付素材_方案一_中文音频\音频清单.csv
+
+en: 输出目录: C:\AITOY\交付素材_方案一_英文音频
+    角色 15 个 / 片段 195 段 / 总时长 1,978.5 秒 / 共 5.4 MB / mp3 195 个
+
+es: 输出目录: C:\AITOY\交付素材_方案一_西语音频
+    角色 15 个 / 片段 195 段 / 总时长 1,916.9 秒 / 共 5.2 MB / mp3 195 个
+```
+
+`mp3 195 个` = 150 段台词 mp3 + 45 首 bgm mp3（15 角色 × 3），与下面的实测一致。
+
+## 2. 结构核对（三语言全部通过，ANOMALIES: none）
+
+| 项 | zh | en | es | 期望 |
+|---|---|---|---|---|
+| 角色目录数 | 15 | 15 | 15 | 15 |
+| 每角色 ogg（顶层） | 10 | 10 | 10 | 10 |
+| 每角色 `bgm\*.ogg` | 3 | 3 | 3 | 3 |
+| 每角色 `mp3\*.mp3` / `bgm\mp3\*.mp3` | 10 / 3 | 10 / 3 | 10 / 3 | 10 / 3 |
+| 每角色 `bgm\来源与许可.txt` | 有 | 有 | 有 | 有 |
+| `音频清单.csv` 数据行 | **195** | **195** | **195** | 195 |
+| 合计 ogg / bgm / mp3 / bgm mp3 | 150/45/150/45 | 150/45/150/45 | 150/45/150/45 | 150/45/150/45 |
+
+`README.md` 与 `音频清单.csv` 均存在；抽查中文 README 的「合计」自述为 `195 段，总时长 2,021.9 秒，共 5.4 MB`，与脚本 stdout 一致。
+
+## 3. 一致性核对（MD5，交付目录 vs `doll-voice\<角色id>\<语言>\ogg\`）
+
+6 个角色 × 3 语言 × 10 段 = **180 条逐一对比，180 条全部一致，0 条不一致**；另外加做 bgm 对比 54 条，同样 54/54 一致。
+
+| 角色 | 类别 | zh 10/10 | en 10/10 | es 10/10 |
+|---|---|---|---|---|
+| santa（圣诞老人） | 老 | 一致 | 一致 | 一致 |
+| duck（圣诞鸭子） | 老 | 一致 | 一致 | 一致 |
+| pumpkin_pillow（万圣幽灵） | 老 | 一致 | 一致 | 一致 |
+| elf（圣诞精灵） | 新 | 一致 | 一致 | 一致 |
+| skeleton（骷髅怪） | 新 | 一致 | 一致 | 一致 |
+| hat（圣诞帽子） | 新 | 一致 | 一致 | 一致 |
+
+结论：**全部一致，0 条不一致**（逐文件名 MD5 比对，180 条）。
+
+注意：`万圣幽灵` 的角色 id 是 `pumpkin_pillow`（`pumpkin_monster` 是「南瓜怪」），核对按中文名对应的 `pumpkin_pillow` 执行。
+
+## 4. 三个 zip
+
+用 `[System.IO.Compression.ZipFile]::OpenRead` 点数，并用 Python `zipfile` 与 Info-ZIP `unzip` 交叉复核：
+
+| zip 路径 | 字节数 | MB | 条目数 | badzip |
+|---|---|---|---|---|
+| `C:\AITOY\交付素材_方案一_中文音频.zip` | 17,722,429 | 16.90 | **407** | None |
+| `C:\AITOY\交付素材_方案一_英文音频.zip` | 17,431,589 | 16.62 | **407** | None |
+| `C:\AITOY\交付素材_方案一_西语音频.zip` | 16,853,441 | 16.07 | **407** | None |
+
+- 条目构成（每包相同）：ogg 195 / mp3 195 / txt 15 / csv 1 / md 1 = 407，即 15 角色 × 27 文件 + `README.md` + `音频清单.csv`。
+- 打包前后体积守恒：解压总字节 17,999,837 / 17,679,783 / 17,093,018，与三个目录磁盘实测字节数**完全相同**（条目数也相同 407），`unzip -l` 也独立报 zh 为 `407 files`。
+- 打包保持了原有结构（内容在根层，`README.md` + 15 个角色目录 + `音频清单.csv`，顶层 17 项），与刷新前的旧 zip（同为 407 条目）一致。
+- 编码：406 个非 ASCII 条目**全部带 UTF-8(EFS) 标志**，Python 解出的名称是正确的 Unicode（如 `\u5723\u8bde\u8001\u4eba`＝圣诞老人），跨平台解压无乱码。提示：`unzip -l` 在控制台看到的乱码是 Info-ZIP 按控制台代码页重编码的显示问题，zip 数据本身正确。
+- 新旧对比：zh 17,695,165→17,722,429；en 17,420,478→17,431,589；es 16,859,214→16,853,441。
+
+## 5. 说明
+
+- 交付目录内文件夹名随语言不同（脚本设计如此）：zh 用 `圣诞老人`，en 用 `Santa Claus（圣诞老人）`，es 用 `Papá Noel（圣诞老人）`。
+- 未改动脚本与素材；`doll-voice` 为只读，核对前后源 ogg 数量与最新 mtime 完全一致（如 `duck\zh` 10 个、latest 2026/9/28 0:22:48，均早于本次运行）。
+- 未烧录、未占用 COM5、未动 docker，未跑 regen / build-all-packs / sweep。
+- 核对用临时脚本与结果文件写在 `%TEMP%`，已删除；交付目录与三个 zip 之外无残留。

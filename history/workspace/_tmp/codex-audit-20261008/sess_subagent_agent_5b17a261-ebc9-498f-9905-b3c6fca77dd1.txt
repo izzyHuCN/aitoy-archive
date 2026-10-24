@@ -1,0 +1,375 @@
+user: 只读侦察（不要修改/新建任何文件）。目标：为 5 个新角色"选音色"（交用户审查前）准备素材：可用音色清单、占用情况、以及既有试听包的做法。
+
+在 `C:\AITOY` 找（重点 `doll-voice\`、`音色试听*`、`筛选工程_交接\`、`*.csv/md`）。请回答（路径 + 逐字数据）：
+
+1. **可用音色清单**：仓库里有没有"火山可用音色"的清单文件（例如 74 个音色的 name/id/性别/适合风格）？路径 + 完整列出（若很长，至少列出全部 name/id + 风格标签）。
+2. **占用情况**：45 个角色（voices.json）各用了哪个 `volc_voice` + `speech_rate` + `pitch`？做成表：`slug | zh.name | 三语的 volc_voice | speech_rate | pitch`（三语可能不同，请分开）。并指出**哪些音色已被使用、哪些音色还没被用过**。
+3. **试听包做法**：`音色试听*` 目录（如 `音色试听10_新角色9槽_20260928\`、`音色试听4_火山\`）里有什么（mp3 命名、候选对照.csv 的列）；对应的生成脚本（`doll-voice\make-voice-audition-volc.ps1` 或同类）用法逐字贴出来（参数、输入输出）；试听文本通常用什么句子（每槽几条、什么内容）。
+4. **音色复用与相似度**：既有"同角色不同 SKU 复用音色"的证据（例如 santa 系 4 个 slug 共用 `zh_male_yizhipiannan_uranus_bigtts`？）——列出所有"共用同一音色"的角色组；以及"变调区分"的做法（pitch=半音，哪个脚本算）。
+5. **画风/题材匹配参考**：现有 45 个角色里，**万圣题材**（pumpkin_monster / pumpkin_pillow / skeleton / skeleton_r24）用的是什么音色（含 en/es）、**熊系**（bear、bear_r08）、**鸭子/鸡/兔子**等小动物系用的是什么音色 —— 我要给"黑毛骷髅 / 西装骷髅 / 皇家卫兵熊 / 腊肠犬厨师 / 魔法扫把"选同风格但不同款的候选。
+6. 顺带：`doll-voice\(packs|_packs-summary.csv)`、`135套验收清单.md` 里"角色→中文名→货号"的对照（若与选品表口径不同，指出差异）。
+
+输出中文、分组清晰、数据**逐字**（音色 id 不要改写），找不到写"未找到"。
+
+assistant: 我先做整体结构侦察。
+
+assistant: 找到了"可用音色.csv"。现在读取核心文件。
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 侦察仓库结构，定位音色相关文件
+2. [in_progress] 汇总火山可用音色清单（74 音色，name/id/性别/风格）
+3. [completed] 导出 voices.json 45 角色音色占用表 + 未用音色
+4. [in_progress] 试听包做法：目录产物 + 生成脚本用法 + 试听文本
+5. [in_progress] 音色复用组与变调(半音)计算脚本
+6. [completed] 画风/题材匹配：万圣/熊/鸭子鸡兔子音色
+7. [pending] packs / _packs-summary.csv / 135套验收清单 角色对照]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 侦察仓库结构，定位音色相关文件
+2. [in_progress] 汇总火山可用音色清单（74 音色，name/id/性别/风格）
+3. [completed] 导出 voices.json 45 角色音色占用表 + 未用音色
+4. [in_progress] 试听包做法：目录产物 + 生成脚本用法 + 试听文本
+5. [in_progress] 音色复用组与变调(半音)计算脚本
+6. [completed] 画风/题材匹配：万圣/熊/鸭子鸡兔子音色
+7. [pending] packs / _packs-summary.csv / 135套验收清单 角色对照]
+
+assistant: 侦察完成（只读，未改动任何文件）。以下为逐字数据与路径。
+
+---
+
+# 一、可用音色清单（火山已授权池）
+
+## 1.1 清单文件（3 份）
+
+| 文件 | 内容 |
+|---|---|
+| `C:\AITOY\火山探测_20260926\可用音色.csv` | 130 行（表头+129 数据）。列：`音色ID,系列,resource_id,测试语种,结果,音频字节数,时长s,首字ms,总耗时ms,判定,试听文件,备注`。判定分布：**可用 74 / 不可用 52 / 出声（待听）3** |
+| `C:\AITOY\火山探测_20260926\README.md` | **人工结论页**（唯一带"特征/可考虑角色"清单的地方）："**可用音色** **74 个**：中文 **39** / 英文 **27** / 西语 **8**" |
+| `C:\AITOY\火山探测_20260927\可用音色.csv` | 70 行（表头+69，多一列 `类别`）。判定：**可用 3（native，西语扩池）/ 出声（待听）66（cross，中英音色念西语）/ 不可用 1（mx_male_felipe）**。自动摘要：`C:\AITOY\火山探测_20260927\README-自动生成.md` |
+
+**没有单独的"名字/性别/适合风格"表** —— 特征文字只存在于上面 README 的两张表；性别从 ID 前缀 `_male_`/`_female_` 直读。探测工具 = `C:\AITOY\doll-voice\probe-volc-voices.ps1` + `C:\AITOY\doll-voice\volc_tts.py`（复现命令见该 README §四）。
+
+## 1.2 西语 11 个（8 + 3 扩池），逐字
+
+原 8 个（0926 README 逐字特征）：
+```
+mx_male_marcelo_uranus_bigtts      墨西哥西语男声，温文尔雅的年轻人
+mx_male_bv165narrator_uranus_bigtts 成熟男声，沉稳平实（旁白感）
+es_male_guillem_uranus_bigtts      欧洲西语男声，随和放松、亲和
+es_male_dani_uranus_bigtts         欧洲西语男声，热情健谈的叔叔
+mx_female_leslie_uranus_bigtts     墨西哥西语女声，温柔自然
+mx_female_bv065_uranus_bigtts      冷静干练的年轻女声
+es_female_bv084_uranus_bigtts      欧洲西语女声，理性清晰
+es_female_ht_mx_f6_uranus_bigtts   Marisol，活泼热情的拉美西语女声
+```
+2026-09-27 扩池 3 个（`mx_female_bv166dialogue_uranus_bigtts` / `mx_female_bv166narrator_uranus_bigtts` / `mx_female_bv166emotion_uranus_bigtts` —— 墨西哥西语女声，双向流式可用）。**已排除**：`mx_male_felipe_uranus_bigtts`（服务端报 `[TTS invalid speaker] ... does not support the tts/bidirection API`）。
+
+## 1.3 英文 27 个（0926 README 逐字）
+
+```
+en_male_father-christmas_uranus_bigtts   圣诞老人！长者、深沉洪亮
+en_male_gollum_uranus_bigtts             咕噜式怪声
+en_male_cowboy-bob_uranus_bigtts         成熟男声，沙哑松弛
+en_male_joker_uranus_bigtts              温暖磁性的中年男声
+en_male_godfather_uranus_bigtts          成熟男声，情感真挚
+en_male_evil-guy-oxley_uranus_bigtts     权威、威严
+en_male_ronald_uranus_bigtts             英式绅士
+en_male_diyuwenrounan_uranus_bigtts      儒雅温和
+en_male_valentino_uranus_bigtts          温和年轻
+en_male_marcus_uranus_bigtts             醇厚深沉
+en_male_david_uranus_bigtts              低沉厚重
+en_male_simba_p1_uranus_bigtts           成熟内敛
+en_male_michael_uranus_bigtts            慵懒磁性
+en_male_josh_uranus_bigtts               明亮年轻
+en_male_knightley_uranus_bigtts          深沉端庄
+en_male_adam-imitation_uranus_bigtts     随和自然的年轻男声
+en_male_yangguangjieshuonan_uranus_bigtts 幽默解说男
+en_male_motivational-coach_uranus_bigtts 活力大学生
+en_male_fernando-martinez_uranus_bigtts  开朗男声
+en_female_jane_uranus_bigtts             活力年轻女孩
+en_female_joanne_uranus_bigtts           清脆活泼
+en_female_allison_uranus_bigtts          开朗热情
+en_female_rachel_p1_uranus_bigtts        表现力强
+en_female_wenrouzhishijieshuonv_uranus_bigtts 温柔大姐姐
+en_female_dacey_uranus_bigtts            通用英文
+en_female_stokie_uranus_bigtts           通用英文
+en_male_tim_uranus_bigtts                通用英文
+```
+注（逐字）："英文没有童声。童声只能从中/西语的'卡通感'音色里找，或继续用变调后期"。
+
+## 1.4 中文 39 个
+
+**uranus 31**：`zh_female_cancan / zh_female_gufengshaoyu / zh_female_jitangnv / zh_female_linjianvhai / zh_female_liuchangnv / zh_female_meilinvyou / zh_female_mizai / zh_female_peiqi / zh_female_popo / zh_female_qingxinnvsheng / zh_female_sajiaoxuemei / zh_female_shuangkuaisisi / zh_female_sophie / zh_female_tianmeitaozi / zh_female_tianmeixiaoyuan / zh_female_vv / zh_female_xiaohe / zh_male_baqiqingshu / zh_male_dayi / zh_male_liufei / zh_male_m191 / zh_male_naiqimengwa / zh_male_ruyayichen / zh_male_shaonianzixin / zh_male_sunwukong / zh_male_tangseng / zh_male_taocheng / zh_male_wennuanahu / zh_male_xuanyijieshuo / zh_male_yangguangqingnian / zh_male_zhubajie`（均带后缀 `_uranus_bigtts`）
+**saturn 8 个（角色扮演向）**：`zh_female_xueayi_saturn_bigtts`（儿童绘本）/ `saturn_zh_female_keainvsheng_tob`（可爱女生）/ `saturn_zh_female_tiaopigongzhu_tob`（调皮公主）/ `saturn_zh_male_shuanglangshaonian_tob`（爽朗少年）/ `saturn_zh_male_tiancaitongzhuo_tob`（天才同桌）/ `saturn_zh_female_cancan_tob`（灿灿）/ `zh_male_dayi_saturn_bigtts` / `zh_female_mizai_saturn_bigtts`
+中文名对照（README 逐字 + 试听脚本 `Desc`）：vv（vivi）/ 小何（清爽）/ 灿灿（脆亮）/ 少年之心 / 奶气萌娃（真童声·男）/ 猴哥（最卡通夸张的男声）/ 猪八戒（憨厚低沉）/ 唐僧（慢条斯理）/ 佩奇（卡通女声）/ 泼泼（活泼）/ 米仔（轻飘）/ 鸡汤女（元气快语速）/ 邻家女孩（亲切）/ 爽快思思（干脆）/ 阳光青年 / 大一（成熟浑厚）/ 温暖阿虎（醇厚中年男声）/ 儒雅逸辰（斯文）/ 刘飞（低沉略哑）/ 塔城=小天2.0（温和圆润憨）/ 玄一解说（低沉、空）/ 古风少御（清冷飘忽）/ 清新女声（干净温暖）/ 萨克斯雪梅 / 甜妹小圆（更软）/ 甜妹桃子（甜脆）/ 流长女（气声柔）/ 魅力女友 / 猫咪 等；另 `zh_male_baqiqingshu`=霸气情书（厚）、`zh_male_m191`=云舟2.0（试听脚本 Desc）。
+
+## 1.5 ⚠️ 池外但可能可用 / 已进现役的例子
+
+- **`zh_female_yingtaowanzi_uranus_bigtts`（樱桃丸子：卡通女童）= `duck` 的中文现役音色，但它不在探测 CSV 的 74 个里**（0926/0927 两张 CSV 均无此 ID）。它只在 `doll-voice\make-voice-audition-volc.ps1:226` 的第 5 轮候选表里出现过 → 说明"74 个"不是完整授权池的最终边界，**另有未登记的实测可用音色**。
+- 同类的还有（出现在试听脚本候选、但不在探测 CSV，来源/授权状态未登记）：`zh_male_lubanqihao_uranus_bigtts`（鲁班七号：卡通游戏腔）、`zh_male_xionger_uranus_bigtts`（熊二：卡通憨怪）、`zh_male_qingcang_uranus_bigtts`（擎苍：苍劲）、`zh_male_silang_uranus_bigtts`（四郎）、`zh_male_zhuangzhou_uranus_bigtts`（庄周）、`zh_male_cixingjieshuonan_uranus_bigtts`（磁性解说男声：低沉）、`ja_female_bv523_uranus_bigtts`（日文小女孩念英文）。
+
+---
+
+# 二、占用情况（`C:\AITOY\doll-voice\voices.json`，45 角色 / 135 槽 / 42 个不同音色）
+
+格式：`voice | rate | pitch`（三条腿分列）。`zh.name` 为该槽中文定稿名。
+
+| slug | zh.name | zh volc_voice │ rate │ pitch | en volc_voice │ rate │ pitch | es volc_voice │ rate │ pitch |
+|---|---|---|---|---|---|---|
+| santa | 圣诞老人 | zh_male_yizhipiannan_uranus_bigtts │ -6 │ 1.0 | en_male_father-christmas_uranus_bigtts │ -6 │ 1.0 | es_male_dani_uranus_bigtts │ -6 │ 1.0 |
+| child | 圣诞小孩 | zh_male_naiqimengwa_uranus_bigtts │ 0 │ 1.0 | zh_female_peiqi_uranus_bigtts │ 0 │ 1.0 | mx_female_leslie_uranus_bigtts │ 0 │ 1.12 |
+| bear | 圣诞小熊 | zh_male_wennuanahu_uranus_bigtts │ -8 │ 1.0 | en_male_simba_p1_uranus_bigtts │ -6 │ 1.0 | es_male_guillem_uranus_bigtts │ -6 │ 1.0 |
+| reindeer | 圣诞麋鹿 | zh_female_liuchangnv_uranus_bigtts │ 2 │ 1.0 | en_female_rachel_p1_uranus_bigtts │ 6 │ 1.0 | mx_female_leslie_uranus_bigtts │ 6 │ 1.0 |
+| duck | 圣诞鸭子 | zh_female_yingtaowanzi_uranus_bigtts │ 8 │ 1.0 | en_male_gollum_uranus_bigtts │ 12 │ 1.28 | es_female_ht_mx_f6_uranus_bigtts │ 12 │ 1.28 |
+| pumpkin_pillow | 万圣幽灵 | zh_male_xuanyijieshuo_uranus_bigtts │ -24 │ 0.82（fx=aecho=0.8:0.9:200\|400\|650:0.5\|0.35\|0.2） | en_male_gollum_uranus_bigtts │ -20 │ 0.9（同 fx） | mx_female_bv065_uranus_bigtts │ -20 │ 0.9（同 fx） |
+| pumpkin_monster | 南瓜怪 | zh_male_zhubajie_uranus_bigtts │ -7 │ 0.68 | en_male_gollum_uranus_bigtts │ -7 │ 0.68 | mx_male_bv165narrator_uranus_bigtts │ -7 │ 0.68 |
+| elf | 圣诞精灵 | saturn_zh_female_keainvsheng_tob │ 12 │ 1.0 | en_female_allison_uranus_bigtts │ 12 │ 1.05 | mx_female_bv166emotion_uranus_bigtts │ 10 │ 1.05 |
+| hat | 圣诞帽子 | zh_female_jitangnv_uranus_bigtts │ 12 │ 1.0 | en_female_dacey_uranus_bigtts │ 12 │ 1.0 | en_female_allison_uranus_bigtts │ 10 │ 1.0 |
+| snowman | 圣诞雪人 | zh_male_taocheng_uranus_bigtts │ -14 │ 0.95 | en_male_josh_uranus_bigtts │ -14 │ 1.0 | es_male_guillem_uranus_bigtts │ -12 │ 0.96 |
+| rabbit | 圣诞兔子 | zh_female_tianmeixiaoyuan_uranus_bigtts │ 14 │ 1.08 | en_female_allison_uranus_bigtts │ 16 │ 1.0 | es_female_bv084_uranus_bigtts │ 16 │ 1.12 |
+| cookie | 圣诞饼干 | zh_female_tianmeitaozi_uranus_bigtts │ 10 │ 1.0 | en_female_stokie_uranus_bigtts │ 10 │ 1.0 | mx_female_bv166emotion_uranus_bigtts │ 8 │ 1.0 |
+| skeleton | 骷髅怪 | zh_male_baqiqingshu_uranus_bigtts │ -20 │ 0.94 | en_male_david_uranus_bigtts │ -20 │ 1.0 | es_male_dani_uranus_bigtts │ -20 │ 0.78 |
+| tree | 圣诞树 | zh_male_tangseng_uranus_bigtts │ -8 │ 0.88 | en_male_ronald_uranus_bigtts │ -15 │ 1.0 | es_male_guillem_uranus_bigtts │ -14 │ 0.85 |
+| beard | 圣诞胡须 | zh_male_baqiqingshu_uranus_bigtts │ -12 │ 1.0 | en_male_cowboy-bob_uranus_bigtts │ -14 │ 1.0 | es_male_dani_uranus_bigtts │ -14 │ 0.88 |
+| santa_r05 | 圣诞老人·立式摆件 | 同 santa（三语完全一致） | | | | | | | |
+| elf_r06 | 圣诞精灵·悬挂款 | 同 elf | | | | | | | |
+| reindeer_r07 | 圣诞麋鹿·毛绒款 | 同 reindeer | | | | | | | |
+| bear_r08 | 圣诞小熊·泰迪款 | 同 bear | | | | | | | |
+| tree_r09 | 圣诞树·锥形款 | 同 tree | | | | | | | |
+| elf_r12 | 圣诞精灵·长腿款 | 同 elf | | | | | | | |
+| snowman_r15 | 圣诞雪人·发光款 | 同 snowman | | | | | | | |
+| beard_r17 | 圣诞胡须·挂件款 | 同 beard | | | | | | | |
+| beard_r19 | 圣诞胡须·白胡挂饰款 | 同 beard | | | | | | | |
+| beard_r20 | 圣诞胡须·黄光锥款 | 同 beard | | | | | | | |
+| tree_r21 | 圣诞树·带腿款 | 同 tree | | | | | | | |
+| snowman_r22 | 圣诞雪人·挂件款 | 同 snowman | | | | | | | |
+| pumpkin_r23 | 南瓜怪·抱枕款 | 同 pumpkin_monster | | | | | | | |
+| skeleton_r24 | 骷髅怪·抱枕款 | 同 skeleton | | | | | | | |
+| cookie_r25 | 圣诞饼干·姜饼人款 | 同 cookie | | | | | | | |
+| rabbit_r26 | 圣诞兔子·发光款 | 同 rabbit | | | | | | | |
+| santa_r27 | 圣诞老人·雪橇款 | 同 santa | | | | | | | |
+| snowman_r28 | 圣诞雪人·球状发光款 | 同 snowman | | | | | | | |
+| beard_r29 | 圣诞胡须·发光挂饰款 | 同 beard | | | | | | | |
+| hat_r29 | 圣诞帽子·发光挂饰款 | 同 hat | | | | | | | |
+| santa_r30 | 圣诞老人·电动扭动款 | 同 santa | | | | | | | |
+| gnome_r10 | 圣诞小矮人 | zh_male_liufei_uranus_bigtts │ -6 │ 1.0 | en_male_joker_uranus_bigtts │ -6 │ 0.93 | en_male_godfather_uranus_bigtts │ -6 │ 0.92 |
+| mouse_r18 | 圣诞老鼠 | saturn_zh_female_tiaopigongzhu_tob │ 8 │ 1.06 | en_male_adam-imitation_uranus_bigtts │ 8 │ 1.18 | en_female_joanne_uranus_bigtts │ 8 │ 1.12 |
+| kangaroo_r18 | 圣诞袋鼠 | saturn_zh_male_shuanglangshaonian_tob │ 6 │ 1.04 | en_male_valentino_uranus_bigtts │ 6 │ 1.05 | en_male_valentino_uranus_bigtts │ 6 │ 1.05 |
+| elf_elder_r14 | 圣诞精灵·老人版 | zh_male_yizhipiannan_uranus_bigtts │ -6 │ 1.0 | en_male_father-christmas_uranus_bigtts │ -6 │ 1.0 | es_male_dani_uranus_bigtts │ -6 │ 1.0 |
+| gnome_r11 | 圣诞小矮人·姜饼款 | 同 gnome_r10（6 槽整族同音色） | | | | | | | |
+| gnome_r13 | 圣诞小矮人·点纹尖帽款 | 同 gnome_r10 | | | | | | | |
+| gnome_r16 | 圣诞小矮人·挂件款 | 同 gnome_r10 | | | | | | | |
+| gnome_r19 | 圣诞小矮人·毛衣挂饰款 | 同 gnome_r10 | | | | | | | |
+| gnome_r20 | 圣诞小矮人·黄光锥款 | 同 gnome_r10 | | | | | | | |
+
+## 2.1 已用音色（42 个，去重）
+
+zh 16：`zh_male_yizhipiannan / zh_male_naiqimengwa / zh_male_wennuanahu / zh_female_liuchangnv / zh_female_yingtaowanzi / zh_male_xuanyijieshuo / zh_male_zhubajie / saturn_zh_female_keainvsheng_tob / zh_female_jitangnv / zh_male_taocheng / zh_female_tianmeixiaoyuan / zh_female_tianmeitaozi / zh_male_baqiqingshu / zh_male_tangseng / zh_male_liufei / saturn_zh_female_tiaopigongzhu_tob / saturn_zh_male_shuanglangshaonian_tob`（含 saturn 3 个，共 17 个 ID）
+en 15：`en_male_father-christmas / en_female_peiqi(实为 zh_female_peiqi) / en_male_simba_p1 / en_female_rachel_p1 / en_male_gollum / en_female_allison / en_female_dacey / en_male_josh / en_female_stokie / en_male_david / en_male_ronald / en_male_cowboy-bob / en_male_joker / en_male_godfather / en_male_adam-imitation / en_female_joanne / en_male_valentino`
+es 9：`es_male_dani / mx_female_leslie / es_male_guillem / es_female_ht_mx_f6 / mx_female_bv065 / mx_male_bv165narrator / mx_female_bv166emotion / es_female_bv084 / en_female_allison（念西语）`
+
+## 2.2 未用音色（池内，按 ID 前缀归语种）
+
+**zh 23 个（全部未用，中文池最富余）**：
+```
+saturn_zh_female_cancan_tob            zh_female_cancan_uranus_bigtts        zh_female_gufengshaoyu_uranus_bigtts
+saturn_zh_male_tiancaitongzhuo_tob     zh_female_linjianvhai_uranus_bigtts   zh_female_meilinvyou_uranus_bigtts
+zh_female_mizai_saturn_bigtts          zh_female_mizai_uranus_bigtts         zh_female_popo_uranus_bigtts
+zh_female_qingxinnvsheng_uranus_bigtts zh_female_sajiaoxuemei_uranus_bigtts  zh_female_shuangkuaisisi_uranus_bigtts
+zh_female_sophie_uranus_bigtts         zh_female_vv_uranus_bigtts            zh_female_xiaohe_uranus_bigtts
+zh_female_xueayi_saturn_bigtts         zh_male_dayi_saturn_bigtts            zh_male_dayi_uranus_bigtts
+zh_male_m191_uranus_bigtts             zh_male_ruyayichen_uranus_bigtts      zh_male_shaonianzixin_uranus_bigtts
+zh_male_sunwukong_uranus_bigtts        zh_male_yangguangqingnian_uranus_bigtts
+```
+**en 11 个**：`en_female_jane / en_female_wenrouzhishijieshuonv / en_male_diyuwenrounan / en_male_evil-guy-oxley / en_male_fernando-martinez / en_male_knightley / en_male_marcus / en_male_michael / en_male_motivational-coach / en_male_tim / en_male_yangguangjieshuonan`（均 `_uranus_bigtts`）
+**es 3 个**：`mx_female_bv166dialogue_uranus_bigtts`、`mx_female_bv166narrator_uranus_bigtts`、`mx_male_marcelo_uranus_bigtts`
+（另有上文 §1.5 池外未登记的 7 个 zh/ja ID，若实测可用也是候选。）
+
+---
+
+# 三、试听包做法
+
+## 3.1 现有试听目录现状
+
+| 目录 | 现状 |
+|---|---|
+| `C:\AITOY\音色试听10_新角色9槽_20260928\` | **在，完整**：9 个连播 mp3（`gnome-zh/en/es` `mouse-zh/en/es` `kangaroo-zh/en/es`）+ `候选\`（54 个单份 mp3，命名 `<槽位>-<两位序号>-<音色ID>.mp3`）+ `候选对照.csv` + `清单.csv` + `_撞音色核对.txt` + `README.md` |
+| `C:\AITOY\音色试听4_火山\` | **目录在、内容为空（0 个文件）** |
+| `音色试听5_火山\` `音色试听6_火山\` `音色试听8_新角色\` | **不存在**（交接文档与 `新角色设计稿_20260927.md` 引用过；8 是 elf 槽的旧包） |
+
+## 3.2 产物结构（以试听10 为准，逐字列名）
+
+- 连播：`<角色>-<语言>.mp3`，= 该槽 6 个候选**依次连播**，候选之间 **0.7 秒静音**（`$GAP = 0.7`）。
+- 候选对照.csv 列（第 6 轮，12 列）：`槽位,角色,语言,候选,音色ID,语速,变调,时长(秒),说明,试听台词,候选文件,连播文件`
+- 清单.csv 列（12 列）：`槽位,角色,语言,候选,候选音色,特征,语速,变调,时长秒,试听台词,候选文件,连播文件`
+- `_撞音色核对.txt`（逐字开头）："撞音色核对：本轮 54 个候选 vs voices.json 里的**全部**条目（45 个条目 / 135 槽 / 34 个不同音色）… 结论：54 个候选里，撞上已有音色的有 0 个。"（**注意：'34 个不同音色'是当轮快照；gnome/mouse/kangaroo 定稿后现在是 42 个**）
+- 试听10 的 54 候选全表（槽位,序号,音色ID）逐字见 `_撞音色核对.txt`，例如 `gnome-zh,1,zh_male_liufei_uranus_bigtts` … `kangaroo-es,6,en_male_adam-imitation_uranus_bigtts`。
+
+## 3.3 生成脚本用法（`C:\AITOY\doll-voice\make-voice-audition-volc.ps1`，逐字）
+
+脚本头注释（第 12~26 行）：
+```
+#  用法：
+#     powershell -NoProfile -File C:\AITOY\doll-voice\make-voice-audition-volc.ps1
+#     ... -Out C:\AITOY\音色试听4_火山 -Force
+#     ... -Only santa-zh,bear-en        只重做某几个槽位
+#     ... -NoPost                       不做变调/回声，只听音色原声
+#
+#  第 6 轮（2026-09-28）：给 3 个**全新角色**（gnome 侏儒 / mouse 老鼠 / kangaroo 袋鼠）出试听。
+#     powershell -NoProfile -File C:\AITOY\doll-voice\make-voice-audition-volc.ps1 `
+#         -Round 6 -Out C:\AITOY\音色试听10_新角色9槽_20260928 -KeepCandidates -Force
+#  -KeepCandidates 会把每个候选**单独**留一份到 <Out>\候选\
+```
+参数（第 28~35 行逐字）：
+```powershell
+param(
+    [ValidateSet(4, 5, 6)][int]$Round = 4,
+    [string]$Out = "",
+    [string[]]$Only = @(),
+    [switch]$NoPost,
+    [switch]$KeepCandidates,
+    [switch]$Force
+)
+```
+输入/输出要点：
+- **输入**：候选表内嵌脚本（`$CAND`/`$CAND5`/`$CAND6`，第 6 轮 9 槽 × 6 候选）；台词 = 第 6 轮取 `$META6` 的 `Text`，第 4/5 轮取 `doll-voice\<角色>\<语言>\lines.json` 的 `boot`；后期配方取自 `voices.json` 的 `pitch` + `xiaozhi-server\patches\voice_fx.json` 的 `fx`；Key 只从 `$env:AITOY_VOLC_KEY` 或本机 MySQL `TTS_HuoshanApiKey` 读（不落盘不回显）。
+- **合成腿**：`python volc_tts.py --speaker <id> --text-file <txt> --out <mp3> --format mp3 --sample-rate 24000 --speech-rate <rate> --min-speech <sec>`；失败重试 3 次、退避 2/5/10 s（防瞬时限流）。
+- **后期链（与量产/云端同序）**：`fx（如回声） -> rubberband=pitch=<P>:formant=shifted -> loudnorm=I=-18:TP=-1.5:LRA=11 -> apad=pad_dur=0.5`。
+- **输出目录**：默认 `C:\AITOY\音色试听4_火山`（Round=5 时 `音色试听5_火山`）；产物 = 每槽连播 mp3 + 候选对照.csv；Round 6 另出 清单.csv 与 `_撞音色核对.txt`（撞上现役音色 → 直接 throw 判失败）。
+- `-Out` 已存在会 throw；`-Force` 会**先整个删掉目标目录**。
+- 规模口径（`ESP-Spot玩偶_交接文档_20260926.md` 逐字）："**第 6 项音色试听默认跑三轮**：第 4 轮 21 槽 + 第 5 轮 30 槽 + 第 6 轮 9 槽 = **60 槽**（约 294 条候选，产物 `音色试听4_火山\` / `音色试听5_火山\` / `音色试听6_火山\`）"；第 4 轮产物按 `_archive\老文档\…白天版` 记载为"21 个 mp3 + `候选对照.csv` + `README.md`"，`音色与BGM定稿_20260926.md` 记"21 槽位 / 76 候选"。
+
+## 3.4 试听文本用法（每槽几条、什么内容）
+
+- **音色轮（Round 4/5）**：每槽 1 条文本 = 该套自己的**开场白 boot** 一句（"听到的就是娃娃开门第一句话"）。
+- **Round 6（新角色）**：每槽 1 条文本 = **一句开机行 + 一句代表性长句**（两句连读）。9 条逐字：
+  - gnome-zh「哎哟，我是住在角落里的小地精。别看我胡子盖住了眼睛，家里哪儿藏了糖，我可都门儿清！」
+  - gnome-en「Ho there, little one. I am the gnome who looks after this house. My beard covers my eyes, but I can still smell the gingerbread!」
+  - gnome-es「Hola, pequeño. Soy el gnomo que cuida esta casa. ¡La barba me tapa los ojos, pero huelo las galletas!」
+  - mouse-zh「吱吱！我是小老鼠。帽子里藏的那点饼干渣，是我特意留给你的！」
+  - mouse-en「Squeak squeak! I am the little mouse. I hid some cookie crumbs in my hat, just for you!」
+  - mouse-es「¡Chui chui! Soy el ratoncito. ¡Te guardé unas migas de galleta en el gorro!」
+  - kangaroo-zh「嘿！我是袋鼠，蹦得比雪橇还高！要不要钻进我的口袋里，一起去送礼物？」
+  - kangaroo-en「G'day! I am the kangaroo, and I bounce higher than the sleigh! Hop in my pouch and off we go!」
+  - kangaroo-es「¡Hola! Soy el canguro, ¡salto más alto que el trineo! ¡Súbete a mi bolsa y vamos!」
+- **另一路（整套台词连播，非选音色用）**：`C:\AITOY\tools\make-slot-audition.ps1`（`-Root/-Out/-Only/-Gap=0.4/-Force`），每槽把 16 句按固件顺序连播成一条 mp3 + 清单.csv → 产物 `音频试听_45套_16条_20260928\`、`筛选工程_交接\试听\`（90 mp3 + 筛选清单.csv 2160 行）。
+
+---
+
+# 四、音色复用与"变调区分"
+
+## 4.1 共用同一音色的角色组（全 27 组，按槽数降序）
+
+| 音色 | 槽数 | 共用者 |
+|---|---|---|
+| `es_male_dani_uranus_bigtts` | 12 | santa / skeleton / beard / santa_r05 / beard_r17 / beard_r19 / beard_r20 / skeleton_r24 / santa_r27 / beard_r29 / santa_r30 / elf_elder_r14（es，全靠 pitch 分：1.0 / 0.78 / 0.88） |
+| `es_male_guillem_uranus_bigtts` | 9 | bear / snowman / tree / bear_r08 / tree_r09 / snowman_r15 / tree_r21 / snowman_r22 / snowman_r28（es；1.0 / 0.96 / 0.85） |
+| `en_female_allison_uranus_bigtts` | 7 | elf、rabbit、elf_r06、elf_r12、rabbit_r26（en）+ hat、hat_r29（es 念西语） |
+| `zh_male_baqiqingshu_uranus_bigtts` | 7 | skeleton / beard / beard_r17 / beard_r19 / beard_r20 / skeleton_r24 / beard_r29（zh；0.94 与 1.0） |
+| `zh_male_liufei_uranus_bigtts` | 6 | gnome_r10/r11/r13/r16/r19/r20（zh，整族同音色） |
+| `en_male_joker_uranus_bigtts` | 6 | gnome 一族（en，pitch 0.93） |
+| `en_male_godfather_uranus_bigtts` | 6 | gnome 一族（es 念西语，pitch 0.92） |
+| `zh_male_yizhipiannan_uranus_bigtts` | 5 | **santa / santa_r05 / santa_r27 / santa_r30 / elf_elder_r14**（zh；≤4 个 santa 系 SKU 共用，elf_elder_r14 属用户指定复用） |
+| `en_male_father-christmas_uranus_bigtts` | 5 | santa / santa_r05 / santa_r27 / santa_r30 / elf_elder_r14（en） |
+| `mx_female_bv166emotion_uranus_bigtts` | 5 | elf / cookie / elf_r06 / elf_r12 / cookie_r25（es） |
+| `en_male_cowboy-bob_uranus_bigtts` | 5 | beard / beard_r17 / beard_r19 / beard_r20 / beard_r29（en） |
+| `en_male_gollum_uranus_bigtts` | 4 | duck（1.28）/ pumpkin_pillow（0.9+回声）/ pumpkin_monster（0.68）/ pumpkin_r23（0.68） |
+| `zh_male_taocheng_uranus_bigtts` | 4 | snowman ×4（zh，0.95） |
+| `en_male_josh_uranus_bigtts` | 4 | snowman ×4（en，1.0） |
+| `mx_female_leslie_uranus_bigtts` | 3 | child（1.12）/ reindeer（1.0）/ reindeer_r07（1.0） |
+| `saturn_zh_female_keainvsheng_tob` | 3 | elf / elf_r06 / elf_r12（zh，1.0） |
+| `zh_male_tangseng_uranus_bigtts` | 3 | tree ×3（zh，0.88） |
+| `en_male_ronald_uranus_bigtts` | 3 | tree ×3（en，1.0） |
+| 两个槽组（bear_r08、reindeer/r07、pumpkin_monster/r23、hat/r29、rabbit/r26、cookie/r25、skeleton/r24、tree_r21…） | 各 2 | 同基线 SKU，逐字段复制 |
+| `en_male_valentino_uranus_bigtts` | 2 | kangaroo_r18 的 **en 与 es 同一把嗓子**（1.05） |
+
+只用一次的音色 10 个：`en_female_joanne`(mouse_r18/es)、`en_male_adam-imitation`(mouse_r18/en)、`es_female_ht_mx_f6`(duck/es)、`mx_female_bv065`(pumpkin_pillow/es)、`saturn_zh_female_tiaopigongzhu_tob`(mouse_r18/zh)、`saturn_zh_male_shuanglangshaonian_tob`(kangaroo_r18/zh)、`zh_female_peiqi`(child/en)、`zh_female_yingtaowanzi`(duck/zh)、`zh_male_naiqimengwa`(child/zh)、`zh_male_xuanyijieshuo`(pumpkin_pillow/zh)。
+
+## 4.2 "变调区分"做法与算半音的脚本
+
+- `pitch` = **本地 rubberband 系数**（1.0=不变调）；本地滤镜串 `rubberband=pitch=<P>:formant=shifted`（`make-voice-audition-volc.ps1:671`、`make-pack-tts.ps1`）。
+- **半音换算脚本 = `C:\AITOY\xiaozhi-server\patches\aitoy_tts_fx.py`**，函数逐字：
+  ```python
+  # 本地 rubberband 系数 → 半音（= 12*log2(factor)）。火山原生 pitch 用的就是这个单位。
+  def factor_to_semitones(factor: float) -> float:
+      if factor <= 0:
+          return 0.0
+      return 12.0 * math.log2(factor)
+  ```
+  文件注释逐字："火山原生 pitch 的**单位就是半音**（2026-09-27 实测确认：合成系数 = 2^(pitch/12)，服务端钳位 ±12 半音；pitch=±12 之后不再变化。旧的'百分比'标度是错的，差 8.33 倍）"。（`voice_fx.json` 的 `_comment` 里"tts_pitch 百分比"是**过时说法**，别照抄。）
+- 全 135 槽用到的 pitch 值 → 半音（本机算）：
+
+| pitch | 半音 | 槽数 | 谁在用（例） |
+|---|---|---|---|
+| 0.68 | -6.677 | 6 | 南瓜怪/南瓜抱枕（三语） |
+| 0.78 | -4.301 | 2 | skeleton* /es |
+| 0.82 | -3.436 | 1 | 幽灵/zh |
+| 0.85 | -2.814 | 3 | tree 系/es |
+| 0.88 | -2.213 | 8 | beard 系/es（-14%）、tree/zh |
+| 0.9 | -1.824 | 2 | 幽灵/en、/es |
+| 0.92 | -1.444 | 6 | gnome 一族/es |
+| 0.93 | -1.256 | 6 | gnome 一族/en |
+| 0.94 | -1.071 | 2 | skeleton 系/zh |
+| 0.95 | -0.888 | 4 | snowman 系/zh |
+| 0.96 | -0.707 | 4 | snowman 系/es |
+| 1.0 | 0 | 72 | 大多数 |
+| 1.04 / 1.05 / 1.06 / 1.08 / 1.12 / 1.18 / 1.28 | +0.679 / +0.845 / +1.009 / +1.332 / +1.962 / +2.865 / +4.274 | 1/8/1/2/4/1/2 | 袋鼠/zh、袋鼠·精灵/en、鼠/zh、兔子/zh、鼠/es 等、鼠/en、鸭子/en·es |
+
+- **同音色靠变调/语速拉开的已验收实例**（`音色与BGM定稿_20260926.md` 逐字："撞音色的两处**用户已确认接受**：鬼魂-en 与南瓜怪-en 同为 gollum（靠变调/回声区分）；小孩-es 与麋鹿-es 同为 Leslie（小孩用 1.12 升调）"）。同音色的**配方键规则**：`make-voice-fx.py` 按 `(volc_voice, speech_rate)` 建键、云端"首个命中即用"，所以**同键必须 pitch/fx 一致**，克隆 SKU 时"edge 的 rate 挪到空闲键"避免二义（`voices.json` `_todo` 逐字）。
+
+---
+
+# 五、画风/题材匹配参考（既有 45 角色）
+
+## 5.1 万圣题材（4 个万圣槽 = pumpkin_monster / pumpkin_pillow / skeleton / skeleton_r24）
+
+| 角色 | zh | en | es |
+|---|---|---|---|
+| `pumpkin_monster`（南瓜怪）/ `pumpkin_r23`（同） | `zh_male_zhubajie_uranus_bigtts` -7 / 0.68 | `en_male_gollum_uranus_bigtts` -7 / 0.68 | `mx_male_bv165narrator_uranus_bigtts` -7 / 0.68 |
+| `pumpkin_pillow`（万圣幽灵） | `zh_male_xuanyijieshuo_uranus_bigtts` -24 / 0.82 + aecho | `en_male_gollum_uranus_bigtts` -20 / 0.9 + aecho | `mx_female_bv065_uranus_bigtts` -20 / 0.9 + aecho |
+| `skeleton`（骷髅怪）/ `skeleton_r24`（同） | `zh_male_baqiqingshu_uranus_bigtts` -20 / 0.94 | `en_male_david_uranus_bigtts` -20 / 1.0 | `es_male_dani_uranus_bigtts` -20 / 0.78 |
+
+**"黑毛骷髅 / 西装骷髅"可选同风格未用款**（避开上表已占）：
+- zh：`zh_male_tangseng_uranus_bigtts`（唐僧，慢条斯理 — 但 0.88 已被 tree 用，音色本身仍可用、只是会与 tree 撞嗓子）、`zh_male_dayi_uranus_bigtts`（大一：成熟浑厚，空闲）、`zh_male_m191_uranus_bigtts`（云舟2.0：稳）、`zh_male_sunwukong_uranus_bigtts`（猴哥：怪腔，空闲）、`zh_male_shaonianzixin_uranus_bigtts`；池外可试 `zh_male_qingcang`（苍劲）、`zh_male_cixingjieshuonan`（低沉解说）。
+- en：`en_male_knightley_uranus_bigtts`（深沉端庄，试听脚本原话"★推荐：Knightley + 降调 0.78（深沉端庄，做空洞感）"）、`en_male_evil-guy-oxley_uranus_bigtts`（威严反派、反差萌）、`en_male_marcus_uranus_bigtts`（醇厚深沉）、`en_male_tim_uranus_bigtts`、`en_male_michael_uranus_bigtts`（慵懒磁性）。
+- es：**空闲原生男声只剩 `mx_male_marcelo_uranus_bigtts`**（试听10 README 逐字："空闲的原生西语男声只有 Marcelo"）；其余只能"英文音色念西语"（上轮候选过的独一份嗓子：`en_male_knightley` +0.75 / `en_male_david` +0.78 / `en_male_evil-guy-oxley` +0.75）。女声空闲：`mx_female_bv166dialogue` / `bv166narrator`。
+
+## 5.2 熊系（bear、bear_r08 —— 同款同音色）
+`zh_male_wennuanahu_uranus_bigtts`（温暖阿虎，-8/1.0）· `en_male_simba_p1_uranus_bigtts`（Simba，-6/1.0）· `es_male_guillem_uranus_bigtts`（Guillem，-6/1.0）。
+**"皇家卫兵熊"同风格未用款**：zh `zh_male_dayi_uranus_bigtts`（大一：成熟浑厚，空闲）或 `zh_male_zhubajie`（憨厚低沉，已被南瓜怪占）；en `en_male_marcus`（醇厚深沉）/ `en_male_david`（低沉厚重，已被骷髅-en 占）/ `en_male_cowboy-bob`（沙哑松弛，已被胡须-en 占）；es `mx_male_marcelo`（温文尔雅年轻人）/ `mx_male_bv165narrator`（沉稳平实，已被南瓜怪-es 占）。
+
+## 5.3 小动物系
+- **鸭子 duck**（无"鸡"角色 —— 全仓库 45 角色里**没有鸡**；"鸡"未找到）：`zh_female_yingtaowanzi_uranus_bigtts`（樱桃丸子：卡通女童，8/1.0）· `en_male_gollum_uranus_bigtts`（怪声，12/**1.28**）· `es_female_ht_mx_f6_uranus_bigtts`（Marisol，12/**1.28**）。
+- **兔子 rabbit / rabbit_r26**：`zh_female_tianmeixiaoyuan_uranus_bigtts`（甜妹小圆，14/**1.08**）· `en_female_allison_uranus_bigtts`（16/1.0）· `es_female_bv084_uranus_bigtts`（16/**1.12**）。
+- **小孩 child**（童声路线样板）：`zh_male_naiqimengwa`（真童声）/ `zh_female_peiqi`（中文童声念英文）/ `mx_female_leslie` +1.12。
+- **"腊肠犬厨师"同风格未用款**：zh `zh_female_popo_uranus_bigtts`（泼泼：活泼）、`zh_female_shuangkuaisisi`（爽快思思：干脆）、`saturn_zh_female_tiaopigongzhu_tob`（已被鼠占）、`zh_male_sunwukong`（猴哥：最卡通夸张男声，空闲）、池外 `zh_male_xionger`（熊二：卡通憨怪）、`zh_male_lubanqihao`（鲁班七号：卡通游戏腔）；en `en_male_fernando-martinez`（开朗、对话感强）/ `en_male_motivational-coach`（活力大学生）/ `en_male_yangguangjieshuonan`（幽默解说男）/ `en_female_jane`、`en_female_wenrouzhishijieshuonv`；es `mx_female_bv166dialogue`（活泼俏皮·对话感）/ `bv166narrator`（清晰）。
+- **"魔法扫把"无既有同题材角色**（45 里没有扫把/器物系；最接近的是 `tree`（长杆植物：唐僧 0.88 / ronald 1.0 / guillem 0.85）和 `elf`（魔法/仙气：可爱女生 1.0 / Allison 1.05 / bv166emotion 1.05））→ 建议按 `elf` 的"仙/俏"或 `tree` 的"老/慢"两条路线出候选；zh 空闲亮点：`zh_female_vv`、`zh_female_gufengshaoyu`（清冷飘忽）、`zh_female_mizai_saturn`（轻飘）、`zh_female_sophie`。
+
+---
+
+# 六、packs / _packs-summary.csv / 135套验收清单（角色→中文名→货号）
+
+- `C:\AITOY\doll-voice\packs\` = **135 个** `<slug>-<lang>-assets.bin`（2.94~3.17 MB/包；每包 19 个 ogg = 16 语音 + 3 BGM）。
+- `C:\AITOY\doll-voice\_packs-summary.csv` = **136 行（表头+135）**，列逐字：`"槽位","字节","MB","状态","备注"`；135 行全部 `状态=OK`、`备注=bgm=3`；合计 409.5 MB（README 逐字）。
+- `C:\AITOY\135套验收清单.md` = 由 `doll-voice\make-checklist.ps1` 生成；"总表"列逐字：`| # | 角色 | 语言 | 唤醒词（说这个） | 期望显示名 | 资源包 | 结果 |`（135 行 + 每套一节 16 段台词 + 3 句云对话）。**角色列 = voices.json 的 zh/en/es `name`（含 `·造型后缀`），该文件里没有"货号"列**（全文 grep "货号" = 0 命中）。
+- **货号只存在于 `C:\AITOY\选品-人设对照表_30套_20260928.csv`**（30 行 = 仅 SKU；列逐字：`序号,人设 slug,对应行号,品类,代表选品,货号,规格尺寸,造型判定（看图）,基线/音色来源,复用 or 新建,需新建内容,备注`）。逐字号值举例：`santa_r05=EE3-11-16`（备注"图为 6 只合影，对应 EE3-11-16 六个货号"）、`gnome_r10=CY202212`、`gnome_r11=CY202323`、`elf_r12=CY202413`、`gnome_r13=CY202315`、`snowman_r15=P3-18`、`gnome_r16=CY202121`、`beard_r17=yiyi202602`、`mouse_r18/kangaroo_r18=CY202429`、`beard_r19/gnome_r19=CY202320`、`beard_r20/gnome_r20=CY202321`、`tree_r21=CY202532`、`cookie_r25=yiyi202605`、`santa_r27=Y2-42/GG3-36/37`、`snowman_r28=E2-5/6`、`beard_r29/hat_r29=圣诞老人挂饰`、`santa_r30=V1-32/33`、`elf_r06=Z1-25/26`、`elf_elder_r14=E2-1/2`、`reindeer_r07=圣诞麋鹿`、`tree_r09=圣诞树`、`pumpkin_r23=南瓜抱枕`、`skeleton_r24=骷髅怪`、`rabbit_r26=D1-1/2（港恋）`、`bear_r08=爱心泰迪熊`。
+- **三份口径的差异（逐字证据）**：
+  1. 选品表**无"中文名"列**，且只覆盖 30 个 SKU（**基础 15 角色在该表无独立行**）→ `硬件选型_音频清单_20260928.csv:2450` 逐字："备注列的款式/尺寸/造型/货号等逐字取自 `C:\AITOY\选品-人设对照表_30套_20260928.csv`（该表 30 行 + 表头，无「中文名」列，故角色中文名统一取自 `doll-voice\voices.json` 的 zh 定稿人设名；基础 15 角色在该表无独立行，备注改标其基线身份与表中复用它的 SKU）"。
+  2. 选品表"货号"列**并非都是真货号**：`reindeer_r07=圣诞麋鹿`、`tree_r09=圣诞树`、`pumpkin_r23=南瓜抱枕`、`skeleton_r24=骷髅怪`、`beard_r29/hat_r29=圣诞老人挂饰` 是描述；`santa_r30` 备注逐字"⚠️ 图为营销图；货号疑为双色/双码"；`bear_r08` 备注"⚠️ 图为电商轮播截图，且与'爱心'字样对不上"。
+  3. `135套验收清单.md` 的"角色"= 中文名（`voices.json` 口径，45 个，`·后缀` 来自 §4.1 "SKU 中文名 = 基线名 + 造型后缀"）；与选品表口径**不冲突但粒度不同**（45 vs 30，且选品表认"货号"、清单认"资源包名 + 唤醒词"）。
+
+---
+
+## 附：本次侦察中值得注意的 3 条风险
+
+1. **"74 个可用音色"不是最终池**：`duck-zh` 现役的 `zh_female_yingtaowanzi_uranus_bigtts`（樱桃丸子）不在任何探测 CSV 里（只在第 5 轮候选表出现），说明还有未登记的可用音色（另有 `lubanqihao/xionger/qingcang/silang/zhuangzhou/cixingjieshuonan/bv523` 等 7 个同源未登记 ID）。
+2. **试听包不齐**：`音色试听4_火山\` 现在是空目录；`音色试听5/6/8_火山` 不存在（交接文档仍引用它们，菜单第 6 项会重跑生成）。做新角色试听时建议照 `音色试听10` 的 `-Round 6 -KeepCandidates` 模式重开一轮（脚本的 `$CAND` 表需要手工加新槽）。
+3. **`_撞音色核对.txt` 的"34 个音色"是旧快照**：gnome/mouse/kangaroo 定稿后现役去重音色是 **42 个**，新角色的撞音色自检脚本会按当前 voices.json 重新统计（因此新角色可选池比当时的"40 个空闲"更小：现为 zh 23 / en 11 / es 3 空闲）。

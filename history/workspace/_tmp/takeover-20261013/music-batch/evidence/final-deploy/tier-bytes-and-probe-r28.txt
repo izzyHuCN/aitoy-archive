@@ -1,0 +1,136 @@
+TIER-BYTES-AND-PROBE-R28 —— 两种档位的 compose 字节实证 + 容器内「生效档位」只读探针
+
+日期：2026-10-16 02:40–02:57 CST ｜ 轮次：Round 28/60 ｜ 性质：**面外证据**（不入 SHA256SUMS-B9B7.txt、不入交付面）
+对象：交付包里的 `_host_final_deploy.sh` 里 `compose_ensure()` 的字节行为；试用「上限档位」（180/240/300 s）时的期望值；以及容器内实际生效的上限值。
+对生产：**只读**（一次 `docker exec` 读容器内路由件 + 两次 `date`）；宿主写入仅 `/tmp/r28-maxsec.sh`、`/tmp/r28-maxsec-neg.sh`（运行后即删，已复核 `No such file or directory`）。
+
+## §0 结论（九条）
+
+1. **两种档位的 compose 期望字节（对归档件逐字节复算，四例 rc=0）**
+   - 默认档（不改 compose，= 现生产）apply 前 `12,792 B / 00102cfcd5d207c0…` → apply 后 **`13,270 B / 703485def1f8b9f9…`**（`COMPOSE_EDIT mode=insert total_lines=211`）
+   - 已插档位行 apply 前 **`12,856 B / 0d9a405df8568015…`** → apply 后 **`13,334 B / 94153ebfff3f282e…`**（`total_lines=212`）
+   - 两次「对已处理文件再跑」字节不变（幂等）
+2. **档位行逐字 64 B（含换行）**：`      - AITOY_MUSIC_MAX_SECONDS=${AITOY_MUSIC_MAX_SECONDS:-300}`；插入点＝线上文件最后一条 `AITOY_MUSIC_*` 行（`AITOY_MUSIC_DIR=…`，0 基索引 70）之后、`AITOY_JAMENDO_CLIENT_ID=…` 之前（apply 后成为第 77 行）。12,792 + 64 = 12,856 ✓。
+3. **`COMPOSE_EDIT mode=insert` 不是「文件被改」的证据**：程序里 `changed = True` 无条件置真 ⇒ 无论内容是否变化都会重写整个文件并打 `mode=insert`；**只有字节数/`total_lines` 算数**。锚点缺失打 `ANCHOR_MISSING …` 并 `sys.exit(3)`（文件不动）⇒ 部署脚本走 `auto_rollback`。
+4. **回滚不会吃掉档位选择**：`do_apply()` 里 `backup_all`（`:365`）在 `compose_ensure`（`:366`）**之前** ⇒ compose 备份是「改前」那份；`rollback` 会把它原样还原（默认档还原成 `12,792/00102cfc…`，带档位行还原回 `12,856/0d9a405d…`）。
+5. **容器内「生效档位」探针（新增，只读）**：从容器内 `/opt/xiaozhi-esp32-server/patches/aitoy_music_route.py` 抠出三个常量行 + `max_seconds()` 函数体，`exec` 后打印 `MAX_SECONDS_CONSTS` / `MAX_SECONDS_ENV` / `MAX_SECONDS_EFFECTIVE`。它读出的是**部署件自身的常量与容器环境变量**，是「档位到底有没有生效」的唯一直接证据。
+6. **宿主实测（上窗前，2026-10-16 02:54:42 与 02:55:59 CST）**：`DEFAULT_MAX_SECONDS = 30 | HARD_MAX_SECONDS = 30`、`MAX_SECONDS_ENV None`、`MAX_SECONDS_EFFECTIVE 30.0` ⇒ 当前生产是把上限写死 30 s 的旧路由件（与第 26 轮 `tier-env-plumbing-r26.txt` 的结论一致）；`go` 之后应变成 `300 | 600` + `300.0`（未降档）/`180.0`/`240.0`（已降档）。
+7. **探针语义边界（本机 7 例，对冻结候选 `a4d907e3…`）**：unset/空串 ⇒ `300.0`；`180/240/300/600` ⇒ 原值（`180.0/240.0/300.0/600.0`）；`900` ⇒ **`600`**（被 `HARD_MAX_SECONDS` 夹取）；`' 240 '` ⇒ `240.0`（首尾空白被 strip）；`abc` ⇒ **`300`**（`float()` 抛错走 `except` 回默认）。
+8. **失败是响的（阴性对照）**：把探针指向不存在的路径 ⇒ stderr `FileNotFoundError` + 包装脚本 `R28_PROBE_RC=1`（不打印任何 `MAX_SECONDS_*` 行）⇒ 记「探针本身没跑成」，**不能当成通过**。
+9. **执行单已按本轮结果更新**（5 处；见 §4），`LISTEN-RUNSHEET-B9B7.md` 现 **23370 B / `405c314b8bf572f8dc0f0c74e750745e6e2771c67b8f7f1eca02ea4c82976303`**（仍在交付面之外，不入清单）。
+
+## §1 方法与审计件
+
+- 归档参照（`music-batch/evidence/final-deploy/r21/`）：`compose-live-00102cfc.yml` 12,792 B、`compose-after-ensure-703485de.yml` 13,270 B、`compose-tier-variant-94153ebf.yml` 13,334 B、`ensure-extracted.py` 1,916 B（`fefec7fd…`，= `_host_final_deploy.sh:104-154` 的 heredoc 程序逐字）。
+- 调用 argv 与 `compose_ensure()` 完全一致（四个参数：send 挂载串、rate 挂载串、route 挂载串、`# [17]`）。常量在交付脚本 `:67-:70`。
+- 本机复算：Python `C:\Users\26922\AppData\Local\Programs\Python\Python312\python.exe`；`PYTHONUTF8=1`；tier-pre 由 `compose-live` 在锚行后插入档位行构造。
+- 宿主探针脚本（本机 `C:\AITOY\_tmp\gate\r28\`）：`r28-maxsec.sh` 696 B / `b7e2da95d3794add9084f7938d2e8cb23d33432adc0a5a95c68a35fd9f5d33a4`、`r28-maxsec-neg.sh` 695 B / `4b04b1ba2851a7adca9b0eb48162244cdf6bdef6f69ee190c1ec74729b6e7a8a`（阴性对照，仅把路径换成不存在的文件）。两者运行后已从宿主删除。
+- 传输/执行：pwsh 里 `scp.exe` → `ssh.exe 'bash /tmp/…'`（`-i C:\Users\26922\.ssh\aitoy-expo-key.pem`，`BatchMode=yes`）。
+
+## §2 逐字输出
+
+### §2.1 本机四例（对归档件复算，逐字节相等）
+```
+== 归档参照 ==
+  compose-live          12792 B / 00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58
+  compose-after-ensure  13270 B / 703485def1f8b9f93611c932b6d9f7d04ee7732a716cac28eb2baef1bef0917a
+  compose-tier-variant  13334 B / 94153ebfff3f282ed024077433e50ba18f71d3d5c209b1cba398853548010b38
+
+== 档位插入点 ==
+  插入点索引(0基)=70  前一行="      - AITOY_MUSIC_LEDGER=${AITOY_MUSIC_LEDGER:-/opt/xiaozhi-esp32-server/data/aitoy_music_ledger.jsonl}"  锚行="      - AITOY_MUSIC_DIR=${AITOY_MUSIC_DIR:-/opt/xiaozhi-esp32-server/data/aitoy_music}"  后一行="      - AITOY_JAMENDO_CLIENT_ID=${AITOY_JAMENDO_CLIENT_ID:-}"
+  档位行="      - AITOY_MUSIC_MAX_SECONDS=${AITOY_MUSIC_MAX_SECONDS:-300}"  长度=64 B（含换行）
+  tier-pre.yml  12856 B / 0d9a405df8568015943c041f50b9c5cf746cbf8a686c4cabf9c251c4daee4bc2   (= 12,792 + 64 = 12856)
+
+== 四例（ensure-extracted.py 逐字） ==
+  [A] live -> ensure   rc=0 | COMPOSE_EDIT mode=insert total_lines=211 | 13270 B / 703485def1f8b9f93611c932b6d9f7d04ee7732a716cac28eb2baef1bef0917a  == 归档 compose-after-ensure ✓
+  [B] tier-pre -> ensure rc=0 | COMPOSE_EDIT mode=insert total_lines=212 | 13334 B / 94153ebfff3f282ed024077433e50ba18f71d3d5c209b1cba398853548010b38  == 归档 compose-tier-variant ✓
+  [C] ens 再跑          rc=0 | COMPOSE_EDIT mode=insert total_lines=211 | 字节不变 ✓
+  [D] var 再跑          rc=0 | COMPOSE_EDIT mode=insert total_lines=212 | 字节不变 ✓
+```
+
+### §2.2 探针边界（本机对冻结候选；`MAX_SECONDS_CONSTS` 每次都是 `ENV_MAX_SECONDS = "AITOY_MUSIC_MAX_SECONDS" | DEFAULT_MAX_SECONDS = 300 | HARD_MAX_SECONDS = 600  # 需求硬上限：任何配置都不能超过 600 秒`，此处略）
+```
+argv(本机注入 AITOY_MUSIC_MAX_SECONDS)   MAX_SECONDS_ENV      MAX_SECONDS_EFFECTIVE
+UNSET                                 None
+                300.0
+''                                    ''
+                  300.0
+180                                   '180'
+               180.0
+240                                   '240'
+               240.0
+300                                   '300'
+               300.0
+600                                   '600'
+               600.0
+900                                   '900'
+               600
+' 240 '                               ' 240 '
+             240.0
+abc                                   'abc'
+               300
+```
+注：本机用 `sys.argv[1]` 注入环境变量（只为验证语义）；宿主版不带这一步，env 来自容器自身。
+
+### §2.3 宿主只读实测（第一次，02:54:42 CST；脚本末行 rc 标记当时写法有瑕疵，见 §5.1）
+```
+SCP_RC=0
+2026-10-16T02:54:42+08:00
+MAX_SECONDS_CONSTS ENV_MAX_SECONDS = "AITOY_MUSIC_MAX_SECONDS" | DEFAULT_MAX_SECONDS = 30 | HARD_MAX_SECONDS = 30  # 需求硬上限：任何配置都不能超过 30 秒
+MAX_SECONDS_ENV None
+MAX_SECONDS_EFFECTIVE 30.0
+
+R28_PROBE_RC=0
+SSH_RC=0
+ls: cannot access '/tmp/r28-maxsec.sh': No such file or directory
+CLEAN_RC=0
+```
+
+### §2.4 宿主只读实测（第二次 02:55:59 CST，修正 rc 标记 + 阴性对照）
+```
+SCP_RC=0
+--- POSITIVE (容器内真实路由件) ---
+2026-10-16T02:55:59+08:00
+MAX_SECONDS_CONSTS ENV_MAX_SECONDS = "AITOY_MUSIC_MAX_SECONDS" | DEFAULT_MAX_SECONDS = 30 | HARD_MAX_SECONDS = 30  # 需求硬上限：任何配置都不能超过 30 秒
+MAX_SECONDS_ENV None
+MAX_SECONDS_EFFECTIVE 30.0
+
+R28_PROBE_RC=0
+POS_SSH_RC=True
+--- NEGATIVE (不存在的路径) ---
+
+R28_PROBE_RC=1
+NEG_SSH_RC=True
+--- CLEANUP ---
+ls: cannot access '/tmp/r28-maxsec*.sh': No such file or directory
+CLEAN_RC=0
+[stderr] Traceback (most recent call last):
+  File "<stdin>", line 3, in <module>
+FileNotFoundError: [Errno 2] No such file or directory: '/opt/xiaozhi-esp32-server/patches/NO_SUCH_FILE_r28.py'
+```
+
+## §3 档位如何落地（窗口内的读法）
+
+- `apply` 顺序（`_host_final_deploy.sh:362-387`）：`preflight` → `backup_all` `:365` → `compose_ensure` `:366` → `config -q` → 装三件 → `force_up`（`UP_DONE force-recreate --no-deps service=xiaozhi-esp32-server` `:380`）→ `sleep $BOOT_WAIT` → `gate` → `FINAL_DEPLOY_OK`。
+- 容器里 `AITOY_MUSIC_MAX_SECONDS` 只有在 **compose/env + `--force-recreate`** 之后才会变（只改 `.env` 不重建 ⇒ 容器里仍是旧值）。
+- 窗口内读法：T−10 跑 §2.4 那段探针 ⇒ 期望 `30 | 30` + `30.0`；`go` 之后立刻再跑一次 ⇒ 期望 `300 | 600` + `300.0`（或降档后的 `180.0`/`240.0`）。
+
+## §4 对执行单的影响（本轮改了 5 处）
+
+1. `## §0` 标题：四件事 → **五件事**；命令块新增第 5 条（容器内档位探针，含期望值注释）。
+2. `§0` 档位条目（第 26 轮那条）：补上「用第 5 条直接看生效值」+ 上窗前/后的逐字期望（`30 | 30`+`30.0` → `300 | 600`+`300.0`/`180.0`/`240.0`）。
+3. `§1` 的「apply 会改 compose」blockquote：改成**两档字节表**（12,792/`00102cfc…` → 13,270/`703485de…`；12,856/`0d9a405d…` → 13,334/`94153ebf…`，附 `total_lines=211/212`），并写明 `mode=insert` 不证明改动、`ANCHOR_MISSING` 退 3、档位行 64 B 与插入位置、备份是改前那份。
+4. `§2` 新增「档位自证」段：把 §0 第 5 条再跑一次，给逐字期望与两种失败读法（仍 `30.0` ⇒ 路由件/重建问题；`IndexError`/`Traceback` ⇒ 容器里那份不是候选版，别当通过）。
+5. `§12` 边界：补记第 28 轮的两项（两档字节表 + 容器内档位探针），并把 `tier-bytes-and-probe-r28.txt` 加进面外证据清单。
+
+（改完后执行单 **23370 B / `405c314b8bf572f8dc0f0c74e750745e6e2771c67b8f7f1eca02ea4c82976303`**，203 行、纯 LF；它**不在** `SHA256SUMS-B9B7.txt` 里，故改写不影响交付面。）
+6. `CAP-POLICY-B4.md` 新增 **§6.3 R28 实测**（两档字节表 + `mode=insert` 不证明改动的提醒 + 备份在改动前 + 探针命令与期望值 + 边界），并指向本文件。该文件是策略件、**不在** `SHA256SUMS-B9B7.txt` 里 ⇒ 改写不影响交付面；改后 **19537 B / `fa30d4f2c27a3eb8e8c94e0b2c774cfc8b03dcdb8dd2fe20e2fbb9829eb915a0`**（169 行、纯 LF）。
+7. 两处旧记录的衔接：R26 记的函数文本 sha（239 B / `4f4876d4d9f407a21c191b6977ec190c5300495174ff2ac7c4f32ce9e06ac18e`）**含行尾换行**；本轮抠出的同段文本去尾换行为 238 B / `a4231ca96285ff3f425ad792968fbaa3a3eb83adda997e3507fe2d747ce93cd5`（同一段文本，差一个 `\n`，已复算对得上）。
+
+## §5 边界
+
+1. 第一次宿主跑（§2.3）的包装脚本把 `echo` 写在了 `$?` 之前 ⇒ `R28_PROBE_RC=0` 只反映 `echo` 的退出码，**不是探针的**；第二次（§2.4）已改成 `rc=$?` 紧跟在 heredoc 之后，并用阴性对照证明 rc 标记会变 1。执行单里的写法是**直接粘 heredoc、没有 rc 标记**——失败信号是可见的 `Traceback`/`IndexError`（§4 第 4 条已写明判读）。
+2. 探针只**读**容器内文件与 env，不写任何东西；两次运行之间生产状态未变（`status=running health=healthy` 未受影响，本轮未改任何容器/宿主配置件）。
+3. `900` 的夹取结果是 **int `600`**、异常路径是 **int `300`**（`max()` 返回参数对象本身），`180/240/300/600`/空串走 `float()` 路径是 `float`（`180.0` 等）；打印形态不同**不代表语义不同**。
+4. 本机 `exec(…, globals())` 与容器一致地让 `os`/`re` 可见；若写成 `exec(code, g)`（`g` 为新字典）会让函数体里的 `os.environ` 抛 `NameError`、被 `except` 吞掉并**永远**回默认值（本轮踩过：早期版本对 `180/240/600` 都打印 300）。
+5. 本轮不改交付面：`SHA256SUMS-B9B7.txt` 仍 9,031 B / `9c080f6f…`，37 行条目逐行相符；执行单不在清单内（`LISTEN-RUNSHEET` 在清单中出现 0 次），故改写安全。

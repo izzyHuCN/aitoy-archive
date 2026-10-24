@@ -1,0 +1,307 @@
+# --------------------------------------------------------------------------
+# B6：播放中口令体系（暂停 / 继续 / 停止 / 换一首）—— 词表按语言隔离：zh / en / es
+# --------------------------------------------------------------------------
+# 设计：music-batch/DESIGN-VOICE-COMMANDS.md（§4 云端设计、§8 三语）。B6 口径修订见
+# music-batch/CHANGES-B6.md。四条纪律：
+#   ① 命中即执行：本层在 parse_request **之前**判定，命中后只把 req["kind"] 指定成四个
+#      动作之一，仍走 route_music_command 里同一条分派路径（同一套回合快照、同一套台账、
+#      同一批 _handle_pause / _handle_resume / _handle_stop / _handle_next），不新开分支。
+#   ② 不劫持：非普通话口令必须落在音乐上下文内（_resume_context_active）才接管；中文口令
+#      未命中上下文时**原样回落**今天的 parse_request 路径（行为不变）。否定式与转述式
+#      （不要停 / 别停 / 不要暂停 / 不要换 / 他说…）一律不接管，并把本回合清成「不是口令」。
+#   ③ 语言范围（B6 修订 + 2026-10-15 晚用户口径订正）：zh 与 en 各自那张表**严格隔离**
+#      （中文只认中文、英文只认英文）；**西语模式按用户明确要求同时接受西语与英语**
+#      （用户原话「西语也是接受英语的指令的」）—— es 先按西语表判（西语词形归一），不中再
+#      按 en 表判，否定词/引用词两套都查（宁可不接管）。西语词形是**独立校准**的一层：
+#      支持英语口令 ≠ 西语自然表达已全面校准，西语正例仍逐条真跑（见
+#      tests/test_b6_commands.py §F/§I 与 CHANGES-B6.md 的口径说明）。
+#   ④ 裸停 = 暂停、显式停 = 彻底停止（B6 修订）：日常口语的「停一下」（en 裸 stop、es 裸
+#      para/pausa、zh「停一下/暂停」）**保留续播点**；只有把宾语/动作点出来的显式说法
+#      （stop playing / stop the music / para la musica / 停止播放）才**丢弃**续播点。
+#      中文表本来就是这个口径（暂停族 vs 停止族），B6 把英文表与西语表按同一口径改齐。
+# 老表 STOP_PATTERNS / PAUSE_PATTERNS / NEXT_PATTERNS / RESUME_PATTERNS 一个字都不改
+# （旧测试与排障仍在引用），本层是它们的**超集**：zh 表在构造时就把它们拼进来。
+
+# 否定式：出现即「这不是口令」，而且必须连 parse_request 一起拦住（见②）。
+COMMAND_NEGATION_ZH = (
+    "不要停止", "不要停", "别停", "不要暂停", "别暂停", "不要换", "别换", "别换歌",
+    # 与 NEGATED_REQUEST_WORDS 同源的口语式否定（「我不想停」「先别停」）——
+    # 一句里出现这些就交回角色 LLM，绝不当成一次暂停/停止/换曲。
+    "不想停", "不想暂停", "不用停", "不用暂停", "先别停", "先别暂停",
+)
+# 引用 / 转述 / 讨论：句子里在**说这个词**，不是在喊口令。MUSIC_TALK_MARKERS 是既有的
+# 音乐讨论标记（知道 / 叫什么 / 名字 / 歌词 / 谁唱 / 是谁 / 介绍 / 什么意思 / 好不好听）。
+COMMAND_QUOTE_WORDS = tuple(MUSIC_TALK_MARKERS) + (
+    "这个词", "这句", "我在说", "你说的", "怎么说", "英文", "单词", "翻译",
+)
+# zh 表：整句 / 结尾命中（次序 = 今天 parse_request 的判句次序：暂停 > 停止 > 换曲 > 续播）。
+COMMAND_ZH = (
+    ("pause", tuple(PAUSE_PATTERNS) + ("停一停", "暂停一会", "暂停一会儿", "先停一停")),
+    ("stop", tuple(STOP_PATTERNS) + ("不要再放了", "别再放了", "不要唱了", "停下音乐")),
+    ("next", tuple(NEXT_PATTERNS) + ("下一曲",)),
+    ("resume", tuple(RESUME_PATTERNS)),
+)
+# zh 硬口令：只认**整句**。裸「继续 / 接着」在闲聊里太常见（「我们继续」），按结尾命中会
+# 把普通对话吃成续播；「停下」同理。
+COMMAND_ZH_EXACT = (
+    ("resume", ("继续", "继续吧", "接着", "接着吧")),
+    ("pause", ("停下",)),
+)
+# 「不要继续放 / 别继续放了」是**让音乐停下来**（不是「继续」，也不是维持现状）。老路径今天把
+# 这类句子当续播（_is_resume_request 子串命中「继续放」），B5 专门纠正：本表先于 COMMAND_ZH
+# 的结尾匹配判定，命中即当 stop，直接走 _handle_stop。
+COMMAND_ZH_STOP_NEGATED = (
+    "不要继续放", "别继续放", "不用继续放", "先别继续放", "不想继续放", "不继续放",
+    "不要接着放", "别接着放", "不用接着放", "不要继续播", "别继续播", "不要接着播",
+)
+# 说的**不是音乐**：句子里出现这些对象词、又没有音乐名词（音乐/歌/曲子…）时就不是口令。
+# RESUME_BLOCK_WORDS 是既有的同义表（老判句自己已挡住其中大部分），这里补的是它漏掉的
+# 日常对象词（话题/工作/作业…）——「我们继续刚才的话题」今天会被 _is_resume_request 当续播
+# 抢走，放着音乐时就是误抢。
+COMMAND_OFF_TOPIC_ZH = tuple(RESUME_BLOCK_WORDS) + (
+    "话题", "工作", "作业", "会议", "开会", "上课", "课文", "书", "诗", "相声", "评书",
+)
+# en 表：规范化后的 token 序列必须**整句相等**（不认子串、不认前缀）。
+# B6 修订：裸停族（stop / stop it / stop this / stop that / stop music）从 stop 迁到 pause ——
+# 英语里一句 "stop" 通常就是「先停一下」，与中文「停一下」同义，保留续播点才是用户口径；
+# 只有把宾语/动作点出来的形式（stop playing / stop the music / stop the song / turn it off /
+# shut it off / silence）才算「结束并丢弃续播点」。两族形状不重叠，次序不影响结果。
+COMMAND_EN = (
+    ("pause", (
+        ("pause",), ("pause", "it"), ("pause", "the", "music"), ("pause", "the", "song"),
+        ("pause", "playing"), ("hold", "on"), ("wait",), ("wait", "a", "second"),
+        ("wait", "a", "moment"), ("stop",), ("stop", "it"), ("stop", "this"),
+        ("stop", "that"), ("stop", "music"), ("stop", "for", "a", "moment"),
+        ("stop", "for", "a", "second"), ("stop", "for", "a", "bit"),
+    )),
+    ("stop", (
+        ("stop", "the", "music"), ("stop", "the", "song"), ("stop", "playing"),
+        ("stop", "playing", "the", "music"), ("turn", "it", "off"),
+        ("turn", "off", "the", "music"), ("shut", "it", "off"), ("silence",),
+    )),
+    ("resume", (
+        ("continue",), ("continue", "playing"), ("continue", "the", "music"),
+        ("continue", "the", "song"), ("go", "on"), ("keep", "playing"), ("resume",),
+        ("carry", "on"),
+    )),
+    ("next", (
+        ("next",), ("next", "one"), ("next", "song"), ("next", "track"), ("play", "next"),
+        ("skip",), ("skip", "this"), ("skip", "this", "song"), ("another", "one"),
+        ("change", "the", "song"), ("change", "song"),
+    )),
+)
+# 拉丁语系的礼貌填充词：去掉后不改变语义（"stop the music please" 仍是整句 stop）。
+# 注意 **不要**把冠词 / 量词（a / the）放进这里：en 的两义读数就写在
+# "stop for a moment"（暂停）与裸 "stop"（停止）的词形差别上，去掉 a 会让前者永远命中不到。
+COMMAND_LATIN_FILLERS = ("please", "now", "hey", "ok", "okay", "just")
+# es 表（B6 新写）：先用 COMMAND_ES_VERBS 把词形折成**西语**规范动词，再与 COMMAND_ES 的
+# 形状整句相等匹配。B5 的「折成英文词形 + 复用 en 形状」已删除 —— 西语表只认西语词形，
+# 英文口令在 language=es 下一律不命中（B5 实测反例：stop / go on / next 被接受）。
+# 口径与 en/zh 一致：裸 halt（para / detente / pausa）与等待族（espera…）= 暂停（保留续播点）；
+# 点出宾语的形式（para la musica / apaga la musica / quita la musica）= 结束并丢弃续播点。
+COMMAND_ES_VERBS = {
+    "pausa": "pausa", "pausar": "pausa", "pausate": "pausa", "pausad": "pausa",
+    "espera": "espera", "esperar": "espera", "esperate": "espera", "esperen": "espera",
+    "para": "para", "parar": "para", "parate": "para", "paren": "para",
+    "detente": "para", "deten": "para", "detengan": "para",
+    "apaga": "apaga", "apagar": "apaga", "apagala": "apaga",
+    "quita": "quita", "quitar": "quita", "quitela": "quita",
+    "continua": "continua", "continuar": "continua", "continúa": "continua", "continúe": "continua",
+    "sigue": "sigue", "seguir": "sigue", "siguela": "sigue",
+    "siguiente": "siguiente", "proxima": "siguiente", "proximo": "siguiente",
+    "cambia": "cambia", "cambiar": "cambia", "cambiala": "cambia",
+    "salta": "salta", "saltar": "salta", "otra": "otra",
+}
+COMMAND_ES = (
+    ("pause", (
+        ("pausa",), ("pausa", "musica"), ("pausa", "cancion"), ("pausa", "tema"),
+        ("espera",), ("espera", "momento"), ("espera", "ahi"),
+        ("para",), ("para", "momento"), ("para", "ahi"), ("para", "aqui"),
+    )),
+    ("stop", (
+        ("para", "musica"), ("para", "cancion"), ("para", "tema"), ("para", "esto"),
+        ("apaga", "musica"), ("apaga", "cancion"), ("quita", "musica"), ("quita", "cancion"),
+    )),
+    ("resume", (
+        ("continua",), ("continua", "musica"), ("sigue",), ("sigue", "musica"),
+        ("otra", "vez"), ("desde", "principio"),
+    )),
+    ("next", (
+        ("siguiente",), ("siguiente", "musica"), ("siguiente", "cancion"),
+        ("cambia",), ("cambia", "musica"), ("cambia", "cancion"),
+        ("salta",), ("otra",),
+    )),
+)
+# es 填充词（B6）：与 B5 的差别是**不再把宾语名词（musica / cancion / tema）当填充词** ——
+# 宾语是否说出口正是「裸停 = 暂停 / 显式停 = 停止」的分界，去掉它两族就分不开。
+COMMAND_ES_FILLERS = (
+    "por", "favor", "un", "una", "el", "la", "los", "las", "de", "mi",
+    "poco", "ahora", "ya",
+)
+COMMAND_NEGATION_EN = ("not", "no", "never", "dont")
+COMMAND_QUOTE_WORDS_EN = ("what does", "song name", "called", "lyrics", "mean", "how do you say")
+# es 的否定词 / 引用词单列（B6）：en 的否定词表不再管西语句子，反之亦然。
+COMMAND_NEGATION_ES = ("no", "nunca", "tampoco", "sin")
+COMMAND_QUOTE_WORDS_ES = ("que dice", "que significa", "se llama", "nombre", "letra",
+                          "como se dice")
+# 语言 -> （形状表, 否定词, 引用词, 填充词）。**没有这张表的语言一律不接管**。
+COMMAND_TABLES = {
+    "en": (COMMAND_EN, COMMAND_NEGATION_EN, COMMAND_QUOTE_WORDS_EN, COMMAND_LATIN_FILLERS),
+    "es": (COMMAND_ES, COMMAND_NEGATION_ES, COMMAND_QUOTE_WORDS_ES, COMMAND_ES_FILLERS),
+}
+# 额外接受 en 表的语言（用户口径：**西语模式保留英语控制口令的兼容**）。zh 不在其列。
+COMMAND_EN_COMPAT_LANGS = ("es",)
+
+
+def _command_attempts(language: str) -> Tuple[str, ...]:
+    """本语言要先试哪几张表（顺序即优先级）：本语言优先，其次在兼容时试 en 表。
+
+    语言范围（B6 定稿）：zh 只认 zh、en 只认 en；es = es 表 ∪ en 表（用户明确要求）。
+    """
+    if language not in COMMAND_TABLES:
+        return ()
+    if language in COMMAND_EN_COMPAT_LANGS and language != "en":
+        return (language, "en")
+    return (language,)
+
+
+def _command_probe_zh(text: str) -> str:
+    """中文口令探针：规范化（去空白/首尾标点）+ 剥尾部语气词。"""
+    return _strip_tail_particles(normalize(text, "zh"))
+
+
+def _command_table(language: str):
+    """该语言的（形状表, 否定词, 引用词, 填充词）；没有这张表就返回 None（本层不接管）。"""
+    return COMMAND_TABLES.get(language)
+
+
+def _command_tokens(text: str, language: str) -> Tuple[str, ...]:
+    """拉丁词形 -> token 序列。填充词按语言各自去；es 再做一层**西语**词形归一（不折成英文）。"""
+    table = _command_table(language)
+    if table is None:
+        return ()
+    fillers = table[3]
+    tokens = re.findall(r"[^\W\d_]+", (text or "").lower(), re.UNICODE)
+    out: List[str] = []
+    for token in tokens:
+        if token in fillers:
+            continue
+        if language == "es":
+            out.append(COMMAND_ES_VERBS.get(token, token))
+            continue
+        out.append(token)
+    return tuple(out)
+
+def _match_command_kind(text: str, language: str = "zh") -> Optional[str]:
+    """只判「像不像口令」，**不管上下文**（上下文由 _command_ready 判）。
+
+    B6：按语言隔离 —— 只在**该语言自己**的形状表里匹配（整句 token 相等，子串/前缀一律不算），
+    别的语言的词形一律不算命中；没有对应语言表的语言直接不接管。
+    """
+    if not text:
+        return None
+    if language == "zh":
+        raw = _command_probe_zh(text)
+        if not raw:
+            return None
+        # 先判「不要继续放」这类反向说法：它按结尾会命中 resume，必须先被 stop 接走。
+        if any(phrase in raw for phrase in COMMAND_ZH_STOP_NEGATED):
+            return "stop"
+        for kind, words in COMMAND_ZH:
+            if any(raw == word or raw.endswith(word) for word in words):
+                return kind
+        for kind, words in COMMAND_ZH_EXACT:
+            if raw in words:
+                return kind
+        return None
+    attempts = _command_attempts(language)
+    if not attempts:
+        # 只做中文 / 英文 / 西语（es 另按用户口径兼容 en）。别的语言一律不接：本模块
+        # 今天连 zh 以外都不进 parse_request，口令层不能比主路径更宽（否则日语里一个
+        # 外来词就能把一回合闲聊变成停歌）。
+        return None
+    for attempt in attempts:
+        shapes = _command_table(attempt)[0]
+        tokens = _command_tokens(text, attempt)
+        if not tokens:
+            continue
+        for kind, wanted in shapes:
+            if tokens in wanted:
+                return kind
+    return None
+
+def _command_blocked(text: str, language: str, kind: str) -> bool:
+    """否定 / 转述 / 引用 / 讨论：本层判定「这不是口令」（宁可不接管，也不误抢）。
+
+    B6：否定词与引用词都取自**当前语言**那张表（en 的否定词不再管 es 的句子）。
+    """
+    if language == "zh":
+        raw = _command_probe_zh(text)
+        if any(word in raw for word in COMMAND_NEGATION_ZH):
+            return True
+        if any(word in raw for word in COMMAND_QUOTE_WORDS):
+            return True
+        if QUOTED_SPEECH_RE.search(raw):
+            return True
+        if not _has_music_noun(raw) and any(word in raw for word in COMMAND_OFF_TOPIC_ZH):
+            # 说的对象不是音乐（「继续放那本书」「工作的事先停一下」）：不是口令。
+            return True
+        return False
+    attempts = _command_attempts(language)
+    if not attempts:
+        return True
+    lowered = (text or "").lower()
+    for attempt in attempts:
+        table = _command_table(attempt)
+        # 英语否定式对**每一张被尝试的表**都成立：es 既然接受英语口令，
+        # "do not stop" 在 es 下同样不许当作一次暂停。
+        if "do not" in lowered or "don't" in lowered:
+            return True
+        if any(token in table[1] for token in _command_tokens(text, attempt)):
+            return True
+        if any(word in lowered for word in table[2]):
+            return True
+    return False
+
+def match_music_command(text: str, language: str = "zh") -> Tuple[Optional[str], bool]:
+    """B5 口令判定：返回 (kind, suppressed)。
+
+    kind 非空 = 这是口令，kind ∈ {pause, resume, stop, next}；
+    suppressed = 本层明确判定「**不是**口令」（否定 / 转述 / 引用 / 说的不是音乐）：调用方
+    必须原样交回角色 LLM —— 既不能接管，也不能让它掉进 parse_request / _is_resume_request
+    被旧判句误当口令。suppressed 与 kind 相互独立：kind=None + suppressed=True 表示
+    「本层否决了这次接管」，语义比「没命中」强。
+    """
+    kind = _match_command_kind(text, language)
+    if kind is None:
+        if language == "zh" and _is_resume_request(text) and _command_blocked(text, "zh", "resume"):
+            # 老路径的续播判句是**子串**匹配，比本层的整句/结尾宽得多：「继续放个故事」
+            # 不含命令表的任何词形，却会被 _is_resume_request 当成续播。本层虽没命中
+            # 命令表，但已明确判定「这不是音乐口令」⇒ 必须压掉，否则调用方会掉进
+            # req is None 的旧续播分支（音乐放着时就是误抢）。
+            return None, True
+        return None, False
+    if _command_blocked(text, language, kind):
+        return None, True
+    return kind, False
+
+
+def _command_ready(conn, text: str, kind: str, language: str = "zh") -> bool:
+    """口令能否真的接管这一回合（防劫持的最后一关，全部 fail-closed）。
+
+    * 非中文口令：必须落在音乐上下文内（_resume_context_active）—— 「stop」这种日常词
+      在外面一旦被接管，就是灯控口令验收标准里最忌的「劫持闲聊」。
+    * resume：必须真有在途音乐或有效暂停点（只有 last_music_at 不算：没有可续的东西）。
+    * next：必须有音乐上下文（否则「下一首」会把一次闲聊变成放歌）。
+    * zh 的 pause / stop：一律交下去 —— _handle_pause / _handle_stop 自带「没在放就不
+      消费」守卫，与今天的 parse_request 路径逐字一致，本层不重复判定。
+    """
+    state = _state(conn)
+    if language != "zh" and not _resume_context_active(state):
+        return False
+    if kind == "resume":
+        return bool(state.get("playing")) or _resume_record(state) is not None
+    if kind == "next":
+        return _resume_context_active(state) or _music_busy(state) or bool(state.get("playing"))
+    return True
+

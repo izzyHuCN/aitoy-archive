@@ -1,0 +1,188 @@
+user: Read-only investigation in C:\AITOY (ESP32-S3 AI plush doll, ESP-IDF 5.5, board on COM5). Do NOT modify anything.
+
+CONTEXT: Two consecutive flash attempts failed with esptool/pySerial "Write timeout" (the port COM5 is enumerated but every write times out, and even `esptool --after hard_reset flash_id` fails). After these failed attempts the board appears completely dead (no wake word, no touch, no audio). I must determine (a) whether a failed/partial flash could have damaged the firmware on the device, and (b) the exact recovery procedure.
+
+Please investigate and report precisely (file:line evidence):
+
+1. **What exactly gets flashed and where**: read C:\AITOY\flash-assets.bat, C:\AITOY\build-console.bat, C:\AITOY\flash-idf55.bat, C:\AITOY\build-lang-en.bat, C:\AITOY\run-test.bat, C:\AITOY\run-doll-ai.bat. Report for each: the exact esptool/idf.py invocation, the chip, the port, the baud rate, and the flash offsets involved. Note in particular the assets partition offset used by flash-assets.bat and which partition table it corresponds to.
+
+2. **Partition layout**: find the partition table used by this project (esp-spot/example/xiaozhi_wakeword_up/partitions/v2/16m.csv and any others). Report the full table: names, types, offsets, sizes — especially the app/factory partition(s), any ota_0/ota_1, the assets partition, and nvs/phy_init. State clearly: is there a separate factory partition (so a failed ota_0 write is harmless) or is the app written directly to the only app slot?
+
+3. **Partial-write risk**: based on the offsets above, judge what happens if a write to the app partition is interrupted mid-way (esptool write timeout during `idf.py flash`): would the device still boot? What about an interrupted write to the assets partition at 0x800000 (would the app still boot and just lose the voice pack)? Quote any comments in the scripts/docs about "烧一半"/"失败"，"erase", "brick", "救活", "下载模式".
+
+4. **Recovery procedure**: search the repo (scripts + all *.md docs) for any documented procedure to recover a non-responsive board: keywords 下载模式, download mode, BOOT, IO0, 按住, 长按, 复位, RST, EN, erase_flash, erase-flash, 救, 复活, 变砖, 砖. Quote the exact steps if any exist. Also check whether any script passes --before default_reset / --after hard_reset / --no-stub, and whether the board's auto-reset circuit is known to work (the project notes mention that in deep sleep you must physically knock the board / press KEY / replug the battery to make flashing work — quote that).
+
+5. **What the project knows about this symptom**: grep all docs for 串口 / Write timeout / 写超时 / 占串口 / idf_monitor / 深睡时烧录 and quote the documented causes and remedies.
+
+Output: a structured report answering: (a) could our failed flashes have broken the device? (b) if yes/no, why; (c) the precise, ordered recovery steps to get the board flashable again (including manual download mode), and (d) any command in the repo that would ERASE the device (so we know what to avoid).
+
+assistant: I'll investigate this systematically. Let me start with the project structure and the specified scripts.
+
+assistant: Now let me read the key scripts in parallel.
+
+assistant: Now let me find the partition tables and other relevant scripts.
+
+assistant: Now let me check the supporting scripts and tools.
+
+assistant: Now let me search extensively for recovery procedures and the documented symptoms.
+
+assistant: Found a key file. Let me read the board README and the project docs.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me check the loadtest scripts and the acceptance flow doc for any erase commands and the serial/write-timeout knowledge.
+
+assistant: The build log shows the last successful write. Let me reconstruct the flash sequence and find all logs.
+
+assistant: This is the key evidence. Now let me read the failed flash attempt logs.
+
+assistant: Critical evidence. Let me read the raw esptool output from the failed attempts.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now let me verify the bootloader fallback behavior, the actual flashed partition table, and esptool's erase-before-write semantics.
+
+assistant: Let me verify how the app handles a missing/corrupt assets partition, which determines partial-write harm.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me check the board's power/deep-sleep handling (a power latch could explain a "dead" board) and the console configuration.
+
+assistant: Let me do a final sweep for any documented "timeout" symptoms and check the recent session plans/notes.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me verify one important detail about the `build/` flash args referencing a missing assets file.
+
+assistant: Let me verify whether the wake-word model also lives in the assets image (affects what a partial assets write costs).
+
+assistant: ## Bottom line first
+
+**(a) Could your failed flashes have broken the device? No — and I can show they never wrote a single byte of flash.** The real problem is a USB/COM5-level communication failure that happened *before* esptool ever issued an erase or write. The board is almost certainly not bricked; it is only un-flashable until the port talks again.
+
+**(b) Why:** all four Sep 26 attempts died at `Connecting...` / `Uploading stub...` with pySerial `Write timeout`; esptool only calls `write_flash` *after* the stub is up. The last successful flash (13:58–13:59, same day) wrote **all five regions with `Hash of data verified`** and `Hard resetting via RTS pin... Done`, so the device was left in a coherent state.
+
+**(c)** Ordered recovery procedure in §5, all grounded in the repo's own documented steps.
+
+**(d)** Nothing in the repo erases the device. The only erase command anywhere is `idf.py erase-flash` / `esptool erase_flash`, mentioned once in a doc as a *deliberate* last resort (§6).
+
+---
+
+## 1. What exactly gets flashed and where
+
+The four build dirs all share one config: `partitions/v2/16m.csv`, `CONFIG_PARTITION_TABLE_OFFSET=0x8000`
+(`C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\sdkconfig:596-598`, identical in `sdkconfig.console`, `sdkconfig.console-en`, `sdkconfig.en`).
+
+**Ground truth — the actual command line IDF produced** (from the failed attempt's raw log,
+`C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\build-console-en\log\idf_py_stdout_output_12720`):
+
+```
+esptool.py --chip esp32s3 -p COM5 -b 460800 --before=default_reset --after=hard_reset write_flash \
+  --flash_mode dio --flash_freq 80m --flash_size 16MB \
+  0x0 bootloader/bootloader.bin  0x20000 xiaozhi.bin  0x8000 partition_table/partition-table.bin \
+  0xd000 ota_data_initial.bin  0x800000 generated_assets.bin
+```
+
+Identical offset list in all four `flash_args` / `flasher_args.json` files (`build/`, `build-en/`, `build-console/`, `build-console-en/`), e.g. `build-console/flasher_args.json` →
+`"extra_esptool_args": {"after":"hard_reset","before":"default_reset","stub":true,"chip":"esp32s3"}`.
+
+| Script | Exact invocation | Chip / Port / Baud | Offsets written |
+|---|---|---|---|
+| `flash-assets.bat:76` | `python -m esptool --chip esp32s3 -p !PORTS! write_flash 0x800000 "%PACK%"` | esp32s3 / COM5 default (`:22`) / esptool default (115200) | **0x800000 only** (`OFFSET=0x800000`, `:27`) |
+| `build-console.bat:45,50` | `idf.py -DSDKCONFIG=… -B build-console[-en] build` then `… -p COM5 flash` | esp32s3 / COM5 / 460800 | all five: 0x0, 0x20000, 0x8000, 0xd000, **0x800000** |
+| `flash-idf55.bat:29` | `idf.py -p %PORT% flash` (cwd = project, so `build/`) | esp32s3 / COM5 default / 460800 | all five |
+| `build-lang-en.bat:32,37` | `idf.py -DSDKCONFIG=…sdkconfig.en -B build-en … -p COM5 flash` | esp32s3 / COM5 / 460800 | all five |
+| `run-test.bat:45,55` | `idf.py -p !PORTS! flash` then `… monitor` (generic; also used for `any_wake_deepsleep`, `bmi220_demo`, `simple_touch`, `touch_play_mp3`, `rotate_ctrl`) | project-dependent / auto-detected port / IDF default | project-dependent (e.g. `touch_play_mp3` uses `flash_tone` @ 0x100000) |
+| `run-doll-ai.bat:120,129` | `idf.py %SDKCONFIG_ARG% -B "<build>" -p !PORTS! flash` then `monitor`; route 1 → `build/`, route 2 → `build-console/` | esp32s3 / auto-detected / IDF default | all five |
+
+**Note on `build-console.bat flash`:** it writes the assets region too (`0x800000 generated_assets.bin`, 2.79 MB) — so "just flashing firmware" *also* overwrites the voice pack. Confirmed in `C:\AITOY\_build-console.log` (13:59 run): `Wrote 2796152 bytes (2252475 compressed) at 0x00800000 in 21.6 seconds`.
+Also `build/` and `build-en/` currently have no `generated_assets.bin` on disk; it is regenerated by the build step (`main/CMakeLists.txt:311-356`, `:420-425`, gated on `CONFIG_FLASH_DEFAULT_ASSETS=y` which is set in all four sdkconfigs), so `idf.py flash` will rebuild it first.
+
+`flash-assets.bat` corresponds to the **`assets` data/spiffs partition @0x800000, 8 MB** (`partitions/v2/16m.csv:8`), per its own header comment (`flash-assets.bat:9-11`).
+
+## 2. Partition layout
+
+`C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\partitions\v2\16m.csv` (lines 2-8):
+
+```
+# Name,   Type, SubType, Offset,  Size, Flags
+nvs,      data, nvs,     0x9000,    0x4000      (16K)
+otadata,  data, ota,     0xd000,    0x2000      (8K)
+phy_init, data, phy,     0xf000,    0x1000      (4K)
+ota_0,    app,  ota_0,   0x20000,   0x3f0000    (4032K)
+ota_1,    app,  ota_1,   ,          0x3f0000    (4032K)  -> 0x410000
+assets,   data, spiffs,  0x800000,  8M
+```
+
+Verified against the binary that was actually flashed (`build-console/partition_table/partition-table.bin`, decoded with IDF's `gen_esp32part.py`): identical.
+
+- **There is NO `factory` partition.** The repo's other tables do have one (`4m.csv`: `factory, app, factory, 0x10000`), but 16m/8m/32m/16m_c3 all use `ota_0` + `ota_1`.
+- The app is written to **`ota_0` @0x20000 — the only app slot any script writes**; `ota_1` @0x410000 has never been written by anything in this repo, and `ota_data_initial.bin` is 8192 bytes of pure `0xFF` (verified byte-wise), so the bootloader picks ota_0 by default.
+- `nvs` (0x9000) holds Wi-Fi creds and the sticky `ota_url`; it is **not** touched by `idf.py flash`.
+- Consequences: a corrupted ota_0 has **no app backup on the device** (see §3), but `idf.py flash` does rewrite `otadata` @0xd000, which clears any pending OTA state.
+
+## 3. Partial-write risk
+
+esptool erases the whole target region up front, before writing: `loader.py:984-988` — *"Start downloading to Flash (performs an erase)"*, `FLASH_BEGIN` with `erase_size` (`reset.py`/`loader.py:998-1014`).
+
+- **Interrupted app write @0x20000:** ota_0 gets erased then partially written → the image fails validation. The bootloader with all-`0xFF` otadata logs `"No factory image, trying OTA 0"` (`esp-idf-5.5/components/bootloader_support/src/bootloader_utility.c:405-413`), `try_load_partition` fails, the fallback loop tries ota_1 (`bootloader_utility.c:592-618`), which is blank → `"No bootable app partitions in the partition table"` → `bootloader_reset()` = silent reset loop. **Symptom would be exactly "no wake word, no touch, no audio" — but it is still 100% re-flashable**, because the ROM bootloader and USB-Serial/JTAG download mode live in mask ROM and cannot be overwritten by a flash write. Nothing in this project burns eFuses: `# CONFIG_SECURE_BOOT is not set`, `# CONFIG_SECURE_FLASH_ENC_ENABLED is not set`, `# CONFIG_FLASH_ENCRYPTION_ENABLED is not set` (`sdkconfig:497,498`, `sdkconfig:3170`; same in `sdkconfig.console`). That is the technical reason a bad flash cannot brick an ESP32-S3 here.
+- **Interrupted assets write @0x800000:** the app is at 0x20000 and is written **before** assets in the same run, and the erase window is only the image size (~2.8 MB) inside the 8 MB partition — so the app survives. The device still boots; `Assets::InitializePartition()` just returns false (checksum mismatch, `main/assets.cc:79-92`), `application.cc:78-81` logs `"Assets partition is disabled for board …"` and returns instead of aborting. **But** `srmodels.bin` (the wake-word model), `boot.ogg`, `wake.ogg` and the 10 touch clips all live *inside that assets image* (`assets.cc:129-147` loads `srmodels.bin` from it), so a half-written pack costs you the wake word *and* all local voice — while the device stays alive on USB. Comments confirming the design: `main/CMakeLists.txt:299-305` — *"The clips named in main/doll_voice.cc live in the assets image rather than in the app, so one app binary serves every doll… an empty folder simply falls back to the stock sounds."*
+
+## 4. What the logs actually show (the decisive evidence)
+
+Last good flash, `C:\AITOY\_build-console.log` (mtime Sep 26 13:59) — five writes, all verified:
+
+```
+Wrote 16096 bytes … at 0x00000000   Wrote 2324240 bytes … at 0x00020000
+Wrote 3072 bytes … at 0x00008000    Wrote 8192 bytes … at 0x0000d000
+Wrote 2796152 bytes … at 0x00800000 in 21.6 seconds … Hash of data verified.
+Leaving... / Hard resetting via RTS pin... / Done
+```
+
+Failed attempts (raw IDF logs, `build-console-en/log/`):
+
+- `idf_py_stdout_output_3984` (14:45) — got as far as
+  `Chip is ESP32-S3 (QFN56) (revision v0.2) … MAC: d0:cf:13:31:64:4c … Uploading stub...` → `A serial exception error occurred: Write timeout`.
+  The chip *was alive and synced* at that moment; only the stub upload failed. No `Erasing flash`, no `Writing at`.
+- `idf_py_stdout_output_4824` (14:46) — failed even earlier: `Connecting...` → `Write timeout`.
+- `build-console-en/log/idf_py_stderr_output_12720`: `CMake Error at run_serial_tool.cmake:67 … failed.`
+
+And in `C:\AITOY\tools\loadtest\logs\prep-santa-*.log` (14:39, 14:46, 14:50) the assets writes are the same error; the captured tails are the exception block with **no `Writing at 0x…` progress line**, i.e. they too stopped at the connect/stub stage:
+
+> `| A serial exception error occurred: Write timeout`
+> `| Note: This error originates from pySerial. It is likely not a problem with esptool, but with the hardware connection or drivers.`
+
+Current device state (derived): firmware = **console-cn** (`C:\AITOY\.flashed-firmware.txt`, and `prep-santa-zh-20260926-145043.log:24` `[1/4] 固件已是 console-cn，跳过（不必重刷）`), assets = the santa-zh image (2 796 152 bytes, same size as `doll-voice\packs\santa-zh-assets.bin`, 12 assets incl. `srmodels.bin`).
+
+So: **nothing has been written to the board since 13:59.** The "dead" board is a COM5/USB problem, not a flash-content problem. Most likely one of: the chip is deep-asleep or powered off (the board has a software power latch, `esp_spot_board_push.cc:426-427` — KEY double-long-press sets `MCU_VCC_CTL`/IO4 low and holds off), a stale/ghost COM5 entry left by Windows, a marginal USB cable/hub, or a flat battery. Note the deep-sleep/UART distinction the project itself records: *"深睡时 USB 外设断电 → COM5 消失是正常现象"* (`ESP-Spot玩偶_交接文档_20260923.md:53`), *"深睡时 COM5 完全消失（VID_303A USB 设备从系统里消失，不是换端口号）"* (`_archive\老文档\ESP-Spot交接文档.md:167`). If COM5 is still listed but dead, run `check-com-port.ps1` (menu item 18 → 1): section 3 checks for a live `VID_303A` Espressif device and section 4 lists devices with error codes.
+
+## 5. Recovery procedure (documented steps, in order)
+
+The project's own words, verbatim:
+
+- **Deep-sleep wake trio** (repeated in every flashing script): `flash-assets.bat:67,70` — *"等不到串口（板子可能在深睡）。敲一下板子 / 按 KEY / 拔插电池后重试。"* / *"等待串口（板子在深睡就敲板子 / 按 KEY / 拔插电池）"*; `run-test.bat:30-33` — *"现在如果板子在深度睡眠，请：【敲一下板子】 或 【按 KEY 键】 或 【拔插电池】"*; `run-doll-ai.bat:78,113`; `21套验收_完整测试流程.md:29`.
+- **Manual download mode, official ESP-Spot procedure** — `esp-spot\example\xiaozhi_wakeword_up\main\boards\esp-spot\README.md:50-57`: *"若电脑始终无法找到 ESP-Spot 串口，可尝试如下步骤 1. 打开前盖；2. 拔出带有模组的 PCB 板；3. 按住 BOOT 同时插回 PCB 版… 此时，ESP-Spot 应当已进入下载模式。在烧录完成后，可能需要重新插拔 PCB 板。"*
+- **The most explicit recovery ladder in the repo** — `C:\AITOY\flash-when-ready.bat:15-17`:
+  *"A. 按住板上【下方按钮】(KEY / IO12) 不放  B. 若 A 无效，改按【上方按钮】(BOOT / IO0)  C. 若都无效，把电池插头拔掉再插回（重新上电）"*, with `:39` *"烧录未成功（可能板子又睡回去了）"*.
+- **Port-busy hygiene** — `flash-assets.bat:78` *"写入失败。常见原因：监视器占着串口（本脚本已自动清理）、板子睡过去了、USB 线接触不良。"*; `交接文档:183` (pitfall 29) *"残留 idf_monitor 占串口 → 烧录报端口错误"*; `老文档\ESP-Spot交接文档.md:167` (item 14) *"'端口被占用'几乎总是自己忘了关监视器"*; `ESP-Spot开发指南.md:154`.
+- **Hardware facts for the procedure** — `ESP-Spot开发指南.md:144` / `交接文档:52`: *"KEY IO12（下，按下变高）｜BOOT IO0（上）"*. **There is no EN/RST button on ESP-Spot** (the only `RST` hits in the tree are `LCD_RST` pins of unrelated ADF boards), so "hold BOOT then press RST" is impossible here — you hold BOOT and power-cycle instead, exactly as `flash-when-ready.bat` and the board README say.
+- `--before/--after/--no-stub`: no project script passes any of them; the only values in use are IDF's defaults, captured in `flasher_args.json` (`before=default_reset`, `after=hard_reset`, `stub=true`). `flash-assets.bat:76` passes none either, so it also uses esptool's default `--before default_reset --after hard_reset` with the stub. Auto-reset normally works with no button at all, because the ESP32-S3 is on USB-Serial/JTAG: esptool uses the CDC `USBJTAGSerialReset` DTR/RTS sequence (`esptool/reset.py:124-140`, and the log shows `USB mode: USB-Serial/JTAG`). It only fails when the chip is asleep/powered down/hung — which is precisely when you must do the physical power-cycle. `--no-stub` is used nowhere in the project (only in vendored IDF examples/tests).
+
+**Ordered steps to get flashable again**
+
+1. Close every serial monitor window; kill leftovers: `get-process python | ? {$_.CommandLine -match 'idf_monitor'}` (the scripts already do this automatically — `flash-assets.bat:56`, `build-console.bat:40`, `flash-idf55.bat:24`, `run-doll-ai.bat:98`).
+2. Run `C:\AITOY\check-com-port.ps1`: it must show a `VID_303A` device in section 3 and nothing with an error code in section 4.
+3. Unplug USB. Unplug and re-seat the battery (this is the repo's most reliable wake: *"拔插电池最可靠"*). Press KEY once, or knock the board, to wake it from deep sleep.
+4. If it still does not enumerate: hold **BOOT (IO0, upper)** while re-plugging USB (or re-seat the PCB with BOOT held, per `main/boards/esp-spot/README.md:55`) — that is guaranteed download mode.
+5. With download mode entered manually, you may need to suppress the auto-reset: `esptool --chip esp32s3 -p COM5 --before no_reset --after hard_reset flash_id` (this is also the canonical workaround shown in vendored IDF docs, `esp-idf-5.5\examples\storage\sd_card\sdspi\README.md:163`). `flash_id` is the right probe: it reads only, writes nothing.
+6. Once `flash_id` works, re-flash in this order, letting each finish (do not interrupt):
+   - `C:\AITOY\flash-assets.bat santa zh COM5` (~30 s, assets only, no rebuild) — restores voice pack + wake-word model;
+   - if the app itself is suspect: `C:\AITOY\build-console.bat cn flash` (rebuild + full 5-region flash, ~40 s of writing).
+7. If a hub/extension cable is in the path, plug the board directly into a rear USB port, and keep the battery healthy — the documented failing write was a *stub upload*, the classic signature of a marginal USB link or a brown-out mid-transfer.
+
+## 6. Commands in the repo that would ERASE the device
+
+- **None.** No `.bat`, `.ps1`, `.py`, `.sh` or CI script in the project runs `erase_flash` / `erase-flash` / `erase_region`. The only occurrences of the CMake `erase-flash` target are build-system metadata (`build*/CMakeFiles/TargetDirectories.txt`), not invocations.
+- The single documentation mention, as a deliberate last resort, is `ESP-Spot玩偶_交接文档_20260923.md:148`: *"NVS `ota_url` 会永久覆盖编译地址 … 要清只能在配网页清空保存（或 `erase-flash`，会丢 Wi-Fi）"*. **Avoid it**: it wipes NVS (Wi-Fi credentials, that sticky `ota_url`) and is not needed for this recovery.
+- Also be aware that `idf.py flash` is *not* a full erase but does overwrite `otadata` @0xd000 (all-`0xFF` initial image) and `assets` @0x800000 on every run; `idf.py -p PORT erase-flash flash` (as advertised in `esp-idf-5.5\README_CN.md:102-104`) is the combination to avoid.
+- The retry loops in `run-test.bat:34-50`, `run-doll-ai.bat:109-125` and `flash-assets.bat:60-73` only wait for the port and retry — they are safe to run repeatedly.

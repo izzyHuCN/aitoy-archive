@@ -1,0 +1,52 @@
+user: 你在 C:\AITOY 工作区执行一次**只读**通读任务，范围：C:\AITOY\tools\、C:\AITOY\doll-product\、C:\AITOY\筛选工程_交接\、C:\AITOY\_archive\。
+
+【只读契约 · 必须遵守】
+1) 严禁任何写操作：不得创建/修改/删除/移动文件，不得执行脚本、不得 git 写命令、不得联网。只允许 read / grep / glob / 只读 PowerShell。
+2) 结论带证据：绝对路径 + 行号/原文短句。读不到写"未读/不存在"，禁止推测填充。
+3) 不要调用 skill 工具加载任何技能，直接按本契约执行。
+
+【要做的】
+A. tools\：batch-flash.ps1、check-alignment.ps1、check-consistency.ps1、check-final-personas.ps1、check-profiles.ps1、check-touch-levels.ps1、clip-audit.ps1、doll-identity.ps1、find-board-mac.ps1、find-com-port.ps1、free-serial-port.ps1、list-roles.ps1、make-slot-audition.ps1、ps1-bom-check.ps1、serial-monitor.ps1、tail-ab.ps1、touch-test-verify.ps1、selfcheck.py、touch-levels.txt、touch-profiles.txt、loadtest\ 子目录。每个：干什么 + 关键输入输出 + 依赖。touch-levels.txt / touch-profiles.txt 全文读并说明结构。
+B. doll-product\：AI玩偶_云对话搭配方案_20260929.md、AI玩偶_配置方案(客户版).md、ESP-Spot玩偶_详细功能说明(内部参考).md、README.md、内部报价与成本表.md、技术选型与成本对比_内部.md。每个要点 + 关键数字（价格/成本/BOM）。
+C. 筛选工程_交接\：README.md、00_问题与现状.md、01_数据模型_保留清单.md、02_工具改动清单.md、03_筛选工作台说明.md、04_任务清单_给下一个AI.md、05_验收判据.md、06_素材与依赖.md、试听\ 目录盘点。
+D. _archive\：老文档\（约 15 份 md/txt/sql，逐份 1-2 句）、失效脚本\、旧SAPI语音链路\、过程数据\、sku-imgs\、以及根目录 4 个备份脚本（说清与现行版本的差异即可，不必逐行）。注意种子 SQL：seed_agents.backup-20260926.sql (117KB) 只报表结构与行数。
+
+【汇报格式，≤1400 字】
+① tools 清单表：脚本 | 用途 | 关键输入输出
+② 产品/成本文档要点与关键数字
+③ 筛选工程交接的现状、任务与验收判据
+④ _archive 内容一览（分类）
+⑤ 未读/跳过 + 原因
+⑥ 矛盾、风险、重复与死代码
+Your parent agent id is "session-9c303005-d739-418c-8d48-49641e4c08ff". Before you finish, send your result to that agent with send_message({ agent_id: "session-9c303005-d739-418c-8d48-49641e4c08ff", message: "<self-contained result>" }). The parent shares your workspace but does not automatically receive your transcript, tool output, or reasoning. Send earlier messages as well when a finding changes what the parent should do next; sending a message does not end your turn.
+
+assistant: I'll start by mapping the four target directories to see what actually exists before reading.
+
+assistant: Directories mapped. Now reading the tools scripts — full text for the small ones, headers + structure for the large ones.
+
+assistant: Now the loadtest\ subdirectory.
+
+assistant: Tools mostly covered. Now doll-product\.
+
+assistant: Read-through complete. Sending the report to the parent.
+
+assistant: 只读通读已完成并回报给父 agent，全程未写入任何文件。
+
+## 通读结果摘要
+
+**已完成范围**：`C:\AITOY\tools\`（20 个脚本 + `loadtest\`14 文件）、`doll-product\`（6 份 md）、`筛选工程_交接\`（8 份 md + 试听\ 96 文件）、`_archive\`（5 个子目录 + 4 个根备份脚本）。
+
+**六段汇报要点**：
+
+1. **tools\**：20 个脚本全部有据可查——两个"唯一探测口"（`find-com-port.ps1` 串口、`find-board-mac.ps1` MAC）、一个身份读口（`doll-identity.ps1`）、五个只读对账（touch-levels / profiles / final-personas / consistency / alignment）、真机三件套（serial-monitor / batch-flash / touch-test-verify）、音频三件套（clip-audit / tail-ab / make-slot-audition），加两份真源表。
+
+2. **成本口径**：现役火山豆包 2.0 = **≈41 元/台/月**，EdgeTTS 回滚腿 ≈23 元；BOM 与硬件栏位仍留空。
+
+3. **筛选工程**：工作台（90 条 mp3 + 2160 行 CSV）已就绪，施工图 M0→M4 与 9 条缺口（带文件:行）齐备，但**一行代码都还没改**。
+
+4. **_archive**：老文档 15 份（含 428 行、38 条 INSERT 的种子 SQL）、失效 SAPI 链路、旧脚本备份。
+
+**最值得注意的 8 项矛盾**中，最关键的是三条：
+- voices.json 已是 **50 角色/150 套**，所有产品与筛选文档仍写 45/135；
+- 筛选工程依赖的 `_packs-summary.csv` 与 `音频试听_45套_16条_20260928\` **都已不存在**；
+- 固件 2026-09-30 已支持任意引脚→功能映射，**hand_/foot_ 现在会播**，筛选工程的核心前提需重新定义。

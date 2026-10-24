@@ -1,0 +1,52 @@
+[selfcheck] module=aitoy_music_route.py sha=0f58339762673783
+ENABLED False
+LOADING_ZH_TEXT                    OK 正在给你找{mood}的音乐，大概要等十几到二十几秒，准备好就播放。
+LOADING_GENRE_ZH_TEXT              OK 正在给你找{genre}风格的音乐，大概要等十几到二十几秒，准备好就播放。
+SLOW_ZH_TEXT                       OK 这次加载有点慢，我还在准备。
+LOADING_MOOD_RENDER                OK 正在给你找轻快的音乐，大概要等十几到二十几秒，准备好就播放。
+LOADING_GENRE_RENDER               OK 正在给你找圣诞风格的音乐，大概要等十几到二十几秒，准备好就播放。
+LOADING_NO_LEFTOVER_BRACE          OK ('正在给你找轻快的音乐，大概要等十几到二十几秒，准备好就播放。', '正在给你找圣诞风格的音乐，大概要等十几到二十几秒，准备好就播放。')
+LOADING_NOT_EXACT_COUNTDOWN        OK ('正在给你找轻快的音乐，大概要等十几到二十几秒，准备好就播放。', '正在给你找圣诞风格的音乐，大概要等十几到二十几秒，准备好就播放。')
+SLOW_NOTICE_SECONDS                OK 25.0
+SLOW_NOTICE_AFTER_ESTIMATE         OK 25.0
+DEFAULT_GAIN_CONST                 OK 0.25
+HARD_GAIN_CONST                    OK 1.0
+FILTER_FMT                         OK volume=%.6f
+ENV_GAIN_NAME                      OK AITOY_MUSIC_GAIN
+HARD_MAX_SECONDS_STILL_30          OK 30
+GAIN None                          OK got=0.25 want=0.25 (未设置 => 默认)
+GAIN '0'                           OK got=0.0 want=0.0 (0 => 静音)
+GAIN '0.25'                        OK got=0.25 want=0.25 (0.25 原样)
+GAIN '1'                           OK got=1.0 want=1.0 (1.0 允许)
+GAIN '2.0'                         OK got=1.0 want=1.0 (>1 夹到 1.0)
+GAIN '-0.5'                        OK got=0.0 want=0.0 (<0 夹到 0.0)
+GAIN 'abc'                         OK got=0.25 want=0.25 (非法 => 默认)
+GAIN ''                            OK got=0.25 want=0.25 (空 => 默认)
+GAIN 'nan'                         OK got=0.25 want=0.25 (nan => 默认)
+GAIN 'inf'                         OK got=0.25 want=0.25 (inf => 默认)
+TRIM_HAS_GAIN_KW                   OK (state: 'Optional[Dict[str, Any]]', src: 'Path', dst: 'Path', *, seconds: 'float', sample_rate: 'int', gain: 'Optional[float]' = None) -> 'None'
+TRIM_GAIN_DEFAULT_NONE             OK None
+CALLS store_tts_text == 1          OK 1
+store_tts_text only in _say        OK 1
+delivery calls _clear_tts_text     OK 1
+delivery does NOT store text       OK 0
+_arm_slow_notice called once       OK 1
+_arm_slow_notice in _handle_play   OK 1
+_arm_slow_notice NOT in delivery task OK 0
+arm after intro spoken             OK ([1957], [1961])
+delivery cancels slow notice       OK 2
+failure cancels slow notice        OK 1
+_cancel_slow_notice >= 3           OK 4
+music_gain() called once           OK 1
+SRC_NO_SET_VOLUME_CALL             OK 去注释后的代码里没有 set_volume
+SRC_COMMENT_EXPLAINS               OK 注释里说明未调用设备音量
+POS 我想听点轻快的音乐                      OK kind=play
+POS 放音乐                            OK kind=play
+POS 我要听音乐                          OK kind=play
+POS 放一首圣诞音乐                        OK kind=play
+NEG 圣诞兔子                           OK None
+NEG 不要放音乐                          OK None
+NEG 今天天气怎么样                        OK None
+NEXT 换一首                           OK next
+HOOK_BINDING_SKIP ImportError cannot import name 'receiveAudioHandle' from 'core.handle' (unknown location)
+PARSE_CHECK_R10 PASS bad=0

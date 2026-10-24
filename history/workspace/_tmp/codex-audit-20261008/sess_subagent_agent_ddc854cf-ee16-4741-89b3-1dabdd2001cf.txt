@@ -1,0 +1,218 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + PowerShell 5.1 + cmd）。任务：**重出三语交付包**，现在要含全部 **45 个角色**（15 基础 + 30 SKU）——30 个新角色的音频已全部合成完毕（每套 16 条 ogg + `bgm\` 3 首）。
+
+## 现成工具
+`C:\AITOY\make-delivery-all.bat`（跑三语 + 打 zip）→ `doll-voice\make-delivery-audio.ps1`（每角色一个文件夹、每条语音一个独立文件、生成 `音频清单.csv` 与 `README.md`）
+
+**重要运行方式**：这个 .bat 是 **GBK 编码**，**不要**用 PowerShell 的 UTF-8 控制台包装去调（会把中文路径搞乱、zip 步骤报"找不到路径"）。请从 cmd 或 Git Bash 直接跑：`cd /c/AITOY && cmd //c make-delivery-all.bat`（我上次这么做是成功的）。
+
+## 你要做的
+1. 直接跑 `make-delivery-all.bat`（它会先删后建三个交付目录 + 重压 zip）
+2. 核验（原始证据）：
+   - 三语各 **45 个角色目录**、每角色 **16 个 .ogg**（一条一个文件）+ `bgm\` 3 首 → 每语 **45×19 = 855 个音频**
+   - `音频清单.csv` **每语 855 行**（45×16 语音 + 45×3 BGM），每行有：角色｜名称｜唤醒词｜类别｜**触发部位（中文）**｜文件名｜时长(秒)｜大小(KB)｜台词
+   - `README.md` 的每套文案是 **16 段**、汇总行与角色数（45）一致；不再出现"跳过 N 套"
+   - 三个 zip 重新生成（时间戳为本次、条目数 = 目录文件数）
+3. 抽查 3 个新角色（如 `gnome_r10`、`mouse_r18`、`elf_elder_r14`）的目录：16 条 ogg + bgm 3 首是否齐、文件名是否与 `lines.json` 键一致
+4. 若脚本报错或某语失败 → 贴原始输出（**注意：zip 步骤有"有语言失败就不重压 zip"的闸门**，失败时不要让它用残缺包覆盖旧 zip）
+
+## 汇报
+1. 三语运行输出末尾原文
+2. 上面的核验数据（目录数/文件数/CSV 行数/README 原文/zip 信息）
+3. 抽查 3 个新角色的结果
+4. 一句话结论 + **该把哪三个 zip 发给老板**
+
+## 硬约束
+- 只写交付目录与 zip；不改 `lines.json`/`voices.json`/音频素材/包/固件/云端
+- 不烧录、不碰 COM5、不动 docker
+- 不编造数据
+
+assistant: I'll start by exploring the project structure and understanding the delivery pipeline.
+
+assistant: Now let me read the PowerShell script that does the real work.
+
+assistant: Now let me do pre-flight checks before running the destructive script.
+
+assistant: All 45 roles are complete in all 3 languages (16 ogg + 3 bgm each). Let me record the baseline and verify tooling, then run.
+
+assistant: Baseline confirmed: previous package had only 15 role dirs per language. Now running the rebuild.
+
+assistant: While that runs, let me check interim progress.
+
+assistant: Progress is steady (zh at 25/45 roles). Let me wait for completion.
+
+assistant: zh finished (45 dirs); en is running. Let me verify the zh package while waiting.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: zh verified: 45 dirs, 855 ogg (720 speech + 135 bgm), CSV 856 lines = 855 rows + header. Let me track progress and verify deeper.
+
+assistant: zh CSV fully verified. Now checking README and progress.
+
+assistant: zh README verified (16 segments, 45 role rows, 855 total, no skip line). Polling for en/es.
+
+assistant: zh output confirmed with no skip line. Let me spot-check the 3 new roles while en finishes.
+
+assistant: All 3 new roles match their `lines.json` keys exactly. Polling while checking delivery dirs for them.
+
+assistant: Noting that zh names can repeat across roles, so I'll verify directory-label uniqueness (dir count = 45 already suggests no collisions).
+
+assistant: No label collisions. Polling for en/es completion.
+
+assistant: en done. Let me fully verify zh and en while es runs.
+
+assistant: zh/en fully verified. Let me check one detail (permission file spread) and keep polling.
+
+assistant: Only the 15 base roles ship `来源与许可.txt` in source (pre-existing state). Now waiting for es.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Pre-flight: confirm 45 roles have lines.json + ogg + bgm in all 3 langs
+2. [in_progress] Run make-delivery-all.bat (zh/en/es rebuild + zip)
+3. [in_progress] Verify zh/en/es: 45 dirs, 16 ogg + 3 bgm per role, 855 audio each
+4. [pending] Verify 音频清单.csv: 855 rows per language with all 9 columns
+5. [pending] Verify README.md: 16 segments, 45-role summary, no skipped-role line
+6. [pending] Verify the 3 zips regenerated with entry counts matching dirs
+7. [pending] Spot-check gnome_r10, mouse_r18, elf_elder_r14 vs lines.json keys]
+
+assistant: All 3 languages done; zip step is running. Let me wait for completion.
+
+assistant: zh and en zips are done (60.34 / 60.02 MB); es zip still compressing. Waiting.
+
+user: <task-notification>
+<task-id>exec_e88dffe0-d461-4f3f-b2fe-3f41280be735</task-id>
+<tool-use-id>call_00_GhnLfcyCBEsat4xDcUry8789</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_ddc854cf-ee16-4741-89b3-1dabdd2001cf\call_00_GhnLfcyCBEsat4xDcUry8789-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Run make-delivery-all.bat capturing raw output" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Batch completed (exit code 0). Now verifying the zips against the directories.
+
+assistant: Escaping issue. Let me use a heredoc instead.
+
+assistant: The tool is collapsing backslashes. Let me avoid backslashes entirely.
+
+assistant: All 3 zips verified byte-set-identical to their directories. Now the final comprehensive pass on all three languages.
+
+assistant: Let me pin down the README row count precisely and finish the spot-check across en/es.
+
+assistant: Let me run one final integrity check: CSV lines/durations cross-checked against source `lines.json`.
+
+assistant: Let me pin down the zh duration outliers (my 10s threshold flagged them) to make sure they're not real anomalies.
+
+assistant: All bgm exactly 30.01s. Final strong check: verify every delivered file is byte-identical to its source.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Pre-flight: confirm 45 roles have lines.json + ogg + bgm in all 3 langs
+2. [in_progress] Run make-delivery-all.bat (zh/en/es rebuild + zip)
+3. [in_progress] Verify zh/en/es: 45 dirs, 16 ogg + 3 bgm per role, 855 audio each
+4. [pending] Verify 音频清单.csv: 855 rows per language with all 9 columns
+5. [pending] Verify README.md: 16 segments, 45-role summary, no skipped-role line
+6. [pending] Verify the 3 zips regenerated with entry counts matching dirs
+7. [pending] Spot-check gnome_r10, mouse_r18, elf_elder_r14 vs lines.json keys]
+
+assistant: 全部完成。三语交付包已重建并核验通过。
+
+## 1. 运行输出末尾原文
+
+运行方式（按你的要求，cmd 直跑，未用 PowerShell 包装）：`cd /c/AITOY && cmd //c make-delivery-all.bat`，退出码 **0**。
+
+```
+=== 打包 zh ===
+
+输出目录: C:\AITOY\交付素材_方案一_中文音频
+角色 45 个 / 片段 855 段 / 总时长 7,222.6 秒 / 共 19.2 MB / mp3 855 个
+清单: C:\AITOY\交付素材_方案一_中文音频\音频清单.csv
+
+=== 打包 en ===
+
+输出目录: C:\AITOY\交付素材_方案一_英文音频
+角色 45 个 / 片段 855 段 / 总时长 7,136.4 秒 / 共 19.2 MB / mp3 855 个
+清单: C:\AITOY\交付素材_方案一_英文音频\音频清单.csv
+
+=== 打包 es ===
+
+输出目录: C:\AITOY\交付素材_方案一_西语音频
+角色 45 个 / 片段 855 段 / 总时长 7,042.7 秒 / 共 18.8 MB / mp3 855 个
+清单: C:\AITOY\交付素材_方案一_西语音频\音频清单.csv
+
+=== 压缩成 zip ===
+   C:\AITOY\交付素材_方案一_中文音频.zip  60.34 MB
+   C:\AITOY\交付素材_方案一_英文音频.zip  60.02 MB
+   C:\AITOY\交付素材_方案一_西语音频.zip  59.11 MB
+
+完成。交付件在 C:\AITOY\交付素材_方案一_*（目录 + zip）
+请按任意键继续. . .
+```
+
+闸门未触发：日志中 `[ERROR]`=0、`[跳过]`=0、`Exception`/`Traceback`=0，故 zip 步骤确实执行并覆盖旧包。（原始日志留档：`C:\AITOY\_delivery-run-20260928.log`，GBK 编码。）
+
+## 2. 核验数据（原始证据）
+
+三语结构完全一致，每项均为实测：
+
+| 检查项 | 中文 | 英文 | 西语 |
+|---|---|---|---|
+| 角色目录数 | 45 | 45 | 45 |
+| .ogg 总数 | 855 | 855 | 855 |
+| ├ 角色根下（16×45） | 720 | 720 | 720 |
+| └ `bgm\`（3×45） | 135 | 135 | 135 |
+| 每角色 16 ogg + 3 bgm 违规数 | 0 | 0 | 0 |
+| mp3 试听副本 | 855 | 855 | 855 |
+| `音频清单.csv` 数据行 | 855 | 855 | 855 |
+| CSV 列头 9 列齐全 | 是 | 是 | 是 |
+| CSV 行字段缺失数 | 0 | 0 | 0 |
+| README 角色汇总行 | 45 | 45 | 45 |
+| README「跳过 N 套」 | 无 | 无 | 无 |
+| 目录标签重复 | 0 | 0 | 0 |
+
+- CSV 列头实测为：`角色｜名称(该语言)｜唤醒词(设备端注册文本)｜类别｜触发部位｜文件名｜时长(秒)｜大小(KB)｜台词`，与你要求逐项一致。
+- 类别分布（每语）：开机问候 45 + 唤醒应答 45 + 触摸反馈 630 + 背景音乐 135 = 855。
+- 台词/文件名逐条回比源 `lines.json`：45 角色 × 16 键 + 3 bgm **零错配、零缺行**（三语均 0）。
+- README 汇总行原文（三语同式，仅数字不同）：
+  - `- 角色 45 个 ×（16 段语音 + 各角色 \`bgm\\\` 里 3 首音乐）= **855 个音频文件**，总时长 7,222.6 秒，共 19.2 MB。`（en 7,136.4 秒 / es 7,042.7 秒）
+- **交付件与源素材字节级一致**：三语各 855/855 个 .ogg 的 SHA-256 与 `doll-voice\<角色>\<语言>\ogg`、`doll-voice\<角色>\bgm` 完全相同，0 处不符 —— 交付内容未被篡改或损坏。
+- 目录文件数 1727 = 855 ogg + 855 mp3 + 15 `来源与许可.txt` + 1 CSV + 1 README。
+
+**zip 信息**（均为本次重新生成，时间戳与体积都变了）:
+
+| zip | 时间戳 | 大小 | 条目数 | 与目录文件集 |
+|---|---|---|---|---|
+| `交付素材_方案一_中文音频.zip` | 2026-09-28 15:59:00 | 60.34 MB | 1727 | 完全一致（缺 0 / 多 0） |
+| `交付素材_方案一_英文音频.zip` | 2026-09-28 15:59:34 | 60.02 MB | 1727 | 完全一致 |
+| `交付素材_方案一_西语音频.zip` | 2026-09-28 16:00:06 | 59.11 MB | 1727 | 完全一致 |
+
+`testzip()` 完整性校验三包均为 `None`（无损坏）；每包单一顶层目录，条目数与目录文件数相等。对比旧包（14:31、约 20–21 MB、每语仅 15 角色目录）确认是本次全新产物。
+
+README 语言提示也正确落盘：英文版/西语版均带「走**英语 MultiNet 模型** → 必须烧**英文唤醒固件**」，西语版额外带「西语没有 MultiNet 模型，故沿用英文唤醒词」。
+
+## 3. 抽查 3 个新角色
+
+| 角色 | 中文目录 | 英文目录 | 西语目录 | ogg/bgm/mp3 | 文件名 == `lines.json` 键 |
+|---|---|---|---|---|---|
+| `gnome_r10` | 圣诞小矮人 | Christmas Gnome（圣诞小矮人） | Gnomo de Navidad（圣诞小矮人） | 16 / 3 / 16 | 是（三语） |
+| `mouse_r18` | 圣诞老鼠 | Christmas Mouse（圣诞老鼠） | Ratón de Navidad（圣诞老鼠） | 16 / 3 / 16 | 是（三语） |
+| `elf_elder_r14` | 圣诞精灵·老人版 | Christmas Elf Elder（圣诞精灵·老人版） | Elfo Anciano de Navidad（圣诞精灵·老人版） | 16 / 3 / 16 | 是（三语） |
+
+三者源目录 16 个键均为 `boot, wake, nose_1, nose_long, hat_1, belly_1..4, neck_1, hand_1/2, foot_1/2, head_1/2`，磁盘 ogg 集合与键集合**完全相同**（无多、无缺），bgm 为 `bgm_1/2/3.ogg`。CSV 中每个新角色各 19 行，台词全部非空，例如中文 `gnome_r10` boot 台词「我是守门的地精，糖归我管，慢慢来。」
+
+## 4. 结论
+
+三语 45 角色交付包重建完成、零失败、零跳过，全部核验项通过（855 音频/语、CSV 855 行、README 16 段且角色数 45、zip 与目录条目一一对应且字节与源一致）。
+
+**发给老板的三个 zip（绝对路径）：**
+- `C:\AITOY\交付素材_方案一_中文音频.zip`（60.34 MB）
+- `C:\AITOY\交付素材_方案一_英文音频.zip`（60.02 MB）
+- `C:\AITOY\交付素材_方案一_西语音频.zip`（59.11 MB）
+
+## 两点非阻塞观察（未改动，供你判断）
+
+1. **`bgm\来源与许可.txt` 只有 15 个基础角色有**（源目录 `doll-voice\<角色>\bgm\来源与许可.txt` 缺失）。30 个 SKU 角色的 bgm 目录里没有该许可文件，脚本是「有则拷贝」，所以交付包内只有 15 份。若需要对老板统一出示 Pixabay 许可，需在源侧补这 30 份文件后重跑。
+2. **README 的「单段时长 约 3~5.5 秒」与实际不完全吻合**：实测中文有 3 条 >8 秒（`万圣幽灵` 的 `boot.ogg` 10.01 秒、`nose_long.ogg`/`foot_1.ogg` 各 9.11 秒），最短 1.87 秒。这是源音频既有内容（基础 15 角色上一版就如此），非本次引入；README 该句是 `make-delivery-audio.ps1` 里的固定文案。另 `.bat` 头部注释仍写「7 roles x 10 clips」，属过期注释，不影响行为。均未改动。
+
+全程未触碰 `lines.json`/`voices.json`/音频素材/包/固件/云端，未烧录、未碰 COM5、未动 docker。

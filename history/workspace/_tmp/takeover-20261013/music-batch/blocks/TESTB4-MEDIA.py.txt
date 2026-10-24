@@ -1,0 +1,849 @@
+# -*- coding: utf-8 -*-
+# B4 行为套件（大项 4/5）：完整播放（分段交付）+ 暂停/续播 + 停止门槛。
+#
+# 分工（四套合起来才是 B4 的全部离线证据）：
+#   * test_b4_offline.py —— 观察层 / 看门狗 / 收尾接线（B1~B3 契约）；
+#   * test_b4_tags.py    —— 判句与抽样校准；
+#   * test_b4_close.py   —— close 之后不再新起下载；
+#   * 本套件             —— 真的把音频交出去：真 wav 母本、真切片、真 _put(FILE)；
+#                           分段顺序与同 sid、暂停偏移与续播点、停止门槛、台账行幂等。
+#
+# Run: python tests/test_b4_media.py
+import asyncio
+import inspect
+import os
+import sys
+import tempfile
+import threading
+import wave
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import test_b4_offline as st   # noqa: E402
+
+M = st.M
+CHECKS = 0
+FAILURES = 0
+
+
+def check(cond, label):
+    global CHECKS, FAILURES
+    CHECKS += 1
+    if not cond:
+        FAILURES += 1
+        print('FAIL ' + str(label))
+
+
+def eq(got, want, label):
+    check(got == want, '%s (got=%r want=%r)' % (label, got, want))
+
+
+TRACK = {'id': 't-b4', 'name': 'B4 校验曲', 'artist': '自查', 'duration': 300,
+         'audio': 'http://127.0.0.1/never', 'shareurl': 'http://x/1',
+         'license_ccurl': 'http://lic/1', 'audiodownload_allowed': True}
+
+
+class _RC(object):
+    # audio_rate_controller 假件：_queued_ms 只看 .queue；stop_sending/reset 记账。
+    def __init__(self, frames=0):
+        self.queue = [None] * int(frames)
+        self.stop_calls = 0
+        self.reset_calls = 0
+
+    def stop_sending(self):
+        self.stop_calls += 1
+
+    def reset(self):
+        self.reset_calls += 1
+        self.queue = []
+
+
+def _write_master(path, seconds=3.0, rate=16000):
+    n = int(rate * seconds)
+    with wave.open(str(path), 'wb') as fh:
+        fh.setnchannels(1)
+        fh.setsampwidth(2)
+        fh.setframerate(rate)
+        fh.writeframes(bytes([0, 1]) * n)
+    return Path(str(path))
+
+
+def _read_all(path):
+    with wave.open(str(path), 'rb') as fh:
+        return {'frames': fh.getnframes(), 'rate': fh.getframerate(),
+                'width': fh.getsampwidth(), 'channels': fh.getnchannels(),
+                'data': fh.readframes(fh.getnframes())}
+
+
+def _data_bytes(path):
+    # data 块内容（用模块自己的解析器取偏移，不假设 44 字节头）
+    layout = M._wav_layout(Path(str(path)))
+    with open(str(path), 'rb') as fh:
+        fh.seek(int(layout['data_off']))
+        return fh.read(int(layout['data_len']))
+
+
+def _case_dir(tmp, name):
+    # 每个用例一个子目录：C 组要断言「目录里只剩哪个段文件」，共享目录会把别的用例算进来。
+    path = Path(tmp) / name
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+class _Env(object):
+    # 临时音乐目录 + 分段/预取/续播旋钮 + 台账与对话记到内存；退出时全部还原。
+    KEYS = ('AITOY_MUSIC_DIR', 'AITOY_MUSIC_SEGMENT_SECONDS', 'AITOY_MUSIC_PREFETCH_SEGMENTS',
+            'AITOY_MUSIC_RESUME_TTL')
+
+    def __init__(self, tmpdir, segment=2.0, prefetch=1, ttl=None):
+        self.tmpdir = str(tmpdir)
+        self.rows = []
+        self.dialogues = []
+        self._old = {}
+        self.knobs = {'AITOY_MUSIC_DIR': str(tmpdir),
+                      'AITOY_MUSIC_SEGMENT_SECONDS': str(segment),
+                      'AITOY_MUSIC_PREFETCH_SEGMENTS': str(prefetch)}
+        if ttl is not None:
+            self.knobs['AITOY_MUSIC_RESUME_TTL'] = str(ttl)
+
+    def __enter__(self):
+        for key in self.KEYS:
+            self._old[key] = os.environ.get(key)
+            os.environ.pop(key, None)
+        os.environ.update(self.knobs)
+        self._ledger, self._dialogue = M.ledger_append, M._note_dialogue
+        M.ledger_append = self.rows.append
+        M._note_dialogue = lambda *a, **k: self.dialogues.append(a[1] if len(a) > 1 else '')
+        return self
+
+    def __exit__(self, *exc):
+        M.ledger_append, M._note_dialogue = self._ledger, self._dialogue
+        for key, value in self._old.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+        return False
+
+    def names(self):
+        return sorted(p.name for p in Path(self.tmpdir).iterdir())
+
+    def ends(self):
+        return [r for r in self.rows if r.get('event') == 'playback_end']
+
+
+class _Patcher(object):
+    # 只换本用例要隔离的那几个函数，退出时逐个还原（绝不改断言口径）。
+    def __init__(self):
+        self.saved = {}
+
+    def patch(self, name, value):
+        self.saved[name] = getattr(M, name)
+        setattr(M, name, value)
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        for name, value in self.saved.items():
+            setattr(M, name, value)
+        return False
+
+
+def _wire(sid='sid-b4', frames=0):
+    conn, tts, watch = st._new()
+    conn.sentence_id = sid
+    conn.stop_event = threading.Event()
+    conn.audio_rate_controller = _RC(frames)
+    conn.cleared = []
+    conn.clear_queues = lambda: conn.cleared.append(True)
+    state = M._state(conn)
+    state['playing'] = True
+    state['sid'] = sid
+    return conn, tts, watch, state
+
+
+async def _deliver_and_disarm(conn, state, gen, sid, master, watch, music, *, offset_ms=0):
+    """跑一次交付，并在返回前撤销首帧看门狗。
+
+    为什么要撤：交付路径现在会 arm 首帧看门狗（C1/C7 验的就是这件事），而这些用例跑在
+    asyncio.run() 里；循环一关，待决任务会留下 "Task was destroyed but it is pending" 噪声。
+    这里主动取消并 await 它 —— 与生产里 _cancel_release_watchdog 的时序一致。
+    """
+    try:
+        return await M._deliver_track(conn, state, gen, sid, master, TRACK, watch, music,
+                                     offset_ms=offset_ms, turn=None, stop_token=None)
+    finally:
+        task = state.get('release_task')
+        if task is not None and not task.done():
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+
+
+def _files_put(tts):
+    return [i for i in tts.tts_text_queue.items if getattr(i, 'content_file', None)]
+
+
+def _kinds(tts):
+    return [getattr(getattr(i, 'content_type', None), 'name', '') for i in tts.tts_text_queue.items]
+
+
+def _music(state, master, sid='sid-b4', seg_ms=1000, offset_ms=0):
+    record = {'sid': sid, 'track': TRACK, 'master': str(master), 'offset_ms': int(offset_ms),
+              'pushed_ms': int(offset_ms), 'segments': 0, 'seg_ms': int(seg_ms), 'gain': 0.25,
+              'agent': 'self', 'mood': '国风', 'genre': None, 'fetch_query': '',
+              'sampling': {}, 'started_at': 0.0, 'ended_for': None}
+    state['music'] = record
+    return record
+
+
+def _resume_point(state, master, sid='sid-old', offset_ms=1000, paused_at=None):
+    state['resume'] = {'master': str(master), 'offset_ms': int(offset_ms),
+                       'paused_at': M.clock_now() if paused_at is None else paused_at,
+                       'sid': sid, 'track': TRACK, 'gain': 0.25, 'agent': 'self',
+                       'mood': '国风', 'genre': '古风', 'fetch_query': 'zh-pop',
+                       'sampling': {'tags': ['pop']}, 'pushed_ms': 5000, 'seg_ms': 1000}
+    return state['resume']
+
+
+# ---------------------------------------------------------------- A 几何
+def t_wav_layout_basics(tmp):
+    master = _write_master(Path(tmp) / 'm1.wav', 3.0)
+    layout = M._wav_layout(master)
+    eq(layout['data_off'], 44, 'A1 data offset')
+    eq(layout['data_len'], 96000, 'A1 data length')
+    eq(layout['rate'], 16000, 'A1 rate')
+    eq(layout['channels'], 1, 'A1 channels')
+    eq(layout['bits'], 16, 'A1 bits')
+    eq(layout['bytes_per_frame'], 2, 'A1 bytes per frame')
+    eq(layout['bytes_per_ms'], 32.0, 'A1 bytes per ms')
+    eq(layout['total_ms'], 3000, 'A1 total ms')
+
+
+def t_wav_slice_geometry(tmp):
+    master = _write_master(Path(tmp) / 'm2.wav', 3.0)
+    layout = M._wav_layout(master)
+    whole = _data_bytes(master)
+    dst = Path(tmp) / 's1.wav'
+    eq(M._write_wav_slice(master, dst, layout, 0, 1000), 32000, 'A2 slice bytes')
+    info = _read_all(dst)
+    eq(info['frames'], 16000, 'A2 slice frames')
+    eq(info['rate'], 16000, 'A2 slice rate')
+    eq(info['channels'], 1, 'A2 slice channels')
+    eq(info['width'], 2, 'A2 slice width')
+    eq(info['data'], whole[:32000], 'A2 slice content')
+    eq(M._write_wav_slice(master, dst, layout, 1000, 1000), 32000, 'A3 second slice bytes')
+    eq(_data_bytes(dst), whole[32000:64000], 'A3 second slice content')
+    eq(M._write_wav_slice(master, dst, layout, 2500, 2000), 16000, 'A3 tail clamp bytes')
+    eq(_read_all(dst)['frames'], 8000, 'A3 tail clamp frames')
+    eq(M._write_wav_slice(master, dst, layout, -500, 1000), 32000, 'A3 negative start -> 0')
+    eq(_data_bytes(dst), whole[:32000], 'A3 negative start content')
+
+
+def t_wav_truncated_source(tmp):
+    master = _write_master(Path(tmp) / 'm3.wav', 3.0)
+    raw = master.read_bytes()
+    cut = Path(tmp) / 'm3cut.wav'
+    cut.write_bytes(raw[:44 + 20000])      # 头里写着 96000 字节 data，实际只剩 20000
+    layout = M._wav_layout(cut)
+    eq(layout['data_len'], 20000, 'A5 truncated data length is clamped to the real bytes')
+    dst = Path(tmp) / 's3.wav'
+    eq(M._write_wav_slice(cut, dst, layout, 0, 3000), 20000, 'A5 only the existing bytes are written')
+    eq(_read_all(dst)['frames'], 10000, 'A5 the header is rewritten to the real length')
+
+
+def t_wav_rejects_non_wav(tmp):
+    bad = Path(tmp) / 'bad.wav'
+    bad.write_bytes(b'NOPE' + bytes(64))
+    raised = False
+    try:
+        M._wav_layout(bad)
+    except Exception:
+        raised = True
+    check(raised, 'A6 a non-wav master is refused (never delivered)')
+
+
+# ---------------------------------------------------------------- B 判据小件
+def t_queued_ms():
+    conn, tts, watch, state = _wire(frames=3)
+    eq(M._queued_ms(conn, tts), 180, 'B1 controller queue counts 60ms per frame')
+    conn.audio_rate_controller = None
+    eq(M._queued_ms(conn, tts), -1, 'B2 nothing readable -> -1 (unknown, never guessed)')
+
+
+def t_pause_requested():
+    conn, tts, watch, state = _wire()
+    check(M._pause_requested(state, 'sid-b4') is False, 'B3 no request -> False')
+    state['pause_req'] = 'sid-other'
+    check(M._pause_requested(state, 'sid-b4') is False, 'B3 another sid -> False')
+    state['pause_req'] = 'sid-b4'
+    check(M._pause_requested(state, 'sid-b4') is True, 'B3 own sid -> True')
+    eq(state.get('pause_ack'), 'sid-b4', 'B3 the ack is recorded for the handler to see')
+    check(M._pause_requested(state, '') is False, 'B3 an empty sid never matches')
+
+
+def t_delivery_state():
+    conn, tts, watch, state = _wire()
+    eq(M._delivery_state(state, conn, 0, 'sid-b4', None, None), '', 'B4 healthy -> keep delivering')
+    state['pause_req'] = 'sid-b4'
+    eq(M._delivery_state(state, conn, 0, 'sid-b4', None, None), 'paused', 'B4 pause -> paused')
+    state['pause_req'] = None
+    eq(M._delivery_state(state, conn, 0, 'sid-b4', None, 7), 'superseded', 'B4 stop token moved')
+    conn.client_abort = True
+    eq(M._delivery_state(state, conn, 0, 'sid-b4', None, None), 'superseded', 'B4 abort -> superseded')
+    conn.client_abort = False
+    eq(M._delivery_state(state, conn, 9, 'sid-b4', None, None), 'superseded', 'B4 gen moved')
+
+
+# ---------------------------------------------------------------- C 交付循环
+def t_deliver_full(tmp):
+    work = _case_dir(tmp, 'c1')                     # 段长下限 2s（HARD_SEGMENT_MIN），3 段要 6s 母本
+    with _Env(work, segment=2.0, prefetch=1) as env:
+        conn, tts, watch, state = _wire()
+        master = _write_master(work / 'sid-b4.master.wav', 6.0)
+        state['files'].add(str(master))
+        music = _music(state, master)
+        reason = asyncio.run(_deliver_and_disarm(conn, state, 0, 'sid-b4', master, watch, music))
+        eq(reason, 'completed', 'C1 a full track completes')
+        files = _files_put(tts)
+        eq(len(files), 3, 'C1 three segments were queued as FILE')
+        eq(sorted(set(f.sentence_id for f in files)), ['sid-b4'], 'C1 every segment shares one sid')
+        eq([Path(f.content_file).name for f in files],
+           ['sid-b4.seg000.wav', 'sid-b4.seg001.wav', 'sid-b4.seg002.wav'], 'C1 segment order')
+        eq([getattr(f.sentence_type, 'name', '') for f in files], ['MIDDLE'] * 3,
+           'C1 segments ride MIDDLE (only LAST triggers the device stop)')
+        eq(music['pushed_ms'], 6000, 'C1 pushed ms covers the whole track')
+        eq(music['segments'], 3, 'C1 segment count')
+        eq(music['pos_ms'], 6000, 'C1 position')
+        check(not master.exists(), 'C1 the master is deleted after a complete delivery')
+        eq(env.names(), ['sid-b4.seg000.wav', 'sid-b4.seg001.wav', 'sid-b4.seg002.wav'],
+           'C1 every delivered segment stays on disk until the provider reads it')
+        eq(watch.pending_read_deletions(), 3, 'C1 all three segments wait for the read hook')
+        check(state.get('release_task') is not None,
+              'C1 the delivery path armed the first-frame watchdog')
+        eq(state.get('release_watch_for'), 'sid-b4', 'C1 the watchdog belongs to this round')
+        eq(_kinds(tts)[-1], 'ACTION', 'C1 LAST is queued after all segments')
+        eq(state.get('music'), None, 'C1 delivery record cleared')
+        eq(len(env.ends()), 1, 'C1 exactly one playback_end row')
+        eq(env.ends()[0]['ended_reason'], 'completed', 'C1 ended_reason completed')
+        eq(env.ends()[0]['actual_seconds'], 6.0, 'C1 actual seconds == delivered audio')
+
+
+def t_deliver_paused(tmp):
+    work = _case_dir(tmp, 'c2')
+    with _Env(work, segment=2.0, prefetch=1) as env:
+        conn, tts, watch, state = _wire(sid='sid-p')
+        master = _write_master(work / 'sid-p.master.wav', 4.0)
+        state['files'].add(str(master))
+        music = _music(state, master, sid='sid-p', seg_ms=2000)
+        state['pause_req'] = 'sid-p'        # 暂停请求已经落下，等交付循环的步点
+        reason = asyncio.run(M._deliver_track(conn, state, 0, 'sid-p', master, TRACK, watch,
+                                              music, offset_ms=0, turn=None, stop_token=None))
+        eq(reason, 'paused', 'C2 a pause request stops the loop at a step boundary')
+        eq(len(_files_put(tts)), 0, 'C2 nothing was queued after the pause request')
+        check(master.exists(), 'C2 the master is kept for the resume point')
+        check(state.get('music') is music, 'C2 the delivery record stays (paused, not finished)')
+        eq(state.get('pause_ack'), 'sid-p', 'C2 the ack is on the state')
+        eq(len(env.ends()), 1, 'C2 one playback_end row')
+        eq(env.ends()[0]['ended_reason'], 'paused', 'C2 ended_reason paused')
+        eq(env.ends()[0]['actual_seconds'], 0.0, 'C2 nothing had been delivered yet')
+
+
+def t_deliver_superseded(tmp):
+    work = _case_dir(tmp, 'c3')
+    with _Env(work, segment=2.0, prefetch=1) as env:
+        conn, tts, watch, state = _wire(sid='sid-s')
+        master = _write_master(work / 'sid-s.master.wav', 4.0)
+        state['files'].add(str(master))
+        music = _music(state, master, sid='sid-s')
+        state['stop_counter'] = 5          # 「停止」把旧回合作废
+        reason = asyncio.run(M._deliver_track(conn, state, 0, 'sid-s', master, TRACK, watch,
+                                              music, offset_ms=0, turn=None, stop_token=4))
+        eq(reason, 'superseded', 'C3 a moved stop token ends the delivery')
+        eq(len(_files_put(tts)), 0, 'C3 nothing is queued once the round is superseded')
+        check(master.exists(), 'C3 superseded hands the file back to _supersede/files')
+        eq(state.get('music'), None, 'C3 superseded clears the delivery record')
+        eq([r['ended_reason'] for r in env.ends()], ['superseded'], 'C3 ended_reason superseded')
+
+
+def t_deliver_offset(tmp):
+    work = _case_dir(tmp, 'c4')
+    with _Env(work, segment=2.0, prefetch=2) as env:
+        conn, tts, watch, state = _wire(sid='sid-o')
+        master = _write_master(work / 'sid-o.master.wav', 6.0)
+        whole = _data_bytes(master)
+        state['files'].add(str(master))
+        music = _music(state, master, sid='sid-o', offset_ms=1000, seg_ms=2000)
+        # 交付循环只删「从没交给 provider」的切片；已交付段由观察层读完即删（C6 单验）。
+        # 这里把 _safe_unlink 换成记账，用来证明这条路径上模块只删母本、绝不碰已交付段。
+        gone = []
+        p = _Patcher()
+        p.patch('_safe_unlink', lambda path: gone.append(str(path)))
+        try:
+            reason = asyncio.run(_deliver_and_disarm(conn, state, 0, 'sid-o', master, watch, music,
+                                                    offset_ms=1000))
+        finally:
+            p.__exit__()
+        eq(reason, 'completed', 'C4 a resumed delivery completes')
+        files = _files_put(tts)
+        eq([Path(f.content_file).name for f in files],
+           ['sid-o.seg000.wav', 'sid-o.seg001.wav', 'sid-o.seg002.wav'],
+           'C4 only the tail is delivered again')
+        eq(_data_bytes(files[0].content_file), whole[32000:96000],
+           'C4 the first resume segment starts exactly at the pause offset')
+        eq([Path(g).name for g in gone], ['sid-o.master.wav'],
+           'C4 the module unlinks only the master; delivered segments belong to the read hook')
+        eq(sorted(env.names()),
+           ['sid-o.master.wav', 'sid-o.seg000.wav', 'sid-o.seg001.wav', 'sid-o.seg002.wav'],
+           'C4 every delivered segment survives; the master stays only because unlink was recorded')
+        eq(watch.pending_read_deletions(), 3, 'C4 every delivered segment waits for the read hook')
+        eq(music['pushed_ms'], 6000, 'C4 pushed ms reaches the end of the track')
+        eq(music['segments'], 3, 'C4 three tail segments')
+        eq(env.ends()[0]['offset_ms'], 1000, 'C4 the ledger records the resume offset')
+        eq(env.ends()[0]['actual_seconds'], 6.0, 'C4 actual seconds is the position reached')
+
+
+def t_deliver_cancelled(tmp):
+    work = _case_dir(tmp, 'c5')
+    with _Env(work, segment=2.0, prefetch=2) as env:
+        conn, tts, watch, state = _wire(sid='sid-c')
+        master = _write_master(work / 'sid-c.master.wav', 6.0)
+        state['files'].add(str(master))
+        music = _music(state, master, sid='sid-c')
+        real = M._write_wav_slice
+        calls = []
+
+        def boom(src, dst, layout, start_ms, dur_ms):
+            calls.append(start_ms)
+            if len(calls) >= 2:
+                raise asyncio.CancelledError()
+            return real(src, dst, layout, start_ms, dur_ms)
+
+        M._write_wav_slice = boom
+        raised = False
+        try:
+            asyncio.run(_deliver_and_disarm(conn, state, 0, 'sid-c', master, watch, music))
+        except asyncio.CancelledError:
+            raised = True
+        finally:
+            M._write_wav_slice = real
+        check(raised, 'C5 CancelledError is re-raised (never swallowed)')
+        check(master.exists(), 'C5 a cancelled delivery keeps the master for _supersede')
+        eq([r['ended_reason'] for r in env.ends()], ['superseded'], 'C5 cancelled -> superseded row')
+        eq(len(_files_put(tts)), 1, 'C5 only the first segment had been queued')
+        eq(sorted(env.names()), ['sid-c.master.wav', 'sid-c.seg000.wav'],
+           'C5 the master is kept and the handed segment is left for the read hook')
+        eq(watch.pending_read_deletions(), 1, 'C5 that segment is registered for read-deletion')
+
+
+def t_release_after_read(tmp):
+    # C6：段文件的删除权在观察层 —— provider 读完那一刻才删，没读完的一个都不动。
+    work = _case_dir(tmp, 'c6')
+    with _Env(work, segment=2.0, prefetch=1) as env:
+        conn, tts, watch, state = _wire(sid='sid-r')
+        master = _write_master(work / 'sid-r.master.wav', 4.0)
+        state['files'].add(str(master))
+        music = _music(state, master, sid='sid-r')
+        reason = asyncio.run(_deliver_and_disarm(conn, state, 0, 'sid-r', master, watch, music))
+        eq(reason, 'completed', 'C6 a two-segment delivery completes')
+        segs = [Path(f.content_file) for f in _files_put(tts)]
+        eq([p.name for p in segs], ['sid-r.seg000.wav', 'sid-r.seg001.wav'],
+           'C6 both segments were queued')
+        check(all(p.exists() for p in segs),
+              'C6 nothing is deleted before the provider reads it')
+        eq(watch.pending_read_deletions(), 2, 'C6 both segments wait for the read hook')
+        # provider 读完第一段：包装层（_file_stream）在最外层 finally 里删它
+        watch._file_stream_inner = lambda *a, **k: None
+        watch._file_stream(str(segs[0]), lambda frame: None)
+        check(not segs[0].exists(),
+              'C6 the segment is deleted the moment the provider read it')
+        check(segs[1].exists(), 'C6 the other segment is untouched')
+        eq(watch.pending_read_deletions(), 1, 'C6 the registration is consumed exactly once')
+        # 没登记过的文件绝不动（框架自己的文件、别的回合的段都在这里被挡掉）
+        stray = work / 'sid-r.seg099.wav'
+        stray.write_bytes(b'x')
+        watch._unlink_when_read(str(stray))
+        check(stray.exists(), 'C6 an unregistered file is never deleted by the read hook')
+        # 上一轮没读完的登记不会被下一轮 begin_release 清掉（所以它不放进 _music_paths）
+        watch.begin_release('sid-r2', work / 'sid-r2.seg000.wav')
+        eq(watch.pending_read_deletions(), 1,
+           'C6 a pending read-deletion survives the next round')
+        watch._unlink_when_read(str(segs[1]))
+        check(not segs[1].exists(), 'C6 the surviving registration still deletes on read')
+        eq(watch.pending_read_deletions(), 0, 'C6 nothing is left waiting once everything was read')
+
+
+def t_delivery_arms_watchdog(tmp):
+    # C7：交付路径必须 arm 首帧看门狗。B4 重写交付路径时漏了这一步，
+    # state["first_sent_for"] 因此永远是 None（容器探针 normal / race / STRICT_RECOVERY
+    # 三条断言都卡在这里）。
+    work = _case_dir(tmp, 'c7')
+    with _Env(work, segment=2.0, prefetch=1) as env:
+        conn, tts, watch, state = _wire(sid='sid-w')
+        master = _write_master(work / 'sid-w.master.wav', 2.0)
+        state['files'].add(str(master))
+        music = _music(state, master, sid='sid-w')
+        real_register = watch.release_after_read
+
+        def register_then_confirm(path):
+            real_register(path)
+            watch.first_frame_event.set()      # 模拟 provider 很快读到并确认首帧
+
+        watch.release_after_read = register_then_confirm
+
+        async def full():
+            reason = await M._deliver_track(conn, state, 0, 'sid-w', master, TRACK, watch, music,
+                                            offset_ms=0, turn=None, stop_token=None)
+            task = state.get('release_task')
+            if task is not None:
+                await asyncio.wait_for(task, timeout=5.0)
+            return reason
+
+        eq(asyncio.run(full()), 'completed', 'C7 the delivery completes')
+        check(state.get('release_task') is not None, 'C7 the watchdog task was created')
+        eq(state.get('release_watch_for'), 'sid-w', 'C7 the watchdog belongs to this round')
+        eq(state.get('first_sent_for'), 'sid-w',
+           'C7 the first-frame confirmation is recorded (before the fix it stayed None)')
+        check(watch.pending_read_deletions() == 1,
+              'C7 the delivery still hands deletion to the read hook')
+        eq(_kinds(tts)[-1], 'ACTION', 'C7 LAST is queued after the segment')
+
+
+# ---------------------------------------------------------------- D 处理函数
+def t_handle_pause(tmp):
+    with _Env(tmp, segment=2.0, prefetch=1) as env:
+        conn, tts, watch, state = _wire(frames=3)
+        master = _write_master(Path(tmp) / 'sid-b4.master.wav', 30.0)
+        state['files'].add(str(master))
+        music = _music(state, master, seg_ms=2000)
+        music['pushed_ms'] = 20000
+        music['segments'] = 20
+        said = []
+        stops = []
+
+        async def fake_open_reply(c, text, s, *, turn=None):
+            return tts, 'sid-next', True
+
+        async def fake_say(c, t, sid, text, *, final=False):
+            said.append((sid, text, final))
+
+        async def fake_bounded_stop(c):
+            stops.append(True)
+            return 'send_tts_message'
+
+        p = _Patcher()
+        p.patch('_open_reply', fake_open_reply)
+        p.patch('_say', fake_say)
+        p.patch('_bounded_stop', fake_bounded_stop)
+        p.patch('_arm_settle_watchdog', lambda *a, **k: None)
+        async def go():
+            # 交付循环在段边界看到暂停请求时会调 _pause_requested（它顺手记 ack）；
+            # 这里如实模拟那一步：先让 handler 落下 pause_req，再回 ack，然后等它收尾。
+            call = {'sent': False, 'turn': None}
+            task = asyncio.create_task(M._handle_pause(conn, '暂停', state, 'self', call))
+            await asyncio.sleep(0.05)
+            acked = M._pause_requested(state, 'sid-b4')
+            result = await task
+            return result, call, bool(acked)
+
+        try:
+            ok, call, acked = asyncio.run(go())
+        finally:
+            p.__exit__()
+        check(ok is True, 'D2 pause consumes the turn')
+        check(call['sent'] is True, 'D2 pause marks the turn as sent')
+        record = state.get('resume')
+        check(isinstance(record, dict), 'D2 the resume point is kept')
+        eq(record['offset_ms'], 20000 - 180 - 500, 'D2 offset = pushed - inflight - margin')
+        eq(record['pushed_ms'], 20000, 'D2 the record keeps the raw pushed position')
+        eq(record['sid'], 'sid-b4', 'D2 the record remembers the paused sid')
+        eq(record['master'], str(master), 'D2 the record points at the master')
+        eq(state.get('playing'), False, 'D2 not playing any more')
+        eq(state.get('music'), None, 'D2 the delivery record was handed over')
+        check(str(master) not in state['files'], 'D2 the master left the temp set before _supersede')
+        check(master.exists(), 'D2 the master is still on disk (the resume point owns it)')
+        eq(conn.audio_rate_controller.stop_calls, 1, 'D2 the old queue was stopped')
+        eq(conn.audio_rate_controller.reset_calls, 1, 'D2 the old queue was reset')
+        eq(len(conn.cleared), 1, 'D2 the provider queues were cleared')
+        eq(stops, [True], 'D2 a bounded stop went to the device')
+        eq(said, [('sid-next', M.PAUSED_ZH, True)], 'D2 one closing line, final')
+        eq(len(env.ends()), 1, 'D2 exactly one playback_end row')
+        eq(env.ends()[0]['ended_reason'], 'paused', 'D2 ended_reason paused')
+        eq(env.ends()[0]['resume_offset_ms'], 19320, 'D2 the ledger carries the offset')
+        check(acked is True, 'D2 the delivery loop acked the pause request')
+        eq(env.ends()[0]['pause_ack'], True, 'D2 the ledger carries the ack')
+        eq(env.ends()[0]['resume_kept'], True, 'D2 the ledger says the point was kept')
+        eq(env.ends()[0]['actual_seconds'], 20.0, 'D2 actual seconds == delivered audio')
+        check(any('已停在' in d for d in env.dialogues), 'D2 the dialogue records the pause point')
+
+
+def t_handle_pause_without_record():
+    with _Env('/tmp', segment=2.0, prefetch=1):
+        conn, tts, watch, state = _wire()
+        state['playing'] = True
+        state['music'] = None          # 曲子在放，但交付记录已经收尾（竞态）
+        seen = []
+
+        async def fake_stop(c, text, s, agent, call):
+            seen.append(text)
+            return True
+
+        p = _Patcher()
+        p.patch('_handle_stop', fake_stop)
+        try:
+            ok = asyncio.run(M._handle_pause(conn, '暂停', state, 'self',
+                                            {'sent': False, 'turn': None}))
+        finally:
+            p.__exit__()
+        check(ok is True and seen == ['暂停'], 'D3 no delivery record -> fall back to stop')
+        check(state.get('resume') is None, 'D3 the fallback never invents a resume point')
+
+
+def t_handle_pause_not_playing():
+    with _Env('/tmp', segment=2.0, prefetch=1):
+        conn, tts, watch, state = _wire()
+        state['playing'] = False
+        ok = asyncio.run(M._handle_pause(conn, '暂停', state, 'self',
+                                        {'sent': False, 'turn': None}))
+        check(ok is False, 'D1 pause while not playing is not ours (no hijack)')
+
+
+def t_handle_resume_ok(tmp):
+    with _Env(tmp, segment=2.0, prefetch=1):
+        conn, tts, watch, state = _wire()
+        master = _write_master(Path(tmp) / 'sid-old.master.wav', 30.0)
+        _resume_point(state, master, offset_ms=4321)
+        said = []
+        started = []
+
+        async def fake_play(c, s, gen, sid, agent, mood, genre, *, turn=None, resume=None):
+            started.append({'sid': sid, 'agent': agent, 'mood': mood, 'genre': genre,
+                            'offset_ms': (resume or {}).get('offset_ms'),
+                            'master': (resume or {}).get('master')})
+
+        async def fake_open_reply(c, text, s, *, turn=None):
+            return tts, 'sid-new', True
+
+        async def fake_say(c, t, sid, text, *, final=False):
+            said.append((sid, text, final))
+
+        p = _Patcher()
+        p.patch('_play_after_intro', fake_play)
+        p.patch('_open_reply', fake_open_reply)
+        p.patch('_say', fake_say)
+        p.patch('_arm_slow_notice', lambda *a, **k: None)
+        try:
+            async def go():
+                call = {'sent': False, 'turn': None}
+                ok = await M._handle_resume(conn, '继续放', state, call)
+                await asyncio.sleep(0)
+                await asyncio.sleep(0)
+                return ok, call
+
+            ok, call = asyncio.run(go())
+        finally:
+            p.__exit__()
+        check(ok is True and call['sent'] is True, 'D4 resume consumes the turn')
+        eq(state.get('resume'), None, 'D4 the point is taken over by this round')
+        check(str(master) in state['files'], 'D4 the master is now this round temp file')
+        eq(state.get('playing'), True, 'D4 playing again')
+        eq(state.get('mood'), '国风', 'D4 mood restored from the point')
+        eq(state.get('genre'), '古风', 'D4 genre restored from the point')
+        eq(state.get('sid'), 'sid-new', 'D4 a new sentence id is used')
+        eq(said, [('sid-new', M.RESUMING_ZH, False)],
+           'D4 one short line, NOT final (the music still has to follow)')
+        eq(len(started), 1, 'D4 the delivery task was started')
+        eq(started[0]['offset_ms'], 4321, 'D4 delivery restarts at the pause offset')
+        eq(started[0]['master'], str(master), 'D4 delivery reuses the local master')
+        check(state.get('task') is not None, 'D4 the background task handle is recorded')
+
+
+def t_handle_resume_declined(tmp):
+    for label in ('none', 'expired'):
+        with _Env(tmp, segment=2.0, prefetch=1, ttl=0) as env:
+            conn, tts, watch, state = _wire()
+            master = None
+            if label == 'expired':
+                master = _write_master(Path(tmp) / (label + '.master.wav'), 1.0)
+                _resume_point(state, master, offset_ms=500, paused_at=M.clock_now() - 100)
+            said = []
+
+            async def fake_open_reply(c, text, s, *, turn=None):
+                return tts, 'sid-x', True
+
+            async def fake_say(c, t, sid, text, *, final=False):
+                said.append((sid, text, final))
+
+            p = _Patcher()
+            p.patch('_open_reply', fake_open_reply)
+            p.patch('_say', fake_say)
+            p.patch('_arm_settle_watchdog', lambda *a, **k: None)
+            try:
+                call = {'sent': False, 'turn': None}
+                ok = asyncio.run(M._handle_resume(conn, '继续放', state, call))
+            finally:
+                p.__exit__()
+            check(ok is True, 'D5 %s: the turn is consumed' % label)
+            eq(said, [('sid-x', M.RESUME_ZH, True)], 'D5 %s: honest decline, final' % label)
+            eq(state.get('resume'), None, 'D5 %s: no resume point is left behind' % label)
+            if master is not None:
+                check(not master.exists(), 'D5 expired: a stale master is cleaned up')
+            else:
+                check(state.get('resume') is None, 'D5 none: nothing was left to clean up')
+            check(env.ends() == [], 'D5 %s: declining never writes a playback_end row' % label)
+
+
+# ---------------------------------------------------------------- E 判句
+def t_parse_matrix():
+    for word in ('暂停', '暂停播放', '暂停音乐', '暂停一下', '先暂停', '暂时停一下',
+                 '停一下', '先停一下', '停一会儿'):
+        req = M.parse_request(word, 'zh')
+        check(isinstance(req, dict) and req.get('kind') == 'pause',
+              'E pause wording -> pause (got=%r word=%s)' % (req, word))
+    for word in ('停止播放', '停止音乐', '别放了', '不要放了', '关掉音乐', '不听了', '别播了'):
+        req = M.parse_request(word, 'zh')
+        check(isinstance(req, dict) and req.get('kind') == 'stop',
+              'E stop wording -> stop (got=%r word=%s)' % (req, word))
+    for word in ('不要暂停', '别暂停', '不要停', '别停', '不要停止播放音乐'):
+        check(M.parse_request(word, 'zh') is None, 'E negation is never a command (word=%s)' % word)
+    check(M._is_pause_request('停一下') is True, 'E 停一下 is a pause')
+    check(M._is_stop_request('停一下') is False, 'E 停一下 left the stop table')
+    check(M._is_pause_request('暂停音乐') is True, 'E 暂停音乐 is a pause')
+    check(M._is_stop_request('暂停音乐') is False, 'E 暂停音乐 left the stop table')
+    eq(M.parse_request('换一首', 'zh').get('kind'), 'next', 'E next still works')
+    eq(M.parse_request('放一首古筝的', 'zh').get('genre'), '国风', 'E play parsing is untouched')
+    eq(M.parse_request('暂停', 'en'), None, 'E non-zh still goes to the LLM (unchanged)')
+    check(M._is_resume_request('继续放') is True, 'E 继续放 is still a resume request')
+    check(M._is_resume_request('接着放上一首') is True, 'E 接着放上一首 is still a resume request')
+
+
+def t_resume_context_active(tmp):
+    with _Env(tmp, segment=2.0, prefetch=1, ttl=600) as env:
+        conn, tts, watch, state = _wire()
+        master = _write_master(Path(tmp) / 'ctx.master.wav', 1.0)
+        state['playing'] = False
+        state['last_music_at'] = None
+        check(M._resume_context_active(state) is False, 'E no context -> not active')
+        state['last_music_at'] = M.clock_now()
+        check(M._resume_context_active(state) is True, 'E a recent music turn keeps it active')
+        state['last_music_at'] = M.clock_now() - 4000
+        check(M._resume_context_active(state) is False, 'E a stale context is not active')
+        state['last_music_at'] = None
+        _resume_point(state, master)
+        check(M._resume_context_active(state) is True, 'E a live resume point keeps it active')
+
+
+# ---------------------------------------------------------------- F 台账与记录
+def t_note_playback_end_idempotent(tmp):
+    with _Env(tmp, segment=2.0, prefetch=1) as env:
+        conn, tts, watch, state = _wire()
+        master = _write_master(Path(tmp) / 'end.master.wav', 1.0)
+        music = _music(state, master)
+        music['pushed_ms'] = 1234
+        M._note_playback_end(state, reason='completed', sid='sid-b4')
+        M._note_playback_end(state, reason='failed', sid='sid-b4')
+        eq(len(env.ends()), 1, 'F one row per delivery no matter how many ends happen')
+        eq(env.ends()[0]['ended_reason'], 'completed', 'F the first reason wins')
+        eq(env.ends()[0]['actual_seconds'], 1.234, 'F actual seconds come from pushed ms')
+        state['music'] = None
+        M._note_playback_end(state, reason='stopped', sid='sid-b4')
+        eq(len(env.ends()), 1, 'F no delivery record -> no row (never invents one)')
+
+
+def t_resume_record_ttl(tmp):
+    with _Env(tmp, segment=2.0, prefetch=1, ttl=600) as env:
+        conn, tts, watch, state = _wire()
+        master = _write_master(Path(tmp) / 'ttl.master.wav', 1.0)
+        _resume_point(state, master)
+        check(M._resume_record(state) is not None, 'F a fresh point is valid')
+        _resume_point(state, master, paused_at=M.clock_now() - 601)
+        check(M._resume_record(state) is None, 'F an expired point is not')
+        _resume_point(state, master)
+        master.unlink()
+        check(M._resume_record(state, require_file=False) is not None,
+              'F require_file=False ignores the missing master (停止仍可受理)')
+        check(M._resume_record(state) is None, 'F a missing master invalidates the point')
+
+
+def t_drop_resume(tmp):
+    with _Env(tmp, segment=2.0, prefetch=1) as env:
+        conn, tts, watch, state = _wire()
+        master = _write_master(Path(tmp) / 'drop.master.wav', 1.0)
+        _resume_point(state, master)
+        dropped = M._drop_resume(state)
+        eq(dropped.get('offset_ms'), 1000, 'F drop returns the record it removed')
+        eq(state.get('resume'), None, 'F drop clears the slot')
+        check(not master.exists(), 'F drop deletes the master by default')
+        kept = _write_master(Path(tmp) / 'drop2.master.wav', 1.0)
+        _resume_point(state, kept)
+        M._drop_resume(state, unlink=False)
+        check(kept.exists(), 'F unlink=False keeps the master (resume takeover)')
+
+
+def t_clear_pending_audio():
+    conn, tts, watch, state = _wire(frames=4)
+    info = M._clear_pending_audio(conn, 'pause', 'sid-b4')
+    eq(conn.audio_rate_controller.stop_calls, 1, 'F stop_sending was called')
+    eq(conn.audio_rate_controller.reset_calls, 1, 'F reset cleared the controller queue')
+    eq(info.get('queues_cleared'), True, 'F the provider queues were cleared too')
+    eq(len(conn.cleared), 1, 'F conn.clear_queues was called')
+
+
+# ---------------------------------------------------------------- G 接线
+def t_wiring():
+    src_route = inspect.getsource(M.route_music_command)
+    i_stop = src_route.index('"kind"] == "stop"')
+    i_pause = src_route.index('"kind"] == "pause"')
+    i_gate = src_route.index('if client_id_or_none() is None:')
+    check(i_stop < i_pause < i_gate, 'G pause dispatch sits between stop and the client gate')
+    check('agent=agent' in src_route, 'G the resume path also receives the agent name')
+    src_parse = inspect.getsource(M.parse_request)
+    check(src_parse.index('_is_pause_request(') < src_parse.index('_is_stop_request('),
+          'G the pause branch is decided before the stop branch')
+    check('不要暂停' in src_parse and '别暂停' in src_parse, 'G the pause negations are guarded')
+    check('_drop_resume(state)' in inspect.getsource(M._supersede),
+          'G a new round drops the stale resume point (and its master)')
+    src_play = inspect.getsource(M._play_after_intro)
+    check('_resume_after_intro(' in src_play, 'G _play_after_intro can take the resume path')
+    src_stop = inspect.getsource(M._handle_stop)
+    check('_note_playback_end(' in src_stop, 'G stop records its own playback_end row')
+    check('_resume_record(' in src_stop, 'G stop also works when only a resume point is left')
+    src_res = inspect.getsource(M._handle_resume)
+    check('resume=record' in src_res, 'G resume hands the point to the background task')
+    check('RESUME_ZH' in src_res, 'G the honest decline path is still there')
+    check(M.PAUSED_ZH and M.RESUMING_ZH and M.RESUME_GONE_ZH, 'G the new lines exist')
+    check('继续放' in M.PAUSED_ZH, 'G the pause line teaches the resume wording')
+    check('DEFAULT_SEGMENT_SECONDS' in dir(M), 'G the segment knob is a module constant')
+
+
+def main():
+    tmpdir = tempfile.mkdtemp(prefix='aitoy-b4-media-')
+    tests = [t_wav_layout_basics, t_wav_slice_geometry, t_wav_truncated_source,
+             t_wav_rejects_non_wav, t_queued_ms, t_pause_requested, t_delivery_state,
+             t_deliver_full, t_deliver_paused, t_deliver_superseded, t_deliver_offset,
+             t_deliver_cancelled, t_release_after_read, t_delivery_arms_watchdog,
+             t_handle_pause, t_handle_pause_without_record,
+             t_handle_pause_not_playing, t_handle_resume_ok, t_handle_resume_declined,
+             t_parse_matrix, t_resume_context_active, t_note_playback_end_idempotent,
+             t_resume_record_ttl, t_drop_resume, t_clear_pending_audio, t_wiring]
+    for fn in tests:
+        name = fn.__name__
+        try:
+            if fn.__code__.co_argcount:
+                fn(tmpdir)
+            else:
+                fn()
+        except Exception as exc:
+            check(False, '%s raised %s: %r' % (name, type(exc).__name__, exc))
+    print('B4_MEDIA_CHECKS=%d FAILURES=%d' % (CHECKS, FAILURES))
+    print('MEDIA_RESULT=%s' % ('PASS' if FAILURES == 0 else 'FAIL'))
+    return 0 if FAILURES == 0 else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

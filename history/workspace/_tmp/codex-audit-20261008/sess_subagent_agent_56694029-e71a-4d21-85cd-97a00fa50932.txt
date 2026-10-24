@@ -1,0 +1,132 @@
+user: 你是只读勘察代理（Windows + Git Bash）。在 C:\AITOY。任务：**摸清"把已验收通过的人设标成『最终版』并覆盖到菜单第 1 项"要动哪些地方**。只读、不改文件。**输出 ≤120 行**，短句 + 文件:行。
+
+## 要回答
+1. **菜单第 1 项**（一键准备 + 全套体验）现在做什么：从选角色/语言到烧固件/烧包/绑定的完整链路（涉及哪些 .bat/.ps1、参数怎么传、用的哪套固件与档位）
+2. **角色清单怎么来**：`tools\list-roles.ps1 -Numbered` 的输出格式（列、编号规则）、菜单怎么读它（`%TEMP%\aitoy-roles.txt`？）、**要在清单里标"（最终版）"需要改哪里**
+3. **现在有没有任何"人设验收状态"的落盘记录**：`135套验收清单.md`、`christmas-assets\test-results-*.csv`、`christmas-assets\touch-test-verify-*.md`、`批量烧录对账.csv` 各是什么格式、谁写谁读（逐个给路径 + 列名）
+4. **"档位/映射"与人设的绑定关系**：现在 `_tmp\touch-level.txt` 只记"档位+阈值+音量"，**有没有地方记"哪个角色/语言用的是哪套参数"**？（没有就明说）
+5. **设备登记**：`ai_device` 表当前两行的 MAC/agent（只读回读即可，不要写）；`批量烧录计划.csv` 的现有行；**新板要"联网建行"的判据**（怎么知道它已被云端登记）
+6. **验收记录的稳定性**：`touch-test-verify-*.md` 的文件名规则、里面有哪些字段（贴 2~3 个字段名）
+
+## 汇报
+- 一句话结论
+- 1~6 逐条作答（短句 + 路径/列名）
+- 最后一节：**"最终版登记 + 菜单第 1 项标记"最小改动清单**（每条注明改哪个文件、加什么列/字段、谁读它）
+
+## 硬约束
+只读（DB 只 SELECT）；不编造。
+
+assistant: I'll start by exploring the repository structure to understand the codebase layout.
+
+assistant: Let me look at the main test menu and related tools.
+
+assistant: The menu file didn't match those labels. Let me read it.
+
+assistant: The menu is GBK-encoded. Let me read it via iconv (read-only pipe).
+
+assistant: Now let me read the `:prep` section (item 1) in detail.
+
+assistant: Now let me examine the prep-group chain, touch-level file, and verification artifacts.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: 勘察完成。以下是结论。
+
+## 一句话结论
+菜单第 1 项的完整链路是 `list-roles.ps1 -Numbered` → `%TEMP%\aitoy-roles.txt` → `:check_role` 反查 → `prep-group.ps1`（生产固件+资源包+`ai_device` 绑定）；**全项目没有任何"人设验收状态"落盘表，也没有"角色↔档位/参数"的绑定记录**，只有按次产生的验收产物（4 份，互不引用）。"最终版"标记要从零加。
+
+---
+
+## 1. 菜单第 1 项现在做什么
+
+- 入口 `C:\AITOY\ESP-Spot测试菜单.bat:165`（`:prep`），菜单文案 `:96`，分发 `:129`。
+- 选角色：`:171` 调 `tools\list-roles.ps1 -Numbered > "%TEMP%\aitoy-roles.txt"` → `:172` `type` 打给用户看 → `:187` `call :check_role "!prole!"`。
+- 选语言：`:181` 附近 `:check_lang`（只认 zh/en/es）；选线路：1 自建 / 2 小智 / 3 只出试听（不烧板）。
+- 开新窗口：`:226` → `prep-group.ps1 -Role <slug> -Lang <zh|en|es> -Line <console|official> [-Port COMx]`。
+- `tools\loadtest\prep-group.ps1` 四步：
+  - `[1/4]` 固件：先抓 25s 开机日志**实测**（`:147` `Get-PrepBootLog`、`:180-240`），需重刷才刷。
+    - 固件四选一在 `:257-260`：`build-console.bat cn|en flash <Port>` / `flash-idf55.bat`（official-cn）/ `build-lang-en.bat flash`（official-en）。
+    - 状态记 `C:\AITOY\.flashed-firmware.txt`（`:44` `$state`），只在实测确认后才写（`:279`）。
+  - `[2/4]` 资源包：`:330` `flash-assets.bat <角色> <语言> <Port> <MAC>`（参数定义 `flash-assets.bat:43-63`，用法 `:285`）。
+  - `[3/4]` 绑定：`:344` `$agent="ag_<role>_<lang>"`；`:358` 先查 `ai_agent` 存在；`:370` `UPDATE ai_device SET agent_id=... WHERE mac_address=...` 再回读确认。
+  - `[4/4]` 体验卡：`:398-455` 打印唤醒词/4 个触摸点/IO7 音乐/3 句对话。
+- **关键：第 1 项用的是生产固件 `build-console.bat`，与触摸档位（v1b）无关** —— 档位只属于第 15 项（`:385` `:shell_test`）+ `build-test-sens.bat`。所以"覆盖到第 1 项"是**清单显示**的改动，不动固件。
+- 日志：`C:\AITOY\tools\loadtest\logs\prep-*.log`。
+
+## 2. 角色清单怎么来 / 最终版标在哪
+
+- 真源 `C:\AITOY\doll-voice\voices.json`（45 个角色 × zh/en/es），`tools\list-roles.ps1:38` 读它。
+- `-Numbered` 输出（`list-roles.ps1:74-192`）：
+  - 表头 `:179`：`编号 | 角色 slug | 中文名 | 类型`
+  - 组头 `:187`：`=== 圣诞组 a（N 个：基础 x + SKU y）===`
+  - 行 `:189`：`  a-1-2   santa_r05        圣诞老人·立式摆件      [SKU]`；类型列只有 `[基础]` / `[SKU]`（`:136-137`）。
+  - 编号 = 组字母-产品号-变体号，族表 `$family` 在 `:81-102`；新增角色往这张表补一行（`:121` 有提示）。
+- 菜单怎么读：`:171` 写 `%TEMP%\aitoy-roles.txt`，`:86` 每次回主菜单就 `del`（**不是持久文件**）。
+  - `:check_role`（`:543`）用 `findstr "^ *!ROLE_IN! "` + `for /f "tokens=1,2,3"`（`:558`）反查 → `ROLE_KEY`(slug)、`ROLE_ZH`(中文名)。
+  - `:show_example`（`:573`）取第一行 `a-*`/`b-*` 当示例。
+- **插入点**：只能在 `list-roles.ps1:189` 那一行动。
+- **坑**：`_tmp\sieve\gen-sieve-csv.ps1:38` 的正则是**行尾锚定** `\[(基础|SKU)\]\s*$`，后面再加第 5 列会解析出 0 行 → `:45` 直接 throw"应为 45"。
+- 安全做法：把 `（最终版）` 追加进**中文名列**（第 3 列，全角括号、不含空格，满足 `:21` 的"中文名里不能有空格"约束 + sieve 的 `\S+`）；`:check_role` 的 tokens=1,2,3 与 `:573` 都还能用。
+
+## 3. 现有"验收状态"落盘记录（4 份，全是按次产物）
+
+| 路径 | 格式 / 列名 | 谁写 | 谁读 |
+|---|---|---|---|
+| `C:\AITOY\135套验收清单.md` | md，总表 `\| # \| 角色 \| 语言 \| 唤醒词 \| 期望显示名 \| 资源包 \| 结果 \|`；每套末 `**结果**：唤醒应答 ☐通过 ☐不通过…` | `doll-voice\make-checklist.ps1`（生成器 `:140-142` / `:206`） | **无人程序化读**；`tools\selfcheck.py:48` 只做存在性白名单 |
+| `C:\AITOY\christmas-assets\test-results-YYYYMMDD.csv` | 列：`时间,角色,语言,自动_语音包,自动_唤醒词,唤醒应答,触摸语音,云端对话,备注,日志`；值 O/F/S/R | `doll-test-21.ps1:106`/`:265`（菜单第 4 项） | 无 |
+| `C:\AITOY\christmas-assets\touch-test-verify-<yyyyMMdd-HHmmss>.md` | 见第 6 条 | `tools\touch-test-verify.ps1:270`（菜单第 16 项） | 无 |
+| `C:\AITOY\批量烧录对账.csv` | 列：`时间,板子MAC,角色,语言,固件类型,固件结果,资源包结果,绑定结果,备注` | `tools\batch-flash.ps1:670`（`Add-LedgerRow:259`） | 只有自己算"今日累计"（`Get-LedgerToday:244`） |
+
+- 现有 1 行数据：`2026-09-29 11:37:37,d0:cf:13:31:64:48,santa,zh,测试触摸,OK,OK,OK,首块新板 ｜ 日志=_tmp\batch\...`
+- 结论：**没有"角色+语言 → 验收通过/最终"的汇总表**；4 份产物之间不互相引用，也没有任何脚本去 join 它们。
+
+## 4. 档位/映射与人设的绑定关系
+
+- `C:\AITOY\_tmp\touch-level.txt` 字段（第 15 项写，`:741 :level_pick`）：`sel / tag / threshold / threshold_text / sens_level / builddir / sdkconfig / title / volume / volume_pin / burner / when`。
+- 真源表 `tools\touch-levels.txt` 固定 8 列（菜单 `:655` `delims=|`）：`编号|tag|阈值|阈值文本|sens|产物目录|sdkconfig|title`。
+- **两处都没有角色、也没有语言字段 —— 全项目没有任何地方记录"哪个角色/语言用哪套参数"**。第 15 项硬编码 `santa·zh`（`:385` 起），`ag_santa_zh` 写死。
+- 唯一的一致性守卫是 `tools\check-touch-levels.ps1`（菜单/verify/sdkconfig/读数固件 四处 + `_tmp\touch-level.txt` 对账，`:221-267`），它也不涉及角色。
+
+## 5. 设备登记（只读回读）
+
+- `ai_device` 现况（本机 `xiaozhi-esp32-server-db`，刚 SELECT，列 `id,mac_address,agent_id,board,app_version,update_date,last_connected_at`）：
+  - `dev_d0cf13316448 | d0:cf:13:31:64:48 | ag_santa_zh | esp-spot | 2.0.5 | 2026-09-30 11:44:20 | 2026-09-30 11:44:20`
+  - `dev_d0cf1331644c | d0:cf:13:31:64:4c | ag_santa_zh | esp-spot | 2.0.5 | 2026-09-28 23:25:55 | 2026-09-28 23:25:55`
+- `C:\AITOY\批量烧录计划.csv` 现有行（表头 `板子MAC,角色slug,语言,固件类型,备注`）：
+  - `d0:cf:13:31:64:48,santa,zh,测试触摸,首块新板`
+  - `d0:cf:13:31:64:4c,santa,zh,生产中文,【受保护·勿动】插回来继续测用`
+  - 另有注释掉的模板行 `# d0:cf:13:31:64:49,santa,zh,测试触摸,第二块新板`
+- **新板"联网建行"判据**：`SELECT COUNT(*) FROM ai_device WHERE mac_address='<MAC>'` ≥ 1（`tools\batch-flash.ps1:499-502`，缺行即报"新板要先配网、上电联网跑一次，云端才会自动给它建行"）；`prep-group.ps1:383-385` 同样口径。即"能查到这个 MAC 的行"= 已被云端登记，`update_date`/`last_connected_at` 由云端在上线时写。
+
+## 6. 验收记录的稳定性
+
+- 文件名规则：`touch-test-verify-<yyyyMMdd-HHmmss>.md`（`tools\touch-test-verify.ps1:82` `$Stamp`，`:270` 拼路径），同戳还产 `.boot.log` / `.action.log` / `.docker.log`（`:267-269`）。
+- 字段（`touch-test-verify.ps1:699` 起）：`- 时间：`、`- 槽位：`、`- 串口：… 设备 MAC：`、`- MAC 来源：`、`- 固件：`、`- 动作窗口：`、`- 汇总：PASS n ｜ FAIL n ｜ 未观察到 n`。
+- 条目固定 A0/A1a/A1b/A1c/A1d/A2/A3a-A3f/A4/A5/A6，结论只有 `[PASS]/[FAIL]/[未观察到]`（`:577-641`）。
+- 现有两份：`christmas-assets\touch-test-verify-20260929-105945.md`、`...-114050.md`。
+- 注意：**文件名里没有角色/语言**（槽位只在正文 `- 槽位：santa-zh`），且只覆盖 santa-zh 一档测试固件 —— 不是 135 套的验收。
+
+---
+
+## 最终版登记 + 菜单第 1 项标记：最小改动清单
+
+1. **新建状态表** `C:\AITOY\人设最终版.csv`（唯一真源，模仿 `批量烧录计划.csv` 的风格）
+   - 列建议：`角色slug,语言,最终版,依据记录,登记时间,备注`
+   - `最终版` 取 `是/否`；`依据记录` 填 `christmas-assets\touch-test-verify-*.md` 或 `test-results-*.csv` 的文件名。
+2. **`tools\list-roles.ps1`（改 3 处）**
+   - 在 `:46-55` 旁加载该 CSV 建 `$finalMap["slug|lang"]`（现在只读 `zh`，要按 lang 取）。
+   - `:138` 行对象加字段（如 `Fin`）。
+   - `:189` 打印：在中文名列后追加 `（最终版）`（**不要新增第 5 列**，会撞 `_tmp\sieve\gen-sieve-csv.ps1:38` 的行尾锚定正则）；`:187` 组头可加"最终版 n 套"。
+   - 读者：`.bat:172` 的 `type` 直接显示 → 第 1/2/5 项的角色清单**自动**带上标记，无需改菜单的选角色逻辑。
+3. **`ESP-Spot测试菜单.bat`（可选，仅在要"第 1 项自动推荐/默认最终版"时）**
+   - `:543 :check_role` 的 `for /f "tokens=1,2,3"`（`:558`）扩到 `tokens=1,2,3,4` 并落 `ROLE_FIN`；`:165 :prep` 在 `:172` 后打一行汇总。
+   - 更新头部注释块 `:13-22`（清单格式变更说明）。
+4. **`doll-voice\make-checklist.ps1`（若要让 135 清单也显示）**
+   - `:142` 总表表头加一列、`:206` 每套"结果"行加"最终版 ☐"；须从 `voices.json` 或第 1 步的 CSV 读，**不要手改 `135套验收清单.md`**（它是生成物，会被覆盖）。
+5. **新增守卫脚本** `tools\check-final-personas.ps1`（对齐 `tools\check-touch-levels.ps1` 的既有模式）
+   - 断言：CSV 里每行"最终版=是"的 slug+lang，都能在 `christmas-assets\` 找到对应的验收产物且无 FAIL；CSV 里的 slug 必须存在于 `voices.json`。
+   - 读者：人工（谁都不自动读），与 `check-touch-levels.ps1` 一样靠"改完跑它"。
+
+无改动项：`voices.json` 本身、`prep-group.ps1`、`flash-assets.bat`、`batch-flash.ps1`、`touch-levels.txt` / `_tmp\touch-level.txt`（档位与人设目前完全解耦，要合并是另一件事）。

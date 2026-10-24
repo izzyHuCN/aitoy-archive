@@ -1,0 +1,96 @@
+=== [0] preflight  20261014-110241 ===
+2026-10-14T11:02:41+08:00
+-- 上传的新文件（部署前先核指纹）--
+74a5844641deffff1afa351ce02340674395e2c8bdbf9cd61d1ba5707eada19c  /tmp/aitoy_news.new.py
+-rw-rw-r-- 1 ecs-user ecs-user 49304 Oct 14 11:02 /tmp/aitoy_news.new.py
+-- 现役模块（部署前，期望 530a1298…）--
+530a12983978352e9403308cf9ec03d5f7a90905e0b1b82921c1e139deb8a105  /opt/xiaozhi/patches/aitoy_news.py
+-rw-r--r-- 1 root root 48720 Oct 14 01:55 /opt/xiaozhi/patches/aitoy_news.py
+530a12983978352e9403308cf9ec03d5f7a90905e0b1b82921c1e139deb8a105  /opt/xiaozhi-esp32-server/patches/aitoy_news.py
+-- hook / compose（部署前）--
+sha256sum: /opt/xiaozhi-esp32-server/core/handle/receiveAudioHandle.py: No such file or directory
+233ca922889b739276219b29b1b5e4083a2a84991b704050292316a55c06a4c2  /opt/xiaozhi/docker-compose.cloud.yml
+=== [1] 硬空闲门：设备侧安静才重建（用户仍说话就等，最多 120s）===
+  try 1: established(:8000)=0
+GATE_IDLE_OK
+=== [2] 唯一备份 ===
+total 84
+-rw-r--r-- 1 root root 48720 Oct 14 11:02 aitoy_news.py.before
+-rw-r--r-- 1 root root 10525 Oct 14 11:02 docker-compose.cloud.yml.before
+-rw-r--r-- 1 root root   277 Oct 14 11:02 SHA256SUMS.txt
+-rw-r--r-- 1 root root 17173 Oct 14 11:02 voice-pre-recreate.log.gz
+530a12983978352e9403308cf9ec03d5f7a90905e0b1b82921c1e139deb8a105  aitoy_news.py.before
+233ca922889b739276219b29b1b5e4083a2a84991b704050292316a55c06a4c2  docker-compose.cloud.yml.before
+2528f357bd68cf2c98c0b35ffba8d06c5ce280d16a45942573c98a4cbb3952e1  voice-pre-recreate.log.gz
+BACKUP_VERIFIED
+=== [3] 落新模块 ===
+74a5844641deffff1afa351ce02340674395e2c8bdbf9cd61d1ba5707eada19c  /opt/xiaozhi/patches/aitoy_news.py
+-rw-r--r-- 1 root root 49304 Oct 14 11:02 /opt/xiaozhi/patches/aitoy_news.py
+=== [4] compose 语法校验 ===
+time="2026-10-14T11:02:41+08:00" level=warning msg="/opt/xiaozhi/docker-compose.cloud.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+CONFIG_OK
+=== [5] 只重建 voice ===
+time="2026-10-14T11:02:41+08:00" level=warning msg="/opt/xiaozhi/docker-compose.cloud.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+ Container xiaozhi-esp32-server  Recreate
+ Container xiaozhi-esp32-server  Recreated
+ Container xiaozhi-esp32-server  Starting
+ Container xiaozhi-esp32-server  Started
+  health try 1: starting
+  health try 2: starting
+  health try 3: starting
+  health try 4: starting
+  health try 5: healthy
+xiaozhi-esp32-server | Up 12 seconds (healthy)
+xiaozhi-esp32-server-web | Up 16 hours (healthy)
+xiaozhi-esp32-server-redis | Up 3 days (healthy)
+xiaozhi-esp32-server-db | Up 3 days (healthy)
+=== [6] 容器内指纹 + 健康 ===
+-- 模块/hook（容器内，期望模块 74a58446…、hook ffc624e0…）--
+74a5844641deffff1afa351ce02340674395e2c8bdbf9cd61d1ba5707eada19c  /opt/xiaozhi-esp32-server/patches/aitoy_news.py
+ffc624e09306694b7e0516c05820c5633b28b1624f508815f3bc20422e54a4b9  /opt/xiaozhi-esp32-server/core/handle/receiveAudioHandle.py
+-- healthz --
+8000_healthz:200
+8002_root:200
+-- AITOY env --
+AITOY_ASR_DAILY_MS_CAP=20000000
+AITOY_CITY_WEATHER=1
+AITOY_CITY_WEATHER_AGENT=ag_rabbit_r26_zh
+REDACTED23400000
+AITOY_LLM_DAILY_REQUEST_CAP=3000
+AITOY_LOCAL_ROUTE=1
+AITOY_LOCAL_ROUTE_AGENT=ag_rabbit_r26_zh
+AITOY_MTRIM_FLAG=/opt/xiaozhi-esp32-server/data/malloc-trim.enable
+AITOY_MTRIM_INTERVAL=30
+AITOY_NEWS=1
+AITOY_NEWS_AGENT=ag_rabbit_r26_zh
+AITOY_QWEN_ASR_DAILY_MS_CAP=20000000
+REDACTED200000
+-- 录音相关 env 行数（必须 0）--
+0
+=== [7] 容器内真模块纯 parse 探针（不发声、不建连接）===
+container module sha256: 74a5844641deffff1afa351ce02340674395e2c8bdbf9cd61d1ba5707eada19c
+PASS '给我播报两条最新的新闻。' -> {'kind': 'news', 'category': None, 'count': 2, 'source_text': '给我播报两条最新的新闻', 'language': 'zh'} expect count=2
+PASS '给我播报两条最新的新闻' -> {'kind': 'news', 'category': None, 'count': 2, 'source_text': '给我播报两条最新的新闻', 'language': 'zh'} expect count=2
+PASS '给我播报两条新闻' -> {'kind': 'news', 'category': None, 'count': 2, 'source_text': '给我播报两条新闻', 'language': 'zh'} expect count=2
+PASS '请播报两条最新的新闻。' -> {'kind': 'news', 'category': None, 'count': 2, 'source_text': '请播报两条最新的新闻', 'language': 'zh'} expect count=2
+PASS '帮我播报三条科技新闻。' -> {'kind': 'category', 'category': '科技', 'category_word': '科技', 'count': 3, 'source_text': '帮我播报三条科技新闻', 'language': 'zh'} expect count=3
+PASS '播报两条最新的新闻' -> {'kind': 'news', 'category': None, 'count': 2, 'source_text': '播报两条最新的新闻', 'language': 'zh'} expect count=2
+PASS '来两条新闻' -> {'kind': 'news', 'category': None, 'count': 2, 'source_text': '来两条新闻', 'language': 'zh'} expect count=2
+PASS NEG '别给我播报两条新闻' -> None
+PASS NEG '不要给我播报两条新闻' -> None
+PASS NEG '不用给我播报两条新闻' -> None
+PASS NEG '他说给我播报两条新闻' -> None
+PASS NEG '如果给我播报两条新闻' -> None
+PASS NEG '新闻功能怎么用才播报' -> None
+INFO known-miss '我想听新闻' -> None
+INFO known-miss '请帮我播报两条新闻' -> None
+PROBE_FAILS= 0
+=== [8] 重建后日志体检（Traceback / 模块行）===
+0
+0
+=== [9] 汇总 ===
+BACKUP_DIR=/opt/xiaozhi/backup/news-verb-20261014-110241
+EVIDENCE_FILE=/tmp/evidence_news_verb_20261014-110241.txt
+HOST_MODULE_SHA=74a5844641deffff1afa351ce02340674395e2c8bdbf9cd61d1ba5707eada19c
+COMPOSE_SHA=233ca922889b739276219b29b1b5e4083a2a84991b704050292316a55c06a4c2
+DEPLOY_DONE

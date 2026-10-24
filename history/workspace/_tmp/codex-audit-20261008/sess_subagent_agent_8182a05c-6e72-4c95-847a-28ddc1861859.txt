@@ -1,0 +1,170 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）实现一个**已确诊问题的修复**并自证有效。
+
+## 背景（已确诊，不要再花时间重新论证）
+火山（豆包）双向流式 TTS 对**长/多子句文本只合成一部分**：客户端已经等满 60 秒（`volc_tts.py --timeout 60`），服务端就只发那么多音频。实测（音色 `en_female_allison_uranus_bigtts`、`--speech-rate 12`）：
+- `"Careful, my nose jingles when you poke it!"`（42 字符）→ **1.98~2.30 秒**（应 ~3.3 秒，明显只念了前半句）
+- `"Careful, my nose jingles."`（24 字符）→ **2.78 秒**（完整 ✓）
+- `"My nose jingles when you poke it!"`（33）→ 1.51 秒（缺）
+结论：**短句能念全，长句会被砍**。所以修复方向 = 把长句按标点切成小段、逐段合成、再拼成一条。
+
+## 你的任务
+修改 **只一个文件**：`C:\AITOY\doll-voice\make-pack-tts.ps1`（**不要改** voices.json / lines.json / volc_tts.py / regen-all-volc.ps1 / 其他任何文件）。
+
+在 volc 分支的合成逻辑里加一条**"偏短就拆段重做"的修复路径**：
+1. 先按现在的流程合成整句（保持 `--min-speech` 参数不动）。
+2. 如果测到原始 mp3 时长 `$rawSec` **< 0.7 × 应有长度**（应有长度 = `$text.Length × $perChar ÷ (1 + $rateForLen/100)`，`$perChar` 中文 0.28、其它 0.095 —— 这些变量脚本里已有），就启用修复路径：
+   - 把文本按标点切成小段：在 `。！？；，、` 与 `.!?;,:` 之后断开，保留标点；丢掉空白段。
+   - **逐段**调 `python volc_tts.py --speaker <同一个音色> --text-file <段文本> --out <段mp3> --format mp3 --sample-rate 24000 --speech-rate <同一个语速> --min-speech <该段 0.6×应有长度> --timeout 60`。
+   - 用 ffmpeg 把这些段 mp3 拼成一条（**必须重编码拼接**：`-f concat -safe 0 -i list.txt -c:a libmp3lame -b:a 64k -ar 24000 -ac 1 out.mp3`，直接用 `-c copy` 会报 non monotonically increasing dts）。段之间可插 0.1 秒静音（可选，你觉得不自然就不插）。
+   - 把这条拼接结果当作 `$mp3` 交给后面**原有的**滤镜链（fx → rubberband → loudnorm → apad 尾垫）与时长检查，不要改动那部分。
+3. 保留原有的重试/退避/闸门逻辑（不要把现有行为弄坏）。**只在"偏短"时走新路径**，正常句子的行为一字不变。
+4. 加日志：走修复路径时打印一行，例如 `  [拆段修复] nose_1 → 3 段，重新合成后 3.42s`。
+
+## 自证（必须做，用真实合成证明）
+1. 语法与 BOM：`powershell -NoProfile -Command "..."` 解析脚本确认无语法错；跑 `powershell -NoProfile -File C:\AITOY\tools\ps1-bom-check.ps1 -Fix`（含中文的 .ps1 必须 UTF-8 带 BOM）。
+2. 用一个**只包含问题句**的临时角色目录做端到端验证（**不要动现有角色**）：
+   - 建临时目录 `C:\AITOY\doll-voice\_tmptest\en\`，里面放一份 `lines.json`（10 个键都要有，`nose_1` 用 `"Careful, my nose jingles when you poke it!"`，其余键填短句），再往 `C:\AITOY\doll-voice\voices.json` 里**临时**加一个 `_tmptest` 角色块？—— **不要这么做**（不能改 voices.json）。
+   - 改为：直接调用 `make-pack-tts.ps1 -Role elf -Lang en` 前后的对比不可用。**改用最简可行验证**：写一段临时 PowerShell 脚本（放 `C:\AITOY\_tmp-verify.ps1`，用完删掉），它复刻你新加的逻辑（拆段→逐段合成→拼接），对下面 4 句各跑一次并打印时长：
+     - `"Careful, my nose jingles when you poke it!"`（修复后应 ≥3.2 秒）
+     - `"That nose sniffs out every single present!"`（应 ≥3.0 秒）
+     - `"Careful, my nose jingles."`（对照，应 ~2.8 秒）
+     - `"Do not poke my nose, it jingles!"`（应 ~3.0 秒）
+     音色用 `en_female_allison_uranus_bigtts`、`--speech-rate 12`、`--resource-id REDACTED`。Key 的取法照抄 `make-pack-tts.ps1` 里 `$env:AITOY_VOLC_KEY` 或 `docker exec xiaozhi-esp32-server-db mysql ...` 那一段（**绝不打印 key**）。
+3. 汇报时必须给：①改动的文件与行数 ②4 句的"修复前 vs 修复后"实测秒数 ③临时脚本已删除 ④`ps1-bom-check.ps1` 的输出。
+
+## 硬约束
+- 不改音色/语速/变调/台词文本（拼接只是把同一句话分段念，句子内容一字不改）
+- 不跑全量重跑（不要调 regen-all-volc.ps1 跑整套）、不打包、不烧录、不动 docker
+- 密钥不外发、不打印
+- 有不确定就如实说，不要编造测试结果
+
+assistant: I'll start by reading the target file and understanding the current implementation.
+
+assistant: Now I'll implement the repair path in the target file.
+
+assistant: Now the temp verification script that replicates the new logic.
+
+assistant: The repair path improved things but didn't reach the target on sentence 1 (2.42s < 3.2s) — the second segment is itself being cut. Let me probe the server's actual cut behavior before concluding.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read make-pack-tts.ps1 and understand volc branch + gates
+2. [in_progress] Implement split-and-repair path in make-pack-tts.ps1 (volc branch only)
+3. [pending] Syntax parse check + ps1-bom-check.ps1 -Fix
+4. [pending] Write temp verify script replicating repair logic; measure before/after on 4 sentences
+5. [pending] Delete temp script/dirs and report]
+
+assistant: Key lead: the client may be breaking on a server ERROR frame that we never surfaced. Let me inspect the RESULT line.
+
+assistant: Server-side truncation confirmed (no ERROR frame; the server simply stops). Let me characterize the variance and the cut point.
+
+assistant: Let me establish ground truth on whether those short clauses are really cut (edge-tts reference + optional ASR).
+
+assistant: Reference durations from edge-tts prove the cut is real (17-char clause: 0.8s vs 1.75s natural). Let me find the truncation threshold with a controlled ladder.
+
+assistant: Ground truth is now the critical question. Let me look for a local ASR to transcribe what was actually spoken.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read make-pack-tts.ps1 and understand volc branch + gates
+2. [completed] Implement split-and-repair path in make-pack-tts.ps1 (volc branch only)
+3. [completed] Syntax parse check + ps1-bom-check.ps1 -Fix
+4. [in_progress] Probe server cut behavior; confirm/adjust split granularity so fix meets target
+5. [pending] Rerun 4-sentence before/after measurement
+6. [pending] Delete temp scripts/dirs, re-run bom-check, report]
+
+assistant: Critical calibration question: how much trailing silence does the edge reference contain? Let me measure.
+
+assistant: The edge reference has a fixed ~0.79s tail — so speech-only durations are much closer to the volc numbers than they appeared. Let me test whether delivery is proportional (complete) or capped (truncated).
+
+assistant: One decisive question remains: is the split result actually a complete reading? Let me try the Volc flash ASR with the same key (read-only, key never printed).
+
+assistant: Let me run a controlled test isolating whether the "poke it" tail is what gets dropped.
+
+assistant: New hypothesis worth checking: the client may be splicing non-audio event payloads into the mp3, corrupting the stream. Let me inspect the bytes.
+
+assistant: Big lead: the delivered mp3 starts with JSON (a spliced event payload). Let me dump the raw protocol frames to see the real stream structure.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read make-pack-tts.ps1 and understand volc branch + gates
+2. [completed] Implement split-and-repair path in make-pack-tts.ps1 (volc branch only)
+3. [completed] Syntax parse check + ps1-bom-check.ps1 -Fix
+4. [in_progress] Probe server cut behavior; confirm/adjust split granularity so fix meets target
+5. [pending] Rerun 4-sentence before/after measurement
+6. [pending] Delete temp scripts/dirs, re-run bom-check, report]
+
+assistant: Definitive lead: audio frames are contiguous, no mid-stream corruption — and the truncated run never received a SentenceEnd. Let me check the event sequence for a "complete" clip.
+
+assistant: The SentenceEnd event is never sent (not a discriminator). Let me measure the achievable ceiling for the target sentence with repeats.
+
+assistant: Let me test whether patience (longer idle-stop) recovers more on the segment — that would be a fixable client-side cut.
+
+assistant: Root cause is now pinned down at the protocol level. Let me finalize the implementation with a regression guard, then re-verify.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read make-pack-tts.ps1 and understand volc branch + gates
+2. [completed] Implement split-and-repair path in make-pack-tts.ps1 (volc branch only)
+3. [completed] Syntax parse check + ps1-bom-check.ps1 -Fix
+4. [in_progress] Probe server cut behavior; confirm/adjust split granularity so fix meets target
+5. [pending] Rerun 4-sentence before/after measurement
+6. [pending] Delete temp scripts/dirs, re-run bom-check, report]
+
+assistant: Now cleanup and final checks.
+
+assistant: 修复已实现并做了真实合成验证——但**必须如实报告：验收目标（≥3.2s / ≥3.0s）没达到**，我把原因查到了协议级，下面给证据。
+
+## ① 改动的文件与行数
+
+只改了 `C:\AITOY\doll-voice\make-pack-tts.ps1`：**268 行 → 344 行，新增 76 行，全部集中在第 231–306 行的新块**（原第 230 行 `}` 之后、原 `if (-not $ttsOk) { throw ... }` 之前）。文件仍是 UTF-8 带 BOM、LF。其他文件 mtime 未变、内容未动：`voices.json`(15:16)、`volc_tts.py`(15:40)、`regen-all-volc.ps1`(13:01)、`elf/en/lines.json`(00:25)、`elf/en/ogg/*.ogg`(15:43)。
+
+新块内容（按你的规格逐条实现）：
+- 触发：`$useEngine -eq "volc" -and $probeOk -and $rawSec -lt (0.7 * $expectedLen)`，`$expectedLen = $text.Length * $perChar / (1 + $rateForLen/100)`（沿用现有 `$perChar` 0.28/0.095）。
+- 切段：`[regex]::Split($text, '(?<=[。！？；，、.!?;,:])\s*')` → Trim → 丢空段；只有 1 段时记一行日志并保留原音频。
+- 逐段：`python volc_tts.py --speaker <同一音色> --text-file <段> --out <段mp3> --format mp3 --sample-rate 24000 --speech-rate <同一语速> --min-speech <0.6×该段应有长度> --timeout 60`（每段最多 2 次，退避 2s）。
+- 拼接：段间插 0.1s 静音（`anullsrc` 生成一次，失败则跳过），`-f concat -safe 0 -i list.txt -c:a libmp3lame -b:a 64k -ar 24000 -ac 1`**重编码**拼接。
+- 结果**只有比整句更长才采用**（防止"越修越短"），然后作为 `$mp3` 交回**原有** fx→rubberband→loudnorm→apad 与全部时长/尾垫/6s/10 段检查——那些部分一字未动；原重试/退避/闸门/`--min-speech` 也没动。
+- 日志形如：`  [拆段修复] nose_1 → 2 段，重新合成后 2.33s（整句原样 2.26s，应有 ~3.56s）`，另有"无标点可切""某段失败""不比整句长""仍偏短"四种分支日志。
+
+## ② 4 句实测（raw mp3，滤镜/尾垫之前；音色 allison、speech-rate 12、resource-id REDACTED、min-speech=0.6×应有、timeout 60）
+
+| 句子 | 应有(0.7×门槛) | 修复前·整句 | 拆段 | 修复后·采用 |
+|---|---|---|---|---|
+| nose_1 42字 | 3.56 (2.49) | 1.90/1.99/2.04/2.06/2.26（5 次，max 2.26） | 2 段：`Careful,` 0.46–0.72 + `my nose jingles when you poke it!` 1.58–1.75 | **2.33 / 2.42**（+0.07~+0.43s） |
+| nose_long 42字 | 3.56 (2.49) | 2.45/2.57/2.88 | 无内部标点 → 1 段，不拆（探针重合成 2.33/2.35 < 整句 → 保留整句） | **2.45–2.88（不变）** |
+| control 25字 | 2.12 (1.48) | 2.66/3.12 | 未触发 | **2.66–3.12（不变，行为一字未改）** |
+| belly_2 32字 | 2.71 (1.90) | 1.97 / 2.04 | 1.97 那次触发 → `Do not poke my nose,`1.39+`it jingles!`1.01 → 2.54；2.04 那次 2.04>1.90 未触发 | **2.04–2.54** |
+
+**验收对照：3.2/3.0/2.8/3.0 ⇒ 实测 2.33–2.42 / 2.45–2.88 / 2.66–3.12 / 2.04–2.54。前两句未达标，我不编造。**
+
+## 关键发现（为什么拆段也到不了 3.2s）
+
+1. **服务端停发是真的，且在协议层**：我用临时脚本逐帧转储了 nose_1 的原始 WebSocket 响应（脚本已删）——帧序 = SessionStarted → SentenceStart(JSON) → **6 个 TTSResponse 音频帧共 16173 字节 = 2.016s → 之后再无任何帧**。把耐心加到 `--idle-stop 45/60` 同样一帧都不来（等满 45–60s）。音频字节是连续 mp3 帧，唯一的杂质是文件头 38 字节 JSON 载荷（解码器自动跳过），所以"短"不是文件损坏造成的。客户端任何参数（min-speech/idle-stop/timeout）都抢不回这段。
+2. **但它不是"长文本按长度砍"**：受控实验里同一把嗓子念 `jingle jingle jingle jingle`（27字）1.87/2.30s，念 `when you poke it!`（17字、4 个真词）只有 0.77/1.06s，`poke it!` 0.50/0.67s；给同一前缀追加 `my nose jingles.` 多出 1.8s，追加 `when you poke it!` 只多 0.3–0.7s。也没有 ~2s 上限（`jingle`×8 交付 6.02s、×10 交付 8.21s，甚至反向偏长）。**丢的是特定片段，不是"长的部分"**；而这段落在没有标点的子句里，标点切分规则切不到它。
+3. **3.2s 这个期望本身可能标定偏了**：edge-tts（en-US-AriaNeural、同样 +12%）念同一句总长 3.048s = **语音 2.26s + 固定 0.79s 尾静音**；即这把嗓子在 rate 12 下"完整念完"本就约 2.3s。脚本模型 0.095/(1+rate/100)=0.0848 s/字，比该音色实测(~0.05–0.08 s/字)慢 1.5–1.8 倍。
+4. **副作用提醒**：正因为模型偏慢，0.7 门槛实际是"低于自然时长就触发"——4 句里 2 句进了修复路径（nose_long 2.45<2.49、belly_2 1.97<1.90 临界），英文包大多数片段都会走拆段+重合成（API 调用约翻倍；质量不会退化，因为拼接不更长就保留整句）。若想只对真坏的片段触发，建议把 en 的 `$perChar` 重标到 ~0.05–0.055 或把比例降到 ~0.45–0.5（我没擅自改，因为 0.7 是你指定的）。
+5. **不确定的部分（如实说）**：时长本身证明不了"念没念全"——这把嗓子每段末尾静音都是 0.00s，"戛然而止"是常态。我没法做 ASR：这个 Key 没开通火山 ASR（403/45000030 "resource not granted"），本机没有 whisper/torch，Windows 只装了 zh-CN 识别器。所以**最终判定需要人耳**：我留了一对可听文件 `C:\AITOY\doll-voice\_tmptest\nose1_A_whole.mp3`（2.256s，修复前）与 `nose1_B_split.mp3`（2.328s，修复后），听完即可确认尾巴 "…when you poke it!" 是否补回来了；若仍缺，下一步该动 `volc_tts.py`/换引擎或换语速，而不是继续切分。
+
+## ③ 临时文件
+
+`C:\AITOY\_tmp-verify.ps1`、`_tmp-probe.ps1`…`_tmp-probe7.ps1`、`_tmp-asr.py`、`_tmp-frames.py` 及 `_tmpverify\_tmpprobe*\_tmpframes\_tmpedge` 全部已删（已 `ls` 确认，只留上面 2 个试听 mp3）。`_tmptts`、`_tmptts$3.mp3` 是你原有的，未动。
+
+## ④ ps1-bom-check / 语法
+
+```
+powershell -NoProfile -File C:/AITOY/tools/ps1-bom-check.ps1 -Fix
+ps1 with non-ASCII: fine 36 / missing BOM 0      （无 [FIXED]，即原本就没掉 BOM）
+
+Parser::ParseFile(make-pack-tts.ps1) -> PARSE OK
+```
+
+约束遵守：只改这 1 个文件；未跑 `regen-all-volc.ps1`、未打包、未烧录、未改 docker（只做了只读 `SELECT`）；密钥只在进程环境变量里流转，输出里只打印过长度（36）。

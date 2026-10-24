@@ -1,0 +1,570 @@
+user: 项目根目录 C:\AITOY（ESP-Spot AI 毛绒玩偶）。请调研并汇报（中文），分四块：
+
+A. 音色池与占用情况：
+   - C:\AITOY\火山探测_20260926\ 目录下有什么文件，特别是「可用音色.csv」：请汇报它的表头与总行数，并按语种统计（中文/英文/西语各多少个），把西语的 8 个（或实际数量）完整列出（id + 名称 + 性别 + 状态备注）
+   - C:\AITOY\doll-voice\probe-volc-voices.ps1 的完整逻辑：它怎么探测、需要什么输入（候选 id 列表在哪）、输出到哪、怎么判定"可用"
+   - 现有 voices.json 里已占用的 volc_voice id 清单（读 C:\AITOY\doll-voice\voices.json）
+
+B. 云端（智控台）：
+   - C:\AITOY\xiaozhi-server\patches\voice_fx.json —— 结构、当前多少条、举例 2 条原文
+   - C:\AITOY\doll-voice\make-voice-fx.py —— 它怎么从 voices.json 派生 voice_fx.json，--check 做什么
+   - C:\AITOY\tools\loadtest\apply-voice-matrix.ps1 —— 它做什么、连的数据库/表、ai_agent 与音色表的字段名（tts_model_id / tts_voice_id / tts_rate / tts_pitch / system_prompt / asr_model_id / llm_model_id / intent_model_id 等实际列名）、"补行逻辑"具体怎么写的
+   - C:\AITOY\xiaozhi-server\make-seed-sql.ps1 简要作用
+   - ai_agent 表的建表语句或已知列清单在哪能找到
+   - C:\AITOY\tools\loadtest\sweep_variants.ps1 参数与输出（报表 CSV 列，特别是「后期处理」列）
+   - C:\AITOY\tools\loadtest\prep-group.ps1 参数与它做的步骤（是否自动烧固件+烧资源包）
+
+C. 固件播放行为（只读，不要改）：
+   - C:\AITOY\main\audio\audio_service.cc 中 CancelLocalAudio() 与 PlaySound() 的关键代码段
+   - C:\AITOY\main\doll_voice.cc 中 RequestPlay() 与 PlayerTask/DoPlay() 的关键代码段，以及触摸回调
+   - C:\AITOY\main\boards\esp-spot\esp_spot_board_push.cc 中 OnBgmTouch() 的关键代码段
+   - C:\AITOY\main\Kconfig.projbuild 中 CONFIG_ESP_SPOT_BGM_TOUCH_CHANNEL 的定义
+   - 找出 4 个 sdkconfig 文件的路径，并确认里面 CONFIG_ESP_SPOT_BGM_TOUCH_CHANNEL 当前的值（逐个文件 grep 并贴出该行）
+   - 日志字符串来源：搜 "touch pads ready"、"voice pack:"、"bgm pad"、"requested (track"、"local audio cancelled"、"this pack has no bgm"、"touch takes over" 这些字符串在哪些文件哪一行（给出 file:line）
+
+D. 测试菜单与工具：
+   - C:\AITOY 根目录下的测试菜单 .bat（文件名是什么？）—— 完整列出 14 项的编号与名称原文，标出哪些项里写死了"21"这个数字（逐条给行号）
+   - C:\AITOY\tools\list-roles.ps1 的作用
+   - C:\AITOY\tools\selfcheck.py 检查什么（逐项）
+   - C:\AITOY\tools\ps1-bom-check.ps1 检查什么
+   - C:\AITOY\doll-voice\make-checklist.ps1 与 C:\AITOY\doll-voice\make-delivery-audio.ps1 的作用与参数
+
+只读调研，绝对不要修改任何文件。
+
+assistant: I'll investigate all four areas systematically. Let me start with parallel exploration of the directory structures and key files.
+
+assistant: Now let me read the core files in parallel.
+
+assistant: Now let me read the cloud/server side files in parallel.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] A: 音色池与占用情况（CSV/probe脚本/voices.json）
+2. [in_progress] B: 云端 voice_fx.json / make-voice-fx.py / apply-voice-matrix.ps1 / seed / ai_agent DDL / sweep / prep-group
+3. [pending] C: 固件播放行为（audio_service.cc / doll_voice.cc / push.cc / Kconfig / sdkconfig / 日志串）
+4. [pending] D: 测试菜单14项 + 21 写死位置 + 各工具脚本]
+
+assistant: # A. 音色池与占用情况
+
+## A1. `C:\AITOY\火山探测_20260926\` 目录内容
+
+| 项 | 说明 |
+|---|---|
+| `C:\AITOY\火山探测_20260926\可用音色.csv` | 21,150 B，探测原始数据 |
+| `C:\AITOY\火山探测_20260926\README.md` | 6,061 B，**人工结论**（含"控制台目录不完整"那条教训 + 各语种清单 + 对 21 套的含义） |
+| `C:\AITOY\火山探测_20260926\audition\` | 6 个子目录：`zh`、`en`、`es`（交叉测试）、`zh_saturn`、`en_uranus`、`es_uranus`；文件为 `<音色ID>.mp3` |
+| `C:\AITOY\火山探测_20260926\.mimosa\` | 工具残留目录 |
+
+注意：脚本每次重跑还会生成 `README-自动生成.md`（当前目录里没有，说明是最后一次手工整理后的产物）。
+
+## A2. 「可用音色.csv」表头与统计
+
+**表头（12 列，UTF-8 BOM）**：
+```
+音色ID,系列,resource_id,测试语种,结果,音频字节数,时长s,首字ms,总耗时ms,判定,试听文件,备注
+```
+**无"名称/性别"列** —— 名称与性别只能由 ID 推断，或从 README.md / `音色与BGM定稿_20260926.md` 里取。
+
+**总行数：130 行 = 1 表头 + 129 数据行**
+
+按「测试语种」列统计（含西语交叉测试行，故 es 数偏大）：
+
+| 测试语种 | 总行 | ok | fail |
+|---|---|---|---|
+| zh | 73 | 39 | 34 |
+| en | 34 | 27 | 7 |
+| es | 22 | 11 | 11 |
+| 合计 | 129 | 77 | 52 |
+
+按「系列」：uranus 69 / moon 33 / mars 19 / saturn 8
+按 resource_id：`REDACTED` 77 行 / `REDACTED` 52 行
+
+**判定=「可用」的去重音色共 74 个：中文 39 / 英文 27 / 西语 8**（与 README.md 结论一致）。
+中文 39 = uranus 系列 31 + saturn 系列 8；saturn 8 个全部可用（`saturn_zh_female_cancan_tob`、`keainvsheng`、`tiaopigongzhu`、`shuanglangshaonian`、`tiancaitongzhuo`、`zh_female_mizai_saturn_bigtts`、`zh_female_xueayi_saturn_bigtts`、`zh_male_dayi_saturn_bigtts`）。
+
+失败原因两类：`*_moon_bigtts` / `*_mars_bigtts` 一律 `InvalidStatus: server rejected WebSocket connection: HTTP 403`。
+
+## A3. 西语 8 个（完整列出；状态列为 CSV 实测值）
+
+| # | id | 名称（来源：README/定稿文档） | 性别 | 状态备注（CSV 实测 + 占用） |
+|---|---|---|---|---|
+| 1 | `es_male_dani_uranus_bigtts` | Dani（热情健谈的叔叔，欧洲西语） | 男 | ok，24081 B / 3.000 s，判定"可用"；**已占用 santa-es** |
+| 2 | `es_male_guillem_uranus_bigtts` | Guillem（随和放松、亲和，欧洲西语） | 男 | ok，27345 B / 3.408 s，"可用"；**已占用 bear-es** |
+| 3 | `mx_male_bv165narrator_uranus_bigtts` | 旁白男声（成熟沉稳平实） | 男 | ok，24849 B / 3.096 s，"可用"；**已占用 pumpkin_monster-es** |
+| 4 | `mx_male_marcelo_uranus_bigtts` | Marcelo（温文尔雅的年轻人，墨西哥西语） | 男 | ok，23505 B / 2.928 s，"可用"；**未占用（空闲）** |
+| 5 | `mx_female_leslie_uranus_bigtts` | Leslie（温柔自然，墨西哥西语） | 女 | ok，45393 B / 5.664 s（最长），"可用"；**已占用 child-es + reindeer-es（撞音色）** |
+| 6 | `mx_female_bv065_uranus_bigtts` | bv065（冷静干练的年轻女声） | 女 | ok，35601 B / 4.440 s，"可用"；**已占用 pumpkin_pillow-es** |
+| 7 | `es_female_bv084_uranus_bigtts` | bv084（理性清晰，欧洲西语） | 女 | ok，26961 B / 3.360 s，"可用"；**未占用（空闲）** |
+| 8 | `es_female_ht_mx_f6_uranus_bigtts` | Marisol（活泼热情的拉美西语女声） | 女 | ok，26769 B / 3.336 s，"可用"；**已占用 duck-es** |
+
+西语候选池净剩 **2 个空闲**：`mx_male_marcelo_uranus_bigtts`、`es_female_bv084_uranus_bigtts`（若新增角色需要西语，只有这 2 个原调可用）。
+
+另有 3 条 `judged=出声（待听）` 的西语行（英文音色念西语台词，交叉测试，非西语母语音色）：
+`en_female_dacey_uranus_bigtts`(34449 B/4.3 s)、`en_female_stokie_uranus_bigtts`(33297 B/4.15 s)、`en_male_tim_uranus_bigtts`(26193 B/3.26 s)。
+
+失败 11 行 = 4 个 `multi_*_moon_bigtts` + 7 个 `en_*_mars_bigtts`（均 HTTP 403）。
+
+## A4. `C:\AITOY\doll-voice\probe-volc-voices.ps1` 完整逻辑
+
+**参数**（第 16-23 行）：
+- `-OutDir`（默认空 → `C:\AITOY\火山探测_<yyyyMMdd>`）
+- `-Series`（默认 `@("uranus","moon","mars")`）
+- `-Only`（白名单单个/多个音色 ID）
+- `-DelayMs`（默认 250）
+- `-SkipSpanishCrossTest`、`-SkipAudition`
+
+**凭据获取**（第 37-60 行，只读、不回显）：
+1. 环境变量 `AITOY_VOLC_KEY`；
+2. 否则 `docker exec xiaozhi-esp32-server-db mysql -uroot -pREDACTED` 执行
+   `SELECT JSON_UNQUOTE(JSON_EXTRACT(config_json,'$.access_token')) FROM ai_model_config WHERE id='TTS_HuoshanApiKey';`
+   取第一条长度 > 10 的行。
+两者都拿不到就 throw。拿到后写入 `$env:AITOY_VOLC_KEY` 供 `volc_tts.py` 使用。
+
+**候选 id 列表从哪来（关键）**：**不是硬编码清单**，而是从本机数据库读控制台目录（第 63-90 行）：
+```sql
+SELECT DISTINCT tts_voice FROM ai_tts_voice WHERE tts_voice LIKE '%bigtts%' ORDER BY tts_voice;
+```
+过滤规则：
+- 正则 `^[a-z0-9_]+_bigtts$` 之外全部丢弃（**注意：saturn 的 5 个 `*_tob` 结尾音色按此正则会掉**，CSV 里的 saturn 行来自另一次改版运行）；
+- 按后缀分系列：`_uranus_bigtts`→uranus、`_moon_bigtts`→moon、`_mars_bigtts`→mars、其余→`other`（`-Series` 不含就跳过）；
+- 按前缀分语种：`en_*`→en、`multi_*`→es、其余→zh；
+- resource_id：uranus 用 `REDACTED`，其余用 `REDACTED`。
+
+**台词**（第 96-100 行）三语硬编码，如 zh「你好呀，我是你的小玩偶，今天我们一起玩好不好？」、es「¡Hola! Soy tu pequeño peluche. ¿Jugamos juntos hoy?」
+
+**单次探测**（第 103-166 行）：调 `python volc_tts.py --speaker <id> --text <台词> --out <tmp>\probe-<lang> --resource-id <res> --format mp3`，从 stdout 抓最后一行 `RESULT:{json}`：
+- `ok != true` → 记 `error` 原文 → 判"不可用"；
+- `ok == true` → 取 `bytes`、`first_audio_ms`；再跑 `ffprobe -show_entries format=duration`；
+- **判定"可用"= `obj.ok==true` 且 bytes>0 且 ffprobe 时长 > 0**，否则 `Ok=false`，备注"音频不可解析"；
+- 非 `-SkipAudition` 时把 mp3 拷到 `<OutDir>\audition\<lang>\<音色ID>.mp3`。
+
+**西语交叉测试**（第 189-207 行）：拿所有 `en` / `multi` 候选再念一遍西语台词，结果行 `测试语种=es`，判定列写"出声（待听）"。
+
+**输出**：
+- `<OutDir>\可用音色.csv`（UTF-8 BOM，字段顺序与表头见上；备注里的逗号被替换成中文逗号）
+- `<OutDir>\audition\<lang>\<音色ID>.mp3`
+- `<OutDir>\README-自动生成.md`（自动摘要，**不覆盖**人工 `README.md`）
+- 退出码：一个可用都没有 → `exit 1`，否则 `exit 0`
+
+## A5. `voices.json` 已占用的 volc_voice id
+
+`C:\AITOY\doll-voice\voices.json`（唯一真源）：**21 个槽位，去重后 18 个火山音色**（3 处复用）。
+
+| volc_voice id | 占用槽位 |
+|---|---|
+| `zh_male_yizhipiannan_uranus_bigtts` | santa-zh |
+| `zh_male_naiqimengwa_uranus_bigtts` | child-zh |
+| `zh_male_wennuanahu_uranus_bigtts` | bear-zh |
+| `zh_female_liuchangnv_uranus_bigtts` | reindeer-zh |
+| `zh_female_yingtaowanzi_uranus_bigtts` | duck-zh |
+| `zh_male_xuanyijieshuo_uranus_bigtts` | pumpkin_pillow-zh |
+| `zh_male_zhubajie_uranus_bigtts` | pumpkin_monster-zh |
+| `en_male_father-christmas_uranus_bigtts` | santa-en |
+| `zh_female_peiqi_uranus_bigtts` | **child-en（中文童声念英文）** |
+| `en_male_simba_p1_uranus_bigtts` | bear-en |
+| `en_female_rachel_p1_uranus_bigtts` | reindeer-en |
+| `en_male_gollum_uranus_bigtts` | duck-en、pumpkin_pillow-en、pumpkin_monster-en（**x3 复用**） |
+| `es_male_dani_uranus_bigtts` | santa-es |
+| `mx_female_leslie_uranus_bigtts` | child-es（pitch 1.12）、reindeer-es（**x2 复用**） |
+| `es_male_guillem_uranus_bigtts` | bear-es |
+| `es_female_ht_mx_f6_uranus_bigtts` | duck-es |
+| `mx_female_bv065_uranus_bigtts` | pumpkin_pillow-es |
+| `mx_male_bv165narrator_uranus_bigtts` | pumpkin_monster-es |
+
+18 个全部落在 CSV 的"可用"名单内。每个槽位的其他字段：`engine`(全部 `volc`)、`speech_rate`、`pitch`(rubberband 系数)、`fx`、`voice`/`rate`(edge 回滚腿)、`name`、`wake`、`wake_display`、`lang_code`（**注意 es 槽位的 `lang_code` 都是 `en`** —— 西语沿用英文唤醒模型）。
+
+---
+
+# B. 云端（智控台）
+
+## B1. `C:\AITOY\xiaozhi-server\patches\voice_fx.json`
+
+**结构**（384 行，顶层 3 个键）：`_comment`（说明字符串）、`loudness`（-18）、`recipes`（数组）。
+
+**当前条数：42 条** = 7 角色 × 3 语种 × 2 腿（`volc` 21 条 + `edge` 21 条）。
+- 带 `fx`（回声）的 6 条（= pumpkin_pillow 三语 × 两腿）
+- `pitch != 1.0` 的 18 条
+
+每条字段：`role` / `lang` / `leg`(volc|edge) / `voice` / `rate` / `pitch` / `fx`。
+
+**原文举例 2 条**：
+```json
+{ "role": "pumpkin_pillow", "lang": "zh", "leg": "volc",
+  "voice": "zh_male_xuanyijieshuo_uranus_bigtts",
+  "rate": -24, "pitch": 0.82,
+  "fx": "aecho=0.8:0.9:200|400|650:0.5|0.35|0.2" }
+```
+```json
+{ "role": "duck", "lang": "en", "leg": "volc",
+  "voice": "en_male_gollum_uranus_bigtts",
+  "rate": 12, "pitch": 1.28, "fx": "" }
+```
+
+`_comment` 原文（摘要）：键 = (火山音色 volc_voice, 火山语速 speech_rate)；火山腿在 PCM 上做流式回声（复刻 ffmpeg aecho）+ 原生 pitch（tts_pitch 百分比 ↔ ±12 半音）；EdgeTTS 腿（回滚用）仍按 (edge voice, rate) 查同一份表。
+
+## B2. `C:\AITOY\doll-voice\make-voice-fx.py`
+
+常量：`VOICES = C:\AITOY\doll-voice\voices.json` → `OUT = C:\AITOY\xiaozhi-server\patches\voice_fx.json`。
+
+`build()`（第 32-75 行）：遍历 voices.json 的 `role`（跳过 `_` 前缀）→ `lang`（跳过 `_` 前缀）：
+- 按 `engine` 选字段：`volc` → `voice=volc_voice`、`rate=speech_rate`；否则 `voice=voice`、`rate=rate`；
+- 先追加一条 `leg="volc"`，若 `cfg.voice` 存在再追加一条 `leg="edge"`（回滚腿，保证切回 edge 时配方照样命中）；
+- **每条都带 `pitch` 与 `fx`**（本地 rubberband 系数 + aecho 串）；
+- **键唯一性校验**：`(voice, rate)` 重复直接 `SystemExit("配方键冲突：...")`。
+
+`--check`（第 85-91 行）：**只读不写**。把 `build()` 结果序列化成 `json.dumps(..., ensure_ascii=False, indent=2) + "\n"`，与磁盘上现有文件做 `strip()` 后**字符串全等比较**：
+- 相同 → `[OK] voice_fx.json 与 voices.json 一致（N 条配方）`，`return 0`
+- 不同（或文件不存在）→ `[不一致] voice_fx.json 需要重新生成：python make-voice-fx.py`，`return 1`
+
+不带 `--check` 时写文件，并打印 N 条配方 + 带变调条数 + 带回声条数，以及逐条明细（仅打印 pitch≠1 或 fx 非空的）。
+
+## B3. `C:\AITOY\tools\loadtest\apply-voice-matrix.ps1`
+
+**做什么**（文件头注释第 10-19 行，四件事）：
+1. 逐槽位比当前库值，打印差异表（含 `tts_pitch`）；
+2. 缺音色行就补 `ai_tts_voice`；
+3. UPDATE `ai_agent`：`tts_voice_id` / `tts_rate` / `agent_name`（万圣幽灵额外写 `system_prompt`）；
+4. 清 Redis 配置缓存 + 重启 `-web` 与语音服务。
+
+**参数**：`-WhatIf`（只看不改）、`-NoRestart`、`-Server`、`-User`、`-KeyPath`、`-RemoteRoot`（默认 `/opt/xiaozhi`）。第 37 行 dot-source `cloud.ps1` 拿到 `New-AitoyTarget` / `Invoke-AitoyMysql` / `Clear-AitoyCache` / `Restart-AitoyServices`，**本机与云同一套逻辑**。
+
+**连的库/表**：容器 `xiaozhi-esp32-server-db`（云上由 `cloud.ps1` 解析），schema `xiaozhi_esp32_server`；涉及表 **`ai_tts_voice`**、**`ai_agent`**，自检还查 **`ai_device`**。
+
+**实际列名（实测 SQL 语句）**：
+- 查音色行（第 66 行）：`SELECT id, tts_voice FROM ai_tts_voice WHERE tts_model_id='TTS_EdgeTTS'` / `'TTS_HuoshanApiKey'`
+- 插音色行（第 142 / 157 行）：`INSERT INTO ai_tts_voice (id, tts_model_id, name, tts_voice, languages, sort) VALUES (...)`，火山 `sort=210`、edge `sort=200`
+- 读智能体（第 164 行）：`SELECT tts_voice_id, tts_rate, agent_name, tts_pitch, tts_model_id FROM ai_agent WHERE id='ag_<role>_<lang>'`
+- 写智能体（第 180、193 行）：
+  ```
+  UPDATE ai_agent SET tts_model_id='...', tts_voice_id='...', tts_rate=N, tts_pitch=N, agent_name='...' [, system_prompt='...'] WHERE id='ag_<role>_<lang>';
+  ```
+- 自检（第 246 行）：`SELECT a.id FROM ai_agent a LEFT JOIN ai_tts_voice v ON a.tts_voice_id = v.id WHERE v.id IS NULL;`
+
+**代码里用到的列名**：`tts_model_id`、`tts_voice_id`、`tts_rate`、`tts_pitch`、`agent_name`、`system_prompt`（都在 `ai_agent`）；`id`/`tts_model_id`/`name`/`tts_voice`/`languages`/`sort`（在 `ai_tts_voice`）。**`asr_model_id` / `llm_model_id` / `intent_model_id` 本脚本完全没碰**。
+
+**"补行逻辑"具体怎么写的（第 78-161 行）**：
+- 起始 id：edge `$nextId = 9114`（命名段 91xx）；火山 `$nextVolcId = 1`。`$usedIds` 收集两种 model_id 下的全部行 id。
+- 火山分支（第 124-145 行）：若 `$volcVoiceToRow` 里没有该音色 →
+  - `$rowId = "TTS_HuoshanApiKey_{0:D4}" -f $nextVolcId`（如 `TTS_HuoshanApiKey_0001`），再 `while ($usedIds -contains $rowId) { $nextVolcId++; ... }` 防撞，然后 `$nextVolcId++`；
+  - name 只有 varchar(20)：`$core = $voiceStr -replace '^(zh|en|es|mx|ja|id|multi)_(male|female)_', ""` 再去掉 `_(uranus|moon|mars|saturn)?_?bigtts$`，拼成 `"{core}(volc)"`，超 20 截断；
+  - languages 由前缀 switch：`^(zh)_`→普通话、`^(en|ja|id)_`→英语、`^(es|mx)_`→西班牙语、其余→多语种；
+  - `INSERT ... ON DUPLICATE KEY UPDATE tts_voice=VALUES(tts_voice);`
+- edge 分支（第 146-161 行）：name = 音色名最后一段去掉 `Neural` 后缀拼 `"(edge)"`；id = `TTS_EdgeTTS{9114++}`；`languages` = `zh-CN-*`→普通话，否则取 `xx-YY`。
+- 写库前**先做正则白名单校验**（第 93、108、117、121 行）：角色名 `^[a-z][a-z0-9_]{0,31}$`；火山音色 `^[a-z][a-z0-9_\-]{2,48}(bigtts|tob)$`；edge 音色 `^[a-z]{2}-[A-Z]{2}-[A-Za-z0-9]{2,32}$`；`rate` 限 -100..100；不合法直接 throw 拒绝进 SQL。
+- `tts_pitch` 换算（第 106 行）：`$pitchPct = [int][Math]::Round(100.0 * [Math]::Log($cfg.pitch, 2.0))`（rubberband 系数 → 火山原生 pitch 百分比，±12 半音线性映射）；edge 腿固定 `0`。
+- 万圣幽灵特殊（第 183-191 行）：读 `doll-voice\pumpkin_pillow\<lang>\persona.txt` 全文写进 `system_prompt`。
+- 落盘：SQL 写到 `$env:TEMP\aitoy-voice-matrix.sql`；本机走 `cmd /c "docker exec -i <db> mysql ... < file"`，云上 scp 后远端重定向（**都避开 PowerShell 管道编码坑**，第 31-33 行显式设 `[Console]::OutputEncoding = UTF8`）。
+- 导入后中文自检（第 229-234 行）：回读 `ag_santa_zh` 的 `agent_name` 必须匹配「圣诞老人」，否则 throw。
+
+## B4. `C:\AITOY\xiaozhi-server\make-seed-sql.ps1` 简要作用
+
+从**本机正在跑的**自建栈导出种子数据（参数 `-OutFile`、`-NoBackup`）：
+- 容器内 `mysqldump -uroot -pREDACTED --no-create-info --complete-insert --skip-add-locks --skip-comments --default-character-set=utf8mb4 xiaozhi_esp32_server ai_tts_voice ai_agent ai_device`，经 `docker cp` 取回（全程不碰 PowerShell 编码），头部拼接说明注释后写出 `C:\AITOY\xiaozhi-server\seed_agents.sql`（旧文件自动备份为 `seed_agents.backup-<yyyyMMdd-HHmm>.sql`）；
+- **只有数据、没有建表语句**（表结构由智控台启动时自动建）；
+- 第 4 步自检：正则统计 `'ag_[a-z_]+_(zh|en|es)'` 命中数、是否含「万圣幽灵·中文」、是否出现乱码 `鍦板`，有乱码直接 throw。
+
+## B5. `ai_agent` 建表语句在哪
+
+**唯一位置：`C:\AITOY\deploy\out\db.sql` 第 33 行**（`CREATE TABLE \`ai_agent\``；同文件第 747 行是 `ai_tts_voice`）。仓库里没有第二份 `db.sql`。
+
+`ai_agent` 已知列清单（`db.sql` 第 33-62 行，注释是 GBK 乱码显示，列名可靠）：
+`id, user_id, agent_code, agent_name, asr_model_id, vad_model_id, llm_model_id, slm_model_id, vllm_model_id, tts_model_id, tts_voice_id, tts_language, tts_volume, tts_rate, tts_pitch, mem_model_id, intent_model_id, system_prompt, summary_memory, chat_history_conf, lang_code, language, sort, creator, created_at, updater, updated_at`；PK `id`，索引 `idx_ai_agent_user_id`；`ENGINE=InnoDB CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`。
+
+`ai_tts_voice`（`db.sql` 第 747-764 行）：`id, tts_model_id, name(varchar 20), tts_voice(varchar 50), languages(varchar 50), voice_demo, remark, reference_audio, reference_text, sort, creator, create_date, updater, update_date`。
+
+## B6. `C:\AITOY\tools\loadtest\sweep_variants.ps1`
+
+**参数**（第 26-46 行）：`-Variants`（默认 `en,es`；`powershell -File` 会把 `en,es,zh` 当单个字符串，第 55-57 行手工 split）、`-OnlyRoles`、`-DeviceId`（默认 `d0:cf:13:31:64:4c`）、`-Clip`（默认 `nose_1.ogg`）、`-RestoreAgent`（默认 `ag_bear_zh`）、`-Container`、`-OutDir`（默认 `C:\AITOY\christmas-assets`）、`-OutFile`、`-Turns`、`-Server`/`-User`/`-KeyPath`/`-RemoteRoot`、`-VoiceHost`/`-VoicePort`（默认 8000）。
+
+**流程**（每个 role×lang）：`Set-Binding ag_<role>_<lang>`（UPDATE `ai_device`）→ 跑 `device_sim.py` 回放该变体自己的包内音频 → 抓 ASR/REPLY/first_tts/bytes → 从容器日志正则抓 `"private_voice"` 与所有 `[aitoy]` 行 → 断言"云端音色 == voices.json 该槽位音色" + 回复语言判定（`Test-Spanish`/`Test-Chinese`/`Test-English`）→ 判 PASS/FAIL → 收尾恢复绑定。
+
+**报表 CSV 列（第 222 行表头，共 16 列）**：
+```
+时间,目标,变体,Agent,ASR,回复原文,首字ms,TTS字节,云端音色,期望音色,音色一致,语言判定,后期处理,云端滤镜,结果,备注
+```
+**「后期处理」列**（第 102-121、197 行）：由窗口内**所有** `[aitoy]` 行共同判定，取值四种：
+- `已应用`（命中 `后期处理已应用|同源后期已装配`）
+- `配方缺失`（命中 `读取 .* 失败`）
+- `无配方`（命中 `无配方`）
+- `无记录` / `未识别`
+且该列 ≠ `已应用` 时会在「备注」列追加 `后期处理 <状态>`，并触发 FAIL；结尾还有专门的 `[注意] N 套的后期处理不是「已应用」` 提示。
+「云端滤镜」列从装配行提取 `af=...` / `pitch_factor=...` / `pitch=N%` / `fx=aecho...` 拼成可读链。
+
+报表文件：`cloud-sweep-<yyyyMMdd>.csv`（表头不一致时自动另起 `cloud-sweep-<日期>-<HHmmss>.csv`）；结尾按 FAIL 数 `exit 1` / `exit 0`。
+
+## B7. `C:\AITOY\tools\loadtest\prep-group.ps1`
+
+**参数**（第 19-31 行）：`-Role`（必填，ValidateSet 7 角色）、`-Lang`（必填 zh/en/es）、`-Line`（`console`|`official`，默认 console）、`-DeviceId`、`-Port`（默认 COM5）、`-SkipPack`、`-Server`/`-User`/`-KeyPath`/`-RemoteRoot`。
+
+**四步（含自动烧固件 + 自动烧资源包，答案是"是"）**：
+1. **[1/4] 烧固件**（仅当 `C:\AITOY\.flashed-firmware.txt` 记录 ≠ 目标时）：`console-cn`→`build-console.bat cn flash`、`console-en`→`build-console.bat en flash`、`official-cn`→`flash-idf55.bat <xz工程> COM5`、`official-en`→`build-lang-en.bat flash`；成功判据 `exit 0` 且输出含 `[OK]|Hash of data verified|Leaving`，成功才写 `.flashed-firmware.txt`（约 3-5 分钟，板子会自重启一次）。
+1b. **BGM 通道二进制预检**：读 `build-console\xiaozhi.bin` 等 4 个固件之一，ASCII 搜 `bgm=IO`；找不到就记失败并提示"该行没写进 sdkconfig → 第 5 个点被编译期删掉"。
+2. **[2/4] 烧资源包**：`cmd /c flash-assets.bat <Role> <Lang> COM5`（约 1 分钟），成功判据 `exit 0` 且输出含 `[OK] 资源包已写入`；`-SkipPack` 可跳过。
+3. **[3/4] 云端绑定**：**只有前两步都成功才动云端**（否则留下"设备还是上一套、云端已换"的错配）；`UPDATE ai_device SET agent_id='ag_<role>_<lang>' WHERE mac_address='<DeviceId>'`，用回读值判成功（ROW_COUNT 会假失败，因为本来就是这个 agent 时返回 0），成功后 `Clear-AitoyCache`。`official` 线路改为打印网页手工换绑说明。
+4. **[4/4] 全套体验卡**：读 `voices.json` + `<role>\<lang>\lines.json`，打印 ① 唤醒词与应答 ② 四个触摸点各自台词 ③ 第 5 个点（IO7）随机 3 首 BGM（含 `bgm_*.ogg` 计数）④ 云端对话 3 句（按 christmas/halloween 家族分话术），并列出 6 条判据。
+
+全程 `Start-Transcript` 到 `C:\AITOY\tools\loadtest\logs\prep-<role>-<lang>-<时间戳>.log`；结尾按 `$failed` 汇总 `[OK] 全部完成` 或 `[失败] 有步骤没成功：<列表>`。
+
+---
+
+# C. 固件播放行为（只读）
+
+实际固件根目录：**`C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\`**（不是 `C:\AITOY\main\`）。
+
+## C1. `audio_service.cc`（`main\audio\audio_service.cc`）
+
+**`CancelLocalAudio()` 第 523-529 行**（全文）：
+```cpp
+void AudioService::CancelLocalAudio() {
+    // 让正在逐包入队的 PlaySound 立刻收手，并把已排队的音频丢掉。
+    // 用它实现"换播新音频时打断上一条"——否则两条音频的包会在解码队列里交错
+    // （听感就是"两条一起放"）。
+    local_audio_gen_++;
+    ResetDecoder();
+}
+```
+
+**`PlaySound()` 第 531-635 行**关键段：
+- 第 532-536 行：`codec_->output_enabled()` 为假时启动 `audio_power_timer_` 并 `EnableOutput(true)`；
+- 第 538 行：**记下本次代次** `const uint32_t my_gen = local_audio_gen_;  // 本次入队的代次：被取消就作废`
+- 第 543-548 行：`find_page` lambda 手写 OGG 页扫描（逐字节找 `OggS`）；
+- 第 554-634 行：手写 Ogg 页 + lacing 拆包；先解析 `OpusHead`（取 `sample_rate`，第 590-607 行）、再 `OpusTags`；
+- 第 618-624 行：**每包入队前查代次**：
+```cpp
+            // Audio packet (Opus)
+            // 被 CancelLocalAudio() 取消就立刻收手：长音频（BGM）不能继续往队列里塞，
+            // 否则新音频要等它排完，两条的包还会交错。
+            if (local_audio_gen_ != my_gen) {
+                ESP_LOGI(TAG, "local audio cancelled, dropping the rest of this clip");
+                return;
+            }
+```
+- 第 625-630 行：组 `AudioStreamPacket`（`frame_duration = 60`）→ `PushPacketToDecodeQueue(std::move(packet), true)`。
+- 注意：`PlaySound` 是**逐包阻塞**入队的（这就是 `doll_voice.cc` 要单独起播放任务的原因）。
+
+**`ResetDecoder()` 第 642-650 行**：清 `opus_decoder_` 状态 + `timestamp_queue_` / `audio_decode_queue_` / `audio_playback_queue_` / `audio_testing_queue_`，并 `notify_all()`。
+
+## C2. `doll_voice.cc`（`main\doll_voice.cc`）
+
+**`RequestPlay()` 第 121-135 行**（关键：投递 + 立刻打断上一条）：
+```cpp
+void RequestPlay(const char* name) {
+    if (name == nullptr) { return; }
+    EnsurePlayer();
+    if (s_req_mutex != nullptr) { xSemaphoreTake(s_req_mutex, portMAX_DELAY); }
+    s_req_name = name;
+    s_req_pending = true;
+    if (s_req_mutex != nullptr) { xSemaphoreGive(s_req_mutex); }
+    // 打断正在入队的上一条：既让新声音立刻响，也避免两条音频的包交错
+    Application::GetInstance().GetAudioService().CancelLocalAudio();
+    if (s_player_task != nullptr) {
+        xTaskNotifyGive(s_player_task);
+    } else {
+        DoPlay(name);  // 建任务失败就退回同步播放（少见）
+    }
+}
+```
+
+**`PlayerTask()` 第 90-107 行**：无限循环，`ulTaskNotifyTake(pdTRUE, portMAX_DELAY)` 后内层 while 反复取 `s_req_name`（互斥量保护）/清 `s_req_pending`/调 `DoPlay(name)`，直到没有 pending 再回去等通知 —— **单任务串行，两条永不重叠**。
+
+**`EnsurePlayer()` 第 109-118 行**：建 `s_req_mutex` 与 `xTaskCreate(PlayerTask, "doll_play", 4096, nullptr, 3, &s_player_task)`（栈 4096，优先级 3）。
+
+**`DoPlay()` 第 78-88 行**：
+```cpp
+bool DoPlay(const char* name) {
+    const char* data = nullptr;
+    size_t size = 0;
+    if (!GetClip(name, &data, &size)) {
+        ESP_LOGW(TAG, "clip %s is not in this doll's voice pack", name ? name : "(null)");
+        return false;
+    }
+    Application::GetInstance().PlaySound(std::string_view(data, size));
+    ESP_LOGI(TAG, "play %s (%u bytes)", name, static_cast<unsigned>(size));
+    return true;
+}
+```
+
+**触摸回调（统一入口 `PlayTouchClip()` 第 138-155 行）** —— "礼让语音助手"就写在这里：
+```cpp
+bool PlayTouchClip(const char* name) {
+    if (!doll_voice::Available(name)) { ESP_LOGW(TAG, "clip %s is not in this doll's voice pack", ...); return false; }
+    auto& app = Application::GetInstance();
+    auto state = app.GetDeviceState();
+    // A touch takes over from the assistant. Without this the clip either talks
+    // over an ongoing reply, or - while the doll is listening - gets picked up
+    // by the microphone and transcribed as if the child had said it.
+    if (state == kDeviceStateSpeaking || state == kDeviceStateListening) {
+        ESP_LOGI(TAG, "touch takes over from state %d", static_cast<int>(state));
+        app.AbortSpeaking(kAbortReasonNone);
+        app.StopListening();
+    }
+    RequestPlay(name);
+    return true;
+}
+```
+导出接口：`doll_voice::Play()` → `PlayTouchClip()`；`PlayRotating(prefix, index, count)`（第 169-177 行，`belly_1..4` 轮换）；`PlayLocal()`（第 179-185 行，只投递不礼让）；`PlayGreeting()`（第 187-199 行，非 Idle 时静默跳过）。
+
+**BGM 相关**：`kBgmMax = 3`（第 40 行）、`s_last_bgm`（第 41 行）；`BgmCount()`（第 201-211 行）逐个 `Available("bgm_N.ogg")` 计数；`PlayRandomBgm()`（第 213-244 行）：`esp_random() % count`，若等于 `s_last_bgm` 则 `index = (index + 1) % count`（**永不连播同一首**）→ 同样的 Speaking/Listening 礼让 → `RequestPlay` → 打日志。
+`LogPackStatus()`（第 246-259 行）：`voice pack: %d/%d clips present` + 有 BGM 时补一行 `voice pack: %d bgm track(s) present (music pad)`。
+
+## C3. `esp_spot_board_push.cc`（`main\boards\esp-spot\esp_spot_board_push.cc`）
+
+**`OnBgmTouch()` 第 500-510 行**：
+```cpp
+    static void OnBgmTouch(void* arg, void* data) {
+        (void)arg;
+        auto* self = static_cast<EspSpot*>(data);
+        ESP_LOGI(TAG, "touch: bgm pad");
+        if (self != nullptr) {
+            self->HandleUserActivity();
+        }
+        if (!doll_voice::PlayRandomBgm()) {
+            ESP_LOGI(TAG, "this pack has no bgm_*.ogg, staying silent");
+        }
+    }
+```
+第 496-499 行注释说明：第 5 个点只放音乐、随机取自 `bgm_1..3.ogg`，没有音乐的包保持静默（行为与以前一致）。
+
+挂载点（第 512-582 行 `InitializeTouch()`）：`channel_list[]` / `channel_type[]` 用 `#if TOUCH_PAD_BGM_CHANNEL > 0` 条件编译加入第 5 个通道；第 571-576 行是启用分支（`add_pad(TOUCH_PAD_BGM_CHANNEL, OnBgmTouch, nullptr)` + 日志 `bgm=IO%d`），第 577-580 行是禁用分支（打印 `bgm pad DISABLED by config`）。其余回调：`OnNoseTouch`(465)、`OnNoseLongTouch`(470)、`OnHatTouch`(475)、`OnBellyTouch`(488)、`OnNeckTouch`(493)。
+
+## C4. `Kconfig.projbuild` 中 `CONFIG_ESP_SPOT_BGM_TOUCH_CHANNEL`
+
+文件：`C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\Kconfig.projbuild`，**第 19-32 行**：
+```
+config ESP_SPOT_BGM_TOUCH_CHANNEL
+    int "Touch channel of the BGM pad (0 = not wired / disabled)"
+    default 7
+    help
+        ... plays a random pick out of the pack's bgm_1..3.ogg, never the same one twice in a row.
+        It is a 5th pad, separate from nose/hat/belly/neck, and it plays music only (no line).
+        On the ESP32-S3 the touch channels live on GPIO0..GPIO14 only, and on this board
+        IO7 and IO8 are the two free ones - wire the new pad to IO7, or change this value...
+        Keep it at 0 while the pad is NOT wired yet: a floating touch channel can read noise...
+```
+配套的 `main\boards\esp-spot\config.h` 第 58-70 行有**编译期硬保护**：
+```c
+#if !defined(CONFIG_ESP_SPOT_BGM_TOUCH_CHANNEL)
+#error "CONFIG_ESP_SPOT_BGM_TOUCH_CHANNEL missing from sdkconfig: the BGM pad would be compiled out silently. ..."
+#endif
+#define TOUCH_PAD_BGM_CHANNEL    CONFIG_ESP_SPOT_BGM_TOUCH_CHANNEL
+```
+（同文件第 53-56 行：`TOUCH_PAD_NOSE_CHANNEL 3` / `HAT 9` / `BELLY 13` / `NECK 14`；第 75 行 `DOLL_TOUCH_THRESHOLD (0.06)`。）
+
+## C5. 4 个 sdkconfig 文件与当前值（逐个 grep 原文）
+
+4 个参与构建的 sdkconfig（由 `build-console.bat` / `build-lang-en.bat` 的 `-DSDKCONFIG=` 指定）：
+
+| # | 文件路径 | grep 结果（行号:原文） | 对应 build 目录 |
+|---|---|---|---|
+| 1 | `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\sdkconfig` | `3365:CONFIG_ESP_SPOT_BGM_TOUCH_CHANNEL=7` | `build\`（中文唤醒，小智官方线） |
+| 2 | `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\sdkconfig.en` | `3365:CONFIG_ESP_SPOT_BGM_TOUCH_CHANNEL=7` | `build-en\`（英文唤醒） |
+| 3 | `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\sdkconfig.console` | `607:CONFIG_ESP_SPOT_BGM_TOUCH_CHANNEL=7` | `build-console\`（中文唤醒 + 智控台） |
+| 4 | `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\sdkconfig.console-en` | `607:CONFIG_ESP_SPOT_BGM_TOUCH_CHANNEL=7` | `build-console-en\`（英文唤醒 + 智控台） |
+
+**4 个全部 = 7（IO7），即 BGM 触摸点已启用。**
+
+顺带发现的两个**潜在坑**（同一目录下）：
+- `sdkconfig.defaults.esp32s3` 第 64 行有 `CONFIG_ESP_SPOT_BGM_TOUCH_CHANNEL=7`（新构建会继承）；
+- **`sdkconfig.selfhosted` 与 `sdkconfig.defaults` 都没有这一行** —— `build-lang-en.bat` 注释里提到 `sdkconfig.selfhosted (build-selfhosted\)`，那条线路若重编会直接撞上 `config.h` 的 `#error`（这是设计意图：宁可编译失败也不静默降级）。
+
+## C6. 日志字符串来源（file:line）
+
+| 字符串 | 位置 |
+|---|---|
+| `touch pads ready` | `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\boards\esp-spot\esp_spot_board_push.cc:573`（启用，含 `bgm=IO%d`）、`:578`（禁用，`bgm pad DISABLED by config`） |
+| `voice pack:` | `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\doll_voice.cc:254`（`voice pack: %d/%d clips present`）、`:257`（`voice pack: %d bgm track(s) present (music pad)`） |
+| `bgm pad` | `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\boards\esp-spot\esp_spot_board_push.cc:503`（`touch: bgm pad`） |
+| `requested (track` | `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\doll_voice.cc:242`（`bgm %s requested (track %d/%d; the player task streams it)`） |
+| `local audio cancelled` | `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\audio\audio_service.cc:622`（`local audio cancelled, dropping the rest of this clip`） |
+| `this pack has no bgm` | `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\boards\esp-spot\esp_spot_board_push.cc:508`（`this pack has no bgm_*.ogg, staying silent`） |
+| `touch takes over` | `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\doll_voice.cc:149`（`touch takes over from state %d`） |
+| `bgm=IO`（prep 预检用的二进制串） | 来源同上 `esp_spot_board_push.cc:573` 的格式串（`touch pads ready: ... bgm=IO%d ...`） |
+
+TAG 归属：`DollVoice`（`doll_voice.cc:18`）、`audio_service.cc` 用自身 TAG、板级用 `esp_spot_s3`（见 `_archive\老文档\...` 日志样例）。文档侧对应记录在 `C:\AITOY\ESP-Spot玩偶_交接文档_20260926.md:137-138`、`C:\AITOY\ESP-Spot开发指南.md:53,63,74,190`。
+
+---
+
+# D. 测试菜单与工具
+
+## D1. 根目录测试菜单 .bat
+
+**文件名：`C:\AITOY\ESP-Spot测试菜单.bat`**（10,758 B，**GBK + CRLF 编码**，含 14 项 + `0. 退出`）。注意 grep 直接搜会因 GBK 编码失败，需按 GBK 解码读。
+
+**14 项原文（含行号）**：
+
+| 项 | 原文 | 行号 |
+|---|---|---|
+| 1 | `    1. 一键准备 + 全套体验  推荐 （选角色+语言：刷固件/资源包/绑定，再按卡摸一遍）` | 24 |
+| 2 | `    2. 火山线路体检             （单套跑一轮：引擎/音色/首字延迟/后期状态）` | 25 |
+| 3 | `    3. 音色一致性验证           （21 套自动报表，约 10 分钟）` | 26 |
+| 4 | `    4. 21 套交付验收             （逐套烧包+抓日志+自动核对，约 30 分钟）` | 27 |
+| 5 | `    5. 只烧一套资源包           （约 1 分钟，不重编固件）` | 28 |
+| 6 | `    6. 音色试听：火山候选       （生成 21 槽位试听包 + 打开文件夹，约 10 分钟）` | 31 |
+| 7 | `    7. 音乐试听：BGM 候选       （打样曲目 + 来源与许可）` | 32 |
+| 8 | `    8. 启动自建服务器           （Docker + 4 容器 + 健康检查）` | 35 |
+| 9 | `    9. 重建 21 个资源包         （含 BGM；改过台词/唤醒词/音乐后）` | 36 |
+| 10 | `   10. 重建 21 套语音音频       （火山音色；改过 voices.json 后，约 20 分钟）` | 37 |
+| 11 | `   11. 生成交付音频包           （三语 91 段 + mp3 + zip）` | 38 |
+| 12 | `   12. 音色矩阵：预览 / 同步     （改完 voices.json 后用）` | 39 |
+| 13 | `   13. 端口体检 / 串口监视器` | 42 |
+| 14 | `   14. 触摸读数                 （标定阈值用；接新触摸点后必做）` | 43 |
+
+**哪些项写死了"21"（逐条行号）**：
+
+| 行号 | 内容 | 归属项 |
+|---|---|---|
+| 5 | `REM  2026-09-26 改版：把"21 套验收 / 音色一致性验证 / ...` | 文件头注释（非菜单项） |
+| **26** | `echo    3. 音色一致性验证           （21 套自动报表，约 10 分钟）` | **第 3 项** |
+| **27** | `echo    4. 21 套交付验收             （逐套烧包+抓日志+自动核对，约 30 分钟）` | **第 4 项** |
+| **31** | `echo    6. 音色试听：火山候选       （生成 21 槽位试听包 + 打开文件夹，约 10 分钟）` | **第 6 项** |
+| **36** | `echo    9. 重建 21 个资源包         （含 BGM；改过台词/唤醒词/音乐后）` | **第 9 项** |
+| **37** | `echo   10. 重建 21 套语音音频       （火山音色；改过 voices.json 后，约 20 分钟）` | **第 10 项** |
+| **56** | `if "%choice%"=="4" start "21 套交付验收" cmd /c "%HERE%doll-test-21.bat"` | 第 4 项的**派发**（窗口标题 + 调 `doll-test-21.bat`） |
+| **141** | `echo   生成 21 个槽位的试听包（每槽位一条 mp3，候选依次连播）。` | 第 6 项的**子界面**（`:aud_voc` 段） |
+
+即：**"21" 硬编码在 5 个菜单项的显示文本（行 26/27/31/36/37）+ 1 处第 4 项派发（行 56）+ 1 处第 6 项子界面（行 141）**，共 7 处（另有行 5 的注释）。
+菜单另有 3 个子界面跳转：`:matrix`（音色矩阵 1=预览 / 2=同步，行 70-83）、`:prep`（第 1 项角色/语言输入，行 85-123）、`:pack`（第 5 项烧单包，行 182-200）、`:ports`（第 13 项 6 个端口工具，行 202-235）、第 14 项直接调 `run-test.bat 55 esp-spot\example\simple_touch`（行 66）。角色清单不再硬编码 —— 第 91/170/188 行都改为调 `tools\list-roles.ps1`。
+
+## D2. `C:\AITOY\tools\list-roles.ps1`
+
+从 `C:\AITOY\doll-voice\voices.json` **动态**打印角色清单：跳过 `_` 前缀键，每项取 `名字(zh.name)` 形式（如 `pumpkin_pillow(万圣幽灵)`），**每行 4 个**，末尾打印 `（共 N 个角色 x zh/en/es）`。文件头注释说明动机：菜单以前在 3 处硬编码角色名，加角色就得改 3 个地方，漏一处就留过期提示。读文件失败时 `exit 0`（**绝不打断菜单**）。
+
+## D3. `C:\AITOY\tools\selfcheck.py` 逐项检查
+
+用 GBK 读 `C:\AITOY\ESP-Spot测试菜单.bat`（`errors='replace'`），做两组检查：
+
+1. **菜单引用的脚本是否都存在**：两条正则收集引用（`AITOY\...\.(bat|ps1|py|exe)` 与 `%HERE%...\.(bat|ps1|py|exe)`），逐个 `os.path.isfile` 判定，打印 `OK` / `MISS`。
+2. **关键资产白名单（45 项）**：菜单与关键 .bat（`ESP-Spot测试菜单.bat`、`doll-test-21.bat`、`doll-test-21.ps1`、`flash-assets.bat`、`build-console.bat`、`build-lang-en.bat`）、`tools/loadtest/prep-group.ps1`、`deploy/` 下 4 个脚本（`export-local.ps1`、`sync-to-cloud.ps1`、`backup.sh`）、`xiaozhi-server/` 的 `docker-compose.full.yml`、`seed_agents.sql`、`doll-voice/` 的 `packs/santa-zh-assets.bin`、`voices.json`、`README.md`、`make-bgm.ps1`、`fetch-bgm.ps1`、`check-echo.ps1`、`make-voice-fx.py`、`show-pack.py`、`verify-packs.ps1`、`xiaozhi-server/patches/` 的 `voice_fx.json`、`aitoy_tts_fx.py`、`REDACTED.py`、`tools/` 的 4 个 ps1（`serial-monitor.ps1`、`free-serial-port.ps1`、`ps1-bom-check.ps1`、`list-roles.ps1`）、`下一步任务_新增8角色_提示词.md`、根目录 **8 份 md**（`21套验收清单.md`、`ESP-Spot开发指南.md`、`ESP-Spot玩偶_交接文档_20260926.md`、`ESP-Spot玩偶_云端迁移执行方案.md`、`ESP-Spot玩偶_服务器规模方案.md`、`ESP-Spot玩偶_自建侧完整版说明.md`、`音色与BGM定稿_20260926.md`、`音频体积核算_20260926.md`）、以及 `esp-spot/example/xiaozhi_wakeword_up/build-console-en/xiaozhi.bin`。
+3. 结尾：`结果：全部就位` 或 `有 N 项缺失`。
+
+**值得注意**：白名单里的 `下一步任务_新增8角色_提示词.md`、`deploy/export-local.ps1`、`deploy/sync-to-cloud.ps1`、`deploy/backup.sh`、`build-selfhosted\` 相关项在当前目录列表中未见到（`C:\AITOY\deploy` 需单独确认），跑一次 selfcheck 很可能会报缺失。
+
+## D4. `C:\AITOY\tools\ps1-bom-check.ps1` 检查什么
+
+扫描 `C:\AITOY` 下**递归所有 .ps1**，找"**含非 ASCII 字节但没有 UTF-8 BOM**"的文件（PowerShell 5.1 会按 GBK 读这类文件 → 中文乱码 + 解析失败）。
+- 参数：`-Fix`（重写为 UTF-8 with BOM；不带则只报告）。
+- 跳过目录（**路径子串**匹配，必须带尾反斜杠）：`\esp-idf-5.5\`、`\esp-idf\`、`\esp-adf\`、`\esp-spot\`、`\libpatch`、`\libpatch55`、`\bmi270_110\`、`\node_modules\`、`\.git\`、`\.zcode\`、`\.mimosa\`、`\doll-voice\packs\`、`\build\`、`\managed_components\`。注释里记录了踩过的坑：以前用 `\build`（无尾斜杠）会把 `doll-voice\build-pack.ps1` 整个跳过。
+- 纯 ASCII 文件直接跳过；判定前 3 字节是否为 `EF BB BF`。
+- 结尾输出 `ps1 with non-ASCII: fine N / missing BOM M`，M>0 且未 `-Fix` 时提示加 BOM（内容不变，只加 3 字节）。
+- **注意**：本文件自身刻意写成纯 ASCII。
+
+## D5. `make-checklist.ps1` 与 `make-delivery-audio.ps1`
+
+**`C:\AITOY\doll-voice\make-checklist.ps1`**
+- 作用：生成可打印的 21 套验收清单 `C:\AITOY\21套验收清单.md`（45 KB）。
+- 参数：`-Root`（默认 `$PSScriptRoot`）、`-OutFile`（默认 `C:\AITOY\21套验收清单.md`）。
+- 输入：`voices.json`（wake / wake_display / name / lang_code）+ 各 `<role>\<lang>\lines.json`（10 段触摸台词）+ `<role>\bgm\bgm_*.ogg` 清单。
+- 内容：7 角色 × zh/en/es 的**总表**（唤醒词、期望显示名、资源包名 + 手填列）、**六项验收判据表**（语音包完整 / 唤醒词注册 / 唤醒应答 / 触摸语音 / 云端对话 / 背景音乐）、云侧音色现状说明（火山 2.0、首字延迟实测中文 2560→744 ms、英文 2809→1219 ms、西语 4706→2922 ms、回滚方式、西语 ASR = 阿里云百炼 `ASR_Qwen3Flash`）、每套一节（唤醒词/烧录命令/自动核对日志串/触摸台词表/三句云端对话话术/BGM 文件名与来源许可/手填结果行）。
+- 末尾打印 `variants: 21 (7 roles x zh/en/es)`。
+
+**`C:\AITOY\doll-voice\make-delivery-audio.ps1`**
+- 作用：把某一语言的本地语音打包成交付文件夹（方案一离线款）。
+- 参数：`-Lang`（ValidateSet `en|zh|es`，默认 `en`）、`-Out`（默认 `C:\AITOY\交付素材_方案一_<中文语言名>音频`）、`-Mp3`（另出 mp3 试听副本）、`-Force`（目标已存在才允许重写）。
+- 步骤：安全检查（目标目录若含 `voices.json` 则判为"素材目录"直接 throw；存在且无 `-Force` 也 throw）→ 每角色建目录，**拷贝 10 段 `.ogg` 白名单**（`boot, wake, nose_1, nose_long, hat_1, belly_1..4, neck_1`；文件名不能改，固件按名取音频）→ 顺带拷该角色 `bgm\bgm_*.ogg` 与 `来源与许可.txt` 到 `<角色>\bgm\`（音乐不分语言）→ 用 ffprobe 算时长/大小 → 写 `音频清单.csv`（Export-Csv，UTF-8 BOM）+ `README.md`（含规格表、触摸点对应关系、来源许可、合计段数/时长/MB）→ `-Mp3` 时用 `ffmpeg -c:a libmp3lame -b:a 48k -ac 1 -ar 16000` 转试听版。
+- 音频规格（README 里写明）：Opus in OGG、单声道、原始 16 kHz、帧长 60 ms、约 −18 LUFS、单段 3~5.5 s；BGM 48 kHz 单声道 64 kbps、−22 LUFS。
+
+**说明**：本次调研全程只读，未修改任何文件。

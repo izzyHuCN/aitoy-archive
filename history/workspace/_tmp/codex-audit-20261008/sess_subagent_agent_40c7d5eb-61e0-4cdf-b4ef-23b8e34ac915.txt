@@ -1,0 +1,107 @@
+user: Read-only research task (web research + local docs). Do NOT modify anything, do not write files, do not log into any site.
+
+CONTEXT: The user has an ESP-Spot plush-toy device running the xiaozhi firmware (`C:\AITOY\esp-spot\example\xiaozhi_wakeword_up`, firmware version 2.0.5) pointing at the OFFICIAL xiaozhi platform: the firmware's OTA URL is `https://api.tenclass.net/xiaozhi/ota/`, and the web console is `https://xiaozhi.me` (console pages seen: `/console/agents`, `/console/knowledge-base` "知识库（内测）", `声音复刻`, `固件编译`).
+
+They want to build a product line of plush dolls, each doll = a distinct character persona (Christmas Santa / Christmas child / Christmas bear / Christmas reindeer / Christmas duck / Halloween pumpkin pillow / Halloween pumpkin monster), each persona needing BOTH a Chinese and an English version, and EACH persona must use its own dedicated voice (专属音色).
+
+Research and report (cite URLs; prefer official docs/README/community guides, and mark anything uncertain as uncertain):
+
+1. VOICES: On the official xiaozhi.me console, where/how is an agent's voice (音色) chosen? Is there a fixed list of built-in voices (how many, what are they, any categories like 童声/男声/女声/方言/外语)? Is the voice per-AGENT or per-DEVICE?
+2. MULTI-CHARACTER: Can ONE physical device switch between multiple characters/personas (e.g. by RFID tag, by voice command, by app)? Or is the binding strictly one device → one agent? What exactly does the earlier-reported "RFID 卡片读取手办标签，即时切换不同角色的声音和性格（约 50+ 角色音色）" refer to, and which hardware/firmware supports it (is it ESP-Spot or other boards like ESP-HI / 小智 手办)?
+3. VOICE CLONING: What does the console's 声音复刻 (voice cloning) feature require (audio samples? minutes? how many voices can you create? is it free/内测?)? Cite the docs if available.
+4. AGENT FIELDS & LIMITS: For an agent/智能体, list the configurable fields and their limits — especially the character/persona prompt field (角色介绍/人设) character limit (reported ~2000), the 对话语言 (dialogue language) options, model choices, 语速/耐心模式/记忆类型 options.
+5. KNOWLEDGE BASE: How does 知识库（内测）work — is it account-level or agent-level, how do you attach it to an agent, what file formats/size limits for upload, and is it RAG?
+6. DEVICE BINDING: Confirm the binding flow (device announces a 6-digit code when unbound → entered in console), and whether/where the console lets you UNBIND (解绑/删除) a device from an account, and whether unbinding frees the device to be re-added to another account.
+
+Also check the local repository docs for hints about these platform features: search `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up` (README, main/Kconfig.projbuild, main/ota.cc for OTA/MQTT response fields) for any server-driven "agent"/"character"/"voice" field names.
+
+Deliver a concise, structured report with URLs and explicit uncertainty markers. Do not speculate silently — label guesses as guesses.
+
+assistant: I'll research this in parallel — local repo docs plus web sources.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: ## Local firmware findings (ground truth, verified in repo)
+
+Repo root: `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up`
+
+- **Version confirmed**: `set(PROJECT_VER "2.0.5")` in `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\CMakeLists.txt:7`.
+- **OTA URL**: `config OTA_URL ... default "https://api.tenclass.net/xiaozhi/ota/"` — `main\Kconfig.projbuild:3-7`.
+- **OTA/MQTT response fields are the ONLY server-driven config the device understands** (`main\ota.cc:109-241`): `activation{message, code, challenge, timeout_ms}`, `mqtt{...}` (arbitrary key/value stored to NVS verbatim), `websocket{...}`, `server_time{timestamp, timezone_offset}`, `firmware{version, url, force}`. **There is no `agent`, `character`, `persona`, `voice`, or `tts_voice` field anywhere in the firmware** (grep over `main/` returns nothing). Persona/voice are 100% server-side; the device only receives a `tts` stream.
+- **Activation code path**: `main\application.cc:179` → `ShowActivationCode(ota.GetActivationCode(), ...)`; OTA also POSTs to `<ota_url>activate` with an HMAC-SHA256 challenge for devices with an eFuse serial (`main\ota.cc:407-478`). So the 6-digit code comes from the OTA server response, not from the console.
+- **Realtime message types the device handles** (`main\application.cc:445-533`): `tts` (start/stop/sentence_start), `stt`, `llm` (only `emotion`), `mcp` (payload), `system` (only `command: "reboot"`), `alert` (status/message/emotion), and `custom` (only if `CONFIG_RECEIVE_CUSTOM_MESSAGE`, **default n**, and it merely prints payload to the display). None of these can switch persona/agent.
+- **MCP tools exposed by this firmware** (`main\mcp_server.cc:45-102`): `self.get_device_status`, `self.audio_speaker.set_volume`, `self.screen.set_brightness`, `self.screen.set_theme`, `self.camera.take_photo`. No "switch character" tool.
+- **No RFID/NFC support**: grep for `rfid|nfc|ntag|rc522|pn532|st25` across `main/` and `components/` finds nothing (only false positives "per**centage**"). The ESP-Spot board README (`main\boards\esp-spot\README.md`) lists only mic, speaker, IMU, RGB LED, 2 buttons, battery — **no display, no RFID reader**.
+- Wake word is compile-time only (`main\Kconfig.projbuild:151-210`: `USE_AFE_WAKE_WORD` / `USE_CUSTOM_WAKE_WORD` with `CUSTOM_WAKE_WORD` default `"xiao tu dou"` / 小土豆, threshold). Per-doll wake words would require per-doll firmware builds — relevant to the "固件编译" console page, which I did not verify.
+- Firmware display language has **38 locale bundles** (`main\assets\locales\...` including `zh-CN`, `zh-TW`, `en-US`, `ja-JP` ...) — this is the *device UI* language, unrelated to the agent's 对话语言.
+
+---
+
+## 1. VOICES
+
+**Where**: Console → 智能体 → **配置角色 → 角色音色** (dropdown, with preview/试听), then 保存, then **restart/re-wake the device** to take effect. Documented in the official cloning guide (below) and independent guides.
+
+**Per-AGENT, not per-device** — confirmed. 角色音色 sits inside 配置角色, i.e. it is a property of the agent. Every device bound to that agent shares the voice. The firmware corroborates this implicitly: the device never sends/receives a voice choice; all TTS happens in the cloud.
+
+**Count / categories — UNCERTAIN (no official published list)**:
+- Community sources say roughly "五十多种" (50+) voices: DFRobot article https://mc.dfrobot.com.cn/article-383385.html; a vendor spec sheet also states "五十多种音色" (https://price.zol.com.cn/995/9958732.html).
+- One Douyin tutorial claims Mandarin has "六十多种" voices with some marked **内测 (beta)**, unlockable via free 开发者模式 — I could not verify this independently; treat as uncertain.
+- Voice names circulating in community docs are Marvell/Volcano-Engine-style names: 爽快思思/Skye (中文,英文), 温暖阿虎/Alvin, 少年梓辛/Brayan, 湾湾小何, 京腔侃爷/Harmony, 邻家女孩, 渊博小叔, 阳光青年, 高冷御姐, 知心姐姐, かずね/はるこ/あけみ/ひろし (JA), Diana/Sofía (EN/ES). **Inference (not officially documented)**: these match 火山引擎/豆包 big-model TTS voice names (https://docs.volcengine.com/docs/6561/97465), so the official xiaozhi cloud almost certainly resells 豆包/火山 voices; some are explicitly bilingual 中英 (e.g. Skye, Alvin, Brayan), which matters for your EN versions.
+- No official doc enumerates 童声/男声/女声/方言 categories. Community lists do include child, male, female, dialect (川/粤/台湾腔) and foreign-language voices.
+
+## 2. MULTI-CHARACTER / ONE DEVICE → N PERSONAS
+
+**Official platform: one device binds to ONE agent only.** A widely-cited guide states verbatim: "一个设备仅能与一个智能体绑定"; to change persona you must unbind first, wait for the device to re-announce its 6-digit code, then bind it to the other agent. Source: https://www.nologo.tech/ai/aiproduct/esp32s3ai_xiaozhi/esp32s3ai.html (third-party guide, but consistent with the console UI the user has already seen). The official docs site does **not** document any device-side persona switching.
+
+**Practical workaround for your product line (community-recommended, matches the platform design)**: create one agent per character and bind each doll to its own agent ("创建多个智能体，然后绑定不同的设备，他的性格就会不一样"). One account holds many agents + many devices — I could **not** find any published cap on agents/account (uncertain).
+
+**The "RFID 卡片读取手办标签，即时切换不同角色的声音和性格（约 50+ 角色音色）" claim** — this is **NOT ESP-Spot and NOT this firmware**. Traced to third-party vendor hardware:
+- ZOL spec sheet (https://price.zol.com.cn/995/9958732.html), "桌面语音交互台 S3" by 深圳市酷极科技, ESP32-S3, spec line `RFID | 14443A-NTAG | 读取卡片切换角色音色与性格`, "五十多种音色", managed via APP/小程序/Web.
+- Similar 启明云端 "智能语音对话地台 S3" (ESP32-S3, 14443A-NTAG) marketed to figurine collectors.
+The switching logic in those products lives in **their own firmware + cloud**, not in the ESP-Spot board (whose firmware has zero NFC code, verified above). Whether they map tag UID → a distinct bound agent server-side, or hold multiple personas locally, is **vendor-specific and unverified**. Also unverified: any official-xiaozhi-supported "one device, many personas" mode. Third-party hacks exist (e.g. https://github.com/coderzc/open-xiaoai-bridge for one speaker / multiple agents by wake word; ESP-Brookesia runtime agent switching) but those are NOT the official cloud path.
+
+## 3. VOICE CLONING (声音复刻)
+
+Official guide: https://xiaozhi.me/xz-docs/docs/help-doc/xiaozhi-ai-sound-reproduction-guide/ (公测/public beta). Key facts from that page:
+- Entry: xiaozhi.me → 控制台 → 声音复刻. Payment by WeChat scan. **原价 150元/年 → 公测价 99元/年, 可复刻 8 次 (8 clones)**, validity 1 year (到期时间 shown).
+- Sample requirements: one speaker, clear, no noise/echo; **8–30 seconds** for mic recording; file upload **WAV/MP3, under 2 minutes**; the confirmation selector must be **8–60 seconds**.
+- Cloning takes ~3–5 min; **wait 5 minutes after the first success** before it becomes selectable.
+- Use it: 智能体 → 配置角色 → 角色音色 → pick your cloned voice (bottom of the dropdown) → 保存 → restart device.
+- **Uncertain**: whether the 8 clones are per-account or per-purchase, whether clones are reusable across all agents, and any concurrency/quality guarantees. Not stated in the doc.
+- **Implication for you (inference, not documented)**: 7 personas × 2 languages = 14 exclusive voices; one 99元/yr pack only gives 8 clones, so you'd likely need ≥2 packs/year (or use built-in bilingual voices for some personas).
+
+## 4. AGENT FIELDS & LIMITS
+
+Configurable fields per 配置角色 (from the third-party guide https://www.nologo.tech/ai/aiproduct/esp32s3ai_xiaozhi/esp32s3ai.html): **角色模板、助手昵称、对话语言、角色音色、角色介绍、记忆类型、语言模型及高级设置**. Community-reported specifics (all **medium-confidence / community-sourced**, not official docs):
+- **角色介绍 (persona prompt)**: ~**2000 characters max** (multiple sources; one source claims 5000 on some backends — uncertain). First-person persona description; used for "灵魂".
+- **对话语言**: 30+ languages claim (普通话/英语/日语/韩语/粤语/法语/阿拉伯语/西班牙语…). Not officially enumerated. Since both the language and voice are agent-level, your 中/英 versions = two agents per doll.
+- **语言模型**: default "小智 light"; alternatives reported as 千问 / DeepSeek / 豆包 (some gated behind free 开发者模式 — uncertain).
+- **高级设置**: 语音识别速度 = 正常 / 快速 / **耐心** ("耐心模式"), 回复速度, 音调; **记忆类型**: 短期记忆 (~1000 字, summarized/overwritten) and 长期记忆; **超长记忆 内测** (reported as "一万条对话" per 大河报 reporting — treat as press claim, not doc); 声纹识别 (add speakers); 未成年模式.
+- MCP设置 inside 配置角色 is where official services (incl. 知识库) and 自定义服务 (MCP 接入点 wss://...) are attached.
+
+## 5. KNOWLEDGE BASE (知识库（内测）)
+
+A **login-gated official guide exists**: 小智知识库使用说明 — https://my.feishu.cn/wiki/QS5ewZHh0iOEI0kdbjncmtY1nFg (Feishu wiki, requires login; I did not log in, so this is **second-hand via search summaries — mark uncertain**). Reported contents:
+- **Beta limits: only 1 knowledge base and 1 document** per (presumably) account.
+- Create: 新建知识库 with 名称 / 描述 / 描述词 (the 描述词 template instructs the model to always call the tool before answering).
+- Upload: 查看 → 新建文档 → select file → auto-parse; status becomes 【解析完成】.
+- **Attach = per-AGENT**: 智能体 → 配置角色 → 展开【MCP设置】 → 官方服务 → check 知识库 → select your KB → 保存.
+- Retrieval is a tool call: chat log shows `search_knowledge({"query":"XXXX"})` — i.e. **agent-side retrieval (RAG-style function calling), not automatic context injection**. KB objects appear account-level; the attachment is per-agent.
+- **UNCERTAIN**: supported file formats and size limits for the official console. The format list I found (PDF/Word/Markdown/TXT/images, URL ingest) belongs to third-party products (小智Pro) or the self-hosted `xinnan-tech/xiaozhi-esp32-server`, not to xiaozhi.me. Verify in the console's upload UI (it usually states the limits).
+
+## 6. DEVICE BINDING / UNBINDING
+
+- **Bind**: device provisions WiFi → on first wake it **announces the 6-digit 验证码** (comes from OTA `activation.code`; `main\application.cc:179`, `main\ota.cc:119-141`). Console → **设备管理 → 添加设备** → choose the agent → enter the code → confirm. If no agent exists you get "智能体不存在，请刷新页面后重试".
+- **Unbind in console** (community-documented, not in official docs): open the bound agent's **管理设备** → click the **×** at the top-right → confirm dialog showing the device MAC (确认解绑设备) → 确定. After that the device is free and re-announces a code, so it can be added to another agent/account.
+- **Official doc only documents the fallback**: if you cannot log in or the device is bound by someone else, email `xiaozhi.ai@tenclass.com` with subject 「解绑设备，设备ID XXX，MAC地址 XXX」 (device ID: ask the device; MAC: read the serial log line `wifi:mode : sta ( )`) — https://xiaozhi.me/xz-docs/docs/help-doc/issues-with-accounts-and-devices/ (this page explicitly says it does not cover console unbinding).
+- **UNCERTAIN**: whether unbinding clears configuration/history and whether re-binding counts as a "new device" — claimed in a CSDN post (https://blog.csdn.net/weixin_53944340/article/details/153203057), not officially confirmed.
+
+---
+
+## Bottom line for the 14-persona plan (labeled inference)
+
+Because voice + language + prompt are all **per-agent** and the device is **1:1 with an agent**, the straightforward design is **14 agents** (7 characters × zh/en), each with its own 角色介绍 (~2000 chars), 对话语言 and 角色音色, plus **14 exclusive cloned voices** (≈2× the 99元/yr cloning pack, since 8 clones/pack), and per-character KBs attached per agent (beta limit of 1 KB/1 document is the main blocker for a multi-character line — verify current limits in the console). Multi-persona-on-one-doll switching is **not** available on the official platform; the RFID-figurine story belongs to other vendors' ESP32-S3 boards, and this ESP-Spot firmware has no NFC code path and only handles `tts/stt/llm/mcp/system/alert/custom` server messages.
+
+Sources: [Official voice-cloning guide](https://xiaozhi.me/xz-docs/docs/help-doc/xiaozhi-ai-sound-reproduction-guide/), [Official account/device FAQ](https://xiaozhi.me/xz-docs/docs/help-doc/issues-with-accounts-and-devices/), [Official chatbot Q&A](https://xiaozhi.me/xz-docs/docs/help-doc/xiaozhi-ai-chatbot-q&a/), [nologo.tech agent/binding guide](https://www.nologo.tech/ai/aiproduct/esp32s3ai_xiaozhi/esp32s3ai.html), [DFRobot article](https://mc.dfrobot.com.cn/article-383385.html), [ZOL RFID product spec](https://price.zol.com.cn/995/9958732.html), [Feishu KB guide (login required)](https://my.feishu.cn/wiki/QS5ewZHh0iOEI0kdbjncmtY1nFg), [Volcano Engine voice list](https://docs.volcengine.com/docs/6561/97465), [CSDN unbind how-to](https://blog.csdn.net/weixin_53944340/article/details/153203057), [open-xiaoai-bridge](https://github.com/coderzc/open-xiaoai-bridge), [xiaozhi-esp32-server voice-cloning doc](https://github.com/xinnan-tech/xiaozhi-esp32-server/blob/main/docs/huoshan-streamTTS-voice-cloning.md), [ESP-Spot hardware repo](https://gitee.com/edward_liu/esp-spot).

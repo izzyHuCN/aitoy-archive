@@ -1,0 +1,269 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + PowerShell + Python）。任务：**建"按 SKU 筛选保留音频"的交接包**（用户下一步要亲自逐条筛，然后把这事交给另一个 AI）。
+
+## 目标与已定口径
+- **筛选粒度 = 按 SKU 各自一份**：30 个 SKU × 3 语 = **90 套**（基础 15 角色 × 3 语 = 45 套已有试听，可直接引用）
+- **工作台形态 = 连播 mp3 + 可勾选 CSV**（用户听连播 → 在 CSV 里填"保留"）
+- 每套 16 条：`boot, wake, nose_1, nose_long, hat_1, belly_1..4, neck_1, hand_1, hand_2, foot_1, foot_2, head_1, head_2` + 3 首 BGM（角色级）
+- **摇晃 = 只唤醒**（不播手势语音，既定口径）
+- 已知限制：`head_1/head_2` **没有引脚**；固件片段总数**写死 16**（`main\doll_voice.cc:25-46`），所以"子集包"必须先改固件
+
+## 交付物
+### 1) 目录 `C:\AITOY\筛选工程_交接\`（新建），文档 7 份（中文、简洁、带 `文件:行`）
+- `README.md`：5 分钟上手 + 阅读顺序 + 一句话目标
+- `00_问题与现状.md`：要解决什么；**现状缺口清单**（下面这几条照抄并补全证据行）：
+  ① 打包是整目录 glob（`doll-voice\build-pack.ps1:94`），无片段级过滤；`-OnlyKeys` 只作用于合成（`make-pack-tts.ps1:30,117-142`），方向相反
+  ② 没有"保留清单"数据模型（全项目无 keep/subset 机制）
+  ③ 删除 `lines.json` 的键不会删掉 `ogg\` 里的 ogg → 包内残留；反向"文件删了键没删"会让 `make-pack-tts.ps1:466-467` 闸门 throw
+  ④ 固件分母写死 16（`main\doll_voice.cc:25-46`、`LogPackStatus:327-340`）→ 合法子集包会显示 `15/16`，而 `doll-test-21.ps1:171-176` 判"分子==分母"→ **把合法子集包判 FAIL**
+  ⑤ 旋转条数写死（`esp_spot_board_push.cc:488` belly 4、`:511` hand 2、`:522` foot 2），缺槽不跳（`doll_voice.cc:250-258`）
+  ⑥ 触点映射只有两套写死分支（`esp_spot_board_push.cc:599-608` + `config.h:72-93` + `Kconfig.projbuild:34-56`）→ 不够"按产品任意指定引脚→键"
+  ⑦ 校验脚本会把"故意不要"误报成缺失（`verify-packs.ps1:132` MISSING、`make-slot-audition.ps1:75` `[缺]`、`make-delivery-audio.ps1:162` 静默跳过）
+  ⑧ 缺片行为=静默 + 一行 W 日志（`doll_voice.cc:215-218` / `:149-155`：`clip %s is not in this doll's voice pack`），无兜底
+  ⑨ 无片段级一致性校验（`tools\check-consistency.ps1:247-260,372` 只比包大小/唤醒词；`show-pack.py:74-103` 能列包内文件但不比对）——另外**现成的可扩展落脚点**：包内 `index.json` 由 `build-pack.ps1:55-64` 生成，适合塞"引脚→键列表"
+- `01_数据模型_保留清单.md`：新数据模型建议（`doll-voice\keep\<slug>.json`：每键 `keep:true/false` + `part`/`pin` + `byProduct` 备注），说明它将是打包/校验/固件三处的统一输入；给一份完整示例
+- `02_工具改动清单.md`：按缺口逐条给"改哪个文件哪一行 + 怎么改"
+- `03_筛选工作台说明.md`：给用户的填法（听 `试听\<SKU>-<语言>.mp3` → 在 CSV 勾"保留"）
+- `04_任务清单_给下一个AI.md`：**M0 读资料 → M1 保留清单+打包过滤（含 prune 陈旧 ogg）→ M2 固件分母/旋转/映射可配（从包内 index.json 读）→ M3 校验与交付接入（区分"故意不要"vs"缺失"）→ M4 端到端验收**，每步给改动文件/完成判据/自测方式
+- `05_验收判据.md`：子集包正确性判据（例：只留 8 条 → 包内 8 条、`show-pack` 可见、固件日志 `8/8`、未留触点静默但有 W 日志、`verify-packs` 不误报）
+- `06_素材与依赖.md`：真源清单（`doll-voice\voices.json`、`选品-人设对照表_30套_20260928.csv`、`tools\list-roles.ps1 -Numbered` 编号、`app\data\products.json`、`硬件选型_音频清单_20260928.xlsx`/CSV、`doll-voice\_packs-summary.csv`）+ 现有试听产物
+
+### 2) 试听素材 `C:\AITOY\筛选工程_交接\试听\`
+- **生成 30 SKU × 3 语 = 90 条连播 mp3**：复用 `C:\AITOY\tools\make-slot-audition.ps1`（它已按 `lines.json` 动态取键；命名建议 `<SKU>-<语言>.mp3`），**输出到这个新目录**（不要覆盖 `音频试听_45套_16条_20260928\`）
+- **可勾选 CSV**：`筛选清单.csv`（UTF-8 **带 BOM**），列 = `SKU编号 | 角色slug | 语言 | 部位 | 文件名 | 时长(秒) | 大小(KB) | 台词 | 保留(是/否) | 备注`；覆盖 **135 套 × 16 条 = 2160 行**（45 基础 + 90 SKU；"保留"列留空）；时长用 ffprobe 实测
+- `试听\README_怎么筛.md`：一页说明（连播顺序=固件顺序、按 SKU 一份怎么填、填完交给谁）
+- 核验：90 个 mp3 全部非空、每条连播 16 句（贴 3 个抽查的时长验算）、CSV 行数与列齐全
+
+### 3) 给用户的"试听包"位置一句话（写进 `试听\README_怎么筛.md` 与 `README.md`）
+
+## 汇报
+1. 目录树（两层）+ 7 份文档的行数
+2. 90 条 mp3 的核验结果（数量/抽查时长/清单 CSV 行数）+ **该听哪个目录**
+3. 缺口清单里你**补到的证据行**（若发现我给的 `文件:行` 有偏差，如实纠正）
+4. 一句话结论：用户拿到后怎么开始筛
+
+## 硬约束
+- **只新增 `C:\AITOY\筛选工程_交接\` 下的内容**；不改 `doll-voice\` 素材/脚本、不改固件、不改云端、不动现有试听目录
+- **临时文件只放 `C:\AITOY\_tmp\`（自建）；绝对不在 `C:\AITOY` 之外新建任何文件**（含 %TEMP%、桌面）
+- 不烧录、不碰串口、不动 docker、不联网（除必要的本地 TTS？**不需要**——只是 mp3 拼接，用 ffmpeg）
+- 不编造数据：时长/大小实测
+
+assistant: I'll start by exploring the project structure to understand the actual state of things before building the handoff package.
+
+assistant: Let me read the key scripts and data files in parallel.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: All cited evidence lines verify. Now let me probe the asset availability across all 135 slots.
+
+assistant: The PS1 needs a UTF-8 BOM for PowerShell 5.1 to read Chinese paths. Let me fix that.
+
+assistant: All 135 slots are complete (16 keys + 16 ogg, no extras). Now let me get the numbering source and check tooling.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] 核实项目现状：脚本、固件、数据源、SKU 清单
+2. [pending] 核实 9 条缺口清单的证据行（文件:行）
+3. [pending] 确认 135 套的素材可用性与 ogg 目录
+4. [pending] 生成 90 条 SKU 连播 mp3 到 筛选工程_交接\试听\
+5. [pending] 生成 筛选清单.csv（2160 行，UTF-8 BOM，ffprobe 实测时长）
+6. [pending] 写 7 份交接文档 + 试听\README_怎么筛.md
+7. [pending] 核验：mp3 数量/时长抽查/CSV 行数列数]
+
+assistant: Opus-in-Ogg at 48 kHz. Let me verify the duration arithmetic holds.
+
+assistant: Now let me set up the generation. I'll reuse the original script but redirect its `%TEMP%` into `_tmp` to honor the no-files-outside-C:\AITOY constraint.
+
+assistant: While that runs, let me write the CSV generator.
+
+user: <task-notification>
+<task-id>exec_31dfce8c-8eb8-46c5-a814-6e07baab3332</task-id>
+<tool-use-id>call_00_ET_BfmmE8FvAUACjmMXZ29T1600</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_04911cc7-636b-432c-94a1-fa6c063247a4\call_00_ET_BfmmE8FvAUACjmMXZ29T1600-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Generate 90 SKU audition mp3s" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: The `-Only` array didn't survive the child-process boundary. Let me check the temp situation first.
+
+assistant: Good — `/tmp/aitoy-slot-audition` is a pre-existing leftover from the earlier official run (Sep 28), not mine. My run only created `_tmp\sieve\temp`. Let me fix the argument passing.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 核实项目现状：脚本、固件、数据源、SKU 清单
+2. [completed] 核实 9 条缺口清单的证据行（文件:行）
+3. [completed] 确认 135 套的素材可用性与 ogg 目录
+4. [in_progress] 建目录 + 验证 ffmpeg 拼接管道
+5. [pending] 生成 90 条 SKU 连播 mp3 到 筛选工程_交接\试听\
+6. [pending] 生成 筛选清单.csv（2160 行，UTF-8 BOM，ffprobe 实测时长）
+7. [pending] 写 7 份交接文档 + 试听\README_怎么筛.md
+8. [pending] 核验：mp3 数量/时长抽查/CSV 行数列数]
+
+assistant: While it runs, let me tighten the CSV generator's quoting for all text fields.
+
+assistant: Now the verification script.
+
+assistant: Now let me verify the remaining claims (② no keep/subset mechanism, shake=wake-only, and make-pack-tts's ogg gate).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 核实项目现状：脚本、固件、数据源、SKU 清单
+2. [completed] 核实 9 条缺口清单的证据行（文件:行）
+3. [completed] 确认 135 套的素材可用性与 ogg 目录
+4. [in_progress] 建目录 + 验证 ffmpeg 拼接管道
+5. [pending] 生成 90 条 SKU 连播 mp3 到 筛选工程_交接\试听\
+6. [pending] 生成 筛选清单.csv（2160 行，UTF-8 BOM，ffprobe 实测时长）
+7. [pending] 写 7 份交接文档 + 试听\README_怎么筛.md
+8. [pending] 核验：mp3 数量/时长抽查/CSV 行数列数]
+
+assistant: Now the core evidence document.
+
+assistant: cJSON is already available and `assets.cc:107-150` is the exact hook point. Now the data model doc.
+
+assistant: 86/90 done. Now the tool-change list.
+
+user: <task-notification>
+<task-id>exec_bd18ab25-372f-49d6-b875-2e49a4bfe1a9</task-id>
+<tool-use-id>call_00_ET_nYFjStKhE3yT43CWBLiw6944</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_04911cc7-636b-432c-94a1-fa6c063247a4\call_00_ET_nYFjStKhE3yT43CWBLiw6944-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Generate 90 SKU audition mp3s (retry)" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: The mp3 generation finished. Let me verify it.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 核实项目现状：脚本、固件、数据源、SKU 清单
+2. [completed] 核实 9 条缺口清单的证据行（文件:行）
+3. [completed] 确认 135 套的素材可用性与 ogg 目录
+4. [completed] 建目录 + 验证 ffmpeg 拼接管道
+5. [in_progress] 生成 90 条 SKU 连播 mp3（后台运行中）
+6. [in_progress] 写 7 份交接文档 + 试听\README_怎么筛.md
+7. [pending] 生成 筛选清单.csv（2160 行，UTF-8 BOM，ffprobe 实测时长）
+8. [pending] 核验：mp3 数量/时长抽查/CSV 行数列数]
+
+assistant: 90/90 mp3s generated correctly. Now the master CSV.
+
+assistant: Now the main construction order for the next AI.
+
+assistant: The output is piped through `tail`, so progress won't show until it finishes. Let me write the audition README.
+
+user: <task-notification>
+<task-id>exec_0fc00391-3cf0-4589-85f5-241e2a30e771</task-id>
+<tool-use-id>call_00_6p4o2CbBBXXNSrWjOGix4399</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_04911cc7-636b-432c-94a1-fa6c063247a4\call_00_6p4o2CbBBXXNSrWjOGix4399-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Generate the 2160-row screening CSV" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 核实项目现状：脚本、固件、数据源、SKU 清单
+2. [completed] 核实 9 条缺口清单的证据行（文件:行）
+3. [completed] 确认 135 套的素材可用性与 ogg 目录
+4. [completed] 建目录 + 验证 ffmpeg 拼接管道
+5. [in_progress] 生成 90 条 SKU 连播 mp3（后台运行中）
+6. [in_progress] 写 7 份交接文档 + 试听\README_怎么筛.md
+7. [pending] 生成 筛选清单.csv（2160 行，UTF-8 BOM，ffprobe 实测时长）
+8. [pending] 核验：mp3 数量/时长抽查/CSV 行数列数]
+
+assistant: CSV done: 2161 lines (1 header + 2160 data). Now the full verification.
+
+assistant: Duration verification passes (diffs within ±0.13 s). Let me fix the last script issue.
+
+assistant: All checks pass. Let me gather the concrete subset-size numbers for the acceptance doc.
+
+assistant: Now the final verification pass.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 核实项目现状：脚本、固件、数据源、SKU 清单
+2. [completed] 核实 9 条缺口清单的证据行（文件:行）
+3. [completed] 确认 135 套的素材可用性与 ogg 目录
+4. [completed] 生成 90 条 SKU 连播 mp3
+5. [completed] 生成 筛选清单.csv（2160 行）
+6. [in_progress] 写 05_验收判据.md（用实测数字）
+7. [pending] 核验：mp3 数量/时长抽查/CSV 行数列数]
+
+assistant: All integrity checks pass. Let me finalize the todo list and do one last consistency check on the deliverable.
+
+assistant: 全部完成。交付物已在 `C:\AITOY\筛选工程_交接\`，生产文件零改动。
+
+## 1) 目录树（两层）+ 文档行数
+
+```
+C:\AITOY\筛选工程_交接\
+├── README.md                    78 行   5 分钟上手 + 阅读顺序 + 边界声明
+├── 00_问题与现状.md            145 行   9 条缺口（每条带 文件:行）+ "已经对了的部分"
+├── 01_数据模型_保留清单.md     220 行   keep\<slug>.json 结构 + 硬件事实表 + index.json 投影 + R1..R8
+├── 02_工具改动清单.md          398 行   按缺口逐条"改哪个文件哪一行 + 怎么改"
+├── 03_筛选工作台说明.md        122 行   给用户的填法（比试听 README 更细）
+├── 04_任务清单_给下一个AI.md   210 行   M0→M4，每步给 改动文件/完成判据/自测方式
+├── 05_验收判据.md              167 行   V1..V13 + 反例 X1..X6 + 实测参考值
+├── 06_素材与依赖.md            102 行   真源清单 + 依赖 + 重做命令 + 口径备忘
+└── 试听\
+    ├── README_怎么筛.md         69 行   一页说明（含"试听包就在这里"）
+    ├── 筛选清单.csv          2161 行   1 表头 + 2160 数据（135 套 × 16 条）
+    ├── 清单.csv              1441 行   工具原始输出留档（1 + 1440 = 90×16）
+    └── <SKU>-<语言>.mp3          90 个   38.7 MB
+```
+
+注：任务书写"文档 7 份"但列了 8 个文件名（README + 00..06），我按列出的全部交付，**8 份都在**。
+
+## 2) 核验结果
+
+**90 条 mp3**：数量 90（30 SKU × 3 语）、**零字节 0**、命名 `^[a-z0-9_]{1,24}-(zh|en|es)\.mp3$` 全中、合计 38.7 MB（335,276 B ~ 584,756 B）。工具输出 `清单.csv` = 1441 行确认每套 16 句。
+
+**时长抽查（Σ16 条 ogg + 15×0.4s vs 实测 mp3）**：
+
+| 槽位 | Σ16 条 | 预期 | 实测 | 差 |
+|---|---|---|---|---|
+| santa_r05-zh | 87.77 s | 93.77 s | 93.90 s | +0.126 |
+| gnome_r10-en | 79.40 s | 85.40 s | 85.50 s | +0.094 |
+| skeleton_r24-es | 66.50 s | 72.50 s | 72.44 s | −0.062 |
+
+偏差 ≤0.13 s（Opus pre-skip + mp3 补帧），判据已定为 `|差| ≤ 0.3 s`。
+
+**筛选清单.csv**：BOM 有（EF BB BF）、2161 行、10 列且表头与约定**逐字相同**、`Import-Csv` 解析 2160 行、关键列全非空、**45 slug × 3 语言、每套条数唯一值 = 16**、「保留」列全空。时长合计 9255.3 s（2.57 h）。素材侧：**135 套全部 16 键 / 16 ogg 无缺无多**。
+
+**该听哪个目录：`C:\AITOY\筛选工程_交接\试听\`**（45 套基础角色仍在原处 `音频试听_45套_16条_20260928\`，未覆盖）。
+
+## 3) 补到/纠正的证据行
+
+**纠正 2 处**：
+- `esp_spot_board_push.cc:599-608` → 精确是 **599-607**（608 已是 `#if TOUCH_PAD_BGM_CHANNEL > 0`）
+- `make-delivery-audio.ps1:162` → 循环头在 162，**"静默跳过"在 164**（精确 162-164）。且发现它 Warning 完**仍然 exit 0**，等于完全没有闸门
+
+其余全部核对命中：`build-pack.ps1:94`、`make-pack-tts.ps1:30/117-142/466`、`doll_voice.cc:25-46/149-155/215-218/250-258/327-340`、`verify-packs.ps1:132`、`make-slot-audition.ps1:75`、`doll-test-21.ps1:171-177`、`config.h:72-93`、`Kconfig.projbuild:34-56`、`esp_spot_board_push.cc:488/511/522`、`build-pack.ps1:55-64`。
+
+**新增证据（原清单没有的）**：
+- ③ 关键细化：删键留 ogg 走 `-Install` 路径其实是 **`make-pack-tts.ps1:466` 直接 throw**（非静默）；静默路径是 `build-pack.ps1:94`。反向（删 ogg 留键）会**静默通过**打包，因为 `:118` 抽查清单只有 4 个名字
+- ① `make-pack-tts.ps1:458-461` 也是整目录搬，与 `build-pack.ps1:94` 同构
+- ⑤ 补：`head_` 在固件里**零调用点**（grep 全文无命中）；⑥ 补：引脚本身也是宏写死 `config.h:53-56` + `:70`
+- ⑨ 最有价值的落点：`assets.cc:107-150`（`Assets::Apply()`）**已经在**用 `GetAssetData("index.json")` + `cJSON_ParseWithLength` 读包内 index.json，`assets.h` 已 include `<cJSON.h>` → M2 的读取路径基本免费
+- ⑨ 现成范式：`doll_voice.cc:282-292` `BgmCount()` 就是"按实际存在数数"，语音侧可直接照抄
+- 摇晃=只唤醒**已核实**（`esp_spot_board_roll.cc:511-512`，全文件无 `doll_voice::Play`）
+- 实测纠偏：ogg 是 **Opus 48 kHz**（非脚本注释暗示的 Vorbis 16 kHz）；`硬件选型_音频清单_20260928.xlsx` **不存在**，只有 CSV
+- 诚实数字：`santa_r05-zh` 去掉 6 条无引脚片段只省 **87.0 KB / 3.03 MB ≈ 2.8%** —— 已在 `05` 里写明"不要把省空间当主要收益"
+- 一处**口径冲突**已显式提出：任务书示例判据说"未留触点静默但有 W 日志"，但这与 M3 目标（区分"故意不要"vs"真缺"）冲突；`05` §2.1 给了推荐方案（故意不要 = `I`，真缺 = `E`）与可接受的替代
+- 两个实测坑：`powershell.exe -File` 传数组参数会被拆开（必须拼逗号串，`make-slot-audition.ps1:52` 本来就支持）；`.ps1` 不带 BOM 时 PS 5.1 按 ANSI 读会把中文路径读成 `閫夊搧-浜鸿瀵圭収琛╛`
+
+**环境隔离**：`$env:TEMP` 被包装脚本指到 `C:\AITOY\_tmp\sieve\temp`（`make-slot-audition.ps1:46` 硬编码 `$env:TEMP`），1531 个中间文件都在那里；系统 `%TEMP%\aitoy-slot-audition` 的 mtime 仍是 **9/28 13:24**（用户早先那次运行的遗留），未被我触碰。`doll-voice\`、固件、`音频试听_45套_16条_20260928\`（45 mp3）今日**零改动**。
+
+⚠️ 一个依赖提醒：生成脚本按硬约束放在 `C:\AITOY\_tmp\sieve\`。若 `_tmp` 被清理，`06_素材与依赖.md` §3 的重做命令需先恢复那 3 个脚本（逻辑就是给 `make-slot-audition.ps1` 传 `-Only` 逗号串 + `-Out` 指向试听目录）。
+
+## 4) 一句话结论
+
+**用户打开 `C:\AITOY\筛选工程_交接\试听\`，双击 `<SKU>-<语言>.mp3` 听连播（顺序即固件顺序），在 `筛选清单.csv` 里给该套 16 行的「保留(是/否)」填 是/否（留空 = 保留），填完整目录交给下一个 AI —— 先读 `04_任务清单_给下一个AI.md` 从 M0 开始施工。**

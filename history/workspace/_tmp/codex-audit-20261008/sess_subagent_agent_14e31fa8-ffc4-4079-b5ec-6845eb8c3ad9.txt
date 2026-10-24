@@ -1,0 +1,93 @@
+user: 你是只读勘察代理（Windows + Git Bash）。在 C:\AITOY（ESP-Spot 玩偶项目）。任务：**摸清这块 ESP-SPOT 板（ESP32-S3）对外有哪些接口/焊盘、能不能接一个 5V 的 12 颗 WS2812 环形灯**。只读、不改文件。**输出 ≤110 行**，短句 + 文件:行/路径。
+
+## 要回答
+1. **板上丝印/接口**：用户照片里看到两个丝印 `SPK` 与 `GVTR`（两个白色 2P 座）。在工程与文档里搜这些名字（`SPK`、`GVTR`、`MIC`、`SPK+`、`SPK-`、`LED`、`GPIO_NUM_11`、`IO45` 等），搞清楚：它们分别是什么、几针、对应哪个 GPIO/电源
+2. **电源**：板子有没有可直接引出的 **5V**（USB VBUS）与 **GND** 焊盘/座？电池是几 V、有没有升压？WS2812 需要 5V（3.7V 也能亮但偏暗）——工程/文档里对 LED 供电压有没有说明
+3. **空闲 GPIO**：看 `esp-spot\example\xiaozhi_wakeword_up\main\boards\esp-spot\config.h` 的引脚定义（触摸 IO3/9/13/14、音乐 IO7、I2C/IMU、麦克风/喇叭 I2S 等），列出**已经被占用的 GPIO**，并指出**哪些 GPIO 是空闲的/官方留给 LED 的**；特别确认这两条：
+   - 现在固件里单颗 LED 用的是哪个 GPIO（搜 `LED_GPIO`）
+   - 项目里那个"灯带/灯环"示例用的是哪个 GPIO（搜 `gesture_ctrl_led_strip`、`led_strip`、`IO45`、`rotate_ctrl`）
+4. **官方/上游对灯环的说法**：在 `esp-spot\` 工程、`ESP-Spot开发指南.md`、`ESP-Spot玩偶_交接文档_20260926.md`、`doll-product\` 里搜"灯环/灯带/LED/WS2812/呼吸灯"相关的既有结论（例如"16 颗 WS2812 在 IO45 实测通过"这类），把原文与位置列出来
+5. **物理接法建议**：基于上面事实，给出"这个 12 颗环形灯（丝印 IO/GND/5V/DO，公头+母头各一组，其实是 WS2812 的输入/输出直通）"应该怎么接到板上：**哪三根线接哪里**（DIN→哪个 GPIO、5V→哪里、GND→哪里）、要不要换端子/焊线、以及"公头/母头"该怎么用（是否只接一组即可、另一组留作级联）
+
+## 汇报
+- 一句话结论
+- 1~5 逐条作答（短句 + 文件:行/原文）
+- 最后：**"接灯圈"我需要用户动手做什么**（编号步骤，越具体越好：焊哪里、插哪里、注意什么）
+
+## 硬约束
+只读；不编造，找不到就写"未找到"并说你搜了哪些关键词。
+
+assistant: 我先并行勘察工程结构、文档与关键引脚定义文件。
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: 官方引脚图就在工程里。我直接看图确认丝印与电源焊盘。
+
+assistant: 引脚图很关键。再看板子实物图，并查 OSHWHub 原理图里 SPK/GVTR 的定义。
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: <task-notification>
+<task-id>exec_2395cd7f-2115-4103-bff4-ddb5b544e0ab</task-id>
+<tool-use-id>call_00_DA1HgurIeBORYsrbHX6p3733</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_14e31fa8-ffc4-4079-b5ec-6845eb8c3ad9\call_00_DA1HgurIeBORYsrbHX6p3733-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Search GVTR excluding vendored dirs" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: # ESP-Spot 接口勘察结论
+
+**一句话结论**：能接。数据进线（环上丝印 `IO` = DIN）接 **IO45**（下边缘排针，官方"板载灯环"脚，`rotate_ctrl` 实测过），环的 5V 接 **VBUS 焊盘**（只有插 USB 时才有 5V）、GND 接任一 GND 焊盘；12 颗与官方 16 颗只差代码里一个数字；但**现在的小智生产固件只驱动 IO11 单颗状态灯，灯环要亮必须改 `GetLed()` 或烧演示固件**。`GVTR` 这个词在工程/文档/记忆库里查不到（见第 1 条与末尾清单）。
+
+---
+
+## 1. 丝印/接口
+
+- `SPK` = 喇叭座（2P）。本地仓库文本里没有该丝印（`SPK` 只命中代码变量 `spk_bclk/spk_ws` 等：`C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\audio\codecs\no_audio_codec.h:28`）。外部证据：立创开源页写 SubBoard 底部装两只 2014B 喇叭、"装配时剪掉 SPK 耳"。喇叭走 ES8311 + NS4150B，功放使能 IO40（`...\boards\esp-spot\config.h:74`）。
+- `GVTR` = **未找到**。全库文本检索（C:\AITOY 全目录、忽略二进制）0 命中；记忆库 0 命中；立创页/网络搜索 0 命中。搜过的关键词：`GVTR`、`VTR`、`SPK`、`MIC`、`丝印`、`silkscreen`、`pinout`、`2P`、`插座/座子`、`喇叭线/灯环线`。官方文档里另一种 2P 座是**电池/SubBoard**（3.7V）。只能靠实物确认（见末尾步骤 2）。
+- `MIC` = 未找到外接麦座；官方是板载 ZTS6216 模拟麦（立创页），不是插座。
+- 官方引脚图在仓库内：`C:\AITOY\esp-spot\_static\spot-pin.png`——它没画这两个 2P 座。
+
+## 2. 电源
+
+- **有可直接引出的 5V 与 GND 焊盘**。`spot-pin.png` 左列从上到下：`VBAT / VIN / VBUS / VOP / VON / 3V3 / GND / IO0(IO28) / VIN`；右列：`RXD0 / TXD0 / GND / IO20 / IO19 / IO7 / IO8 / IO42 / GND`。VBUS = USB 5V；GND 左右各一处。
+- 电池 **3.7V 500mAh**（`ESP-Spot玩偶_交接文档_20260926.md:56`）。**未找到升压说明**（搜 `升压/boost` 无）→ 不插 USB 时 VBUS=0；电池模式给灯环只能吃 VBAT（3.0~4.2V，能亮、偏暗）。
+- WS2812 电源域与 codec 一起受 `IO6 PERP_VCC_CTL` 控制（`config.h:86` "set 1 to power on peripherals"；立创页同句）。工程里**没有**"灯环要 5V / 3.3V"的明文（搜 `LED+5V`、`WS2812` 电压无）。
+
+## 3. 引脚占用（`config.h` S3 段 66~116 行）
+
+- 已占用：IO0 BOOT(79)｜IO1 SCL(76)｜IO2 SDA(75)｜IO3/9/13/14 触摸(91+)｜IO4 MCU 电源(85)｜IO5 IMU 中断(89)｜IO6 外设电源(86)｜IO7 BGM 触摸点｜IO10 电池 ADC(84)｜IO11 状态灯(81)｜IO12 KEY(80)｜IO15 I2S DIN(70)｜IO16 BCLK(69)｜IO17 WS(68)｜IO18 DOUT(71)｜IO40 功放 PA(74)。
+- 空闲/官方留出：**IO45**（下边缘排针 = 板载灯环数据）、**IO8**（右排针 = 官方外接灯带脚，`ESP-Spot开发指南.md:175`）、IO19/IO20/IO42（右排针）、IO21/IO47/IO48（下边缘排针）。触摸脚只剩 IO8 可加（`config.h:99-100`）。
+- 现状确认：**`#define LED_GPIO GPIO_NUM_11`**（`config.h:81`）；生产/演示板 `GetLed()` = `CircularStrip(LED_GPIO, 1)` 单颗（`esp_spot_board_push.cc:864-865`，roll 板 `esp_spot_board_roll.cc:526` 同）。
+- 灯环示例：`rotate_ctrl\main\main.c:32` `LED_STRIP_NUMBERS 16`；`:51` `LED_STRIP_GPIO_NUM 45 // ESP-Spot onboard LED ring (IO45)`。接收端示例：`led_strip_receiver\main\led_strip_example_main.c:25` IO8、`:26` IO19 拉低使能。
+
+## 4. 官方/上游对灯环的说法（原文 + 位置）
+
+- `ESP-Spot开发指南.md:161` "灯环（单板）… 实测通过（IO45/16 颗）"；`:170` "灯环：IO45（16 颗 WS2812，**生产固件未接入**，只驱动 IO11 状态灯）"；`:175` "**外接灯带（接收端）IO8**｜右侧排针另有 IO19/IO20/IO7/IO42"；`:214-215` "做法：把 `GetLed()` 指向 IO45/16 颗 + 用 `motion_detect` 的 SHAKE/PICKUP 事件触发灯效"。
+- `ESP-Spot玩偶_交接文档_20260926.md:50` "板载 16 颗 WS2812 @ **IO45** —— 生产固件只驱动 IO11 单颗状态灯，灯环未接入（演示工程 `rotate_ctrl` 验证过）"；`:285` "板子通电时插拔喇叭/灯环线｜可能短路烧功放/GPIO｜**断电再接线**"。
+- `doll-product\AI玩偶_云对话搭配方案_20260929.md:105-109`、`:612-613` 同口径（灯环属"已有组件、需集成"）。
+- 记忆库 `...\memory\esp-spot-testing-lessons.md:16` "插线瞬间灯环闪一下就灭是正常的（WS2812 上电悬空现象）"；`:28` 下边缘排针 = IO45/IO48/IO47/IO21/IO14/IO13/IO9/IO3；`:29` 右排针 = …IO7/IO8(外接灯带)/IO42/GND。
+- 立创开源页（外部）：WS2812 电源域由 `PERP_VCC_CTL` 控制；"主电源为 5V，由 USB 提供，辅助电源 3.7V 由电池提供"。
+
+## 5. 物理接法建议（你这块环：丝印 IO/GND/5V/DO，公头+母头各一组）
+
+- **数据**：环 `IO`(=DIN) → **IO45**（下边缘排针）。若板上已装 16 颗环占着 IO45、想独立控制 → 改接 **IO8**（右排针）。
+- **5V**：环 `5V` → **VBUS 焊盘**（插 USB 才有 5V）；要脱线（电池）也亮 → 接 **VBAT**（3.7V，偏暗；顺带 3.3V 数据在 3.7V 供电下最稳）。**不要接 3V3**。
+- **GND**：环 `GND` → 任一 GND 焊盘。
+- **公/母头**：**只接一组**（带 `IO` 的输入组）；另一组（带 `DO`）留空做级联——`DO` → 下一条的 `DIN`，`GND/5V` 直通同行。
+- **端子**：排针是 2.54 → 带母头杜邦线直插；没排针就焊线。12 颗 vs 16 颗 = 改 `LED_STRIP_NUMBERS` 为 12。电流：12 颗全白约 0.6~0.7A，USB 可以，500mAh 电池很快耗尽 → 固件限亮度。
+
+## "接灯圈"你要动手做什么
+
+1. **断电**：拔 USB + 拔电池插头（`交接文档:285`：热插拔灯环线可能烧功放/GPIO）。
+2. **先别碰 `GVTR`**：拍一张该 2P 座附近的清晰特写发我；本地资料里查不到它的定义，确认前不要用它给灯供电。
+3. **接三根线**（母头杜邦）：环 `IO/DIN` → 下边缘排针 `IO45`；环 `5V` → 左列 `VBUS`；环 `GND` → 任一 `GND`。另一组（`DO` 组）空着。
+4. **通电看一眼**：上电瞬间环闪一下是正常现象（WS2812 悬空），不是坏。
+5. **烧演示验证**：把 `rotate_ctrl\main\main.c:32` 的 `16` 改成 `12`，然后 `flash-idf55.bat C:\AITOY\esp-spot\example\espnow_ctrl_demo\gesture_ctrl_led_strip\rotate_ctrl`（用法见 `ESP-Spot开发指南.md:105`），转动板子应看到亮度变化。
+6. **（后续）接生产固件**：按 `开发指南:215` 把 `GetLed()` 从 IO11/1 颗改成 IO45/12 颗，再接 `Breathe/Scroll` 灯效；4 个固件变体都要重编。
+
+未找到：`GVTR`/`VTR` 定义、"灯环供电压"明文、升压电路——关键词见第 1、2 条。
+
+Sources: [立创开源 ESP-Spot](https://oshwhub.com/esp-college/esp-spot)、[ESP Techpedia](https://docs.espressif.com/projects/esp-techpedia/zh_CN/latest/esp-friends/solution-introduction/ai/llm-solution.html)、[Gitee esp-spot 镜像](https://gitee.com/edward_liu/esp-spot)

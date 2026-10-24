@@ -1,0 +1,56 @@
+user: 你是只读勘察代理（Windows + Git Bash）。在 C:\AITOY（ESP-Spot 玩偶项目）。任务：**摸清"要做 App"能用的接入面**：云端 API、设备绑定/配网、以及机器狗项目的控制协议。**只读，不改任何文件。**
+
+## 要回答的问题（每条给 文件:行 或原文引用）
+### A. 云端（`C:\AITOY\xiaozhi-server` 与 `deploy\`）
+1. 现在跑着哪些服务与端口（Python 语音服务 8000、智控台 8002、MySQL、Redis 的容器名与端口）
+2. **Python 服务对外暴露的 HTTP/WS 接口清单**：`/xiaozhi/ota/`、`/xiaozhi/v1/` 等，各自作用与鉴权（header/参数），在哪个文件实现
+3. **智控台（8002）有没有可直接被 App 调用的 API**：登录/用户、智能体列表、设备列表、**设备绑定/解绑**、**对话历史**、音色配置——列出路径与所在文件（Java 的 controller 或 Python 的 route）
+4. **对话记录**：服务端有没有把每次对话（ASR/LLM/TTS 文本）落库？表名/字段是什么？（搜 `chat_history`、`message`、`dialogue`、`conversation` 之类）；如果没有，说明"目前不存"并指出最接近的日志来源
+5. **设备注册与绑定流程**：设备怎么被识别（MAC/device_id）、`ai_device` 表结构与绑定字段、**绑定验证码**是怎么产生与校验的（文件:行）
+6. **鉴权**：现有接口用的是什么鉴权（token/JWT/无），App 要接需要补什么
+
+### B. 固件配网（`C:\AITOY\esp-spot\example\xiaozhi_wakeword_up`）
+7. 现在支持哪些配网方式：**SoftAP 网页配置**（`wifi_configuration_ap`）？**BLE 配网**（esp-wifi provisioning BLE）？**二维码**？分别在哪几个文件/组件里，是否启用（sdkconfig）
+8. 设备上**有没有可供 App 识别它的凭证**（BLE 广播名/设备 UUID/MAC/验证码）——无屏设备怎么让 App 找到它？（尽量具体：BLE 服务 UUID、广播字段、或"目前没有，需要新增"）
+9. 配网成功后设备如何连上自建云（OTA 地址来源、校验码/序列号校验）——文件:行
+
+### C. 机器狗项目
+10. 先读 `C:\Users\26922\.agents\skills\robot-dog-project\SKILL.md`，**定位机器狗工程的实际目录**，并报告：它的控制方式（遥控器？BLE？WiFi？MQTT？）、**动作指令协议**（命令表在哪、有哪些动作）、是否已有 App/上位机、云端对话是怎么接的（是不是也接的 xiaozhi 自建栈）
+
+### D. 汇总
+11. 站在"要做 C 端 App"的角度，列出**现有能直接用 vs 必须新增**的能力清单（两栏对照，各 5~10 条）
+
+## 汇报格式（**≤250 行**，结构化）
+- 一句话结论
+- A/B/C/D 逐条作答（短句 + 文件:行）
+- 最后给"缺口清单"：App 需要的接口/能力里，哪些现在没有、需要谁（云端 or 固件）来补
+
+## 硬约束
+- **只读**：不改文件、不装依赖、不联网、不重启容器、不碰 COM5
+- 不编造：接口/表不存在的就明确写"没有"，并说明你搜了哪些关键词
+
+assistant: I'll start by exploring the repository structure and reading the key files in parallel.
+
+assistant: The robot dog project is at `C:\AI-ROBOT-DOG`. Let me explore in parallel.
+
+assistant: `C:\AI-ROBOT-DOG` doesn't exist. Let me find the actual robot dog project and read the compose files.
+
+assistant: Now let me check running containers and find the Python server source.
+
+assistant: Python source lives inside the container. Let me inspect it read-only via docker exec.
+
+assistant: Path mangling from Git Bash. Let me wrap in `sh -c`.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now let me inspect the 智控台 (8002) database and container.
+
+assistant: Let me enumerate the Java API paths — checking swagger docs and container tools.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now let me move to the firmware side (B).
+
+assistant: Key finding: `CONFIG_BT_ENABLED is not set`. Let me check the WiFi config components.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.

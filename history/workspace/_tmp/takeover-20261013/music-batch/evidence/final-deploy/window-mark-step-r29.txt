@@ -1,0 +1,106 @@
+WINDOW_MARK_STEP_R29 -- 窗口一键脚本第 5 步（试听起点 mark before）的假台分支实证（2026-10-16 02:59 CST，本机）
+
+目的：窗口内唯一那条命令 `_host_window_run.sh go` 的第 5 步会「顺手」打试听窗口起点。本轮把它单拎出来演练三例，
+      确认「真脚本在场」时它确实落盘，以及「mark 失败」时窗口脚本的输出是否可信。
+
+被演件（三件都在交付面 37 项里）：
+  music-batch/tasks/_host_listen_evidence.sh     8279 B  sha 4a856e508f854eb2485b9b252010707f1e6251a982414448f753c7de3c857f19
+  music-batch/tasks/_host_final_deploy.sh       17986 B  sha 002965e60d04a9055aa84b5b68331ff9f3ec073d23e72740cb6e84cd5e5c7c07
+  music-batch/tasks/_host_window_run.sh          4808 B  sha 1e90cfce03b68f0777cda4ec9b4e15826ccf5712d3bf1a655ede827a05f9e59e
+驱动：C:/AITOY/_tmp/gate/r29/drive-mark-step.sh（复用最终部署演练台的假 docker 与夹具，只操作演练目录，生产零接触）
+      M1-real      wd/ 放**真** listen 脚本
+      M2-stub-fail 桩：打一行 LISTEN_MARK_STUB_FAIL 后 exit 4
+      M3-stub-noop 桩：exit 0，不打印、不落盘
+      三例都走完整 go（plan→apply→verify→复核 用 OK 桩），以便观察第 5 步在真实上下文里的行为。
+
+§0 结论（六条）
+1. M1（真脚本）：rc=0，四标记齐全 + `WINDOW_MARK before 已打`；stdout 有 `LISTEN_MARK label=before epoch=1792090768 local=2026-10-16 02:59:28 utc=2026-10-15T18:59:28Z`；`before.stamp` **31 B / 两行**（1792090768 / 2026-10-16 02:59:28）⇒ 第 5 步在正常路径下真落盘，且 mark 打印的 epoch 与 local 自洽（+8 h = UTC）。
+2. M2（失败桩 exit 4）：窗口脚本**照旧**打 `WINDOW_MARK before 已打`、rc=0；`before.stamp` 不存在。根因：`bash "$LISTEN" mark before 2>&1 | tail -n 3`（`_host_window_run.sh:114`）丢弃退出码，紧接着的 `say`（`:115`）不判 rc；全脚本只有 `set -o pipefail`、没有 `set -e`。
+3. M3（空桩 exit 0、什么都不写）：同样打「已打」、rc=0、无 stamp；stdout 里除那句再无别的行 ⇒ 从窗口输出**分辨不出**有没有真打上。
+4. **窗口日志里永远没有成功行**：三例的 `window-go.log` 都只含那句无条件的「已打」（`LISTEN_MARK` 只进 stdout，经 `tail -n 3` 后不进日志）⇒ 事后核查只能看 stamp 文件本身，不能 grep 日志。
+5. **严重度有界**：执行单 §0 第 2 条本来就要求操作者在 T−10 手打一次 `mark before`，第 5 步只是把它覆盖成 T+0 起点；所以即使第 5 步失败，stamp 通常仍在（起点更早、窗口更宽，允许）。只有当 §0 那次也没成（例如 /tmp 不可写）才会完全没有起点——此时 `report before` 会**响亮失败** rc=3 `LISTEN_REPORT_FAIL no-such-mark before`，不会静默给出错误窗口。
+6. 假台细节：本机 Git Bash 的 `/tmp` = `C:/Users/26922/AppData/Local/Temp`（M1 的 stamp 已另存 `run/M1-real/wd/before.stamp.copy`）；M2/M3 前驱动 `rm -rf` 了 `listen-marks`，演练后该目录在本机不存在（`MKS_AFTER exists=no`），生产未接触。
+
+§1 代码路径（逐字）
+`_host_window_run.sh:112-118`（第 5 步）：
+  # ---- 5) 试听窗口计时起点（只读 + 只写 /tmp，best-effort）-------------------
+  if [ -f "$LISTEN" ]; then
+    bash "$LISTEN" mark before 2>&1 | tail -n 3
+    say "WINDOW_MARK before 已打（试听取证窗口起点；每次换曲/换卷再打 mark <label>）"
+  else
+    say "WINDOW_MARK_SKIPPED missing $LISTEN"
+  fi
+注：`LISTEN` 在 `:24` 固定为 `"$BASE/_host_listen_evidence.sh"`（**没有** env 覆盖口；演练靠 `BASE=$D/wd` 命中真脚本/桩脚本）。
+
+`_host_listen_evidence.sh:21 / :35 / :44-47`（落盘形态）：
+  MARKS=/tmp/final-deploy/listen-marks
+  mkdir -p "$MARKS"
+  do_mark() {
+    printf '%s\n%s\n' "$(now_epoch)" "$(now_local)" > "$(mfile "$1")"
+    say "LISTEN_MARK label=$1 epoch=$(now_epoch) local=$(now_local) utc=$(now_iso_z)"
+  }
+注：`MARKS` 是硬赋值（无 env 覆盖）；每次调用都 `mkdir -p`（目录不存在不是失败原因）；`do_mark` 覆盖写（重打只把起点推后）。
+
+§2 原始输出（`mark-summary.txt` 逐字）
+
+```
+MKS_BEFORE /tmp/final-deploy/listen-marks exists=no
+TMP_REALPATH C:/Users/26922/AppData/Local/Temp
+SETUP M1-real FAKE_MOUNTS_SYNCED 3 upn=1 modes=
+M1 listen_sha=4a856e508f854eb2485b9b252010707f1e6251a982414448f753c7de3c857f19 deploy_sha=002965e60d04a9055aa84b5b68331ff9f3ec073d23e72740cb6e84cd5e5c7c07 window_sha=1e90cfce03b68f0777cda4ec9b4e15826ccf5712d3bf1a655ede827a05f9e59e
+RUN case=M1-real rc=0
+    WINDOW_BEGIN mode=go at=2026-10-16 02:59:19     host=IzzyHu
+    WINDOW_PLAN_OK
+    WINDOW_APPLY_OK
+    WINDOW_VERIFY_OK
+    WINDOW_POSTDEPLOY_OK
+    WINDOW_MARK before 已打（试听取证窗口起点；每次换曲/换卷再打 mark <label>）
+    WINDOW_OK 2026-10-16 02:59:28    
+    STAMP /tmp/final-deploy/listen-marks/before.stamp bytes=31 lines=2 l1=1792090768 l2=2026-10-16 02:59:28
+M1 rc=0 mark_line=1 claimed=1 skipped=0 window_ok=1
+SETUP M2-stub-fail FAKE_MOUNTS_SYNCED 3 upn=1 modes=
+RUN case=M2-stub-fail rc=0
+    WINDOW_BEGIN mode=go at=2026-10-16 02:59:29     host=IzzyHu
+    WINDOW_PLAN_OK
+    WINDOW_APPLY_OK
+    WINDOW_VERIFY_OK
+    WINDOW_POSTDEPLOY_OK
+    WINDOW_MARK before 已打（试听取证窗口起点；每次换曲/换卷再打 mark <label>）
+    WINDOW_OK 2026-10-16 02:59:39    
+    STAMP absent /tmp/final-deploy/listen-marks/before.stamp
+M2 rc=0 stub_fail_line=1 claimed=1 skipped=0 window_ok=1
+SETUP M3-stub-noop FAKE_MOUNTS_SYNCED 3 upn=1 modes=
+RUN case=M3-stub-noop rc=0
+    WINDOW_BEGIN mode=go at=2026-10-16 02:59:40     host=IzzyHu
+    WINDOW_PLAN_OK
+    WINDOW_APPLY_OK
+    WINDOW_VERIFY_OK
+    WINDOW_POSTDEPLOY_OK
+    WINDOW_MARK before 已打（试听取证窗口起点；每次换曲/换卷再打 mark <label>）
+    WINDOW_OK 2026-10-16 02:59:48    
+    STAMP absent /tmp/final-deploy/listen-marks/before.stamp
+M3 rc=0 claimed=1 skipped=0 window_ok=1 stamp_exists=no
+MKS_AFTER exists=no files=
+SUMMARY_DONE
+```
+
+§3 对执行单的影响（本轮实际写入，5 处）
+1. §0 起点条目追加「这一条 `mark before` 有两种命运」（T−10 那次 / 第 5 步覆盖成 T+0；起点取最后一次）。
+2. §1 新增 blockquote「`WINDOW_MARK before 已打` 不等于成功」+ 一条自证命令 `sudo -n cat /tmp/final-deploy/listen-marks/before.stamp`（期望两行 / 31 B）+ 缺失时手动重打。
+3. §7 新增「标签自证」：`sudo -n ls -l /tmp/final-deploy/listen-marks/`；缺 `before` 就用最早存在的标签并在记录表注明起点缺失。
+4. §11 的 T+0 行补「+ `before.stamp` 自证」。
+5. §12 面外证据清单加本文件。
+执行单最终字节：**25,534 B / sha `8f8a76bf6ebc5d34fb4f72cc66fba6aba9796c8cbf41bfb9e93bfca0da30271a` / 207 行 / 纯 LF**（改前 23,370 B / `405c314b8bf572f8dc0f0c74e750745e6e2771c67b8f7f1eca02ea4c82976303` / 203 行）。执行单**不在**交付面清单里 ⇒ 改写不影响交付面。
+
+§4 未采纳的代码修法（留作选项，需负责人点头）
+把 `:113-115` 改成判 rc 并判 `$MARKS/before.stamp` 是否存在：成功打 `WINDOW_MARK_OK`、失败打 `WINDOW_MARK_FAIL` 并给手动命令。本轮**不改**，因为爆炸半径不小：
+  * `_host_window_run.sh` 属交付面 37 件之一（4808 B / `1e90cfce…`）⇒ 改后要重算 `SHA256SUMS-B9B7.txt`；
+  * 宿主 `/tmp/final-deploy/` 暂存面要重新上传，且 `stage-verify.sh`（其内嵌哈希表）也要跟着改、重传、重跑；
+  * 既有证据里引用 `1e90cfce…` 的会变成历史版本（`window-runner-selftest.txt`、`window-runner-dry-server.txt`、`stage-verify-r24.txt`、`staged-manifest-sweep-0143.txt`、`runsheet-anchor-check*.txt`、第 28 轮件等 ≥6 份）；
+  * W 系列六例演练需对新脚本重跑。
+⇒ 本批保持交付面零改动，用执行单里的「`cat` stamp 自证」替代（一条命令、无需改载荷）。窗口在即，改载荷的收益（少一条人工检查）不抵其风险。
+
+§5 边界
+* 假台 ≠ 真机：假 docker / 桩脚本 / 本机 Git Bash。本文件只证明第 5 步的**分支行为**与 `mark` 的落盘形态，不证明真机 `/tmp` 一定可写（真机在正式 `go` 时会再验一次，见执行单 §1 新自证命令）。
+* 三例都让前三步走 OK 桩（与正式窗口的差别：真复核脚本会跑活体套件），因此本证据**不覆盖** plan/apply/verify/postcheck（那是 `window-runner-selftest.txt` 的范围）。
+* 本文件不入交付面、不上传宿主；生产零写入。

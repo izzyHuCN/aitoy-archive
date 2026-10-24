@@ -1,0 +1,22 @@
+exit=0
+SCP_RC=0
+--- POSITIVE (容器内真实路由件) ---
+2026-10-16T02:55:59+08:00
+MAX_SECONDS_CONSTS ENV_MAX_SECONDS = "AITOY_MUSIC_MAX_SECONDS" | DEFAULT_MAX_SECONDS = 30 | HARD_MAX_SECONDS = 30  # 需求硬上限：任何配置都不能超过 30 秒
+MAX_SECONDS_ENV None
+MAX_SECONDS_EFFECTIVE 30.0
+
+R28_PROBE_RC=0
+POS_SSH_RC=True
+--- NEGATIVE (不存在的路径) ---
+
+R28_PROBE_RC=1
+NEG_SSH_RC=True
+--- CLEANUP ---
+ls: cannot access '/tmp/r28-maxsec*.sh': No such file or directory
+CLEAN_RC=0
+
+[stderr]
+Traceback (most recent call last):
+  File "<stdin>", line 3, in <module>
+FileNotFoundError: [Errno 2] No such file or directory: '/opt/xiaozhi-esp32-server/patches/NO_SUCH_FILE_r28.py'

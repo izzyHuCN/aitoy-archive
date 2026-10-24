@@ -1,0 +1,136 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。任务：**跑全部 45 套的云端一致性 sweep 复验**（云端刚修了 pitch 单位、本地 24 套音频重做过）。
+
+## 怎么做
+1. 先确认容器在跑、语音服务已就绪（重启后要等 30~60 秒）：`docker ps --format "{{.Names}}\t{{.Status}}"`
+2. 跑 sweep（**45 套，约 20~40 分钟**，单条 Bash 命令上限 10 分钟 → **必须后台运行 + 轮询日志**）：
+   ```
+   powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/tools/loadtest/sweep_variants.ps1' -Variants en,es,zh -Clip boot.ogg
+   ```
+3. 读报表 `C:\AITOY\christmas-assets\cloud-sweep-<日期>.csv`（它是**追加**模式；只看**本次运行时间戳那批 45 行**）
+
+## 汇报（原始数据）
+1. 结尾汇总原文（`目标 local：共 N 套，通过 M 套`）
+2. 本次 45 行的四列分布：`结果` / `后期处理` / `音色一致` / `语言判定`
+3. **任何 FAIL 行**的原文（变体/结果/备注/云端音色/期望音色/后期处理/云端滤镜），最多 10 行；并说明你从服务端日志（`docker logs --since ... xiaozhi-esp32-server`）看到的失败原因（例如"ASR 识别文本为空"这类偶发）
+4. 特别核对：**带变调的那些槽位**（20 个 pitch≠1 的，例如 tree-zh/en/es、skeleton-es、pumpkin_monster-*、duck-en/es、elf-en/es、rabbit-zh/es、snowman-zh/es、beard-es、child-es）在报表「云端滤镜」列里显示的原生 pitch 值，是否等于 `round(12*log2(系数))`（例如 tree-zh 0.88 → **-2**、duck-en 1.28 → **+4**、pumpkin_monster 0.68 → **-7**）。把这几行的「变体 + 云端滤镜」原文列出来
+5. 若有个别 FAIL：**只对失败的那 1~2 套单独复跑**（`-OnlyRoles <角色>`）确认是否偶发，并贴复跑结果
+
+## 硬约束
+- 不改任何脚本/配置/音频/资源包
+- **不烧录、不占用 COM5**（可能有人要用串口）；不动 docker 容器（只读 ps/logs）
+- 危险操作禁止：不 `docker compose down -v`、不 `erase-flash`
+- 不编造数据；FAIL 就如实报
+
+assistant: I'll start by verifying the environment — container status and voice service readiness.
+
+assistant: Containers are up (server restarted 23 min ago, so voice service should be ready). Let me inspect the sweep script and existing report.
+
+assistant: Let me check roles count and the existing CSV header before starting.
+
+assistant: 15 roles × 3 langs = 45. The CSV already has 73 rows from earlier today, so I must record a baseline to isolate this run's 45 rows. Let me record the baseline and verify voice service readiness.
+
+assistant: Voice service is live (actively serving ASR/TTS). Baseline recorded: 74 lines in today's CSV, so this run's rows will be lines 75-119. Starting the 45-variant sweep in the background.
+
+assistant: Sweep is running in the background. Let me poll the log.
+
+assistant: Progress looks good (~35s/variant). Let me poll at longer intervals.
+
+assistant: 21/45 done, all PASS so far. Let me examine the pitch data while the sweep continues.
+
+assistant: Key finding on the log format. Let me verify engines and continue polling.
+
+assistant: All 45 slots use the volc leg. 37/45 done, zero FAIL so far. Let me wait for completion.
+
+user: <task-notification>
+<task-id>exec_fbbe8869-4405-4630-bb15-629c59d454e4</task-id>
+<tool-use-id>call_00_FNuxEStwYpx0VgsXcH2t5158</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_0178d9c5-bdb5-417b-9b4a-760dfa110f47\call_00_FNuxEStwYpx0VgsXcH2t5158-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Run 45-variant sweep in background" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Sweep finished: 45/45 PASS, exit 0. Note the report landed in a NEW file `cloud-sweep-20260928.csv` (date rolled over past midnight). Let me read it.
+
+assistant: 45/45 PASS on all four columns. Now the item-4 pitch verification against server logs.
+
+assistant: All 20 pitch slots verified with zero mismatches. Let me check the 3 extra log lines (48 vs 45) and pull raw CSV text.
+
+assistant: Let me run final completeness checks on the CSV.
+
+assistant: 复验完成。45/45 全绿，无 FAIL。以下是原始数据。
+
+## 1. 结尾汇总原文
+
+```
+  恢复绑定 -> ag_bear_zh
+
+============================================================
+  目标 local：共 45 套，通过 45 套
+  明细: C:\AITOY\christmas-assets\cloud-sweep-20260928.csv
+============================================================
+```
+后台任务退出码 **0**。跑测 00:27:08 → 00:49:22（约 22 分钟）。
+
+⚠️ 报表落在**新文件** `C:\AITOY\christmas-assets\cloud-sweep-20260928.csv`（启动 00:26、结束时已过零点，脚本按日期重新起名），所以该文件就是本次 45 行，不存在与 20260927 那批混行的问题。
+
+## 2. 本次 45 行四列分布
+
+| 列 | 分布 |
+|---|---|
+| 结果 | PASS **45** / FAIL **0** |
+| 后期处理 | 已应用 **45** / 其它 **0** |
+| 音色一致 | 是 **45** / 否 **0** |
+| 语言判定 | OK **45** / 不符 **0** |
+
+校验：45 行 `目标=local`；变体集合与 voices.json 的 45 个槽位**完全一致**（无缺失、无多余）；`备注` 列**全为空**（无「绑定未生效」等附加告警）。
+
+## 3. FAIL 行
+
+**本次 0 行 FAIL，无原始失败行可贴**，也无需按第 5 条做 `-OnlyRoles` 复跑。服务端日志中未见「ASR 识别文本为空」类偶发（45 套 ASR 均有文本、TTS 均返回音频）。
+
+## 4. 变调槽位核对（20 个 pitch≠1）
+
+**关键发现：报表「云端滤镜」列里没有原生 pitch 值，显示的是系数本身。**
+脚本 `sweep_variants.ps1` 第 138 行的正则要求 `%` 后缀 —— `pitch=(-?\d+)%`；而服务端现在的日志写法是 `(原生 pitch=-2 半音)`，**不带 `%`**，因此该正则永不命中，原生半音值在写 CSV 时被丢掉，最终留下的是第 137 行 `pitch_factor=` 分支写入的 `pitch=<系数>`。（脚本按硬约束未改动。）
+
+所以我改用服务端日志逐条核对：读 `docker logs --since 60m xiaozhi-esp32-server` 里的 `[aitoy] 同源后期已装配 ... (原生 pitch=N 半音)`，按 `voice=` 绑定槽位。**20/20 全部等于 `round(12*log2(系数))`，0 处不符。**
+
+报表「云端滤镜」原文 + 服务端日志原生值：
+
+| 变体 | 报表「云端滤镜」原文 | 服务端日志原生 | 期望 round(12·log2) | 一致 |
+|---|---|---|---|---|
+| child/es | `pitch=1.12` | 2 | +2 | OK |
+| duck/en | `pitch=1.28` | 4 | +4 | OK |
+| duck/es | `pitch=1.28` | 4 | +4 | OK |
+| pumpkin_pillow/en | `pitch=0.9 / 回声=有` | -2 | -2 | OK |
+| pumpkin_pillow/es | `pitch=0.9 / 回声=有` | -2 | -2 | OK |
+| pumpkin_pillow/zh | `pitch=0.82 / 回声=有` | -3 | -3 | OK |
+| pumpkin_monster/en | `pitch=0.68` | -7 | -7 | OK |
+| pumpkin_monster/es | `pitch=0.68` | -7 | -7 | OK |
+| pumpkin_monster/zh | `pitch=0.68` | -7 | -7 | OK |
+| elf/en | `pitch=1.05` | 1 | +1 | OK |
+| elf/es | `pitch=1.05` | 1 | +1 | OK |
+| snowman/es | `pitch=0.96` | -1 | -1 | OK |
+| snowman/zh | `pitch=0.95` | -1 | -1 | OK |
+| rabbit/es | `pitch=1.12` | 2 | +2 | OK |
+| rabbit/zh | `pitch=1.08` | 1 | +1 | OK |
+| skeleton/es | `pitch=0.78` | -4 | -4 | OK |
+| skeleton/zh | `pitch=0.94` | -1 | -1 | OK |
+| tree/es | `pitch=0.85` | -3 | -3 | OK |
+| tree/zh | `pitch=0.88` | -2 | -2 | OK |
+| beard/es | `pitch=0.88` | -2 | -2 | OK |
+
+**与任务描述的两点出入**（按 voices.json 实际值）：`tree/en` 和 `duck/zh` 的 pitch 是 1.0，**未变调**，故报表显示 `pitch=1.0`、日志原生 0。20 个变调槽位实际就是上表这批（en 4 个：duck、pumpkin_pillow、pumpkin_monster、elf；es 10 个；zh 6 个）。
+
+## 5. 偶发复跑
+
+无 FAIL，未触发复跑。
+
+## 其它核对
+
+- 服务端日志 00:26:3→00:48:5 共 **46 条** `同源后期已装配`，与 45 个槽位**按序 1:1 对应**，多出的 1 条是 pumpkin_pillow/es 同一槽位的第二个 TTS 流（00:36:2 与 00:36:5，多句回复逐句建流），**无外部真机流量混入跑测窗口** → 音色判读未被污染。
+- 跑测窗口**之前**另有 5 条同类日志（23:58、00:06、00:12、00:18、00:18，`voice=en_female_stokie_uranus_bigtts`，f=1.0），均在 sweep 启动前，与本次结果无关。
+- 45 套 `engine` 全为 `volc`（火山腿），`fx=(无)` 的槽位不产生回声，仅 pumpkin_pillow 三语带 `aecho`，与报表「回声=有」吻合。
+- 未改任何脚本/配置/音频/资源包；仅只读 `docker ps` / `docker logs`，未动容器、未烧录、未占用 COM5；设备绑定已恢复 `ag_bear_zh`。

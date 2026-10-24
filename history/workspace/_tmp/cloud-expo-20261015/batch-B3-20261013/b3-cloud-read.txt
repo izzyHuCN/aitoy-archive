@@ -1,0 +1,121 @@
+=== host date: 2026-10-13T12:51:09+08:00 ===
+--- docker ps ---
+xiaozhi-esp32-server | Up About an hour (healthy)
+xiaozhi-esp32-server-web | Up 2 days (healthy)
+xiaozhi-esp32-server-redis | Up 2 days (healthy)
+xiaozhi-esp32-server-db | Up 2 days (healthy)
+DBC=xiaozhi-esp32-server-db WEBC=xiaozhi-esp32-server-web
+PW_LEN=29
+--- counts ---
+mysql: [Warning] Using a password on the command line interface can be insecure.
+COUNT_AGENT	152
+COUNT_VOICE	308
+COUNT_DEVICE	17
+--- describe ai_agent ---
+mysql: [Warning] Using a password on the command line interface can be insecure.
+id	varchar(32)	NO	PRI	NULL	
+user_id	bigint	YES	MUL	NULL	
+agent_code	varchar(36)	YES		NULL	
+agent_name	varchar(64)	YES		NULL	
+asr_model_id	varchar(32)	YES		NULL	
+vad_model_id	varchar(64)	YES		NULL	
+llm_model_id	varchar(32)	YES		NULL	
+slm_model_id	varchar(255)	YES		NULL	
+vllm_model_id	varchar(32)	YES		VLLM_ChatGLMVLLM	
+tts_model_id	varchar(32)	YES		NULL	
+tts_voice_id	varchar(32)	YES		NULL	
+tts_language	varchar(50)	YES		NULL	
+tts_volume	int	YES		NULL	
+tts_rate	int	YES		NULL	
+tts_pitch	int	YES		NULL	
+mem_model_id	varchar(32)	YES		NULL	
+intent_model_id	varchar(32)	YES		NULL	
+system_prompt	text	YES		NULL	
+summary_memory	text	YES		NULL	
+chat_history_conf	tinyint	NO		0	
+lang_code	varchar(10)	YES		NULL	
+language	varchar(10)	YES		NULL	
+sort	int unsigned	YES		0	
+creator	bigint	YES		NULL	
+created_at	datetime	YES		NULL	
+updater	bigint	YES		NULL	
+updated_at	datetime	YES		NULL	
+--- describe ai_tts_voice ---
+mysql: [Warning] Using a password on the command line interface can be insecure.
+id	varchar(32)	NO	PRI	NULL	
+tts_model_id	varchar(32)	YES	MUL	NULL	
+name	varchar(20)	YES		NULL	
+tts_voice	varchar(50)	YES		NULL	
+languages	varchar(50)	YES		NULL	
+voice_demo	varchar(500)	YES		NULL	
+remark	varchar(255)	YES		NULL	
+reference_audio	varchar(500)	YES		NULL	
+reference_text	varchar(500)	YES		NULL	
+sort	int unsigned	YES		0	
+creator	bigint	YES		NULL	
+create_date	datetime	YES		NULL	
+updater	bigint	YES		NULL	
+update_date	datetime	YES		NULL	
+--- describe ai_device ---
+mysql: [Warning] Using a password on the command line interface can be insecure.
+id	varchar(32)	NO	PRI	NULL	
+user_id	bigint	YES		NULL	
+mac_address	varchar(50)	YES	MUL	NULL	
+last_connected_at	datetime	YES		NULL	
+auto_update	tinyint unsigned	YES		0	
+board	varchar(50)	YES		NULL	
+alias	varchar(64)	YES		NULL	
+agent_id	varchar(32)	YES		NULL	
+app_version	varchar(20)	YES		NULL	
+sort	int unsigned	YES		0	
+creator	bigint	YES		NULL	
+create_date	datetime	YES		NULL	
+updater	bigint	YES		NULL	
+update_date	datetime	YES		NULL	
+--- ai_tts_voice: last 12 ids + first 6 rows ---
+mysql: [Warning] Using a password on the command line interface can be insecure.
+LAST_IDS
+TTS_XunFeiStreamTTS_0014
+TTS_XunFeiStreamTTS_0013
+TTS_XunFeiStreamTTS_0012
+TTS_XunFeiStreamTTS_0011
+TTS_XunFeiStreamTTS_0010
+TTS_XunFeiStreamTTS_0009
+TTS_XunFeiStreamTTS_0008
+TTS_XunFeiStreamTTS_0007
+TTS_XunFeiStreamTTS_0006
+TTS_XunFeiStreamTTS_0005
+TTS_XunFeiStreamTTS_0004
+TTS_XunFeiStreamTTS_0003
+FIRST_ROWS
+TTS_AliBLStreamTTS_0001	TTS_AliBLStreamTTS	???-?????	longxiaochun_v2	??????	NULL	NULL	NULL	NULL	1	NULL	NULL	NULL	NULL
+TTS_AliBLStreamTTS_0002	TTS_AliBLStreamTTS	???-?????	longxiaoxia_v2	??????	NULL	NULL	NULL	NULL	2	NULL	NULL	NULL	NULL
+TTS_AliBLStreamTTS_0003	TTS_AliBLStreamTTS	???-?????	longanran	??????	NULL	NULL	NULL	NULL	3	NULL	NULL	NULL	NULL
+TTS_AliBLStreamTTS_0004	TTS_AliBLStreamTTS	???-?????	longanxuan	??????	NULL	NULL	NULL	NULL	4	NULL	NULL	NULL	NULL
+TTS_AliBLStreamTTS_0005	TTS_AliBLStreamTTS	??-?????	longhan_v2	??????	NULL	NULL	NULL	NULL	5	NULL	NULL	NULL	NULL
+TTS_AliBLStreamTTS_0006	TTS_AliBLStreamTTS	??-?????	longyan_v2	??????	NULL	NULL	NULL	NULL	6	NULL	NULL	NULL	NULL
+--- ai_agent full dump -> /tmp/b3-agents.tsv ---
+mysql: [Warning] Using a password on the command line interface can be insecure.
+152 /tmp/b3-agents.tsv
+--- ai_tts_voice full dump -> /tmp/b3-voices.tsv ---
+mysql: [Warning] Using a password on the command line interface can be insecure.
+308 /tmp/b3-voices.tsv
+--- ai_device full dump -> /tmp/b3-devices.tsv ---
+mysql: [Warning] Using a password on the command line interface can be insecure.
+17 /tmp/b3-devices.tsv
+--- halloween-looking agents (should be empty) ---
+mysql: [Warning] Using a password on the command line interface can be insecure.
+--- parameter template check: agents for one role per lang + voice rows referenced ---
+mysql: [Warning] Using a password on the command line interface can be insecure.
+ag_bear_zh	TTS_HuoshanApiKey_0007	zh-CN	100	-8	0	zh-CN	zh	50
+ag_gnome_r10_en	TTS_HuoshanApiKey_0046	en-US	100	-6	-1	en-US	en	50
+ag_gnome_r10_es	TTS_HuoshanApiKey_0047	es-MX	100	-6	-1	es-MX	es	50
+ag_gnome_r10_zh	TTS_HuoshanApiKey_0045	zh-CN	100	-6	0	zh-CN	zh	50
+ag_pumpkin_r23_es	TTS_HuoshanApiKey_0018	es-MX	100	-7	-7	es-MX	es	50
+ag_pumpkin_r23_zh	TTS_HuoshanApiKey_0017	zh-CN	100	-7	-7	zh-CN	zh	50
+TTS_HuoshanApiKey_0007	wennuanahu(volc)	???	TTS_HuoshanApiKey
+TTS_HuoshanApiKey_0046	joker(volc)	??	TTS_HuoshanApiKey
+TTS_HuoshanApiKey_0047	godfather(volc)	??	TTS_HuoshanApiKey
+TTS_HuoshanApiKey_0045	liufei(volc)	???	TTS_HuoshanApiKey
+TTS_HuoshanApiKey_0018	bv165narrator(volc)	????	TTS_HuoshanApiKey
+TTS_HuoshanApiKey_0017	zhubajie(volc)	???	TTS_HuoshanApiKey

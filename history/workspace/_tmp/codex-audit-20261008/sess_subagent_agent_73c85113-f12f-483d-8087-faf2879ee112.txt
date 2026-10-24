@@ -1,0 +1,746 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。任务：**让"随便烧、每次都稳"变成机制**（不靠人工纪律）。只改脚本/菜单，不动固件、不动音频与资源包、不改 voices.json 的数据。
+
+## 要根治的三类洞（都有真实事故）
+1. **只烧包、不换绑**：`C:\AITOY\flash-assets.bat` 与菜单第 5 项只烧 assets 分区，**不改云端绑定** → 本地身份（唤醒词/显示名/触摸语音）与云端人设/音色错配。事故：烧了 `elf zh` 的包但绑定还是 `ag_tree_zh` → 用户按"圣诞树"的唤醒词说话，设备唤不醒。
+2. **`.flashed-firmware.txt` 与实际不符**：它写 `console-en`，板子实际是 `console-cn` → `tools\loadtest\prep-group.ps1` 会误判（白等重刷 3~5 分钟，或跳过该刷的固件 → 唤醒词注册成功但永不触发）。
+3. **包与云端音色不同源**：包里 A 音色、云端 agent 指 B 音色。
+
+## 你要做的三件事
+
+### A. 烧包 = 自动对齐
+改 `C:\AITOY\flash-assets.bat`（⚠️ **GBK + CRLF、无 emoji、分隔符 `&`；修改必须用 PowerShell 的 `[System.IO.File]::ReadAllBytes` + `Encoding.GetEncoding(936)` + `WriteAllBytes` 整串替换，禁止用 Python 改 .bat**）：
+- 烧录成功（判据：输出含 `Hash of data verified` 且脚本自己打印了 `[OK] 资源包已写入`）之后，**自动把设备绑定切到 `ag_<角色>_<语言>`**：
+  - 做法：调 `docker exec xiaozhi-esp32-server-db mysql -uroot -pREDACTED ...` 执行
+    `UPDATE ai_device SET agent_id='ag_<role>_<lang>' WHERE mac_address='d0:cf:13:31:64:4c';` 然后**回读** `SELECT agent_id FROM ai_device WHERE mac_address=...` 校验等于目标值（**不要用 ROW_COUNT 判定**，本来就绑对时它返回 0，会假失败——这个坑踩过）
+  - **先检查该 agent 是否存在**（`SELECT COUNT(*) FROM ai_agent WHERE id='ag_<role>_<lang>'`）：不存在就**不写绑定**，并打印明确提示（"云端缺 ag_xxx：先跑菜单第 1 项或第 12 项"）
+  - 打印一行身份卡：`本地=<中文显示名>·<语言> ｜ 云端=ag_<role>_<lang> ｜ 唤醒词=<voices.json 里该槽位的 wake>`
+  - 中文显示名/唤醒词从 `doll-voice\voices.json` 读（用 `powershell -File tools\list-roles.ps1` 的同一来源，或直接在 .bat 里调一个小 .ps1 助手）
+- 顺手把**菜单第 5 项的文案**补一句"（烧完会自动把云端绑定切到对应智能体）"（改 .bat 同样用 GBK 路线）
+
+### B. 状态文件改成"可自证"
+改 `C:\AITOY\tools\loadtest\prep-group.ps1`：**不要盲信 `.flashed-firmware.txt`**。
+- 开工时先抓一次设备启动日志（用 `C:\AITOY\tools\serial-monitor.ps1 -Reset -Duration 25 -Out <临时文件>`，注意它会复位板子），从日志里读三项：
+  1. `OTA server in use:` 的地址 → 判断线路（`192.168.0.104:8002` = 自建/console；`api.tenclass.net` = 官方）
+  2. `voice pack: N/10 clips present`（应为 10/10）与 `voice pack: M bgm track(s)`（应为 3）
+  3. **固件语言是否匹配本次要烧的包**：日志里若出现 `invalid command, please check format` → **固件语言与该包不匹配**（中文包配了英文固件，反之亦然）→ 必须重刷对应固件
+- 判定：
+  - 线路 ✓ 且 语言 ✓ 且 状态文件 == 需要的变体 → 跳过固件重刷（并在日志里写明"依据：实测启动日志"）
+  - 线路 ✗ 或 语言 ✗ 或 状态文件不符 → 重刷正确固件，**成功后把 `.flashed-firmware.txt` 写成实测确认过的值**
+  - 串口抓不到日志（板子不在/深睡）→ 老实按状态文件走，但打印一句"未能实测固件状态，按记录值 X 继续"
+- **状态文件只在"实测通过"后才写**（避免再出现"文件说 en、板子实际 cn"）
+
+### C. 菜单加"对齐自检"（一键出结论 + 给修法）
+新增一个脚本 `C:\AITOY\tools\check-alignment.ps1`，并在**菜单第 13 项（端口体检/串口监视器）的子菜单里加一个编号**（不要把现有编号打乱）：
+- 输入：可选 `-Role`/`-Lang`（不传就只做通用三向核对）
+- 做三件事并给结论：
+  1. 抓设备启动日志（`-Reset -Duration 25`）→ 从 `CustomWakeWord: Command: <wake>, Text: <display>` 反查"板子上是哪一套"（拿 wake 文本去 voices.json 里比对；西语/英语共用英文短语时按 display 名区分语言）；同时报 `OTA server in use`、`voice pack` 两行
+  2. 读云端绑定 `SELECT agent_id FROM ai_device WHERE mac_address='d0:cf:13:31:64:4c'`
+  3. 读 `.flashed-firmware.txt`，并结合"该套的 lang_code"判断固件语言是否匹配（zh→console-cn，en/es→console-en）
+- 输出：
+  - 一致 → `[OK] 本地=<角色>·<语言> ｜ 云端=<agent_id> ｜ 固件=<变体>`
+  - 不一致 → 逐项列出 `本地 X ｜ 云端 Y ｜ 固件 Z`，并给一句"跑菜单第 1 项对齐（选 <角色> + <语言>）"
+- 结尾必须**没有 PowerShell 堆栈**（友好提示 + exit code 0/1）
+
+## 必须做的自我验证（贴原始输出）
+1. **正确路径**：`prep-group.ps1 -Role tree -Lang zh -Line console`（真跑：会烧包+绑定；**板子在 COM5，串口可能被别的进程占，先跑 `C:\AITOY\tools\free-serial-port.ps1`**）→ 结尾应 `[OK] 全部完成`；再跑 `check-alignment.ps1` → 应 `[OK]` 三向一致
+2. **故意制造故障 1（绑定错配）**：手工把 `ai_device.agent_id` 改成 `ag_elf_zh`（另一套）→ 跑 `check-alignment.ps1` → **必须当场报出"本地=圣诞树 / 云端=ag_elf_zh / 不一致"并给修法**（贴输出）。验证完**改回 `ag_tree_zh`**
+3. **故意制造故障 2（状态文件错）**：把 `.flashed-firmware.txt` 改成 `console-en` → 跑 `check-alignment.ps1` 应报固件不匹配（贴输出）；再改回 `console-cn`
+4. **单独烧包路径**：`flash-assets.bat elf en COM5`（真烧 elf-en 包）→ 验证 A 步的自动绑定生效：回读 `agent_id` 应变成 `ag_elf_en`、并打印身份卡（贴输出）。**验证完把 tree/zh 对齐回来**（再跑一次 `prep-group.ps1 -Role tree -Lang zh`，让板子回到中文固件+tree-zh 的状态，因为 elf-en 是英文包，需要英文固件）
+   ⚠️ 注意：烧 elf-en 之后要恢复的步骤是 **先烧中文固件（`build-console.bat cn flash`，3~5 分钟）再烧 tree-zh 包**（`prep-group -Role tree -Lang zh` 会自动按状态文件判断）。如果时间不够，至少要把 `.flashed-firmware.txt` 与绑定恢复到与"板子实际状态"相符的值，并在报告里**如实说明板子最终是哪套**。
+5. 回归：`ps1-bom-check.ps1 -Fix` → `missing BOM 0`；`selfcheck.py` → `结果：全部就位`；所有改过的 .ps1 贴 `PARSE OK`；`.bat` 的字节校验（无 BOM / CRLF / GBK 中文正常 / `;` 分隔符 0 处 / `%HERE%` 引用齐全）
+
+## 汇报
+1. 每个文件改了什么（改动行 + 改前/改后原文）
+2. 上面 5 项验证的**原始输出**
+3. **板子最终状态**（本地哪一套 / 云端哪个 agent / 固件哪个变体 / `.flashed-firmware.txt` 的值）——必须写清楚，这是交给用户继续测试的基线
+4. 你没能做到或不确定的地方，如实说
+
+## 硬约束
+- 只改：`flash-assets.bat`、`ESP-Spot测试菜单.bat`、`prep-group.ps1`、新增 `tools\check-alignment.ps1`（如需小助手脚本放 `tools\` 下）
+- **不改**固件源码/sdkconfig、不动音频与资源包、不改 voices.json 数据、不改 verify-packs/make-*.ps1
+- 危险操作禁止：不 `erase-flash`、不 `docker compose down -v`；烧录前后按既有流程（先 `free-serial-port.ps1`）
+- 每块板子操作都要考虑"烧完固件必再烧资源包"这条硬规矩
+- 不编造输出
+
+assistant: I'll start by exploring the project structure and reading the key files.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now let me check esptool's verification message and test command-line Chinese handling.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Write tools\doll-identity.ps1 helper (voices.json reverse lookup + variant map)
+2. [pending] Modify flash-assets.bat: auto-bind after OK flash (GBK route)
+3. [pending] Modify ESP-Spot测试菜单.bat: item 5 text + item 13 submenu new entry
+4. [pending] Modify prep-group.ps1: self-proving boot-log check + agent existence precheck
+5. [pending] Create tools\check-alignment.ps1 (3-way alignment check)
+6. [pending] Verify #1: prep-group tree/zh console run -> [OK]; check-alignment -> [OK]
+7. [pending] Verify #2: fault injection binding mismatch -> check-alignment reports; restore
+8. [pending] Verify #3: fault injection state file -> check-alignment reports; restore
+9. [pending] Verify #4: flash-assets.bat elf en COM5 -> auto-bind ag_elf_en; then realign tree/zh
+10. [pending] Verify #5: regression ps1-bom-check -Fix / selfcheck.py / PARSE OK / bat byte checks]
+
+assistant: Now let me write the shared identity helper script.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Write tools\doll-identity.ps1 helper (voices.json reverse lookup + variant map)
+2. [pending] Modify flash-assets.bat: auto-bind after OK flash (GBK route)
+3. [pending] Modify ESP-Spot测试菜单.bat: item 5 text + item 13 submenu new entry
+4. [pending] Modify prep-group.ps1: self-proving boot-log check + agent existence precheck
+5. [pending] Create tools\check-alignment.ps1 (3-way alignment check)
+6. [pending] Verify #1: prep-group tree/zh console run -> [OK]; check-alignment -> [OK]
+7. [pending] Verify #2: fault injection binding mismatch -> check-alignment reports; restore
+8. [pending] Verify #3: fault injection state file -> check-alignment reports; restore
+9. [pending] Verify #4: flash-assets.bat elf en COM5 -> auto-bind ag_elf_en; then realign tree/zh
+10. [pending] Verify #5: regression ps1-bom-check -Fix / selfcheck.py / PARSE OK / bat byte checks]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Write tools\doll-identity.ps1 helper (voices.json reverse lookup + variant map)
+2. [pending] Modify flash-assets.bat: auto-bind after OK flash (GBK route)
+3. [pending] Modify ESP-Spot测试菜单.bat: item 5 text + item 13 submenu new entry
+4. [pending] Modify prep-group.ps1: self-proving boot-log check + agent existence precheck
+5. [pending] Create tools\check-alignment.ps1 (3-way alignment check)
+6. [pending] Verify #1: prep-group tree/zh console run -> [OK]; check-alignment -> [OK]
+7. [pending] Verify #2: fault injection binding mismatch -> check-alignment reports; restore
+8. [pending] Verify #3: fault injection state file -> check-alignment reports; restore
+9. [pending] Verify #4: flash-assets.bat elf en COM5 -> auto-bind ag_elf_en; then realign tree/zh
+10. [pending] Verify #5: regression ps1-bom-check -Fix / selfcheck.py / PARSE OK / bat byte checks]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Write tools\doll-identity.ps1 helper (voices.json reverse lookup + variant map)
+2. [pending] Modify flash-assets.bat: auto-bind after OK flash (GBK route)
+3. [pending] Modify ESP-Spot测试菜单.bat: item 5 text + item 13 submenu new entry
+4. [pending] Modify prep-group.ps1: self-proving boot-log check + agent existence precheck
+5. [pending] Create tools\check-alignment.ps1 (3-way alignment check)
+6. [pending] Verify #1: prep-group tree/zh console run -> [OK]; check-alignment -> [OK]
+7. [pending] Verify #2: fault injection binding mismatch -> check-alignment reports; restore
+8. [pending] Verify #3: fault injection state file -> check-alignment reports; restore
+9. [pending] Verify #4: flash-assets.bat elf en COM5 -> auto-bind ag_elf_en; then realign tree/zh
+10. [pending] Verify #5: regression ps1-bom-check -Fix / selfcheck.py / PARSE OK / bat byte checks]
+
+assistant: Found a critical PowerShell landmine: dot-sourcing a script clobbers same-named caller variables. Let me fix the helper's parameter names.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Write tools\doll-identity.ps1 helper (voices.json reverse lookup + variant map)
+2. [pending] Modify flash-assets.bat: auto-bind after OK flash (GBK route)
+3. [pending] Modify ESP-Spot测试菜单.bat: item 5 text + item 13 submenu new entry
+4. [pending] Modify prep-group.ps1: self-proving boot-log check + agent existence precheck
+5. [pending] Create tools\check-alignment.ps1 (3-way alignment check)
+6. [pending] Verify #1: prep-group tree/zh console run -> [OK]; check-alignment -> [OK]
+7. [pending] Verify #2: fault injection binding mismatch -> check-alignment reports; restore
+8. [pending] Verify #3: fault injection state file -> check-alignment reports; restore
+9. [pending] Verify #4: flash-assets.bat elf en COM5 -> auto-bind ag_elf_en; then realign tree/zh
+10. [pending] Verify #5: regression ps1-bom-check -Fix / selfcheck.py / PARSE OK / bat byte checks]
+
+assistant: Now let me add variant/state-file helpers to the shared script.
+
+assistant: Now let me create the alignment checker.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Write tools\doll-identity.ps1 helper (voices.json reverse lookup + variant map)
+2. [pending] Modify flash-assets.bat: auto-bind after OK flash (GBK route)
+3. [pending] Modify ESP-Spot测试菜单.bat: item 5 text + item 13 submenu new entry
+4. [pending] Modify prep-group.ps1: self-proving boot-log check + agent existence precheck
+5. [pending] Create tools\check-alignment.ps1 (3-way alignment check)
+6. [pending] Verify #1: prep-group tree/zh console run -> [OK]; check-alignment -> [OK]
+7. [pending] Verify #2: fault injection binding mismatch -> check-alignment reports; restore
+8. [pending] Verify #3: fault injection state file -> check-alignment reports; restore
+9. [pending] Verify #4: flash-assets.bat elf en COM5 -> auto-bind ag_elf_en; then realign tree/zh
+10. [pending] Verify #5: regression ps1-bom-check -Fix / selfcheck.py / PARSE OK / bat byte checks]
+
+assistant: Now let me modify `prep-group.ps1` — the self-proving firmware check.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Write tools\doll-identity.ps1 helper (voices.json reverse lookup + variant map)
+2. [pending] Modify flash-assets.bat: auto-bind after OK flash (GBK route)
+3. [pending] Modify ESP-Spot测试菜单.bat: item 5 text + item 13 submenu new entry
+4. [pending] Modify prep-group.ps1: self-proving boot-log check + agent existence precheck
+5. [pending] Create tools\check-alignment.ps1 (3-way alignment check)
+6. [pending] Verify #1: prep-group tree/zh console run -> [OK]; check-alignment -> [OK]
+7. [pending] Verify #2: fault injection binding mismatch -> check-alignment reports; restore
+8. [pending] Verify #3: fault injection state file -> check-alignment reports; restore
+9. [pending] Verify #4: flash-assets.bat elf en COM5 -> auto-bind ag_elf_en; then realign tree/zh
+10. [pending] Verify #5: regression ps1-bom-check -Fix / selfcheck.py / PARSE OK / bat byte checks]
+
+assistant: Now the `flash-assets.bat` rewrite (new content staged as UTF-8, then converted to GBK+CRLF).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Write tools\doll-identity.ps1 helper (voices.json reverse lookup + variant map)
+2. [completed] Create tools\check-alignment.ps1 (3-way alignment check)
+3. [in_progress] Modify prep-group.ps1: self-proving boot-log check + agent existence precheck
+4. [pending] Modify flash-assets.bat: auto-bind after OK flash (GBK route)
+5. [pending] Modify ESP-Spot测试菜单.bat: item 5 text + item 13 submenu new entry
+6. [pending] Verify #1: prep-group tree/zh console run -> [OK]; check-alignment -> [OK]
+7. [pending] Verify #2: fault injection binding mismatch -> check-alignment reports; restore
+8. [pending] Verify #3: fault injection state file -> check-alignment reports; restore
+9. [pending] Verify #4: flash-assets.bat elf en COM5 -> auto-bind ag_elf_en; then realign tree/zh
+10. [pending] Verify #5: regression ps1-bom-check -Fix / selfcheck.py / PARSE OK / bat byte checks]
+
+assistant: Now the test menu — targeted GBK line replacements.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Write tools\doll-identity.ps1 helper (voices.json reverse lookup + variant map)
+2. [completed] Create tools\check-alignment.ps1 (3-way alignment check)
+3. [in_progress] Modify prep-group.ps1: self-proving boot-log check + agent existence precheck
+4. [pending] Modify flash-assets.bat: auto-bind after OK flash (GBK route)
+5. [pending] Modify ESP-Spot测试菜单.bat: item 5 text + item 13 submenu new entry
+6. [pending] Verify #1: prep-group tree/zh console run -> [OK]; check-alignment -> [OK]
+7. [pending] Verify #2: fault injection binding mismatch -> check-alignment reports; restore
+8. [pending] Verify #3: fault injection state file -> check-alignment reports; restore
+9. [pending] Verify #4: flash-assets.bat elf en COM5 -> auto-bind ag_elf_en; then realign tree/zh
+10. [pending] Verify #5: regression ps1-bom-check -Fix / selfcheck.py / PARSE OK / bat byte checks]
+
+assistant: Now the real board run — verification #1 (takes a few minutes).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Write tools\doll-identity.ps1 helper (voices.json reverse lookup + variant map)
+2. [completed] Create tools\check-alignment.ps1 (3-way alignment check)
+3. [in_progress] Modify prep-group.ps1: self-proving boot-log check + agent existence precheck
+4. [pending] Modify flash-assets.bat: auto-bind after OK flash (GBK route)
+5. [pending] Modify ESP-Spot测试菜单.bat: item 5 text + item 13 submenu new entry
+6. [pending] Verify #1: prep-group tree/zh console run -> [OK]; check-alignment -> [OK]
+7. [pending] Verify #2: fault injection binding mismatch -> check-alignment reports; restore
+8. [pending] Verify #3: fault injection state file -> check-alignment reports; restore
+9. [pending] Verify #4: flash-assets.bat elf en COM5 -> auto-bind ag_elf_en; then realign tree/zh
+10. [pending] Verify #5: regression ps1-bom-check -Fix / selfcheck.py / PARSE OK / bat byte checks]
+
+user: <task-notification>
+<task-id>exec_033ba7eb-9724-4856-8bc7-a4ffbdeb7703</task-id>
+<tool-use-id>call_00_oNu9tJ0z3BtpdbK3E9Qn7083</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_73c85113-f12f-483d-8087-faf2879ee112\call_00_oNu9tJ0z3BtpdbK3E9Qn7083-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Run prep-group tree zh (real board)" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Verification #1 passed. Now fixing GBK-unsafe characters in console output.
+
+user: <task-notification>
+<task-id>exec_59b5e66b-e18b-49bf-9d6f-b763430d932f</task-id>
+<tool-use-id>call_00_psCkPFFZpwSZscN4vn8M4847</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_73c85113-f12f-483d-8087-faf2879ee112\call_00_psCkPFFZpwSZscN4vn8M4847-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Re-run prep-group for clean output" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Write tools\doll-identity.ps1 helper (voices.json reverse lookup + variant map)
+2. [completed] Create tools\check-alignment.ps1 (3-way alignment check)
+3. [in_progress] Modify prep-group.ps1: self-proving boot-log check + agent existence precheck
+4. [pending] Modify flash-assets.bat: auto-bind after OK flash (GBK route)
+5. [pending] Modify ESP-Spot测试菜单.bat: item 5 text + item 13 submenu new entry
+6. [pending] Verify #1: prep-group tree/zh console run -> [OK]; check-alignment -> [OK]
+7. [pending] Verify #2: fault injection binding mismatch -> check-alignment reports; restore
+8. [pending] Verify #3: fault injection state file -> check-alignment reports; restore
+9. [pending] Verify #4: flash-assets.bat elf en COM5 -> auto-bind ag_elf_en; then realign tree/zh
+10. [pending] Verify #5: regression ps1-bom-check -Fix / selfcheck.py / PARSE OK / bat byte checks]
+
+assistant: Verification #1 complete. Now fault injection #2 (binding mismatch).
+
+assistant: Fault #3 verified. Now let me let `prep-group` prove the reflash path with the faked state file.
+
+user: <task-notification>
+<task-id>exec_dfc7ece5-b09a-4276-8cb0-b4070c74f760</task-id>
+<tool-use-id>call_00_iig0YSJ1Lvilu5LT4zzb6845</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_73c85113-f12f-483d-8087-faf2879ee112\call_00_iig0YSJ1Lvilu5LT4zzb6845-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Run prep-group to prove reflash+confirm path" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Write tools\doll-identity.ps1 helper (voices.json reverse lookup + variant map)
+2. [completed] Create tools\check-alignment.ps1 (3-way alignment check)
+3. [in_progress] Modify prep-group.ps1: self-proving boot-log check + agent existence precheck
+4. [pending] Modify flash-assets.bat: auto-bind after OK flash (GBK route)
+5. [pending] Modify ESP-Spot测试菜单.bat: item 5 text + item 13 submenu new entry
+6. [pending] Verify #1: prep-group tree/zh console run -> [OK]; check-alignment -> [OK]
+7. [pending] Verify #2: fault injection binding mismatch -> check-alignment reports; restore
+8. [pending] Verify #3: fault injection state file -> check-alignment reports; restore
+9. [pending] Verify #4: flash-assets.bat elf en COM5 -> auto-bind ag_elf_en; then realign tree/zh
+10. [pending] Verify #5: regression ps1-bom-check -Fix / selfcheck.py / PARSE OK / bat byte checks]
+
+assistant: Now verification #4 — flash the elf-en pack alone (proves auto-binding).
+
+user: <task-notification>
+<task-id>exec_6cf00216-1d19-413b-a5f6-ea5958ab2345</task-id>
+<tool-use-id>call_00_UQMLaqw6hoVfy2u1vQfy2169</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_73c85113-f12f-483d-8087-faf2879ee112\call_00_UQMLaqw6hoVfy2u1vQfy2169-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Flash elf-en pack (auto-bind test)" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Write tools\doll-identity.ps1 helper (voices.json reverse lookup + variant map)
+2. [completed] Create tools\check-alignment.ps1 (3-way alignment check)
+3. [in_progress] Modify prep-group.ps1: self-proving boot-log check + agent existence precheck
+4. [pending] Modify flash-assets.bat: auto-bind after OK flash (GBK route)
+5. [pending] Modify ESP-Spot测试菜单.bat: item 5 text + item 13 submenu new entry
+6. [pending] Verify #1: prep-group tree/zh console run -> [OK]; check-alignment -> [OK]
+7. [pending] Verify #2: fault injection binding mismatch -> check-alignment reports; restore
+8. [pending] Verify #3: fault injection state file -> check-alignment reports; restore
+9. [pending] Verify #4: flash-assets.bat elf en COM5 -> auto-bind ag_elf_en; then realign tree/zh
+10. [pending] Verify #5: regression ps1-bom-check -Fix / selfcheck.py / PARSE OK / bat byte checks]
+
+assistant: Important discovery — let me investigate whether `mn7_en` reflects the firmware or the pack.
+
+assistant: Critical finding: the model ships **inside the pack**, so `mn7_xx` means the pack's language, not the firmware's. Let me confirm the semantics.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Write tools\doll-identity.ps1 helper (voices.json reverse lookup + variant map)
+2. [completed] Create tools\check-alignment.ps1 (3-way alignment check)
+3. [in_progress] Modify prep-group.ps1: self-proving boot-log check + agent existence precheck
+4. [pending] Modify flash-assets.bat: auto-bind after OK flash (GBK route)
+5. [pending] Modify ESP-Spot测试菜单.bat: item 5 text + item 13 submenu new entry
+6. [pending] Verify #1: prep-group tree/zh console run -> [OK]; check-alignment -> [OK]
+7. [pending] Verify #2: fault injection binding mismatch -> check-alignment reports; restore
+8. [pending] Verify #3: fault injection state file -> check-alignment reports; restore
+9. [pending] Verify #4: flash-assets.bat elf en COM5 -> auto-bind ag_elf_en; then realign tree/zh
+10. [pending] Verify #5: regression ps1-bom-check -Fix / selfcheck.py / PARSE OK / bat byte checks]
+
+assistant: Now I understand the real semantics. Let me fix the language inference in all three scripts.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Write tools\doll-identity.ps1 helper (voices.json reverse lookup + variant map)
+2. [completed] Create tools\check-alignment.ps1 (3-way alignment check)
+3. [in_progress] Modify prep-group.ps1: self-proving boot-log check + agent existence precheck
+4. [pending] Modify flash-assets.bat: auto-bind after OK flash (GBK route)
+5. [pending] Modify ESP-Spot测试菜单.bat: item 5 text + item 13 submenu new entry
+6. [pending] Verify #1: prep-group tree/zh console run -> [OK]; check-alignment -> [OK]
+7. [pending] Verify #2: fault injection binding mismatch -> check-alignment reports; restore
+8. [pending] Verify #3: fault injection state file -> check-alignment reports; restore
+9. [pending] Verify #4: flash-assets.bat elf en COM5 -> auto-bind ag_elf_en; then realign tree/zh
+10. [pending] Verify #5: regression ps1-bom-check -Fix / selfcheck.py / PARSE OK / bat byte checks]
+
+assistant: Now updating `check-alignment.ps1` to use the corrected language inference.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Write tools\doll-identity.ps1 helper (voices.json reverse lookup + variant map)
+2. [completed] Create tools\check-alignment.ps1 (3-way alignment check)
+3. [in_progress] Modify prep-group.ps1: self-proving boot-log check + agent existence precheck
+4. [pending] Modify flash-assets.bat: auto-bind after OK flash (GBK route)
+5. [pending] Modify ESP-Spot测试菜单.bat: item 5 text + item 13 submenu new entry
+6. [pending] Verify #1: prep-group tree/zh console run -> [OK]; check-alignment -> [OK]
+7. [pending] Verify #2: fault injection binding mismatch -> check-alignment reports; restore
+8. [pending] Verify #3: fault injection state file -> check-alignment reports; restore
+9. [pending] Verify #4: flash-assets.bat elf en COM5 -> auto-bind ag_elf_en; then realign tree/zh
+10. [pending] Verify #5: regression ps1-bom-check -Fix / selfcheck.py / PARSE OK / bat byte checks]
+
+assistant: Restoring to tree/zh (the pack the board should end on).
+
+user: <task-notification>
+<task-id>exec_358eb89d-b6ff-4578-8daf-26f6bb506fa9</task-id>
+<tool-use-id>call_00_i82JzyKi9UIsQIbqp0aj0116</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_73c85113-f12f-483d-8087-faf2879ee112\call_00_i82JzyKi9UIsQIbqp0aj0116-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Restore board to tree-zh" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Write tools\doll-identity.ps1 helper (voices.json reverse lookup + variant map)
+2. [completed] Create tools\check-alignment.ps1 (3-way alignment check)
+3. [in_progress] Modify prep-group.ps1: self-proving boot-log check + agent existence precheck
+4. [pending] Modify flash-assets.bat: auto-bind after OK flash (GBK route)
+5. [pending] Modify ESP-Spot测试菜单.bat: item 5 text + item 13 submenu new entry
+6. [pending] Verify #1: prep-group tree/zh console run -> [OK]; check-alignment -> [OK]
+7. [pending] Verify #2: fault injection binding mismatch -> check-alignment reports; restore
+8. [pending] Verify #3: fault injection state file -> check-alignment reports; restore
+9. [pending] Verify #4: flash-assets.bat elf en COM5 -> auto-bind ag_elf_en; then realign tree/zh
+10. [pending] Verify #5: regression ps1-bom-check -Fix / selfcheck.py / PARSE OK / bat byte checks]
+
+assistant: Both remaining fault checks should be re-run against the final code. Let me do that now.
+
+assistant: Final byte-level validation of the modified `.bat` files and a check that nothing else was touched.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Write tools\doll-identity.ps1 helper (voices.json reverse lookup + variant map)
+2. [completed] Create tools\check-alignment.ps1 (3-way alignment check)
+3. [in_progress] Modify prep-group.ps1: self-proving boot-log check + agent existence precheck
+4. [pending] Modify flash-assets.bat: auto-bind after OK flash (GBK route)
+5. [pending] Modify ESP-Spot测试菜单.bat: item 5 text + item 13 submenu new entry
+6. [pending] Verify #1: prep-group tree/zh console run -> [OK]; check-alignment -> [OK]
+7. [pending] Verify #2: fault injection binding mismatch -> check-alignment reports; restore
+8. [pending] Verify #3: fault injection state file -> check-alignment reports; restore
+9. [pending] Verify #4: flash-assets.bat elf en COM5 -> auto-bind ag_elf_en; then realign tree/zh
+10. [pending] Verify #5: regression ps1-bom-check -Fix / selfcheck.py / PARSE OK / bat byte checks]
+
+assistant: Found a real bug in my own .bat edit (unescaped `>` in an echo line). Let me fix it and clean the junk.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Write tools\doll-identity.ps1 helper (voices.json reverse lookup + variant map)
+2. [completed] Create tools\check-alignment.ps1 (3-way alignment check)
+3. [in_progress] Modify prep-group.ps1: self-proving boot-log check + agent existence precheck
+4. [pending] Modify flash-assets.bat: auto-bind after OK flash (GBK route)
+5. [pending] Modify ESP-Spot测试菜单.bat: item 5 text + item 13 submenu new entry
+6. [pending] Verify #1: prep-group tree/zh console run -> [OK]; check-alignment -> [OK]
+7. [pending] Verify #2: fault injection binding mismatch -> check-alignment reports; restore
+8. [pending] Verify #3: fault injection state file -> check-alignment reports; restore
+9. [pending] Verify #4: flash-assets.bat elf en COM5 -> auto-bind ag_elf_en; then realign tree/zh
+10. [pending] Verify #5: regression ps1-bom-check -Fix / selfcheck.py / PARSE OK / bat byte checks]
+
+assistant: All done. Report below.
+
+---
+
+# 一、每个文件改了什么（改动行 + 改前/改后原文）
+
+## 1. `C:\AITOY\flash-assets.bat`（3516 → 8868 字节，GBK + CRLF，无 BOM，无 emoji，分隔符全用 `&`）
+
+修改路线：`_tmp` 里的 UTF-8 新内容 → **PowerShell 的 `[System.IO.File]::ReadAllBytes` + `Encoding.GetEncoding(936)` + `WriteAllBytes` 整串写出**（没有用 Python 改 .bat），写出前做 GBK 无损往返校验 + 无 BOM 校验，写出后回读校验（BOM/CRLF/孤LF/分号）。
+
+改动的 5 处：
+
+| 位置 | 改前 | 改后 |
+|---|---|---|
+| 头部注释尾 | `REM  Exit codes: 0 = written, 2 = pack missing, 3 = no serial port in time, 4 = esptool failed` | 增加 "Why it also rebinds" 段（写明本地身份 vs 云端人设错配=唤不醒）+ 新退出码 `5 = write not verified` |
+| 变量区 | （无） | 新增 `set DEVICE_MAC=d0:cf:13:31:64:4c` / `set DB=xiaozhi-esp32-server-db` / `set AGENT=ag_%ROLE%_%LANG%` / `set TMPOUT=%TEMP%\aitoy-flash.tmp` 等 |
+| 头部提示 | `echo   分区: assets @ %OFFSET%  (串口 %PORT%)` | 其后加一行 `echo   烧完自动把云端绑定切到: %AGENT%` |
+| 写入块 | `python -m esptool ... write_flash %OFFSET% "%PACK%"`<br>`if errorlevel 1 ( ... exit /b 4 )`<br>`echo [OK] 资源包已写入 %ROLE% / %LANG%`<br>`exit /b 0` | 输出改存 `%TMPOUT%` 后 `type` 出来，并以 **esptool 自己的 `Hash of data verified` 为判据**：<br>`findstr /c:"Hash of data verified" "%TMPOUT%"` 不命中 → `exit /b 5`；再查退出码 → `exit /b 4`；两项都过才打印 `[OK] 资源包已写入` 并 `call :align` |
+| 文件尾部 | `:usage` 里写死的旧角色清单 `santa child bear reindeer duck pumpkin_pillow pumpkin_monster` | 指回唯一真源：`见 powershell -NoProfile -File C:\AITOY\tools\list-roles.ps1（15 个，如 santa / elf / tree）` + 说明会自动切绑定 |
+| 新增 `:align` 子程序 | （无） | 见下 |
+
+新增的 `:align`（烧录成功后自动对齐，关键原文）：
+
+```bat
+docker exec %DB% mysql -uroot -pREDACTED -N -B --default-character-set=utf8mb4 xiaozhi_esp32_server -e "SELECT COUNT(*) FROM ai_agent WHERE id='%AGENT%'" > "%TMPCNT%" 2>nul
+...
+if "!AGCNT!"=="1" (
+    docker exec %DB% mysql ... -e "UPDATE ai_device SET agent_id='%AGENT%' WHERE mac_address='%DEVICE_MAC%'" >nul 2>nul
+    REM 回读校验（不用 ROW_COUNT：本来就绑对时它返回 0，会假失败）
+    docker exec %DB% mysql ... -e "SELECT agent_id FROM ai_device WHERE mac_address='%DEVICE_MAC%'" > "%TMPBACK%" 2>nul
+    ...
+    if /i "!BACK!"=="%AGENT%" (
+        echo   [OK] 云端绑定 = %AGENT%（已回读确认）
+        echo        身份卡：本地=%DISP%·%LANG% ｜ 云端=%AGENT% ｜ 唤醒词=%WAKE%
+```
+- agent 不存在 → `echo   [提示] 云端缺 %AGENT%：先跑菜单第 1 项或第 12 项（音色矩阵同步）建出这个智能体；本次不改绑定`（**不写绑定**）
+- 读不到库（Docker 没起）→ 只提示 + 给手工 SQL，**不写绑定**
+- 显示名/唤醒词来自 `powershell -File C:\AITOY\tools\doll-identity.ps1 -DollRole <角色> -DollLang <语言>`（= `doll-voice\voices.json` 唯一真源，不在 .bat 里再抄一份）
+
+## 2. `C:\AITOY\ESP-Spot测试菜单.bat`（13744 → 14472 字节，GBK + CRLF，无 BOM，分号 0 处，`%HERE%` 引用 31 处）
+
+同样走 GBK 路线，**按行定点替换**（不是整文件覆盖，所以没有覆盖别人的改动）：
+
+| 行 | 改前 | 改后 |
+|---|---|---|
+| 29 | `echo    5. 只烧一套资源包           （约 1 分钟，不重编固件）` | `echo    5. 只烧一套资源包           （约 1 分钟，不重编固件；烧完会自动把云端绑定切到对应智能体）` |
+| 242（:pack 子屏） | （无） | 新增 `echo   烧完自动把云端绑定切到 ag^<角色^>_^<语言^>（缺这个智能体时只提示、不改绑定）` |
+| 290（第 13 项子菜单，不动 1~6 与 0） | （无） | 新增 `echo    7 = 对齐自检（本地身份/云端绑定/固件语言 三向核对） tools\check-alignment.ps1` |
+| 312~316 | （无） | 新增处理器：`if "%p%"=="7" ( powershell ... "%HERE%tools\check-alignment.ps1" & echo. & pause )` |
+| 74 | `echo   音色矩阵（voices.json -> 智控台数据库）` | `echo   音色矩阵（voices.json -^> 智控台数据库）`（**顺手补的坑**：未转义 `>` 会在 CWD 生成垃圾文件，见第五节） |
+
+## 3. `C:\AITOY\tools\loadtest\prep-group.ps1`（15754 → 24629 字节）
+
+- 顶部新增点源：`. "$Root\tools\doll-identity.ps1"`（附注：点源会把 param 块带进本作用域，所以助手参数名统一带 `Doll` 前缀）
+- 新增 `Get-PrepBootLog`：先 `tools\free-serial-port.ps1`，再 `tools\serial-monitor.ps1 -Port -Duration 25 -Reset -Out C:\AITOY\_serial-prep-<tag>-<时间>.log`
+- **`[1/4]` 由"只看状态文件"改成"先实测再看"**。改前：
+  ```
+  $have = ...   if ($have -ne $need) { 烧固件 } else { Say "[1/4] 固件已是 {0}，跳过（不必重刷）" }
+  ```
+  改后：抓日志 → 打印 `OTA server in use` / `voice pack` / 板上当前一套 / 包语言 / **固件音素化语言（推断）+ 依据** → 三条件（线路/语言/状态文件）全 OK 才跳过，并打印 `[OK] 实测 = console-cn（线路 console OK、语言 cn OK、状态文件 console-cn OK）-> 跳过固件重刷 / 依据：实测启动日志（不是 .flashed-firmware.txt）`；不 OK 时逐条说明是 `[需重刷] 实测固件唤醒语言 = …` / `[需重刷] 实测线路 = …` / `[需重刷] …这条记录不可信，按本项重刷一次并改成实测值`；抓不到日志则 `[提示] 未能实测固件状态（…），按记录值 X 继续`。烧固件提示行加了一句"烧完固件必须再烧资源包"。
+- **状态文件改成"实测确认后才写"**：刷完固件再抓一次 25 秒日志，`实测语言 == 需要 && 实测线路 == 需要` 才 `Set-Content .flashed-firmware.txt` 并打印 `[OK] 固件已刷并实测确认：console-cn（日志：…）`；确认不了就**不写记录**、计入失败并明确说"下次会再刷一遍"。
+- `[2/4]` 提示改成"（…；烧完自动切云端绑定）"，并把子进程回显从末 4 行扩到末 12 行（好让自动绑定那几行出现在 prep 日志里）。
+- `[3/4]` 增加**先查 agent 是否存在**（`SELECT COUNT(*) FROM ai_agent WHERE id='…'`），不存在就只报 `[3/4] 云端缺 ag_x：先跑菜单第 1 项或第 12 项…；本项不改绑定`，不写绑定。
+- 体验卡头部加一行身份卡 `身份卡：本地=圣诞树·zh ｜ 云端=ag_tree_zh ｜ 唤醒词=sheng dan shu`。
+
+## 4. 新增 `C:\AITOY\tools\doll-identity.ps1`（18475 字节，UTF-8 BOM）—— 唯一真源读取口子
+
+`voices.json` 的 45 槽位 → 显示名/唤醒词/lang_code/agent/期望固件变体；启动日志判读（OTA 线路、voice pack N/10 + bgm、CustomWakeWord 反查、invalid 命令词、崩溃）；固件语言推断；`.flashed-firmware.txt` 读取。命令行输出 `KEY=VALUE`（供 .bat 解析）与排查用 `-DollFacts` / `-DollList`。
+
+**⚠️ 一个必须记的 PowerShell 坑（实测）**：点源一个带 param 的脚本会把调用者**同名变量**按参数类型重置（`$Role` 被清空；`$Facts` 被绑成 `[switch]`，之后 `$facts = <对象>` 直接报 `无法将 PSCustomObject 转换为 SwitchParameter`）。所以本文件 CLI 参数一律 `DollRole/DollLang/DollFacts/DollLog/DollList`，且不设 `$ErrorActionPreference`。
+
+## 5. 新增 `C:\AITOY\tools\check-alignment.ps1`（16417 字节，UTF-8 BOM）—— 三向对齐自检
+
+`-Role/-Lang`（可选，指定"应对齐到哪一套"）、`-Log`（用现成日志，不抓串口）、`-Port/-Duration/-NoReset/-DeviceId`。做三件事：抓 25 秒启动日志反查本地那套 + 报 OTA/voice pack 两行；读 `ai_device.agent_id`；读状态文件并结合该套 `lang_code` 判固件。结论三态：`[OK] 三向一致…`（exit 0）/ `[不一致] …逐项列出 + 一句"跑菜单第 1 项对齐（选 X + Y）"`（exit 1）/ `[未知] 没能实测板子状态 -> 不算通过`（exit 1）。全文 `trap` 兜底，任何异常都变成一句人话，**结尾不会出现 PowerShell 堆栈**。
+
+# 二、5 项自我验证的原始输出
+
+### 验证 1：正确路径（真跑板子）
+```
+$ powershell -File C:\AITOY\tools\loadtest\prep-group.ps1 -Role tree -Lang zh -Line console
+============================================================
+  准备一组：tree / zh   线路=console
+  日志：C:\AITOY\tools\loadtest\logs\prep-tree-zh-20260928-094713.log
+============================================================
+
+[1/4] 固件：先实测板子现状（抓 25 秒开机日志；会复位板子）
+      OTA server in use: http://192.168.0.104:8002/xiaozhi/ota/   -> 自建智控台 8002（火山音色）
+      voice pack: 10/10 clips present；3 bgm track(s)
+      板上当前一套：圣诞树·zh（唤醒词 sheng dan shu）
+      固件音素化语言（推断）：cn   <- 命令词全部音素化通过（0 条 invalid）-> 固件语言 == 包语言 cn
+      [OK] 实测 = console-cn（线路 console OK、语言 cn OK、状态文件 console-cn OK）-> 跳过固件重刷
+           依据：实测启动日志（不是 .flashed-firmware.txt）
+[1/4] 固件已是 console-cn，跳过（不必重刷）
+      [OK] 固件含 BGM 触摸点（二进制里有 bgm=IO）
+
+[2/4] 烧资源包 -> tree/zh（约 1 分钟，会看到写入百分比；烧完自动切云端绑定）
+      | Leaving...
+      | Hard resetting via RTS pin...
+      | [OK] 资源包已写入 tree / zh
+      | ------------------------------------------------------------
+      |   自动对齐云端绑定（本地身份 与 云端人设 必须同一套）
+      | ------------------------------------------------------------
+      |   [OK] 云端绑定 = ag_tree_zh（已回读确认）
+      |        身份卡：本地=圣诞树·zh ｜ 云端=ag_tree_zh ｜ 唤醒词=sheng dan shu
+      [OK] 资源包已烧（含唤醒词与 10 段触摸语音）
+
+[3/4] 绑定 -> ag_tree_zh（目标：local）
+      [OK] 已切换（影响 0 行，回读=ag_tree_zh；缓存已清；唤醒一次即生效）
+           身份卡：本地=圣诞树·zh ｜ 云端=ag_tree_zh ｜ 唤醒词=sheng dan shu
+（体验卡 … 略 …）
+============================================================
+  [OK] 全部完成 —— 按上面的体验卡 ①->④ 走一遍即可
+============================================================
+```
+（注：`影响 0 行` 正是"本来就绑对时 ROW_COUNT 返回 0"那个假失败坑；靠回读判定所以没误报。）
+
+```
+$ powershell -File C:\AITOY\tools\check-alignment.ps1      （真抓 25 秒；exit 0）
+[1] 抓 25 秒开机日志（会复位板子；这 25 秒屏幕不刷日志，抓完一次性显示关键行）
+    日志：C:\AITOY\_serial-align-20260928-094908.log
+    OTA server in use: http://192.168.0.104:8002/xiaozhi/ota/   -> 自建智控台 8002（火山音色）
+    voice pack: 10/10 clips present [OK]；3 bgm track(s)（音乐点 IO7）
+    唤醒词：sheng dan shu（显示名：圣诞树）
+    包语言（实测模型 mn7_cn）：cn
+    固件音素化语言（推断）：cn   <- 命令词全部音素化通过（0 条 invalid）-> 固件语言 == 包语言 cn
+    => 板上这一套 = 圣诞树·zh（依据：wake）
+[2] 云端绑定
+    ai_device.agent_id = ag_tree_zh   -> tree·zh
+[3] .flashed-firmware.txt（记录值；只有 prep-group 实测通过后才写）
+    记录值 = console-cn（语言=cn，线路=自建智控台 8002（火山音色））
+  本地=圣诞树·zh ｜ 云端=ag_tree_zh ｜ 固件=console-cn
+[OK] 三向一致：本地=圣诞树·zh ｜ 云端=ag_tree_zh ｜ 固件=console-cn
+```
+
+### 验证 2：故意制造故障 1（绑定错配）
+```
+$ docker exec xiaozhi-esp32-server-db mysql ... -e "UPDATE ai_device SET agent_id='ag_elf_zh' WHERE mac_address='d0:cf:13:31:64:4c'"
+ag_elf_zh                     ← 注入后回读
+
+$ powershell -File C:\AITOY\tools\check-alignment.ps1      （exit 1）
+    唤醒词：sheng dan shu（显示名：圣诞树）
+    包语言（实测模型 mn7_cn）：cn
+    固件音素化语言（推断）：cn   <- 命令词全部音素化通过（0 条 invalid）-> 固件语言 == 包语言 cn
+    => 板上这一套 = 圣诞树·zh（依据：wake）
+[2] 云端绑定
+    ai_device.agent_id = ag_elf_zh   -> elf·zh
+  本地=圣诞树·zh ｜ 云端=ag_elf_zh ｜ 固件=console-cn
+[不一致] 本地=圣诞树·zh ｜ 云端=ag_elf_zh ｜ 固件=console-cn
+============================================================
+    - 云端：绑定 = ag_elf_zh，期望 ag_tree_zh
+
+  修法：跑菜单第 1 项对齐（选 tree + zh）
+        （第 1 项会：刷固件[若与实测不符] -> 烧对应资源包 -> 把云端绑定切到 ag_<角色>_<语言>）
+        只想改绑定、不烧包（先跑 菜单第 13 项 -> 6 释放串口）：
+        docker exec xiaozhi-esp32-server-db mysql -uroot -pREDACTED -N -B --default-character-set=utf8mb4 xiaozhi_esp32_server -e "UPDATE ai_device SET agent_id='ag_tree_zh' WHERE mac_address='d0:cf:13:31:64:4c'"
+
+$ docker exec ... -e "UPDATE ai_device SET agent_id='ag_tree_zh' ..."
+恢复后回读 = ag_tree_zh   ← 已改回
+```
+
+### 验证 3：故意制造故障 2（状态文件错）
+```
+$ [System.IO.File]::WriteAllText("C:\AITOY\.flashed-firmware.txt","console-en")
+state=[console-en]
+
+$ powershell -File C:\AITOY\tools\check-alignment.ps1      （exit 1）
+[3] .flashed-firmware.txt（记录值；只有 prep-group 实测通过后才写）
+    记录值 = console-en（语言=en，线路=自建智控台 8002（火山音色））
+    [警告] 记录值说固件语言=en，实测推断是 cn -> 状态文件与板子不符（这正是要根治的那类假记录）
+  本地=圣诞树·zh ｜ 云端=ag_tree_zh ｜ 固件=console-en
+[不一致] 本地=圣诞树·zh ｜ 云端=ag_tree_zh ｜ 固件=console-en
+    - 固件：状态文件说 console-en（语言=en），这一套需要语言=cn（console-cn）
+    - 固件：状态文件记录 console-en，实测却是 cn（记录与板子不符）
+  修法：跑菜单第 1 项对齐（选 tree + zh）
+
+$ powershell -File ...\prep-group.ps1 -Role tree -Lang zh -Line console     ← 顺便让它自愈（也验证"实测确认后才写"）
+      [需重刷] 实测与所需固件一致，但 .flashed-firmware.txt 记的是「console-en」（要 console-cn）—— 这条记录不可信，按本项重刷一次并改成实测值
+[1/4] 烧固件 -> console-cn
+      | Writing at 0x00aa042f... (98 %)        （中间省略约 400 行 Writing at … 进度行）
+      | Hash of data verified.
+      | Leaving...
+      | [OK] 已烧录：中文唤醒 + 智控台线路
+      [提示] 固件刷完，再抓一次日志实测确认（约 25 秒）…
+      [OK] 固件已刷并实测确认：console-cn（日志：C:\AITOY\_serial-prep-verify-20260928-095236.log）
+
+$ xxd .flashed-firmware.txt
+00000000: 636f 6e73 6f6c 652d 636e 0d0a            console-cn..   ← 由机制写回
+```
+
+### 验证 4：单独烧包路径（自动绑定）
+```
+$ cmd /c "C:\AITOY\flash-assets.bat elf en COM5"           （exit 0）
+Wrote 3120000 bytes (2522187 compressed) at 0x00800000 in 24.2 seconds (effective 1030.8 kbit/s)...
+Hash of data verified.
+
+Leaving...
+Hard resetting via RTS pin...
+
+[OK] 资源包已写入 elf / en
+
+------------------------------------------------------------
+  自动对齐云端绑定（本地身份 与 云端人设 必须同一套）
+------------------------------------------------------------
+  [OK] 云端绑定 = ag_elf_en（已回读确认）
+       身份卡：本地=Christmas Elf·en ｜ 云端=ag_elf_en ｜ 唤醒词=christmas elf
+     接下来：等待重启日志，或直接开始验收（doll-test-21.bat）
+
+$ docker exec ... -e "SELECT agent_id ..."      ← 独立回读
+ag_elf_en
+$ cat .flashed-firmware.txt
+console-cn            ← 烧包不动固件记录（正确）
+```
+这个状态下跑自检，把"包与固件不同源"当场抓出来（也是本次发现的一个重要纠正，见第五节）：
+```
+$ powershell -File ...\check-alignment.ps1      （exit 1）
+    唤醒词：christmas elf（显示名：Christmas Elf）
+    包语言（实测模型 mn7_en）：en
+    固件音素化语言（推断）：cn   <- invalid 行不带括号 = 拼音直连分支 -> 固件是中文版（console-cn / official-cn）
+    [警告] 日志有 49 个命令词音素化失败（invalid command，例：TELL ME A JOKE. / SING A SONG. / PLAY NEWS CHANNEL.）—— 固件语言与板上这份包不匹配
+    [警告] 日志里板子崩过（Guru Meditation Error）—— 固件与包不匹配时会这样
+[2] 云端绑定
+    ai_device.agent_id = ag_elf_en   -> elf·en
+  本地=Christmas Elf·en ｜ 云端=ag_elf_en ｜ 固件=console-cn
+[不一致] …
+    - 固件：状态文件说 console-cn（语言=cn），这一套需要语言=en（console-en）
+    - 固件：实测推断的固件语言 = cn，这一套需要 en（console-en）-> 板子上这份固件带不动这个包（唤醒词永不触发）
+  修法：跑菜单第 1 项对齐（选 elf + en）
+```
+**恢复（tree/zh）**：跑 `prep-group -Role tree -Lang zh`，实测判定固件本来就是 cn → **跳过 3~5 分钟的固件重刷**，只烧 tree-zh 包 + 自动绑回：
+```
+[1/4] 固件：先实测板子现状（抓 25 秒开机日志；会复位板子）
+      板上当前一套：Christmas Elf·en（唤醒词 christmas elf）
+      固件音素化语言（推断）：cn   <- invalid 行不带括号 = 拼音直连分支 -> 固件是中文版（console-cn / official-cn）
+      [OK] 实测 = console-cn（线路 console OK、语言 cn OK、状态文件 console-cn OK）-> 跳过固件重刷
+[2/4] … | [OK] 资源包已写入 tree / zh
+      |   [OK] 云端绑定 = ag_tree_zh（已回读确认）
+      |        身份卡：本地=圣诞树·zh ｜ 云端=ag_tree_zh ｜ 唤醒词=sheng dan shu
+  [OK] 全部完成
+```
+
+### 验证 5：回归
+```
+$ powershell -File C:\AITOY\tools\ps1-bom-check.ps1 -Fix
+ps1 with non-ASCII: fine 39 / missing BOM 0
+
+$ python tools/selfcheck.py
+测试菜单引用的脚本（19 个）:
+  OK   tools\check-alignment.ps1          ← 新增脚本已被菜单引用并通过检查
+  ...（19 个全部 OK）
+结果：全部就位
+
+$ 三个改过的 .ps1
+PARSE OK  doll-identity.ps1  （18475 字节）
+PARSE OK  check-alignment.ps1  （16417 字节）
+PARSE OK  prep-group.ps1  （24629 字节）
+
+$ .bat 字节校验
+flash-assets.bat
+  字节=8868  BOM=无  含中文=True  GBK往返无损=True
+  CRLF=190 孤LF=0
+  分号总数=5（用作命令分隔符=0）   echo 行未转义 > = 0
+ESP-Spot测试菜单.bat
+  字节=14472  BOM=无  含中文=True  GBK往返无损=True
+  CRLF=344 孤LF=0
+  分号总数=0（用作命令分隔符=0）   echo 行未转义 > = 0
+  %HERE% 引用=31
+```
+（flash-assets.bat 那 5 个分号全在既有行：3 处 REM 英文注释里的分号 + `set PATH=…;C:\Espressif\…` 的 2 个路径分隔符；命令分隔符一律 `&`。flash-assets.bat 用的是绝对路径 `C:\AITOY\…`，本来就没有 `%HERE%`，菜单才有。）
+菜单 13 → 7 的联调（喂输入跑真菜单）：
+```
+   7 = 对齐自检（本地身份/云端绑定/固件语言 三向核对） tools\check-alignment.ps1
+输入数字:
+============================================================
+  对齐自检：板子(本地) / 云端绑定 / 固件语言 三向核对
+============================================================
+[1] 抓 25 秒开机日志（会复位板子；…）
+    OTA server in use: http://192.168.0.104:8002/xiaozhi/ota/   -> 自建智控台 8002（火山音色）
+    voice pack: 10/10 clips present [OK]；3 bgm track(s)（音乐点 IO7）
+    唤醒词：sheng dan shu（显示名：圣诞树）
+    => 板上这一套 = 圣诞树·zh（依据：wake）
+[2] 云端绑定
+    ai_device.agent_id = ag_tree_zh   -> tree·zh
+[OK] 三向一致：本地=圣诞树·zh ｜ 云端=ag_tree_zh ｜ 固件=console-cn
+请按任意键继续. . .
+```
+
+# 三、板子最终状态（交给用户继续测试的基线）
+
+| 项 | 值 | 依据 |
+|---|---|---|
+| 本地那一套 | **tree（圣诞树）· zh**，唤醒词 `sheng dan shu`，显示名 圣诞树 | 最后一次实测启动日志 `_serial-align-20260928-101241.log` |
+| 资源包 | `tree-zh`（`voice pack: 10/10 clips present` + `3 bgm track(s)`，模型 mn7_cn） | 同上 |
+| 云端绑定 | **`ag_tree_zh`** | `SELECT agent_id FROM ai_device WHERE mac_address='d0:cf:13:31:64:4c'` 独立回读 |
+| 固件变体 | **console-cn**（中文唤醒 + 自建智控台 8002 线路；实测 OTA = `http://192.168.0.104:8002/xiaozhi/ota/`） | 本次 09:51 由 `build-console.bat cn flash` 实烧 + 实测确认 |
+| `.flashed-firmware.txt` | `console-cn`（12 字节，含脚本写的 CRLF；读时 trim） | 由 prep-group 实测确认后写入 |
+| 三向自检 | `[OK] 三向一致：本地=圣诞树·zh ｜ 云端=ag_tree_zh ｜ 固件=console-cn`（exit 0） | `check-alignment.ps1` 最终一次运行 |
+
+板子可以直接按体验卡测：说「sheng dan shu」→ 摸鼻子/帽子/肚子/脖子应有本地应答 → 摸 IO7 随机播 3 首 BGM → 云端对话应与本地同一把嗓子。
+
+# 四、我做不到 / 不确定的地方（如实说）
+
+1. **一个重要的事实纠正（会影响你对该脚本的理解）**：日志里的 `name:mn7_xx` **不是固件语言，而是"板上这份包"的语言** —— multinet 模型是随资源包走的（python 扫包实测：`elf-en-assets.bin` 含 `mn7_en`、`tree-zh-assets.bin` 含 `mn7_cn`，`build-console/generated_assets.bin` 含 `mn7_cn`、`build-console-en/...` 含 `mn7_en`）。固件里编译进去的只是**音素化器**（`esp_mn_speech_commands.c`：EN 版走 `flite_g2p`、CN 版把字符串当拼音直连）。所以我的固件语言判据改成：①`命令词 0 条 invalid 且 fst 已建` → 固件语言 == 包语言；②有 invalid 行 → 看括号，`(…音素…)` = 英文固件、不带括号 = 中文固件。该规则在 27 份归档日志 + 3 份本次实测日志上全部自洽（en包+cn固件 → cn + `Guru Meditation` 崩溃；zh包+en固件 → en + 唤醒词 invalid，与交接文档"注册成功但永不触发"一致）。**这条改动是必须的**：老写法（拿 mn7_xx 当固件）会在"elf-en 包残留在 cn 固件上、然后要恢复 tree-zh"时误判成"语言不匹配"，白等 3~5 分钟重刷。
+2. **意外发现：语言不匹配不只是"唤不醒"，还会崩**。cn 固件 + en 包时日志出现 `Guru Meditation Error: Core 0 panic'ed (LoadProhibited)`（在 `Build fst from commands` → `set det threshold` 之后），板子反复重启。这是实测，不是我推断的（见 `_serial-align-20260928-095650.log`）。
+3. **恢复 tree/zh 时我没有再跑 `build-console.bat cn flash`**：实测证明固件本来就是 console-cn，按机制判定"跳过重刷"（省了 3~5 分钟）。固件本身的烧录路径在同一天的 09:51（故障 3 的自愈跑）真跑过并实测确认过。
+4. **`.flashed-firmware.txt` 现在是 12 字节（`console-cn\r\n`）**，比会话开始时的 10 字节多一个 CRLF —— 这是 prep-group 自己 `Set-Content` 的既有写法（读时 `.Trim()`，无影响），机制写出来的就是这个形态。
+5. **`-Line official`（小智官方）那条路没验**：需要小智账号在网页换绑，代码路径我只是保持原样并加了说明（flash-assets.bat 的自动绑定只针对本机自建栈的库；官方线路仍需网页换绑，输出里有提示）。
+6. **两个 0 字节垃圾文件 `C:\AITOY\[OK]`、`C:\AITOY\[提示]`（09:36 创建）我无法确定来源**，已删除。同时我自己写的 `echo … -> 7 …` 里那个**未转义的 `>` 真的在 CWD 生成了名为 `7` 的文件**（已修成 `-^>` 并删文件）——顺手把菜单里既有的同类坑（`:matrix` 屏 `voices.json -> 智控台数据库`）也修了。这类"echo 里的 `>` 变重定向"以后可以当一条检查项。
+7. **有另一个会话在同时改这个仓库**：本次会话期间出现了不是我改的 `tools\check-consistency.ps1`（09:35）与菜单第 12 项子菜单新增的"3 = 一致性预检"、`christmas-assets\consistency-20260928.csv`（09:40）。我对菜单用的是**按行定点替换**（不是整文件覆盖），已确认对方那两行仍在菜单里（未被我覆盖），也没碰他们的文件。
+8. 本次为验证产生的抓包日志我都留在 `C:\AITOY\_serial-*.log`（项目既有约定），我自己的临时脚本/报告草稿（`tools\_tmp_*.ps1`、`_verify*.log`）已清理干净；`voices.json`、音频、资源包、固件源码/sdkconfig、`verify-packs.ps1`、`make-*.ps1` 的时间戳都没变（未触碰）。

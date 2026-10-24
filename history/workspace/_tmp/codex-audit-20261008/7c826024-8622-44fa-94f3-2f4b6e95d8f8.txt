@@ -1,0 +1,109 @@
+user: 你在 C:\AITOY 工作区执行一次**只读**盘点任务，范围：C:\AITOY\doll-voice\、C:\AITOY\BGM素材\、C:\AITOY\christmas-assets\。
+
+【只读契约 · 必须遵守】
+1) 严禁任何写操作：不得创建/修改/删除/移动文件，不得跑脚本、不得转码音频、不得联网。只允许 read / grep / glob / 只读 PowerShell（Get-ChildItem/Get-Content/Select-String/Measure-Object、以及只读的 ffprobe 类信息命令可跳过不跑）。
+2) 结论带证据：绝对路径 + 行号/原文。读不到写"未读/不存在"。
+3) 不要调用 skill 工具加载任何技能，直接按本契约执行。
+
+【要做的】
+A. doll-voice\：根目录下约 30+ 个角色目录（bear、beard、beard_r17/r19/r20/r29、bear_r08、bear_r33、broom_r35、child、cookie、cookie_r25、dachshund_r34、duck、elf、elf_elder_r14、elf_r06、elf_r12、gnome_r10/r11/r13/r16/r19/r20、hat、hat_r29、kangaroo_r18、mouse_r18、pumpkin_monster、……还有更多未列出的请自行列全）。给出：
+   - 每个角色目录的文件数、字节数、音频文件格式分布（.ogg/.wav/.mp3 各多少）
+   - 读角色目录里的清单/文本文件（如 roles.json、*.txt、*.csv、prompt 之类），说清每个角色的设定是什么
+   - 抽样读 3-5 个目录的详细内容，说明音频命名规律（音效名/语言/版本）
+B. BGM素材\：README.md、候选表_万圣组.csv、候选表_圣诞小孩.csv、候选表_圣诞补充.csv，以及 万圣组候选/圣诞小孩候选/圣诞组补充/ 三个目录的文件数与体积。
+C. christmas-assets\：根目录全部 .csv 审计表（cloud-sweep-*.csv、clip-audit-*.csv、audio-size-45-*.csv、cloud-persona-audit-*.csv）——列出每张表的表头、行数、它记录的是什么；check_ogg_structure.py 和 apply-voice.bat 的功能；captures\、ogg\、original\、__pycache__\ 的体积与文件类型分布。
+
+【汇报格式，≤1400 字】
+① 三个目录总盘点（文件数/体积/格式分布）
+② 角色清单表：角色 slug | 文件数 | 格式 | 设定要点
+③ 审计 CSV 一览：表名 | 行数 | 记什么 | 最新日期
+④ 音频命名/版本约定
+⑤ 未读/跳过 + 原因
+⑥ 风险与待办
+Your parent agent id is "session-9c303005-d739-418c-8d48-49641e4c08ff". Before you finish, send your result to that agent with send_message({ agent_id: "session-9c303005-d739-418c-8d48-49641e4c08ff", message: "<self-contained result>" }). The parent shares your workspace but does not automatically receive your transcript, tool output, or reasoning. Send earlier messages as well when a finding changes what the parent should do next; sending a message does not end your turn.
+
+assistant: I'll start with a read-only inventory of the three target directories.
+
+assistant: All data gathered. Compressing consumed exploration output before reporting.
+
+assistant: 【只读盘点报告 · C:\AITOY 三目录】未做任何写操作/未跑脚本/未联网。
+
+## ① 三个目录总盘点
+
+| 目录 | 文件数 | 体积 | 格式分布 |
+|---|---|---|---|
+| `doll-voice\` | 2998 | 41,247,886 B（39.3 MiB） | .ogg 2550、.txt 219、.json 200、.ps1 13、.source 4、.csv 4、.py 3、.bat 2、.mp3 2、.md 1；**无 .wav** |
+| `BGM素材\` | 38 | 52,806,929 B（50.4 MiB） | mp3 34 + csv 4（每个候选夹 1 张素材清单.csv）+ README.md 1 + .md 2 |
+| `christmas-assets\` | 根 50 + 子目录 9 | 根含 29 CSV；ogg\ 2/6031B、original\ 3/6315B、captures\ 3/6588B、__pycache__ 1/4649B | 根：.csv/.md/.py/.bat/日志 |
+
+doll-voice 语料口径：**2400 条语音 ogg**（50 角色 × 3 语 × 16 条）+ **150 条 BGM ogg**（50 × 3）= 2550，全部核对一致。
+
+## ② 角色清单表（50 个角色目录）
+
+统一结构：`<角色>/{en,es,zh}/` 各含 `lines.json` + `persona.txt`（en/es 另有 `persona-short.txt`，zh 一律没有）+ `ogg/`（16 条），`<角色>/bgm/` = `bgm_1..3.ogg` + `来源与许可.txt`。故 43 个角色 = **58 文件**；santa/child/bear/reindeer/duck = 60；skeleton_r32 = 59；bear = 61；pumpkin_pillow = 67。体积 674,737～1,138,898 B。
+
+| slug | 文件数 | 格式 | 设定要点（`persona.txt` 首行） |
+|---|---|---|---|
+| santa | 60 | 48 ogg+3 bgm | 工坊派来的精灵，陪孩子准备圣诞 |
+| child | 60 | 同上 | 最小学徒，与小朋友同龄的玩伴（非老师） |
+| bear | 61 | 同上 | 烤饼干包礼物的老伙计，擅长"慢慢来、把人抱暖" |
+| reindeer | 60 | 同上 | 雪橇队最年轻，认路爱跑、略怕高 |
+| duck | 60 | 同上 | 合唱团嗓门最大，爱押韵爱洗澡 |
+| pumpkin_pillow | 67 | 同上 | 万圣幽灵：半透明轻飘、凉凉有点健忘，夜里陪娃 |
+| pumpkin_monster | 60 | 同上 | 南瓜怪：爱冷笑话，最怕被忽视，从不吓娃 |
+| elf | 58 | 同上 | 包装流水线手最快，陪娃备圣诞 |
+| hat | 58 | 同上 | 会说话的圣诞帽，蹲头上暖耳朵听心愿 |
+| snowman | 58 | 同上 | 憨慢雪人：胡萝卜鼻、旧水桶帽 |
+| rabbit | 58 | 同上 | 工坊后院，尝饼干/扎缎带/数蹦次数 |
+| cookie | 58 | 同上 | 姜饼饼干，试吃所有新配方 |
+| skeleton | 58 | 同上 | 过圣诞的骷髅，说话慢停顿多、很客气 |
+| tree | 58 | 同上 | 树爷爷，彩灯彩球，说话慢而稳 |
+| beard | 58 | 同上 | 圣诞老人的软厚胡子，裹暖人 |
+| santa_r05/r27/r30、elf_r06/r12、reindeer_r07、bear_r08、tree_r09/r21、snowman_r15/r22/r28、beard_r17/r19/r20/r29、hat_r29、pumpkin_r23、skeleton_r24、cookie_r25、rabbit_r26（21 个） | 58 | 同上 | 复用型 SKU：人设与基础角色**逐字一致** |
+| gnome_r10/r11/r13/r16/r19/r20 | 58 | 同上 | 北欧小地精一族：r10 守门滑雪杖／r11 灶边烘姜饼／r13 会发光三尺寸／r16 出行挂扣／r19 六个一排毛衣／r20 六个一排黄锥灯 |
+| mouse_r18 | 58 | 同上 | 两只老鼠：圣诞帽爱遛弯、厨师帽守厨房，会藏零食 |
+| kangaroo_r18 | 58 | 同上 | 南半球袋鼠：育儿袋+粗尾，跳着过日子 |
+| elf_elder_r14 | 58 | 同上 | 精灵·老人版：长白胡结雪、鹿角挂铃、体内暖光 |
+| skeleton_r31 | 58 | 同上 | 最小款（巴掌大黑毛白骷髅脸），小鬼音爱藏小物 |
+| skeleton_r32 | 59 | 同上 | 绅士款：条纹礼服+蝙蝠领结，磁性慢挑逗+魔性大笑 |
+| bear_r33 | 58 | 同上 | 皇家卫兵款：绿军装金肩章黑靴，威严外壳最软心 |
+| dachshund_r34 | 58 | 同上 | 腊肠小厨师，口头禅"尝一口再说！" |
+| broom_r35 | 58 | 同上 | 魔法扫把老管家，靠两个舵机一步步巡逻 |
+
+抽样验证的命名规律（bear、pumpkin_pillow、skeleton_r32、broom_r35、dachshund_r34）：**音效名固定 16 键**（`boot`/`wake`/`nose_1`/`nose_long`/`hat_1`/`belly_1..4`/`neck_1`/`hand_1,2`/`foot_1,2`/`head_1,2`，每名恰 150 个文件），**语言为目录级** `en/es/zh`，**版本即 `_rNN` 后缀的 SKU**，文件名本身不含版本号。
+
+## ③ 审计 CSV 一览（29 张，mtime 2026/9/23 → 2026/10/5）
+
+| 表名 | 行数 | 记什么 | 最新日期 |
+|---|---|---|---|
+| clip-audit-20260927 / 20260927b / final | 241 / 241 / 451 | 逐片段时长、末尾静音、有效语音、期望、比值、判定、字数、语速；final 覆盖 45 槽（正常 446 / 疑似缺内容 4） | 9/27 |
+| cloud-sweep-*（23 张） | 15～74 | 云端音色/语言一致性扫测（ASR、回复原文、首字ms、TTS字节、云端音色 vs 期望、后期处理/滤镜、结果） | **10/5 16:55** |
+| cloud-persona-audit-{zh,en,es,zh-recheck} | 31/7/7/16 | 智能体 `system_prompt` 与本机 `persona.txt` 是否一致（zh 全 PASS，均标"人设签名命中"） | 9/28 18:32 |
+| audio-size-45-20260928 | 46 | 15 角色×3 语：语音 16 条字节/时长 + BGM 3 首字节/时长 + 合计；语音实测 119,269～297,789 B/套，BGM 恒 90.019 s | 9/28 13:52 |
+| consistency-20260928 / 20261005 | 136 / 151 | 逐槽对账唤醒词/包语言/云端音色·rate·pitch vs 期望；20261005 共 150 槽判定**全"一致"**，但 `pack字节`、`包内唤醒词` 两列为空 | **10/5 23:17** |
+| test-results-20260922 / 20260923 | 22 / 6 | 逐套真机验收（自动语音包/唤醒词/唤醒应答/触摸语音/云端对话/日志），仍是 21 套时代 | 9/23 |
+
+## ④ 音频命名/版本约定
+
+- **16 个片段键名固定**（`doll-voice\README.md:66-70`，与固件 `main/doll_voice.cc` 对齐）：`boot`（开机问候）、`wake`（唤醒应答）、`nose_1`/`nose_long`（IO3 鼻子短/长按）、`hat_1`（IO9 帽子）、`belly_1..4`（IO13 肚子轮换）、`neck_1`（IO14 脖子）、`hand_1/2`、`foot_1/2`、`head_1/2` —— 后 6 条是**预留键**，无独立触摸引脚。
+- **路径即语义**：`<角色>/<语言>/ogg/<片段>.ogg`；语言码 `en/es/zh`（设备侧 `lang_code` 为 cn/en）。
+- **BGM 角色级、三语共用**，固定 `bgm_1..3.ogg`，摸第 5 触点 IO7 随机播、不连播（`doll-voice\README.md:73-75`，规格 16 kHz / 24 kbps / −22 LUFS）。
+- **`_rNN` = SKU 变体**（非轮次/录像号）：复用型 SKU 逐字复用基础人设，只换音色与 `pitch`（`voices.json` 与云端 `voice_fx.json` 一一对应，本地链路 `fx→rubberband→loudnorm -18`）；`_选音色记录\定稿_第7轮选择.csv`、`定稿_第7-8轮选择.csv` 记录新 5 个 SKU 的候选号/音色 ID/语速/变调。
+- `check_ogg_structure.py`：按固件 `PlaySound()`（`main/audio/audio_service.cc`）的假设校验 OggS 分页/OpusHead/OpusTags 与 **60 ms 固定帧**，输出 `structure: OK|SUSPECT`，异常退出码 1。
+- `apply-voice.bat`：仅切**设备 UI 提示音**，`chime`（雪橇铃+开机《铃儿响叮当》）/`stock`（原厂），旧 `santa` 人声模式 2026-09-26 下线；改完须 `..\build-idf55.bat ..\esp-spot\example\xiaozhi_wakeword_up` 重编。
+
+## ⑤ 未读/跳过 + 原因
+
+- `doll-voice\README.md` 仅读第 1-120、140-179 行（共 389 行），其余章节未读；`voices.json` 只读了结构与 `_comment`/`_todo`。
+- **未解码/未试听任何音频、未跑 ffprobe** —— 契约禁止，故时长/采样率均取自 CSV 与文本，未独立复核。
+- `doll-voice` 根目录 .ps1/.py 只取文件名与体积，未读正文；全部 `.mimosa\`（DSH 会话 hook 产物）只列路径体积。
+
+## ⑥ 风险与待办
+
+1. **文档滞后**：README 口径 45 角色/135 套，实际 **50 角色/150 套**（2026-10-05 新增 skeleton_r31/r32、bear_r33、dachshund_r34、broom_r35）；且 `README.md:53` 承诺的 `packs\`（"135 套全有"）**当前不存在**（Test-Path False）—— 需确认是已清理还是未生成。
+2. `audio-size-45` 只覆盖 15 个基础角色，**35 个 SKU 无体积实测**；`consistency-20261005` 的"包字节/包内唤醒词"为空 → 150 套资源包本体未抽验。
+3. `cloud-sweep-20261005` 有 1 条 FAIL（skeleton_r31/zh 无会话记录）；另 5 个新 SKU 的 es 行"云端音色"仍是 `en_*` 音色 ID，建议复测确认。
+4. 150 套逐套真机验收未跑，`test-results` 仍是 21 套时代（README:22 自认）。
+5. **历史过程稿易被误当真源**：`BGM素材\README.md:3-7` 自述"别当配置真源"（权威是各 `bgm\来源与许可.txt`）；`小智控制台_21智能体操作单.md` 只覆盖 21 套时代。
+
+报告已同时通过 `send_message` 发给委派方 session-9c303005-d739-418c-8d48-49641e4c08ff。

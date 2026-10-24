@@ -1,0 +1,70 @@
+R47 隔离链路落地与验证台账（方案 B）   2026-10-16 11:13-11:23 CST
+执行者：Harness（音乐总批第 47 轮）  范围：仅新增两条隔离 nginx 路径并平滑 reload；未改原生产路由、未重建生产容器
+
+## 0. 授权（用户 m02746 原话要点）
+- 「按 B 做，授权范围仅为新增隔离 OTA／WS 两条 nginx 路径并平滑 reload；不得改原生产路由或重建生产容器。」
+- 执行前补齐：配置备份；nginx -t 或 reload 失败自动恢复；验证不能只打印 HTTP 状态，要断言生产入口仍正常、隔离 OTA 返回 ws://8.138.210.26/iso/xiaozhi/v1/、隔离 WS 握手成功。
+- 不得暴露隔离管理页面。隔离数据库里的 WS 地址同步改为上述公网路径。
+- 完成后把验证结果交给 Codex，由 Codex 备份 COM10、MAC d0:cf:13:31:63:d4，再仅修改测试板接入地址；现有中文固件和生产绑定保留，不重新烧人设。
+- 不用真实板 MAC 在生产上运行模拟点歌；测试只走隔离实例。窗口按链路实际就绪后重新计时。
+
+## 1. 只读侦察（补丁前）
+- /etc/nginx/sites-available/aitoy-expo：90 行；nginx/1.18.0 (Ubuntu)；nginx.conf:59-60 include conf.d/*.conf + sites-enabled/*；含 http 级 map $http_upgrade $connection_upgrade。
+- 原 server 块路由：= /healthz；/xiaozhi/ota/ -> 127.0.0.1:8002；/xiaozhi/v1/ -> 127.0.0.1:8000；^~ /xiaozhi/config/ -> 403；/xiaozhi/ -> 8002；/ -> 8002（SPA）。
+- 隔离库 sys_params 列名是 param_code/param_value（不是 param_key）；id 106=server.websocket，id 107=server.ota。
+- 隔离网络 xiaozhi-iso_default 网关 172.20.0.1/16（容器内经它可达宿主 80）。
+- 生产 OTA 字节级基线（合成 MAC 00:00:00:00:00:01）：HTTP 200 + {"code":500,"msg":"Server internal exception","data":null}（58 B）。
+
+## 2. nginx 变更
+- 备份（两枚，均 3,854 B，内容 = 原 90 行文件、sha 6a77adcb466a677b8f312e3047bc1e8270fb0d1d2b7716486102643d2d75f95c）：
+  /root/aitoy-nginx-backup/aitoy-expo.20261016-111327.bak 与 /root/aitoy-nginx-backup/aitoy-expo.20261016-111352.bak
+- 站点文件：6a77adcb…（90 行） -> f4675d82b73f199222a72f699f2928aa8d1e515fc44f0d6b9345b9c030dbcbd5（118 行）
+- 第一次执行在插入步骤失败：SyntaxError: unterminated string literal (detected at line 7)（换行拼接写成裸换行）=> rc=11、站点文件未被修改；改用 chr(10) 后重跑成功。
+- 新增仅两条（均带 proxy_set_header Host/X-Real-IP/X-Forwarded-For/X-Forwarded-Proto）：
+  location ^~ /iso/xiaozhi/ota { proxy_pass http://127.0.0.1:8102/xiaozhi/ota; proxy_http_version 1.1; proxy_connect_timeout 10s; proxy_read_timeout 60s; }
+  location ^~ /iso/xiaozhi/v1 { proxy_pass http://127.0.0.1:8100/xiaozhi/v1; proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection $connection_upgrade; proxy_buffering off; proxy_read_timeout 3600s; proxy_send_timeout 3600s; }
+- nginx -t ok；nginx -s reload ok；nginx -T 运行态 diff added=28 removed=0；proxy_pass 127.0.0.1:8102 命中 1 次；:8100 命中 1 次；location ^~ /iso/xiaozhi 命中 2 次。
+- 复测（11:23）：站点 sha 仍 f4675d82…、118 行；nginx -t ok。
+
+## 3. 生产安全断言（补丁后实测，全部通过）
+- 生产 OTA 回包与补丁前字节相同（cmp -s 相等）：{"code":500,"msg":"Server internal exception","data":null}
+- 生产 GET / = 200；生产 /xiaozhi/v1/ 握手首行 = HTTP/1.1 101 Switching Protocols。
+- 生产四容器未被重建：restarts=0，started 逐字不变（server 2026-10-15T16:34:28.072462193Z、web 2026-10-15T10:52:56.133427862Z、db/redis 2026-10-10T16:47:20Z），全部 healthy。
+- 生产指纹：/opt/xiaozhi/docker-compose.cloud.yml 12,792 B / 00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58 / mtime 1792082130；patches/sendAudioHandle.py 5bb3f075…；patches/audioRateController.py 338cca5f…；暂存候选 /tmp/final-deploy/patches/aitoy_music_route.py a4d907e3…。
+
+## 4. 隔离端点改写（两层，Redis 才是生效层）
+- MySQL 隔离库 sys_params：id 106 server.websocket = ws://8.138.210.26/iso/xiaozhi/v1/（已改）；id 107 server.ota 有意未改，仍是 http://8.138.210.26:8100/xiaozhi/ota/（实测 OTA 回包只含 server_time + websocket 两个字段，不含 server.ota，不影响板子）。
+- 隔离 redis hash sys:params 缓存同一组参数，值以 JSON 带引号形式存（"ws://…"）。redis 启动参数 --appendonly no，但 RDB save 3600 1 300 100 60 10000 + 数据目录 bind mount /opt/xiaozhi-iso/redis/data => 缓存跨重启存活（改完 MySQL 再重启 iso-web 甚至重启 redis 仍回旧值 8100）。
+- 坑：先写成不带引号的值 => 隔离控制台立刻回 {"code":10027,"msg":"Redis service exception"}（仅隔离受影响）。修法：HSET sys:params server.websocket '"ws://8.138.210.26/iso/xiaozhi/v1/"'（JSON 带引号）=> 恢复正常。
+- 生产侧只读对照：生产该 hash 字段 = "ws://8.138.210.26:8000/xiaozhi/v1/"（同一机制得到证实）。
+
+## 5. 验证矩阵（全部通过；证据采集于 11:20-11:23）
+- 隔离 OTA 直连 :8102 => {"server_time":{…},"websocket":{"url":"ws://8.138.210.26/iso/xiaozhi/v1/","token":""}}
+- 隔离 OTA 经宿主 nginx（http://127.0.0.1/iso/xiaozhi/ota/）=> 同上（http=200）
+- 隔离 OTA 走公网 IP（本机 -> http://8.138.210.26/iso/xiaozhi/ota/）=> 同上（这是板子将拿到的确切回包）
+- 隔离 WS 握手：经宿主 nginx http://127.0.0.1/iso/xiaozhi/v1/ => 101；走公网 http://8.138.210.26/iso/xiaozhi/v1/ => 101
+- 生产 WS 握手走公网（合成 MAC aa:bb:cc:00:00:09）=> 101；生产控制台走公网 GET / => 200
+- 经 nginx 的完整 WS 会话（容器内 python websockets 14.2，目标 ws://172.20.0.1/iso/xiaozhi/v1/，device-id 测试板 MAC，文本注入）:
+    WS_OPEN 0.01 / HELLO_OK session=33bbce26-d781-4d07-a8ef-0ef2ffb56e29 / SENT_UTTER t=0.05 "放一首欢快的歌"
+    MSG stt {"text": "放一首欢快的歌"} / TTS sentence_start "正在给你找欢快的音乐，大概十几到二十几秒，好了就放。"
+    FIRST_AUDIO t=0.80 n=140 / SUMMARY frames=582 bytes=103549 text=4 elapsed=45.1
+- 隔离 server 日志同轮（patches.aitoy_music_route）：watch: first FILE frame actually sent sid=2c886974efaa4631bb3f60b3f289fe9b；release watchdog: first frame confirmed … after_ms=1159；tail hold sid=2c886974… audio_ms=205236 wait_s=206.643；watch: before_stop released frames=3421；逐段 segment deleted after the provider read it: …/2c886974….segNNN.wav。
+- 隔离容器三件 sha（容器内实测，与冻结基线逐字相同）：patches/aitoy_music_route.py a4d907e3…(B7-PAUSE)、core/handle/sendAudioHandle.py 5bb3f075…、core/utils/audioRateController.py 338cca5f…。
+
+## 6. 隔离管理页暴露面（未暴露）
+- 结构上只有两条 location 指向隔离栈；nginx -T 中 proxy_pass 到 8102 的 upstream 计数 = 1，到 8100 = 1。proxy_pass 带 URI 会把 /iso/xiaozhi/ota* 重写成 /xiaozhi/ota*，其他前缀到不了 8102。
+- GET /iso/ 返回 200 / 864 B，是生产自己的控制台 SPA（/ 兜底路由 -> 8002，含 id="app"），不是隔离控制台；GET /iso/xiaozhi/config/ 同样落到生产 SPA（无泄漏）。
+- 未加第三条 location（授权仅两条）。可选加固（待批）：location ^~ /iso/ { return 404; }。
+
+## 7. 回滚/拆除（就绪，未执行）
+- nginx 回滚助手：宿主 /tmp/iso-nginx-rollback.sh（752 B，DRY-RUN 默认；--yes 才执行：恢复 111352 备份 -> nginx -t（失败自动还原）-> nginx -s reload -> 断言 GET / 仍 200）。
+- 隔离栈拆除：docker compose --project-directory /opt/xiaozhi-iso -p xiaozhi-iso -f /opt/xiaozhi-iso/docker-compose.iso.yml down（不动生产）。
+- 生产侧全程零写入：/opt/xiaozhi 与四容器未被触碰（见 §3）。
+
+## 8. 板端接入（交给 Codex；Harness 不碰板子/串口）
+- 板子 OTA 地址改为：http://8.138.210.26/iso/xiaozhi/ota/  => 板子将得到 ws://8.138.210.26/iso/xiaozhi/v1/（已公网实测）。
+- 前置：备份板端现有配置（COM10、MAC d0:cf:13:31:63:d4）；保留中文固件与生产绑定，不重烧人设；优先不改固件、不改生产绑定。
+- 板子接入后隔离侧可直接观察：隔离库 ai_device 该 MAC 记录、隔离 server 日志（[aitoy music] 行）与容器日志。
+
+## 9. 待办
+- (a) Codex 改板端 OTA 地址并回报；(b) 开窗耳听验收（普通对话/首曲/连续第二曲/播放中唤醒/暂停·续播·换曲）；(c) 失败如实留证；(d) 收窗后按 §7 回滚 nginx + down 隔离栈。

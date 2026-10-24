@@ -1,0 +1,466 @@
+GATE_OK candidate sha=8c9cd4102bb1e978078ed758c0edc77d3545436933add67ce2a04815f147071e mode=race rounds=3
+BOOTSTRAP_BEGIN network=blocked
+LIVE_IMPORT_BEGIN
+LIVE_IMPORT_DONE
+BIND tts_text_priority_thread core.providers.tts.huoshan_double_stream /opt/xiaozhi-esp32-server/core/providers/tts/huoshan_double_stream.py
+BIND start_session core.providers.tts.huoshan_double_stream /opt/xiaozhi-esp32-server/core/providers/tts/huoshan_double_stream.py
+BIND finish_session core.providers.tts.huoshan_double_stream /opt/xiaozhi-esp32-server/core/providers/tts/huoshan_double_stream.py
+BIND _start_monitor_tts_response core.providers.tts.huoshan_double_stream /opt/xiaozhi-esp32-server/core/providers/tts/huoshan_double_stream.py
+SUMMARY {"mode": "race", "rounds": 3, "opus_sent": 11, "unmapped_frames": 0, "file_source_frames": 0, "duplicate_sources": {}, "probe_calls": 3, "synthetic_tts_delay_seconds": 0.3, "synthetic_finish_delay_seconds": 0.0, "never_finish": true, "never_finish_swallowed": 2, "synthetic_cancel_acks": 2, "map_reads_present": 4, "map_reads_absent": 2, "bound_sum_seconds": 41.0, "max_settle_ms": 10731, "watch": {"installed": true, "ws_bytes_sent": 3, "ws_json_sent": 3, "file_frames_seen": 0, "first_frame_sent": false, "released_seen": true, "released_frames": 0, "subtitles": 1, "subtitle_duplicates": 0, "subtitle_orphans": 0, "subtitle_late_after_revoke": 0, "pending_confirmed": 1, "pending_unconfirmed": 0}, "round_states": [{"t": 342541.767801526, "thread": "MainThread", "kind": "ROUND_STATE", "number": 1, "queued_for": null, "first_sent_for": null, "release_failed_for": null, "settle_failed_for": null, "settled_for": null, "delivered_for": null, "playing": false, "activate_session": true, "stops": 0, "ws_file_frames": 0, "swallowed": 1, "intro_failed_for": null, "settle_ms": 1403}, {"t": 342552.500181017, "thread": "MainThread", "kind": "ROUND_STATE", "number": 2, "queued_for": null, "first_sent_for": null, "release_failed_for": null, "settle_failed_for": null, "settled_for": null, "delivered_for": null, "playing": false, "activate_session": true, "stops": 1, "ws_file_frames": 0, "swallowed": 2, "intro_failed_for": "c6fa8b128c4c445f9968b2f74409b7c9", "settle_ms": 10731}, {"t": 342562.345010683, "thread": "MainThread", "kind": "ROUND_STATE", "number": 3, "queued_for": null, "first_sent_for": null, "release_failed_for": null, "settle_failed_for": null, "settled_for": null, "delivered_for": null, "playing": false, "activate_session": false, "stops": 3, "ws_file_frames": 0, "swallowed": 2, "intro_failed_for": "107ae32adbce446e94da6cd5f447c5d8", "settle_ms": 9844}], "identity_scope": "encoded_callback_output_to_websocket_not_pcm_sample_position"}
+Traceback (most recent call last):
+  File "/tmp/codex-layer2/_probe_layer2_cand_two_turns.py", line 895, in main
+    asyncio.run(run(args, helper, Path(directory), base, sender))
+  File "/usr/local/lib/python3.10/asyncio/runners.py", line 44, in run
+    return loop.run_until_complete(main)
+  File "/usr/local/lib/python3.10/asyncio/base_events.py", line 649, in run_until_complete
+    return future.result()
+  File "/tmp/codex-layer2/_probe_layer2_cand_two_turns.py", line 815, in run
+    raise AssertionError("candidate probe assertions failed: " + "; ".join(problems))
+AssertionError: candidate probe assertions failed: race: no superseded round ever queued music; race: the recovering round queued no music; race: the recovering round is not playing; race: the recovering round put 0 FILE frames on the wire
+LAYER2_CAND_FAIL
+TRACE {"t": 342540.194564842, "thread": "MainThread", "kind": "OFFLINE_LOGGING_BOOTSTRAP", "scope": "logger/config_discovery_only"}
+TRACE {"t": 342540.362616627, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy] 无配方 voice=zh_female_roumeinvyou_uranus_bigtts rate=0（只做原生响度对齐）"}
+TRACE {"t": 342540.363189684, "thread": "MainThread", "kind": "FIXTURE_RECONNECT_ARMED", "url": "wss://fixture-upstream.invalid/v1/tts"}
+TRACE {"t": 342540.363662668, "thread": "MainThread", "kind": "ROUND_BEGIN", "number": 1}
+TRACE {"t": 342540.363932247, "thread": "MainThread", "kind": "WS_JSON", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "message": {"type": "stt", "text": "我想听点轻快的音乐", "session_id": "prove-r10-session"}}
+TRACE {"t": 342540.363942087, "thread": "MainThread", "kind": "WS_JSON", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "message": {"type": "tts", "state": "start", "session_id": "prove-r10-session"}}
+TRACE {"t": 342540.363955557, "thread": "MainThread", "kind": "HISTORY", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.363974668, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "current_sid": "cf8df74830444b3fab7e2a33b2cb23bc", "sentence": "FIRST", "content": "ACTION"}
+TRACE {"t": 342540.364063711, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] watch installed wrappers=4"}
+TRACE {"t": 342540.364096762, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "current_sid": "cf8df74830444b3fab7e2a33b2cb23bc", "sentence": "MIDDLE", "content": "TEXT"}
+TRACE {"t": 342540.364103502, "thread": "MainThread", "kind": "store_tts_text_BEGIN", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.364105572, "thread": "MainThread", "kind": "store_tts_text_END", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.364167674, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] play agent=ag_rabbit_r26_zh mood=轻快 genre=None sid=cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.364253937, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "current_sid": "cf8df74830444b3fab7e2a33b2cb23bc", "sentence": "FIRST", "content": "ACTION"}
+TRACE {"t": 342540.364335979, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜FIRST ｜ ACTION | 会话ID: cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.36437265, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始启动TTS会话..."}
+TRACE {"t": 342540.364448363, "thread": "MainThread", "kind": "start_session_BEGIN", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.364481304, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始会话～～cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.364503644, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "使用已有链接..."}
+TRACE {"t": 342540.364532415, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "protocol_event": 100}
+TRACE {"t": 342540.364554276, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "会话启动请求已发送"}
+TRACE {"t": 342540.364557136, "thread": "MainThread", "kind": "start_session_END", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.364619978, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "TTS会话启动成功"}
+TRACE {"t": 342540.364635808, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "current_sid": "cf8df74830444b3fab7e2a33b2cb23bc", "sentence": "MIDDLE", "content": "TEXT"}
+TRACE {"t": 342540.364658349, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜MIDDLE ｜ TEXT | 会话ID: cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.36467883, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始发送TTS文本: 正在给你找轻快的音乐，大概要等十几到二十几秒，准备好就播放。"}
+TRACE {"t": 342540.364729341, "thread": "MainThread", "kind": "text_to_speak_BEGIN", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.365283868, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "protocol_event": 200}
+TRACE {"t": 342540.365290618, "thread": "MainThread", "kind": "SYNTHETIC_TTS_DELAY", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "seconds": 0.3}
+TRACE {"t": 342540.366110503, "thread": "MainThread", "kind": "text_to_speak_END", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.666518957, "thread": "MainThread", "kind": "UPSTREAM_RESPONSE", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "size": 5808, "protocol_event": 352, "protocol_sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.6666377, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: header:{'header_size': 1, 'protocol_version': 1, 'message_type': 11, 'message_type_specific_flags': 4, 'serial_method': 0, 'compression_type': 0, 'reserved_data': 0, 'serialization_method': 0, 'message_compression': 0, 'reserved': 0}"}
+TRACE {"t": 342540.666669721, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: optional:{'event': 352, 'sessionId': 'cf8df74830444b3fab7e2a33b2cb23bc', 'errorCode': 0, 'connectionId': None, 'response_meta_json': None, 'sequence': None}"}
+TRACE {"t": 342540.666676201, "thread": "MainThread", "kind": "get_tts_text_BEGIN", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.666679391, "thread": "MainThread", "kind": "TEXT_MAP_READ", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "present": true}
+TRACE {"t": 342540.666680431, "thread": "MainThread", "kind": "get_tts_text_END", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.666699172, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "句子语音生成成功： 正在给你找轻快的音乐，大概要等十几到二十几秒，准备好就播放。"}
+TRACE {"t": 342540.666715932, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "cf8df74830444b3fab7e2a33b2cb23bc", "sentence": "FIRST", "content": "None"}
+TRACE {"t": 342540.666725333, "thread": "MainThread", "kind": "clear_tts_text_BEGIN", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.666727413, "thread": "MainThread", "kind": "clear_tts_text_END", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.666754974, "thread": "MainThread", "kind": "wav_to_opus_data_audio_raw_stream_BEGIN", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.666779254, "thread": "MainThread", "kind": "PCM_ENCODER_INPUT", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "bytes": 5760}
+TRACE {"t": 342540.666847436, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "cf8df74830444b3fab7e2a33b2cb23bc", "sentence": "FIRST", "content": "None"}
+TRACE {"t": 342540.667759464, "thread": "MainThread", "kind": "ENCODED_FRAME", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "source": "TTS:cf8df74830444b3fab7e2a33b2cb23bc:1", "size": 166}
+TRACE {"t": 342540.667809316, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "推送数据到队列里面帧数～～ 166"}
+TRACE {"t": 342540.667821466, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "cf8df74830444b3fab7e2a33b2cb23bc", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 342540.668338672, "thread": "MainThread", "kind": "ENCODED_FRAME", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "source": "TTS:cf8df74830444b3fab7e2a33b2cb23bc:2", "size": 179}
+TRACE {"t": 342540.668369163, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "推送数据到队列里面帧数～～ 179"}
+TRACE {"t": 342540.668377203, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "cf8df74830444b3fab7e2a33b2cb23bc", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 342540.668383213, "thread": "MainThread", "kind": "wav_to_opus_data_audio_raw_stream_END", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.668462276, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "FIRST"}
+TRACE {"t": 342540.668537548, "thread": "MainThread", "kind": "WS_JSON", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "message": {"type": "tts", "state": "sentence_start", "session_id": "prove-r10-session", "text": "正在给你找轻快的音乐，大概要等十几到二十几秒，准备好就播放。"}}
+TRACE {"t": 342540.668554868, "thread": "MainThread", "kind": "clear_tts_text_BEGIN", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.668556979, "thread": "MainThread", "kind": "clear_tts_text_END", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.668585889, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] watch: subtitle confirmed, text cleared sid=cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.668601, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "FIRST"}
+TRACE {"t": 342540.668644331, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "cf8df74830444b3fab7e2a33b2cb23bc", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 342540.668696533, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 342540.668748934, "thread": "MainThread", "kind": "WS_OPUS", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "source": "TTS:cf8df74830444b3fab7e2a33b2cb23bc:1", "source_sid": "cf8df74830444b3fab7e2a33b2cb23bc", "size": 166, "digest": "1cff1157f4fc6b3a"}
+TRACE {"t": 342540.668752854, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 342540.668785615, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "cf8df74830444b3fab7e2a33b2cb23bc", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 342540.668821717, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 342540.668829037, "thread": "MainThread", "kind": "WS_OPUS", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "source": "TTS:cf8df74830444b3fab7e2a33b2cb23bc:2", "source_sid": "cf8df74830444b3fab7e2a33b2cb23bc", "size": 179, "digest": "e7ee241876acd334"}
+TRACE {"t": 342540.668832027, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 342540.765004524, "thread": "MainThread", "kind": "clear_tts_text_BEGIN", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.765008294, "thread": "MainThread", "kind": "clear_tts_text_END", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.765045245, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "current_sid": "cf8df74830444b3fab7e2a33b2cb23bc", "sentence": "MIDDLE", "content": "TEXT"}
+TRACE {"t": 342540.765056065, "thread": "MainThread", "kind": "store_tts_text_BEGIN", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.765057976, "thread": "MainThread", "kind": "store_tts_text_END", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.765086577, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "current_sid": "cf8df74830444b3fab7e2a33b2cb23bc", "sentence": "LAST", "content": "ACTION"}
+TRACE {"t": 342540.765140208, "thread": "MainThread", "kind": "HISTORY", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.76520267, "thread": "MainThread", "kind": "MUSIC_TASK_DONE", "number": 1, "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.765234781, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "current_sid": "cf8df74830444b3fab7e2a33b2cb23bc", "sentence": "MIDDLE", "content": "TEXT"}
+TRACE {"t": 342540.765296743, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜MIDDLE ｜ TEXT | 会话ID: cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.765327274, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始发送TTS文本: 最近都放过这些了，等会儿再换个新的给你。"}
+TRACE {"t": 342540.765393106, "thread": "MainThread", "kind": "text_to_speak_BEGIN", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.765569421, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "protocol_event": 200}
+TRACE {"t": 342540.765576461, "thread": "MainThread", "kind": "SYNTHETIC_TTS_DELAY", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "seconds": 0.3}
+TRACE {"t": 342540.766390566, "thread": "MainThread", "kind": "text_to_speak_END", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.766430367, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "current_sid": "cf8df74830444b3fab7e2a33b2cb23bc", "sentence": "LAST", "content": "ACTION"}
+TRACE {"t": 342540.766459958, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜LAST ｜ ACTION | 会话ID: cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.766483349, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始结束TTS会话..."}
+TRACE {"t": 342540.76652678, "thread": "MainThread", "kind": "finish_session_BEGIN", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.766570012, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "关闭会话～～cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342540.766581602, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "protocol_event": 102}
+TRACE {"t": 342540.766583812, "thread": "MainThread", "kind": "NEVER_FINISH_SWALLOWED", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "protocol_event": 102}
+TRACE {"t": 342540.766603733, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "会话结束请求已发送"}
+TRACE {"t": 342540.766606923, "thread": "MainThread", "kind": "finish_session_END", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342541.067010606, "thread": "MainThread", "kind": "UPSTREAM_RESPONSE", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "size": 5808, "protocol_event": 352, "protocol_sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342541.067119759, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: header:{'header_size': 1, 'protocol_version': 1, 'message_type': 11, 'message_type_specific_flags': 4, 'serial_method': 0, 'compression_type': 0, 'reserved_data': 0, 'serialization_method': 0, 'message_compression': 0, 'reserved': 0}"}
+TRACE {"t": 342541.06715762, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: optional:{'event': 352, 'sessionId': 'cf8df74830444b3fab7e2a33b2cb23bc', 'errorCode': 0, 'connectionId': None, 'response_meta_json': None, 'sequence': None}"}
+TRACE {"t": 342541.067162901, "thread": "MainThread", "kind": "get_tts_text_BEGIN", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342541.067166081, "thread": "MainThread", "kind": "TEXT_MAP_READ", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "present": true}
+TRACE {"t": 342541.067167501, "thread": "MainThread", "kind": "get_tts_text_END", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342541.067186041, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "句子语音生成成功： 最近都放过这些了，等会儿再换个新的给你。"}
+TRACE {"t": 342541.067202702, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "cf8df74830444b3fab7e2a33b2cb23bc", "sentence": "FIRST", "content": "None"}
+TRACE {"t": 342541.067213412, "thread": "MainThread", "kind": "clear_tts_text_BEGIN", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342541.067215282, "thread": "MainThread", "kind": "clear_tts_text_END", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342541.067241753, "thread": "MainThread", "kind": "wav_to_opus_data_audio_raw_stream_BEGIN", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342541.067255814, "thread": "MainThread", "kind": "PCM_ENCODER_INPUT", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "bytes": 5760}
+TRACE {"t": 342541.067404778, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "cf8df74830444b3fab7e2a33b2cb23bc", "sentence": "FIRST", "content": "None"}
+TRACE {"t": 342541.067942824, "thread": "MainThread", "kind": "ENCODED_FRAME", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "source": "TTS:cf8df74830444b3fab7e2a33b2cb23bc:3", "size": 153}
+TRACE {"t": 342541.067985586, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "推送数据到队列里面帧数～～ 153"}
+TRACE {"t": 342541.067996986, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "cf8df74830444b3fab7e2a33b2cb23bc", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 342541.068501752, "thread": "MainThread", "kind": "ENCODED_FRAME", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "source": "TTS:cf8df74830444b3fab7e2a33b2cb23bc:4", "size": 163}
+TRACE {"t": 342541.068528022, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "推送数据到队列里面帧数～～ 163"}
+TRACE {"t": 342541.068535793, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "cf8df74830444b3fab7e2a33b2cb23bc", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 342541.068541453, "thread": "MainThread", "kind": "wav_to_opus_data_audio_raw_stream_END", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342541.068620865, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "FIRST"}
+TRACE {"t": 342541.068647526, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "FIRST"}
+TRACE {"t": 342541.068711168, "thread": "MainThread", "kind": "WS_JSON", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "message": {"type": "tts", "state": "sentence_start", "session_id": "prove-r10-session", "text": "最近都放过这些了，等会儿再换个新的给你。"}}
+TRACE {"t": 342541.068725668, "thread": "MainThread", "kind": "clear_tts_text_BEGIN", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342541.068727179, "thread": "MainThread", "kind": "clear_tts_text_END", "sid": "cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342541.068753589, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] watch: subtitle confirmed, text cleared sid=cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342541.068796981, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "cf8df74830444b3fab7e2a33b2cb23bc", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 342541.068842792, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 342541.068877303, "thread": "MainThread", "kind": "WS_OPUS", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "source": "TTS:cf8df74830444b3fab7e2a33b2cb23bc:3", "source_sid": "cf8df74830444b3fab7e2a33b2cb23bc", "size": 153, "digest": "264a0304e4952abd"}
+TRACE {"t": 342541.068881463, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 342541.068909404, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "cf8df74830444b3fab7e2a33b2cb23bc", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 342541.068943245, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 342541.068949755, "thread": "MainThread", "kind": "WS_OPUS", "sid": "cf8df74830444b3fab7e2a33b2cb23bc", "source": "TTS:cf8df74830444b3fab7e2a33b2cb23bc:4", "source_sid": "cf8df74830444b3fab7e2a33b2cb23bc", "size": 163, "digest": "75316da39b44c89b"}
+TRACE {"t": 342541.068952595, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 342541.767741934, "thread": "MainThread", "kind": "RACE_NEXT_ROUND", "number": 1, "gap": 1.0}
+TRACE {"t": 342541.767801526, "thread": "MainThread", "kind": "ROUND_STATE", "number": 1, "queued_for": null, "first_sent_for": null, "release_failed_for": null, "settle_failed_for": null, "settled_for": null, "delivered_for": null, "playing": false, "activate_session": true, "stops": 0, "ws_file_frames": 0, "swallowed": 1, "intro_failed_for": null, "settle_ms": 1403}
+TRACE {"t": 342541.767836607, "thread": "MainThread", "kind": "ROUND_BEGIN", "number": 2}
+TRACE {"t": 342541.767963181, "thread": "MainThread", "kind": "WS_JSON", "sid": "c6fa8b128c4c445f9968b2f74409b7c9", "message": {"type": "stt", "text": "我想听点轻快的音乐", "session_id": "prove-r10-session"}}
+TRACE {"t": 342541.767973851, "thread": "MainThread", "kind": "WS_JSON", "sid": "c6fa8b128c4c445f9968b2f74409b7c9", "message": {"type": "tts", "state": "start", "session_id": "prove-r10-session"}}
+TRACE {"t": 342541.767989552, "thread": "MainThread", "kind": "HISTORY", "sid": "c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342541.768029293, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "c6fa8b128c4c445f9968b2f74409b7c9", "current_sid": "c6fa8b128c4c445f9968b2f74409b7c9", "sentence": "FIRST", "content": "ACTION"}
+TRACE {"t": 342541.768163047, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] watch installed wrappers=4"}
+TRACE {"t": 342541.768199528, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "c6fa8b128c4c445f9968b2f74409b7c9", "current_sid": "c6fa8b128c4c445f9968b2f74409b7c9", "sentence": "MIDDLE", "content": "TEXT"}
+TRACE {"t": 342541.768215619, "thread": "MainThread", "kind": "store_tts_text_BEGIN", "sid": "c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342541.768218419, "thread": "MainThread", "kind": "store_tts_text_END", "sid": "c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342541.768301031, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] play agent=ag_rabbit_r26_zh mood=轻快 genre=None sid=c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342541.768416905, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] settle watchdog cancelled sid=cf8df74830444b3fab7e2a33b2cb23bc"}
+TRACE {"t": 342541.768447686, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "c6fa8b128c4c445f9968b2f74409b7c9", "current_sid": "c6fa8b128c4c445f9968b2f74409b7c9", "sentence": "FIRST", "content": "ACTION"}
+TRACE {"t": 342541.768526518, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜FIRST ｜ ACTION | 会话ID: c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342541.768556629, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始启动TTS会话..."}
+TRACE {"t": 342541.768653822, "thread": "MainThread", "kind": "start_session_BEGIN", "sid": "c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342541.768683033, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始会话～～c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342541.769632922, "thread": "MainThread", "kind": "PROVIDER_CLOSE", "sid": "c6fa8b128c4c445f9968b2f74409b7c9", "activate_session": true, "stack": ["File \"/usr/local/lib/python3.10/asyncio/events.py\", line 80, in _run\n    self._context.run(self._callback, *self._args)", "File \"/tmp/codex-layer2/_probe_layer2_cand_two_turns.py\", line 160, in run\n    return await original(*args, **kwargs)", "File \"/opt/xiaozhi-esp32-server/core/providers/tts/huoshan_double_stream.py\", line 405, in start_session\n    await self.close()"]}
+TRACE {"t": 342541.769721934, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始建立新连接..."}
+TRACE {"t": 342541.769748255, "thread": "MainThread", "kind": "FIXTURE_DIAL", "url": "wss://fixture-upstream.invalid/v1/tts", "dial": 1}
+TRACE {"t": 342541.769782996, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "WebSocket连接建立成功"}
+TRACE {"t": 342541.769802287, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "启动监听任务..."}
+TRACE {"t": 342541.769855819, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "c6fa8b128c4c445f9968b2f74409b7c9", "protocol_event": 100}
+TRACE {"t": 342541.76988682, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "会话启动请求已发送"}
+TRACE {"t": 342541.769890069, "thread": "MainThread", "kind": "start_session_END", "sid": "c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342541.769969942, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "TTS会话启动成功"}
+TRACE {"t": 342541.769986143, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "c6fa8b128c4c445f9968b2f74409b7c9", "current_sid": "c6fa8b128c4c445f9968b2f74409b7c9", "sentence": "MIDDLE", "content": "TEXT"}
+TRACE {"t": 342541.770008463, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜MIDDLE ｜ TEXT | 会话ID: c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342541.770033134, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始发送TTS文本: 正在给你找轻快的音乐，大概要等十几到二十几秒，准备好就播放。"}
+TRACE {"t": 342541.770084646, "thread": "MainThread", "kind": "text_to_speak_BEGIN", "sid": "c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342541.7702506, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "c6fa8b128c4c445f9968b2f74409b7c9", "protocol_event": 200}
+TRACE {"t": 342541.7702553, "thread": "MainThread", "kind": "SYNTHETIC_TTS_DELAY", "sid": "c6fa8b128c4c445f9968b2f74409b7c9", "seconds": 0.3}
+TRACE {"t": 342541.771129287, "thread": "MainThread", "kind": "text_to_speak_END", "sid": "c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342542.071538221, "thread": "MainThread", "kind": "UPSTREAM_RESPONSE", "sid": "c6fa8b128c4c445f9968b2f74409b7c9", "size": 5808, "protocol_event": 352, "protocol_sid": "c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342542.071663035, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: header:{'header_size': 1, 'protocol_version': 1, 'message_type': 11, 'message_type_specific_flags': 4, 'serial_method': 0, 'compression_type': 0, 'reserved_data': 0, 'serialization_method': 0, 'message_compression': 0, 'reserved': 0}"}
+TRACE {"t": 342542.071693616, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: optional:{'event': 352, 'sessionId': 'c6fa8b128c4c445f9968b2f74409b7c9', 'errorCode': 0, 'connectionId': None, 'response_meta_json': None, 'sequence': None}"}
+TRACE {"t": 342542.071700066, "thread": "MainThread", "kind": "get_tts_text_BEGIN", "sid": "c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342542.071703736, "thread": "MainThread", "kind": "TEXT_MAP_READ", "sid": "c6fa8b128c4c445f9968b2f74409b7c9", "present": false}
+TRACE {"t": 342542.071704906, "thread": "MainThread", "kind": "get_tts_text_END", "sid": "c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342542.071733977, "thread": "MainThread", "kind": "wav_to_opus_data_audio_raw_stream_BEGIN", "sid": "c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342542.071748507, "thread": "MainThread", "kind": "PCM_ENCODER_INPUT", "sid": "c6fa8b128c4c445f9968b2f74409b7c9", "bytes": 5760}
+TRACE {"t": 342542.072457969, "thread": "MainThread", "kind": "ENCODED_FRAME", "sid": "c6fa8b128c4c445f9968b2f74409b7c9", "source": "TTS:c6fa8b128c4c445f9968b2f74409b7c9:1", "size": 119}
+TRACE {"t": 342542.07250447, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "推送数据到队列里面帧数～～ 119"}
+TRACE {"t": 342542.072525001, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "c6fa8b128c4c445f9968b2f74409b7c9", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 342542.072563162, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "c6fa8b128c4c445f9968b2f74409b7c9", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 342542.073047397, "thread": "MainThread", "kind": "ENCODED_FRAME", "sid": "c6fa8b128c4c445f9968b2f74409b7c9", "source": "TTS:c6fa8b128c4c445f9968b2f74409b7c9:2", "size": 128}
+TRACE {"t": 342542.073082238, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "推送数据到队列里面帧数～～ 128"}
+TRACE {"t": 342542.073092058, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "c6fa8b128c4c445f9968b2f74409b7c9", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 342542.073099188, "thread": "MainThread", "kind": "wav_to_opus_data_audio_raw_stream_END", "sid": "c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342542.073183511, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 342542.073237213, "thread": "MainThread", "kind": "WS_OPUS", "sid": "c6fa8b128c4c445f9968b2f74409b7c9", "source": "TTS:c6fa8b128c4c445f9968b2f74409b7c9:1", "source_sid": "c6fa8b128c4c445f9968b2f74409b7c9", "size": 119, "digest": "d7db5ce4f9f3ed32"}
+TRACE {"t": 342542.073242173, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 342542.073281454, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "音频发送循环已停止"}
+TRACE {"t": 342542.073346696, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "c6fa8b128c4c445f9968b2f74409b7c9", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 342542.073399727, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 342542.073410178, "thread": "MainThread", "kind": "WS_OPUS", "sid": "c6fa8b128c4c445f9968b2f74409b7c9", "source": "TTS:c6fa8b128c4c445f9968b2f74409b7c9:2", "source_sid": "c6fa8b128c4c445f9968b2f74409b7c9", "size": 128, "digest": "c4ef56ed1e051dea"}
+TRACE {"t": 342542.073413658, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 342542.569336662, "thread": "MainThread", "kind": "FAKE_DOWNLOAD_BEGIN", "sid": "c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342542.70002666, "thread": "MainThread", "kind": "FAKE_DOWNLOAD_END", "sid": "c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342550.77309421, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "WARNING", "text": "[aitoy music] intro subtitle NOT confirmed in 8.0s; music will be withheld sid=c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342550.773170052, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "WARNING", "text": "[aitoy music] music withheld: intro subtitle late sid=c6fa8b128c4c445f9968b2f74409b7c9 waited=8.007s bound=8.0"}
+TRACE {"t": 342550.773669577, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "取消会话，释放服务端资源～～c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342550.773698428, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "c6fa8b128c4c445f9968b2f74409b7c9", "protocol_event": 101}
+TRACE {"t": 342550.773722259, "thread": "MainThread", "kind": "SYNTHETIC_CANCEL_ACK", "sid": "c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342550.77374363, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "会话取消请求已发送"}
+TRACE {"t": 342550.77376994, "thread": "MainThread", "kind": "UPSTREAM_RESPONSE", "sid": "c6fa8b128c4c445f9968b2f74409b7c9", "size": 50, "protocol_event": 151, "protocol_sid": "c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342550.773803091, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: header:{'header_size': 1, 'protocol_version': 1, 'message_type': 9, 'message_type_specific_flags': 4, 'serial_method': 0, 'compression_type': 0, 'reserved_data': 0, 'serialization_method': 0, 'message_compression': 0, 'reserved': 0}"}
+TRACE {"t": 342550.773823352, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: optional:{'event': 151, 'sessionId': 'c6fa8b128c4c445f9968b2f74409b7c9', 'errorCode': 0, 'connectionId': None, 'response_meta_json': None, 'sequence': None}"}
+TRACE {"t": 342550.773839532, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "释放服务端资源成功～～"}
+TRACE {"t": 342550.773883954, "thread": "MainThread", "kind": "clear_tts_text_BEGIN", "sid": "c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342550.773887354, "thread": "MainThread", "kind": "clear_tts_text_END", "sid": "c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342550.773906724, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] watch: subtitle pending expired without confirmation sid=c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342550.773943456, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "已取消音频发送任务"}
+TRACE {"t": 342550.773965246, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] purged released audio sid=c6fa8b128c4c445f9968b2f74409b7c9 why=intro-teardown stop_sending=True queue_cleared=True"}
+TRACE {"t": 342550.774026388, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "音频发送循环已停止"}
+TRACE {"t": 342550.774035228, "thread": "MainThread", "kind": "DRAIN_BEGIN", "sid": "c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342551.194564368, "thread": "MainThread", "kind": "DRAIN_END", "sid": "c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342551.194580558, "thread": "MainThread", "kind": "CLEAR_SPEAK_STATUS", "sid": "c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342551.19463532, "thread": "MainThread", "kind": "WS_JSON", "sid": "c6fa8b128c4c445f9968b2f74409b7c9", "message": {"type": "tts", "state": "stop", "session_id": "prove-r10-session"}}
+TRACE {"t": 342551.194808595, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "WARNING", "text": "[aitoy music] intro watchdog gave up sid=c6fa8b128c4c445f9968b2f74409b7c9 waited=8.429s cancel_sent=True revoked=1 frames_dropped=0 purged=True/True stop=send_tts_message"}
+TRACE {"t": 342551.194850547, "thread": "MainThread", "kind": "HISTORY", "sid": "c6fa8b128c4c445f9968b2f74409b7c9"}
+TRACE {"t": 342551.194881997, "thread": "MainThread", "kind": "clear_tts_text_BEGIN", "sid": "382668d849a6401c9f21efe8313213cd"}
+TRACE {"t": 342551.194884618, "thread": "MainThread", "kind": "clear_tts_text_END", "sid": "382668d849a6401c9f21efe8313213cd"}
+TRACE {"t": 342551.194908588, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "382668d849a6401c9f21efe8313213cd", "current_sid": "382668d849a6401c9f21efe8313213cd", "sentence": "FIRST", "content": "ACTION"}
+TRACE {"t": 342551.19494591, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "382668d849a6401c9f21efe8313213cd", "current_sid": "382668d849a6401c9f21efe8313213cd", "sentence": "MIDDLE", "content": "TEXT"}
+TRACE {"t": 342551.19495376, "thread": "MainThread", "kind": "store_tts_text_BEGIN", "sid": "382668d849a6401c9f21efe8313213cd"}
+TRACE {"t": 342551.19495588, "thread": "MainThread", "kind": "store_tts_text_END", "sid": "382668d849a6401c9f21efe8313213cd"}
+TRACE {"t": 342551.194989241, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "382668d849a6401c9f21efe8313213cd", "current_sid": "382668d849a6401c9f21efe8313213cd", "sentence": "LAST", "content": "ACTION"}
+TRACE {"t": 342551.195094324, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "382668d849a6401c9f21efe8313213cd", "current_sid": "382668d849a6401c9f21efe8313213cd", "sentence": "FIRST", "content": "ACTION"}
+TRACE {"t": 342551.195167716, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜FIRST ｜ ACTION | 会话ID: 382668d849a6401c9f21efe8313213cd"}
+TRACE {"t": 342551.195199817, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始启动TTS会话..."}
+TRACE {"t": 342551.19530193, "thread": "MainThread", "kind": "start_session_BEGIN", "sid": "382668d849a6401c9f21efe8313213cd"}
+TRACE {"t": 342551.195349662, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始会话～～382668d849a6401c9f21efe8313213cd"}
+TRACE {"t": 342551.195375383, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "使用已有链接..."}
+TRACE {"t": 342551.195423894, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "382668d849a6401c9f21efe8313213cd", "protocol_event": 100}
+TRACE {"t": 342551.195448465, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "会话启动请求已发送"}
+TRACE {"t": 342551.195451795, "thread": "MainThread", "kind": "start_session_END", "sid": "382668d849a6401c9f21efe8313213cd"}
+TRACE {"t": 342551.195513277, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "TTS会话启动成功"}
+TRACE {"t": 342551.195537008, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "382668d849a6401c9f21efe8313213cd", "current_sid": "382668d849a6401c9f21efe8313213cd", "sentence": "MIDDLE", "content": "TEXT"}
+TRACE {"t": 342551.195557008, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜MIDDLE ｜ TEXT | 会话ID: 382668d849a6401c9f21efe8313213cd"}
+TRACE {"t": 342551.195574989, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始发送TTS文本: 开场那句话还没送到设备上，这次先不放音乐了，待会儿再点一次吧。"}
+TRACE {"t": 342551.19562252, "thread": "MainThread", "kind": "text_to_speak_BEGIN", "sid": "382668d849a6401c9f21efe8313213cd"}
+TRACE {"t": 342551.195794005, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "382668d849a6401c9f21efe8313213cd", "protocol_event": 200}
+TRACE {"t": 342551.195798475, "thread": "MainThread", "kind": "SYNTHETIC_TTS_DELAY", "sid": "382668d849a6401c9f21efe8313213cd", "seconds": 0.3}
+TRACE {"t": 342551.196643711, "thread": "MainThread", "kind": "text_to_speak_END", "sid": "382668d849a6401c9f21efe8313213cd"}
+TRACE {"t": 342551.196676792, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "382668d849a6401c9f21efe8313213cd", "current_sid": "382668d849a6401c9f21efe8313213cd", "sentence": "LAST", "content": "ACTION"}
+TRACE {"t": 342551.196702933, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜LAST ｜ ACTION | 会话ID: 382668d849a6401c9f21efe8313213cd"}
+TRACE {"t": 342551.196722004, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始结束TTS会话..."}
+TRACE {"t": 342551.196761445, "thread": "MainThread", "kind": "finish_session_BEGIN", "sid": "382668d849a6401c9f21efe8313213cd"}
+TRACE {"t": 342551.196797236, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "关闭会话～～382668d849a6401c9f21efe8313213cd"}
+TRACE {"t": 342551.196808396, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "382668d849a6401c9f21efe8313213cd", "protocol_event": 102}
+TRACE {"t": 342551.196811296, "thread": "MainThread", "kind": "NEVER_FINISH_SWALLOWED", "sid": "382668d849a6401c9f21efe8313213cd", "protocol_event": 102}
+TRACE {"t": 342551.196828567, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "会话结束请求已发送"}
+TRACE {"t": 342551.196831287, "thread": "MainThread", "kind": "finish_session_END", "sid": "382668d849a6401c9f21efe8313213cd"}
+TRACE {"t": 342551.497254691, "thread": "MainThread", "kind": "UPSTREAM_RESPONSE", "sid": "382668d849a6401c9f21efe8313213cd", "size": 5808, "protocol_event": 352, "protocol_sid": "382668d849a6401c9f21efe8313213cd"}
+TRACE {"t": 342551.497388585, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: header:{'header_size': 1, 'protocol_version': 1, 'message_type': 11, 'message_type_specific_flags': 4, 'serial_method': 0, 'compression_type': 0, 'reserved_data': 0, 'serialization_method': 0, 'message_compression': 0, 'reserved': 0}"}
+TRACE {"t": 342551.497419396, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: optional:{'event': 352, 'sessionId': '382668d849a6401c9f21efe8313213cd', 'errorCode': 0, 'connectionId': None, 'response_meta_json': None, 'sequence': None}"}
+TRACE {"t": 342551.497425846, "thread": "MainThread", "kind": "get_tts_text_BEGIN", "sid": "382668d849a6401c9f21efe8313213cd"}
+TRACE {"t": 342551.497429566, "thread": "MainThread", "kind": "TEXT_MAP_READ", "sid": "382668d849a6401c9f21efe8313213cd", "present": true}
+TRACE {"t": 342551.497430956, "thread": "MainThread", "kind": "get_tts_text_END", "sid": "382668d849a6401c9f21efe8313213cd"}
+TRACE {"t": 342551.497450427, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "句子语音生成成功： 开场那句话还没送到设备上，这次先不放音乐了，待会儿再点一次吧。"}
+TRACE {"t": 342551.497469478, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "382668d849a6401c9f21efe8313213cd", "sentence": "FIRST", "content": "None"}
+TRACE {"t": 342551.497480898, "thread": "MainThread", "kind": "clear_tts_text_BEGIN", "sid": "382668d849a6401c9f21efe8313213cd"}
+TRACE {"t": 342551.497483098, "thread": "MainThread", "kind": "clear_tts_text_END", "sid": "382668d849a6401c9f21efe8313213cd"}
+TRACE {"t": 342551.497512409, "thread": "MainThread", "kind": "wav_to_opus_data_audio_raw_stream_BEGIN", "sid": "382668d849a6401c9f21efe8313213cd"}
+TRACE {"t": 342551.497527789, "thread": "MainThread", "kind": "PCM_ENCODER_INPUT", "sid": "382668d849a6401c9f21efe8313213cd", "bytes": 5760}
+TRACE {"t": 342551.497700945, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "382668d849a6401c9f21efe8313213cd", "sentence": "FIRST", "content": "None"}
+TRACE {"t": 342551.49822311, "thread": "MainThread", "kind": "ENCODED_FRAME", "sid": "382668d849a6401c9f21efe8313213cd", "source": "TTS:382668d849a6401c9f21efe8313213cd:1", "size": 152}
+TRACE {"t": 342551.498272852, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "推送数据到队列里面帧数～～ 152"}
+TRACE {"t": 342551.498285252, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "382668d849a6401c9f21efe8313213cd", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 342551.498729436, "thread": "MainThread", "kind": "ENCODED_FRAME", "sid": "382668d849a6401c9f21efe8313213cd", "source": "TTS:382668d849a6401c9f21efe8313213cd:2", "size": 159}
+TRACE {"t": 342551.498752417, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "推送数据到队列里面帧数～～ 159"}
+TRACE {"t": 342551.498759417, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "382668d849a6401c9f21efe8313213cd", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 342551.498765467, "thread": "MainThread", "kind": "wav_to_opus_data_audio_raw_stream_END", "sid": "382668d849a6401c9f21efe8313213cd"}
+TRACE {"t": 342551.49885763, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "FIRST"}
+TRACE {"t": 342551.498937352, "thread": "MainThread", "kind": "WS_JSON", "sid": "382668d849a6401c9f21efe8313213cd", "message": {"type": "tts", "state": "sentence_start", "session_id": "prove-r10-session", "text": "开场那句话还没送到设备上，这次先不放音乐了，待会儿再点一次吧。"}}
+TRACE {"t": 342551.498957433, "thread": "MainThread", "kind": "clear_tts_text_BEGIN", "sid": "382668d849a6401c9f21efe8313213cd"}
+TRACE {"t": 342551.498959403, "thread": "MainThread", "kind": "clear_tts_text_END", "sid": "382668d849a6401c9f21efe8313213cd"}
+TRACE {"t": 342551.498987364, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] watch: subtitle confirmed, text cleared sid=382668d849a6401c9f21efe8313213cd"}
+TRACE {"t": 342551.499006094, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "FIRST"}
+TRACE {"t": 342551.499072436, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] release teardown: failure announcement confirmed sid=382668d849a6401c9f21efe8313213cd cause=intro"}
+TRACE {"t": 342551.499100027, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "382668d849a6401c9f21efe8313213cd", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 342551.499329704, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 342551.499380145, "thread": "MainThread", "kind": "WS_OPUS", "sid": "382668d849a6401c9f21efe8313213cd", "source": "TTS:382668d849a6401c9f21efe8313213cd:1", "source_sid": "382668d849a6401c9f21efe8313213cd", "size": 152, "digest": "8b06e96e33f9968f"}
+TRACE {"t": 342551.499384506, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 342551.499391536, "thread": "MainThread", "kind": "MUSIC_TASK_DONE", "number": 2, "sid": "382668d849a6401c9f21efe8313213cd"}
+TRACE {"t": 342551.499437627, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "382668d849a6401c9f21efe8313213cd", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 342551.499479899, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 342551.499488259, "thread": "MainThread", "kind": "WS_OPUS", "sid": "382668d849a6401c9f21efe8313213cd", "source": "TTS:382668d849a6401c9f21efe8313213cd:2", "source_sid": "382668d849a6401c9f21efe8313213cd", "size": 159, "digest": "e9f15844735326e8"}
+TRACE {"t": 342551.499491589, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 342552.500084744, "thread": "MainThread", "kind": "RACE_NEXT_ROUND", "number": 2, "gap": 1.0}
+TRACE {"t": 342552.500181017, "thread": "MainThread", "kind": "ROUND_STATE", "number": 2, "queued_for": null, "first_sent_for": null, "release_failed_for": null, "settle_failed_for": null, "settled_for": null, "delivered_for": null, "playing": false, "activate_session": true, "stops": 1, "ws_file_frames": 0, "swallowed": 2, "intro_failed_for": "c6fa8b128c4c445f9968b2f74409b7c9", "settle_ms": 10731}
+TRACE {"t": 342552.500219098, "thread": "MainThread", "kind": "ROUND_BEGIN", "number": 3}
+TRACE {"t": 342552.500346182, "thread": "MainThread", "kind": "WS_JSON", "sid": "107ae32adbce446e94da6cd5f447c5d8", "message": {"type": "stt", "text": "我想听点轻快的音乐", "session_id": "prove-r10-session"}}
+TRACE {"t": 342552.500357852, "thread": "MainThread", "kind": "WS_JSON", "sid": "107ae32adbce446e94da6cd5f447c5d8", "message": {"type": "tts", "state": "start", "session_id": "prove-r10-session"}}
+TRACE {"t": 342552.500374243, "thread": "MainThread", "kind": "HISTORY", "sid": "107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342552.500406033, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "107ae32adbce446e94da6cd5f447c5d8", "current_sid": "107ae32adbce446e94da6cd5f447c5d8", "sentence": "FIRST", "content": "ACTION"}
+TRACE {"t": 342552.500552168, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] watch installed wrappers=4"}
+TRACE {"t": 342552.500591559, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "107ae32adbce446e94da6cd5f447c5d8", "current_sid": "107ae32adbce446e94da6cd5f447c5d8", "sentence": "MIDDLE", "content": "TEXT"}
+TRACE {"t": 342552.500599579, "thread": "MainThread", "kind": "store_tts_text_BEGIN", "sid": "107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342552.500602019, "thread": "MainThread", "kind": "store_tts_text_END", "sid": "107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342552.500782825, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] play agent=ag_rabbit_r26_zh mood=轻快 genre=None sid=107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342552.500904759, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "107ae32adbce446e94da6cd5f447c5d8", "current_sid": "107ae32adbce446e94da6cd5f447c5d8", "sentence": "FIRST", "content": "ACTION"}
+TRACE {"t": 342552.500973221, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜FIRST ｜ ACTION | 会话ID: 107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342552.501001322, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始启动TTS会话..."}
+TRACE {"t": 342552.501126775, "thread": "MainThread", "kind": "start_session_BEGIN", "sid": "107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342552.501175467, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始会话～～107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342552.501303331, "thread": "MainThread", "kind": "PROVIDER_CLOSE", "sid": "107ae32adbce446e94da6cd5f447c5d8", "activate_session": true, "stack": ["File \"/usr/local/lib/python3.10/asyncio/events.py\", line 80, in _run\n    self._context.run(self._callback, *self._args)", "File \"/tmp/codex-layer2/_probe_layer2_cand_two_turns.py\", line 160, in run\n    return await original(*args, **kwargs)", "File \"/opt/xiaozhi-esp32-server/core/providers/tts/huoshan_double_stream.py\", line 405, in start_session\n    await self.close()"]}
+TRACE {"t": 342552.501378233, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始建立新连接..."}
+TRACE {"t": 342552.501399994, "thread": "MainThread", "kind": "FIXTURE_DIAL", "url": "wss://fixture-upstream.invalid/v1/tts", "dial": 2}
+TRACE {"t": 342552.501433665, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "WebSocket连接建立成功"}
+TRACE {"t": 342552.501451885, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "启动监听任务..."}
+TRACE {"t": 342552.501501667, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "107ae32adbce446e94da6cd5f447c5d8", "protocol_event": 100}
+TRACE {"t": 342552.501524428, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "会话启动请求已发送"}
+TRACE {"t": 342552.501527718, "thread": "MainThread", "kind": "start_session_END", "sid": "107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342552.50159848, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "TTS会话启动成功"}
+TRACE {"t": 342552.50161375, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "107ae32adbce446e94da6cd5f447c5d8", "current_sid": "107ae32adbce446e94da6cd5f447c5d8", "sentence": "MIDDLE", "content": "TEXT"}
+TRACE {"t": 342552.501633171, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜MIDDLE ｜ TEXT | 会话ID: 107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342552.501650331, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始发送TTS文本: 正在给你找轻快的音乐，大概要等十几到二十几秒，准备好就播放。"}
+TRACE {"t": 342552.501696593, "thread": "MainThread", "kind": "text_to_speak_BEGIN", "sid": "107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342552.501886219, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "107ae32adbce446e94da6cd5f447c5d8", "protocol_event": 200}
+TRACE {"t": 342552.501891029, "thread": "MainThread", "kind": "SYNTHETIC_TTS_DELAY", "sid": "107ae32adbce446e94da6cd5f447c5d8", "seconds": 0.3}
+TRACE {"t": 342552.502715754, "thread": "MainThread", "kind": "text_to_speak_END", "sid": "107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342552.803140558, "thread": "MainThread", "kind": "UPSTREAM_RESPONSE", "sid": "107ae32adbce446e94da6cd5f447c5d8", "size": 5808, "protocol_event": 352, "protocol_sid": "107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342552.803291463, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: header:{'header_size': 1, 'protocol_version': 1, 'message_type': 11, 'message_type_specific_flags': 4, 'serial_method': 0, 'compression_type': 0, 'reserved_data': 0, 'serialization_method': 0, 'message_compression': 0, 'reserved': 0}"}
+TRACE {"t": 342552.803325293, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: optional:{'event': 352, 'sessionId': '107ae32adbce446e94da6cd5f447c5d8', 'errorCode': 0, 'connectionId': None, 'response_meta_json': None, 'sequence': None}"}
+TRACE {"t": 342552.803333834, "thread": "MainThread", "kind": "get_tts_text_BEGIN", "sid": "107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342552.803337744, "thread": "MainThread", "kind": "TEXT_MAP_READ", "sid": "107ae32adbce446e94da6cd5f447c5d8", "present": false}
+TRACE {"t": 342552.803338954, "thread": "MainThread", "kind": "get_tts_text_END", "sid": "107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342552.803368735, "thread": "MainThread", "kind": "wav_to_opus_data_audio_raw_stream_BEGIN", "sid": "107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342552.803384415, "thread": "MainThread", "kind": "PCM_ENCODER_INPUT", "sid": "107ae32adbce446e94da6cd5f447c5d8", "bytes": 5760}
+TRACE {"t": 342552.804103837, "thread": "MainThread", "kind": "ENCODED_FRAME", "sid": "107ae32adbce446e94da6cd5f447c5d8", "source": "TTS:107ae32adbce446e94da6cd5f447c5d8:1", "size": 154}
+TRACE {"t": 342552.804156819, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "推送数据到队列里面帧数～～ 154"}
+TRACE {"t": 342552.80417957, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "107ae32adbce446e94da6cd5f447c5d8", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 342552.804223221, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "107ae32adbce446e94da6cd5f447c5d8", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 342552.804661744, "thread": "MainThread", "kind": "ENCODED_FRAME", "sid": "107ae32adbce446e94da6cd5f447c5d8", "source": "TTS:107ae32adbce446e94da6cd5f447c5d8:2", "size": 161}
+TRACE {"t": 342552.804695815, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "推送数据到队列里面帧数～～ 161"}
+TRACE {"t": 342552.804704926, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "107ae32adbce446e94da6cd5f447c5d8", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 342552.804712256, "thread": "MainThread", "kind": "wav_to_opus_data_audio_raw_stream_END", "sid": "107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342552.804798589, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 342552.80485262, "thread": "MainThread", "kind": "WS_OPUS", "sid": "107ae32adbce446e94da6cd5f447c5d8", "source": "TTS:107ae32adbce446e94da6cd5f447c5d8:1", "source_sid": "107ae32adbce446e94da6cd5f447c5d8", "size": 154, "digest": "a552140df1b43da0"}
+TRACE {"t": 342552.80485865, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 342552.804907652, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "音频发送循环已停止"}
+TRACE {"t": 342552.804958273, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "107ae32adbce446e94da6cd5f447c5d8", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 342552.805012345, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 342552.805022185, "thread": "MainThread", "kind": "WS_OPUS", "sid": "107ae32adbce446e94da6cd5f447c5d8", "source": "TTS:107ae32adbce446e94da6cd5f447c5d8:2", "source_sid": "107ae32adbce446e94da6cd5f447c5d8", "size": 161, "digest": "e3578ebe075f1715"}
+TRACE {"t": 342552.805025775, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 342553.301884858, "thread": "MainThread", "kind": "FAKE_DOWNLOAD_BEGIN", "sid": "107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342553.423737757, "thread": "MainThread", "kind": "FAKE_DOWNLOAD_END", "sid": "107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342561.497730995, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "WARNING", "text": "[aitoy music] intro subtitle NOT confirmed in 8.0s; music will be withheld sid=107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342561.497805527, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "WARNING", "text": "[aitoy music] music withheld: intro subtitle late sid=107ae32adbce446e94da6cd5f447c5d8 waited=8.008s bound=8.0"}
+TRACE {"t": 342561.498725305, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "取消会话，释放服务端资源～～107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342561.498755516, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "107ae32adbce446e94da6cd5f447c5d8", "protocol_event": 101}
+TRACE {"t": 342561.498779427, "thread": "MainThread", "kind": "SYNTHETIC_CANCEL_ACK", "sid": "107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342561.498801487, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "会话取消请求已发送"}
+TRACE {"t": 342561.498827498, "thread": "MainThread", "kind": "UPSTREAM_RESPONSE", "sid": "107ae32adbce446e94da6cd5f447c5d8", "size": 50, "protocol_event": 151, "protocol_sid": "107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342561.498865379, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: header:{'header_size': 1, 'protocol_version': 1, 'message_type': 9, 'message_type_specific_flags': 4, 'serial_method': 0, 'compression_type': 0, 'reserved_data': 0, 'serialization_method': 0, 'message_compression': 0, 'reserved': 0}"}
+TRACE {"t": 342561.49888577, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: optional:{'event': 151, 'sessionId': '107ae32adbce446e94da6cd5f447c5d8', 'errorCode': 0, 'connectionId': None, 'response_meta_json': None, 'sequence': None}"}
+TRACE {"t": 342561.49890223, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "释放服务端资源成功～～"}
+TRACE {"t": 342561.498937621, "thread": "MainThread", "kind": "clear_tts_text_BEGIN", "sid": "107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342561.498940471, "thread": "MainThread", "kind": "clear_tts_text_END", "sid": "107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342561.498958302, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] watch: subtitle pending expired without confirmation sid=107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342561.498985053, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "已取消音频发送任务"}
+TRACE {"t": 342561.499006733, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] purged released audio sid=107ae32adbce446e94da6cd5f447c5d8 why=intro-teardown stop_sending=True queue_cleared=True"}
+TRACE {"t": 342561.499063205, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "音频发送循环已停止"}
+TRACE {"t": 342561.499071565, "thread": "MainThread", "kind": "DRAIN_BEGIN", "sid": "107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342561.9194223, "thread": "MainThread", "kind": "DRAIN_END", "sid": "107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342561.91943443, "thread": "MainThread", "kind": "CLEAR_SPEAK_STATUS", "sid": "107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342561.919489882, "thread": "MainThread", "kind": "WS_JSON", "sid": "107ae32adbce446e94da6cd5f447c5d8", "message": {"type": "tts", "state": "stop", "session_id": "prove-r10-session"}}
+TRACE {"t": 342561.919637246, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "WARNING", "text": "[aitoy music] intro watchdog gave up sid=107ae32adbce446e94da6cd5f447c5d8 waited=8.43s cancel_sent=True revoked=1 frames_dropped=0 purged=True/True stop=send_tts_message"}
+TRACE {"t": 342561.919677478, "thread": "MainThread", "kind": "HISTORY", "sid": "107ae32adbce446e94da6cd5f447c5d8"}
+TRACE {"t": 342561.919703028, "thread": "MainThread", "kind": "clear_tts_text_BEGIN", "sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342561.919705488, "thread": "MainThread", "kind": "clear_tts_text_END", "sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342561.919728139, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "630eacc1ee344d38b6f7678e3fd317d3", "current_sid": "630eacc1ee344d38b6f7678e3fd317d3", "sentence": "FIRST", "content": "ACTION"}
+TRACE {"t": 342561.91976539, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "630eacc1ee344d38b6f7678e3fd317d3", "current_sid": "630eacc1ee344d38b6f7678e3fd317d3", "sentence": "MIDDLE", "content": "TEXT"}
+TRACE {"t": 342561.919772821, "thread": "MainThread", "kind": "store_tts_text_BEGIN", "sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342561.919774821, "thread": "MainThread", "kind": "store_tts_text_END", "sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342561.919805011, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "630eacc1ee344d38b6f7678e3fd317d3", "current_sid": "630eacc1ee344d38b6f7678e3fd317d3", "sentence": "LAST", "content": "ACTION"}
+TRACE {"t": 342561.919904885, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "630eacc1ee344d38b6f7678e3fd317d3", "current_sid": "630eacc1ee344d38b6f7678e3fd317d3", "sentence": "FIRST", "content": "ACTION"}
+TRACE {"t": 342561.919983717, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜FIRST ｜ ACTION | 会话ID: 630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342561.920028728, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始启动TTS会话..."}
+TRACE {"t": 342561.920139101, "thread": "MainThread", "kind": "start_session_BEGIN", "sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342561.920181513, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始会话～～630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342561.920206464, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "使用已有链接..."}
+TRACE {"t": 342561.920263215, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "630eacc1ee344d38b6f7678e3fd317d3", "protocol_event": 100}
+TRACE {"t": 342561.920287716, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "会话启动请求已发送"}
+TRACE {"t": 342561.920290946, "thread": "MainThread", "kind": "start_session_END", "sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342561.920351078, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "TTS会话启动成功"}
+TRACE {"t": 342561.920366748, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "630eacc1ee344d38b6f7678e3fd317d3", "current_sid": "630eacc1ee344d38b6f7678e3fd317d3", "sentence": "MIDDLE", "content": "TEXT"}
+TRACE {"t": 342561.920384869, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜MIDDLE ｜ TEXT | 会话ID: 630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342561.920401629, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始发送TTS文本: 开场那句话还没送到设备上，这次先不放音乐了，待会儿再点一次吧。"}
+TRACE {"t": 342561.920445811, "thread": "MainThread", "kind": "text_to_speak_BEGIN", "sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342561.920614246, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "630eacc1ee344d38b6f7678e3fd317d3", "protocol_event": 200}
+TRACE {"t": 342561.920618896, "thread": "MainThread", "kind": "SYNTHETIC_TTS_DELAY", "sid": "630eacc1ee344d38b6f7678e3fd317d3", "seconds": 0.3}
+TRACE {"t": 342561.921459642, "thread": "MainThread", "kind": "text_to_speak_END", "sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342561.921494373, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "630eacc1ee344d38b6f7678e3fd317d3", "current_sid": "630eacc1ee344d38b6f7678e3fd317d3", "sentence": "LAST", "content": "ACTION"}
+TRACE {"t": 342561.921523544, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜LAST ｜ ACTION | 会话ID: 630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342561.921544104, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始结束TTS会话..."}
+TRACE {"t": 342561.921588416, "thread": "MainThread", "kind": "finish_session_BEGIN", "sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342561.921621257, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "关闭会话～～630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342561.921630787, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "630eacc1ee344d38b6f7678e3fd317d3", "protocol_event": 102}
+TRACE {"t": 342561.921666448, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "会话结束请求已发送"}
+TRACE {"t": 342561.921669268, "thread": "MainThread", "kind": "finish_session_END", "sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342561.921689469, "thread": "MainThread", "kind": "UPSTREAM_RESPONSE", "sid": "630eacc1ee344d38b6f7678e3fd317d3", "size": 50, "protocol_event": 152, "protocol_sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342561.92172177, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: header:{'header_size': 1, 'protocol_version': 1, 'message_type': 9, 'message_type_specific_flags': 4, 'serial_method': 0, 'compression_type': 0, 'reserved_data': 0, 'serialization_method': 0, 'message_compression': 0, 'reserved': 0}"}
+TRACE {"t": 342561.92174042, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: optional:{'event': 152, 'sessionId': '630eacc1ee344d38b6f7678e3fd317d3', 'errorCode': 0, 'connectionId': None, 'response_meta_json': '{}', 'sequence': None}"}
+TRACE {"t": 342561.921757391, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "会话结束～～"}
+TRACE {"t": 342561.921762111, "thread": "MainThread", "kind": "_process_before_stop_play_files_BEGIN", "sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342561.921772941, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "630eacc1ee344d38b6f7678e3fd317d3", "sentence": "LAST", "content": "None"}
+TRACE {"t": 342561.921780402, "thread": "MainThread", "kind": "_process_before_stop_play_files_END", "sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342561.921799122, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] watch: before_stop released frames=0"}
+TRACE {"t": 342561.921829953, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "630eacc1ee344d38b6f7678e3fd317d3", "sentence": "LAST", "content": "None"}
+TRACE {"t": 342561.921835753, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "REPORT_DISABLED", "sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342561.921915426, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "LAST"}
+TRACE {"t": 342561.921933596, "thread": "MainThread", "kind": "DRAIN_BEGIN", "sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342562.22237415, "thread": "MainThread", "kind": "UPSTREAM_RESPONSE", "sid": "630eacc1ee344d38b6f7678e3fd317d3", "size": 5808, "protocol_event": 352, "protocol_sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342562.222513294, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: header:{'header_size': 1, 'protocol_version': 1, 'message_type': 11, 'message_type_specific_flags': 4, 'serial_method': 0, 'compression_type': 0, 'reserved_data': 0, 'serialization_method': 0, 'message_compression': 0, 'reserved': 0}"}
+TRACE {"t": 342562.222543725, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: optional:{'event': 352, 'sessionId': '630eacc1ee344d38b6f7678e3fd317d3', 'errorCode': 0, 'connectionId': None, 'response_meta_json': None, 'sequence': None}"}
+TRACE {"t": 342562.222550556, "thread": "MainThread", "kind": "get_tts_text_BEGIN", "sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342562.222554616, "thread": "MainThread", "kind": "TEXT_MAP_READ", "sid": "630eacc1ee344d38b6f7678e3fd317d3", "present": true}
+TRACE {"t": 342562.222555665, "thread": "MainThread", "kind": "get_tts_text_END", "sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342562.222576346, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "句子语音生成成功： 开场那句话还没送到设备上，这次先不放音乐了，待会儿再点一次吧。"}
+TRACE {"t": 342562.222607867, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "630eacc1ee344d38b6f7678e3fd317d3", "sentence": "FIRST", "content": "None"}
+TRACE {"t": 342562.222619207, "thread": "MainThread", "kind": "clear_tts_text_BEGIN", "sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342562.222621298, "thread": "MainThread", "kind": "clear_tts_text_END", "sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342562.222651728, "thread": "MainThread", "kind": "wav_to_opus_data_audio_raw_stream_BEGIN", "sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342562.222669499, "thread": "MainThread", "kind": "PCM_ENCODER_INPUT", "sid": "630eacc1ee344d38b6f7678e3fd317d3", "bytes": 5760}
+TRACE {"t": 342562.223342289, "thread": "MainThread", "kind": "ENCODED_FRAME", "sid": "630eacc1ee344d38b6f7678e3fd317d3", "source": "TTS:630eacc1ee344d38b6f7678e3fd317d3:1", "size": 153}
+TRACE {"t": 342562.223389331, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "推送数据到队列里面帧数～～ 153"}
+TRACE {"t": 342562.223402321, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "630eacc1ee344d38b6f7678e3fd317d3", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 342562.223847405, "thread": "MainThread", "kind": "ENCODED_FRAME", "sid": "630eacc1ee344d38b6f7678e3fd317d3", "source": "TTS:630eacc1ee344d38b6f7678e3fd317d3:2", "size": 159}
+TRACE {"t": 342562.223875936, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "推送数据到队列里面帧数～～ 159"}
+TRACE {"t": 342562.223883226, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "630eacc1ee344d38b6f7678e3fd317d3", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 342562.223889366, "thread": "MainThread", "kind": "wav_to_opus_data_audio_raw_stream_END", "sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342562.344060004, "thread": "MainThread", "kind": "DRAIN_END", "sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342562.344068964, "thread": "MainThread", "kind": "CLEAR_SPEAK_STATUS", "sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342562.344113716, "thread": "MainThread", "kind": "WS_JSON", "sid": "630eacc1ee344d38b6f7678e3fd317d3", "message": {"type": "tts", "state": "stop", "session_id": "prove-r10-session"}}
+TRACE {"t": 342562.344122896, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "LAST"}
+TRACE {"t": 342562.344194038, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "630eacc1ee344d38b6f7678e3fd317d3", "sentence": "FIRST", "content": "None"}
+TRACE {"t": 342562.344320242, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "FIRST"}
+TRACE {"t": 342562.344366593, "thread": "MainThread", "kind": "WS_JSON", "sid": "630eacc1ee344d38b6f7678e3fd317d3", "message": {"type": "tts", "state": "sentence_start", "session_id": "prove-r10-session", "text": "开场那句话还没送到设备上，这次先不放音乐了，待会儿再点一次吧。"}}
+TRACE {"t": 342562.344385904, "thread": "MainThread", "kind": "clear_tts_text_BEGIN", "sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342562.344388654, "thread": "MainThread", "kind": "clear_tts_text_END", "sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342562.344433486, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] watch: subtitle confirmed, text cleared sid=630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342562.344452826, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "FIRST"}
+TRACE {"t": 342562.344515898, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] release teardown: failure announcement confirmed sid=630eacc1ee344d38b6f7678e3fd317d3 cause=intro"}
+TRACE {"t": 342562.344543679, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "630eacc1ee344d38b6f7678e3fd317d3", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 342562.344768746, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 342562.344816737, "thread": "MainThread", "kind": "WS_OPUS", "sid": "630eacc1ee344d38b6f7678e3fd317d3", "source": "TTS:630eacc1ee344d38b6f7678e3fd317d3:1", "source_sid": "630eacc1ee344d38b6f7678e3fd317d3", "size": 153, "digest": "a8918795d5af9b9c"}
+TRACE {"t": 342562.344820937, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 342562.344828067, "thread": "MainThread", "kind": "MUSIC_TASK_DONE", "number": 3, "sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342562.344963211, "thread": "MainThread", "kind": "ROUND_STOPPED", "number": 3, "sid": "630eacc1ee344d38b6f7678e3fd317d3"}
+TRACE {"t": 342562.345010683, "thread": "MainThread", "kind": "ROUND_STATE", "number": 3, "queued_for": null, "first_sent_for": null, "release_failed_for": null, "settle_failed_for": null, "settled_for": null, "delivered_for": null, "playing": false, "activate_session": false, "stops": 3, "ws_file_frames": 0, "swallowed": 2, "intro_failed_for": "107ae32adbce446e94da6cd5f447c5d8", "settle_ms": 9844}
+TRACE {"t": 342562.34524072, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "630eacc1ee344d38b6f7678e3fd317d3", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 342562.345365774, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "已取消音频发送任务"}
+TRACE {"t": 342562.345440156, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "音频发送循环已停止"}
+TRACE {"t": 342562.345542099, "thread": "MainThread", "kind": "PROVIDER_CLOSE", "sid": "630eacc1ee344d38b6f7678e3fd317d3", "activate_session": false, "stack": ["File \"/usr/local/lib/python3.10/asyncio/base_events.py\", line 603, in run_forever\n    self._run_once()", "File \"/usr/local/lib/python3.10/asyncio/base_events.py\", line 1909, in _run_once\n    handle._run()", "File \"/usr/local/lib/python3.10/asyncio/events.py\", line 80, in _run\n    self._context.run(self._callback, *self._args)"]}
+TRACE {"t": 342562.34556921, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 342562.345593281, "thread": "MainThread", "kind": "WS_OPUS", "sid": "630eacc1ee344d38b6f7678e3fd317d3", "source": "TTS:630eacc1ee344d38b6f7678e3fd317d3:2", "source_sid": "630eacc1ee344d38b6f7678e3fd317d3", "size": 159, "digest": "5174dd48018f04c0"}
+TRACE {"t": 342562.345597331, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 342562.922226432, "thread": "MainThread", "kind": "THREAD_CLEANUP", "name": "tts_priority_thread", "alive": false}
+TRACE {"t": 342562.922344675, "thread": "MainThread", "kind": "THREAD_CLEANUP", "name": "audio_play_priority_thread", "alive": false}
+TRACE {"t": 342562.922555391, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "音频发送循环已停止"}

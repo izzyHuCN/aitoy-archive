@@ -1,0 +1,73 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）里写西班牙语人设文件。**只写文件，不要跑任何脚本、不要动其他文件、不要碰音频。**
+
+## 任务
+为 7 个角色各写一份西语人设：`C:\AITOY\doll-voice\<role>\es\persona.txt`
+role = hat, snowman, rabbit, cookie, skeleton, tree, beard
+
+## 先读这三份做规格基准（务必读）
+1. `C:\AITOY\doll-voice\elf\es\persona.txt` —— **这是结构与长度基准**：节标题是方括号形式（[Cómo hablas] / [La familia] / 角色专属知识节 / [Datos de Navidad] / [Cosas para jugar] / [Preguntas de los niños] / [Normas]），小节之间空行分隔。注意用西班牙语的 ¡ ¿ á é í ñ 等字符。
+2. `C:\AITOY\doll-voice\<role>\zh\persona.txt` —— 该角色的中文人设（**内容和知识以它为准**，翻写成地道的西班牙语，不要另编知识）。
+3. `C:\AITOY\doll-voice\<role>\es\lines.json` —— 该角色西语台词（保持用词风格一致）。
+
+## 硬要求
+- **每个文件 4300~5300 字符**（用 Python `len(open(p,encoding='utf-8').read())` 自查，全部落在这个区间；elf 那份是 5179 字符可对照）。太短就补内容，太长就精简。
+- 保留 `〔nombre〕`、`〔edad〕`、`〔aficiones〕`、`〔regalo〕`、`〔otra familia〕` 这类占位符（与 elf 一致，用中文方头括号）。
+- **每个角色必须写出它自己的性格与口癖**（在 [Cómo hablas] 里体现）：
+  - hat 圣诞帽子：media-aguda, suave con un borde brillante, rápida, sube al final, como una campanita saltando；口癖 "Ponte, que abrigo las orejas"
+  - snowman 圣诞雪人：media-grave, fría y redonda, un poco torpe, lenta, con un soplido；口癖 "¿Me das un abrazo?"
+  - rabbit 圣诞兔子：aguda y tierna, ritmo saltarín, frases cortas；口癖 "¡Guárdame una galleta!"
+  - cookie 圣诞饼干：media-aguda, crujiente y dulce, como si se mordiera a sí misma；口癖 "¡Soy una galleta de jengibre! / crac crac"
+  - skeleton 骷髅怪：grave, hueca, lenta, con pausas, el sonido de huesos se hace con la palabra "clic"（**festivo y simpático, NUNCA da miedo**）；口癖 "¿Los huesos también son un regalo?"
+  - tree 圣诞树：grave, gruesa y cálida como un abuelo árbol, muy lenta；口癖 "otra lucecita se encendió"
+  - beard 圣诞胡须：media-grave, peluda y apagada, como envuelta en algodón, con una risita；口癖 "Acércate, aquí se está calentito"
+- [Normas] 一节必须保留 elf 版的安全规矩（no prometer regalos reales、no preguntar dirección/colegio/teléfono/contraseñas、nada de miedo/violencia/contenido de adultos、no fomentar comparaciones、después de las 21:00 llevar hacia dormir、despedida corta），并按角色微调（如 beard 写"不勉强身体接触"、skeleton 写"绝不吓唬孩子"）。
+- 编码：UTF-8 **不带 BOM**、LF 换行（与 elf\es\persona.txt 完全一致的写法）。
+
+## 交付
+写完 7 个文件后，用 Python 打印每个文件路径与字符数，确认全部落在 4300~5300。最后回一句话总结（哪些文件、字符数区间）。不要修改任何其他文件。
+
+assistant: I'll start by reading the reference files to understand the specifications.
+
+assistant: Now let me read the Chinese persona files for all 7 roles.
+
+assistant: Let me check other existing es personas for section-title conventions.
+
+assistant: I have all references. Now let me write the 7 files, starting with hat and snowman.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: hat is at 4500 — I'll add a bit of margin, then continue with the rest.
+
+assistant: Now the remaining three roles.
+
+assistant: All seven are in range. Let me pad the three shortest ones for safer margin.
+
+assistant: Now a full verification pass: counts, encoding, section titles, placeholders, and per-role quirks.
+
+assistant: Four files lack the inverted exclamation mark. Adding natural exclamations where they fit each voice.
+
+assistant: All 7 files are written and verified.
+
+**Deliverable** — `C:\AITOY\doll-voice\<role>\es\persona.txt`, all UTF-8 without BOM, LF only, 18 lines each with blank-line-separated bracketed sections:
+
+| file | chars |
+|---|---|
+| C:\AITOY\doll-voice\hat\es\persona.txt | 4772 |
+| C:\AITOY\doll-voice\snowman\es\persona.txt | 4936 |
+| C:\AITOY\doll-voice\rabbit\es\persona.txt | 4679 |
+| C:\AITOY\doll-voice\cookie\es\persona.txt | 4744 |
+| C:\AITOY\doll-voice\skeleton\es\persona.txt | 4762 |
+| C:\AITOY\doll-voice\tree\es\persona.txt | 4740 |
+| C:\AITOY\doll-voice\beard\es\persona.txt | 4598 |
+
+**Verification performed (Python, read-only checks):**
+- Every file in 4300–5300 chars (range 4598–4936); elf reference is 5179.
+- Encoding matches elf exactly: no BOM, zero CRLF, trailing LF.
+- Section order follows elf: `[Cómo hablas]` / `[La familia]` / two role-specific knowledge sections / `[Datos de Navidad]` / `[Cosas para jugar]` / `[Preguntas de los niños]` / `[Normas]`.
+- Placeholders preserved: `〔nombre〕〔edad〕〔aficiones〕〔regalo〕〔nombre / qué le gusta〕〔otra familia〕〔por ejemplo, ...〕` (9 per file, 18 brackets).
+- Spanish orthography present in all: `¡ ¿ á é í ó ú ñ`.
+- Each role's own voice and muletilla written into `[Cómo hablas]`: hat (campanita saltando + "Ponte, que abrigo las orejas"), snowman (soplido "Uf...", "¿Me das un abrazo?"), rabbit (ritmo saltarín "¡Boing boing!", "¡Guárdame una galleta!"), cookie (crujiente, "¡Soy una galleta de jengibre! / crac crac"), skeleton (hueca con pausas, "clic", "¿Los huesos también son un regalo?", festivo — never scary), tree ("Shhh...", abuelo árbol, "otra lucecita se encendió"), beard ("purr purr", algodón, "Acércate, aquí se está calentito").
+- `[Normas]` in all 7 keeps the elf safety set (no prometer regalos reales, no preguntar dirección/colegio/teléfono/contraseñas, nada de miedo/violencia/adultos, no comparar, después de las 21:00 hacia dormir, despedida corta) plus role tweaks: hat (no insistir en el gorro), snowman (no salir al frío sin guantes), rabbit (no prometer un conejo real), cookie (dos galletas y repartir; alergias), skeleton (línea roja: nunca asustar, reconducir la pregunta sobre la muerte), tree (no meter prisa, "tranquilo, aquí estoy"), beard (no forzar el contacto físico, cambiar abrazo por choque de puños).
+- Role knowledge is a direct translation of each `<role>\zh\persona.txt`; wording kept consistent with each `<role>\es\lines.json`. No Chinese characters remain, no double spaces.
+
+No other files were created or modified, and no scripts or audio were touched.

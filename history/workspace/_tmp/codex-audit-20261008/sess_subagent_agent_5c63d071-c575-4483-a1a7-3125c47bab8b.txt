@@ -1,0 +1,193 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。用现成脚本重新生成下列 5 个槽位的语音音频。
+
+**绝对不要修改任何文件**（不改脚本、不改 voices.json / lines.json / 任何配置），只运行脚本。
+
+## 你负责的槽位（只跑这些；**不要动任何 zh 槽位**）
+pumpkin_pillow-en, pumpkin_pillow-es, pumpkin_monster-en, pumpkin_monster-es, elf-en
+
+## 怎么跑（每个槽位一条命令，避免单次命令超时）
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only <槽位名> -OutCsv 'C:\AITOY\doll-voice\_regen-S3.csv'
+```
+单个槽位约 2~6 分钟，5 个约 15~30 分钟。某槽位输出含 `FAIL` 就等 60 秒对那个槽位再跑一次（最多 2 轮）。
+
+## 汇报（每条都要给原始数据）
+1. 5 个槽位各自的成果行原文
+2. **每个槽位的 `[拆段修复]` 行数**（"有没有拼接接缝"的客观判据，**目标 0**）。日志是 UTF-16LE，用：
+   `iconv -f UTF-16LE -t UTF-8 "$LOCALAPPDATA/Temp/regen-elf-en.log" | grep -c "拆段修复"`
+   逐个槽位给数字；若 >0，把那几行原文也贴出来。
+3. 每个槽位的 10 段时长（同一条命令把 `grep -c "拆段修复"` 换成 `grep -a "bytes"` 再看输出）
+
+不要跑 verify-packs、不要烧录、不要动 docker、不要改任何文件。
+
+assistant: I'll start by exploring the project structure to understand the setup.
+
+assistant: Let me examine the regen script and check the target slots.
+
+assistant: All 5 slots confirmed in voices.json. Let me set up tracking and start running.
+
+assistant: Now running slot 1 (pumpkin_pillow-en).
+
+assistant: FAIL on first attempt. Let me inspect the log before retrying.
+
+assistant: Boot segment exceeded the length guard on all 3 in-script retries. Per instructions, waiting 60s and retrying.
+
+assistant: Second attempt also failed. That's the 2-round limit for this slot. Let me capture the failure detail and move to the next slot.
+
+assistant: pumpkin_pillow-en fails systematically (6 attempts, all boot-too-long). Moving to slot 2.
+
+assistant: Same boot failure pattern. Checking the log, then retrying.
+
+assistant: pumpkin_pillow-es also fails systematically. Capturing its detail and moving to slot 3.
+
+assistant: pumpkin_monster-en failed on a different segment (wake). Let me get the log and check history for these slots.
+
+assistant: Key finding: all 6 pumpkin slots previously passed (`_regen-B.csv`), so these failures look transient, not config. Retrying pumpkin_monster-en.
+
+assistant: All `en_male_gollum` slots failing. Let me test a different voice (elf-en) and check recent session history.
+
+assistant: Recent sessions passed (17:41-17:52). Let me compare voices and test elf-en.
+
+assistant: Note: all 4 failing slots have non-1.0 pitch (rubberband) plus slow rates. Running elf-en as a control.
+
+assistant: elf-en passed on first try. Now running pumpkin_monster-es.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Run regen for pumpkin_pillow-en
+2. [in_progress] Run regen for pumpkin_pillow-es
+3. [pending] Run regen for pumpkin_monster-en
+4. [pending] Run regen for pumpkin_monster-es
+5. [pending] Run regen for elf-en
+6. [pending] Collect 拆段修复 counts and 10-segment durations per slot]
+
+assistant: pumpkin_monster-es failed twice on the same segment. Let me check mtimes and the guard logic (read-only) while planning final retries.
+
+assistant: Important: `make-pack-tts.ps1` was modified at 20:35 today — just before my first run (20:37). Let me read the guard logic.
+
+assistant: Root cause identified in the guard code. Let me do the final retry round for the three slots, starting with pumpkin_pillow-en.
+
+assistant: All three remain FAIL. Now collecting the required log data per slot.
+
+assistant: Let me run the exact grep commands the user specified, for each of the 5 slots.
+
+assistant: Important on-disk finding. Let me verify the ogg inventory precisely.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Run regen for pumpkin_pillow-en (2 runs, FAIL)
+2. [completed] Run regen for pumpkin_pillow-es (2 runs, FAIL)
+3. [completed] Run regen for pumpkin_monster-en (2 runs, FAIL)
+4. [in_progress] Run regen for pumpkin_monster-es (1 run FAIL, retry pending)
+5. [completed] Run regen for elf-en (OK, 10 segs)
+6. [pending] Retry pumpkin_pillow-en / -es / monster-en (final round)
+7. [pending] Collect 拆段修复 counts and 10-segment durations per slot]
+
+assistant: Let me capture the final failure evidence lines from each slot's last run.
+
+assistant: Slot data collected. Giving pumpkin_monster-es (marginal: 5.39s vs 5.33s cap) the same 2nd retry round as the others.
+
+assistant: Regen complete. Here is the raw result data.
+
+## 1. Per-slot result rows (verbatim)
+
+**pumpkin_pillow-en** — 3 runs (initial + 2 retry rounds), all identical:
+```
+[1] pumpkin_pillow-en ...  FAIL  + FullyQualifiedErrorId : TTS failed on boot (engine=volc)
+汇总：1 套，失败 1 套
+  失败槽位：pumpkin_pillow-en
+```
+CSV row observed: `"pumpkin_pillow-en","0","0","0.00","0","FAIL","+ FullyQualifiedErrorId : TTS failed on boot (engine=volc)"`
+
+**pumpkin_pillow-es** — 3 runs, all identical:
+```
+[1] pumpkin_pillow-es ...  FAIL  + FullyQualifiedErrorId : TTS failed on boot (engine=volc)
+  失败槽位：pumpkin_pillow-es
+```
+
+**pumpkin_monster-en** — 3 runs: run1 `FAIL ... TTS failed on wake (engine=volc)`, run2+run3 `FAIL ... on boot`.
+CSV row observed (run 1): `"pumpkin_monster-en","0","0","4.32","0","FAIL","+ FullyQualifiedErrorId : TTS failed on wake (engine=volc)"`
+
+**pumpkin_monster-es** — 3 runs, all identical:
+```
+[1] pumpkin_monster-es ...  FAIL  + FullyQualifiedErrorId : TTS failed on nose_1 (engine=volc)
+  失败槽位：pumpkin_monster-es
+```
+
+**elf-en** — 1 run, passed:
+```
+[1] elf-en ...  OK  10 段 84.7 KB 最长 4.26s 超6秒 0
+汇总：1 套，失败 0 套
+```
+Log summary line: `clips=10  total=86757 bytes  over_6s=0`
+
+Caveat on CSV: `regen-all-volc.ps1` calls `Export-Csv` with only the slots from that invocation, so `C:\AITOY\doll-voice\_regen-S3.csv` is **overwritten on every run** and now holds only the last row (`pumpkin_monster-es`). Per-slot rows above are the verbatim stdout rows; I could not preserve all 5 in one CSV without re-running slots.
+
+## 2. `[拆段修复]` line counts (target 0)
+
+`iconv ... | grep -c "拆段修复"`:
+
+| slot | count |
+|---|---|
+| pumpkin_pillow-en | 0 |
+| pumpkin_pillow-es | 0 |
+| pumpkin_monster-en | 0 |
+| pumpkin_monster-es | 0 |
+| elf-en | **0** |
+
+Only **elf-en** is meaningful evidence (full run, 0 repairs, no seams). For the 4 failures the count is **vacuous** — they threw before reaching the split-repair stage (`make-pack-tts.ps1:244`), so 0 says nothing about seam quality for those slots.
+
+## 3. 10-segment durations (`grep -a "bytes"`)
+
+**elf-en** (complete, `clips=10  total=86757 bytes  over_6s=0`):
+```
+boot         8859 bytes  语音  2.75s + 尾垫 0.64s
+wake         8105 bytes  语音  2.54s + 尾垫 0.71s
+nose_1       7597 bytes  语音  2.05s + 尾垫 1.00s
+nose_long    9372 bytes  语音  2.71s + 尾垫 0.90s
+hat_1        8896 bytes  语音  2.54s + 尾垫 0.84s
+belly_1      7245 bytes  语音  1.98s + 尾垫 0.90s
+belly_2      7185 bytes  语音  2.10s + 尾垫 0.78s
+belly_3      9547 bytes  语音  2.91s + 尾垫 0.70s
+belly_4     13126 bytes  语音  4.26s + 尾垫 0.75s
+neck_1       6825 bytes  语音  1.99s + 尾垫 0.70s
+```
+
+**pumpkin_monster-es** (only 2 segments before failing): `boot 9761 bytes 语音 3.04s`, `wake 9997 bytes 语音 2.91s`
+
+**pumpkin_pillow-en / -es / pumpkin_monster-en**: 0 segment lines — all failed on the first segment (`boot`).
+
+## Key findings
+
+**These 4 failures are deterministic, not transient — retries cannot fix them.** All 9 retry draws fail the same upper length guard in `make-pack-tts.ps1`:
+- pumpkin_monster-es `nose_1` returned **exactly 5.39s on all 3 attempts** vs cap 5.33s (off by 0.06s)
+- pumpkin_pillow-en `boot`: 6.80 / 11.50 / 5.79s vs cap 5.12s
+- pumpkin_pillow-es `boot`: 6.73 / 8.03 / 7.55s vs cap 5.58s
+- pumpkin_monster-en `boot`: 4.76 / 5.62 / 5.46s vs cap 4.67s
+
+**Root cause** — `C:\AITOY\doll-voice\make-pack-tts.ps1:187`:
+```powershell
+$perChar = if ($isCjk) { 0.20 } else { 0.062 }
+$expectedMax = [math]::Max(4.0, 2.0 * $text.Length * $perChar / (1.0 + ($rateForLen / 100.0)))
+```
+The non-CJK `perChar = 0.062` was calibrated for fast voices; the 4 failing slots are exactly the slow + pitch-shifted pumpkin voices (`en_male_gollum` @ -20/-7 pitch 0.9/0.68, `mx_female_bv065` @ -20, `mx_bv165narrator` @ -7). Their real speech is 1.2-1.5x over this estimate, so the 2.0x margin is too tight and legitimate audio trips "疑似异常偏长". elf-en (`en_female_allison` @ +12) passes in one run. Notably the 4.0s floor is what kills pumpkin_monster-en's short `boot`/`wake` lines.
+
+**This guard is brand new.** `make-pack-tts.ps1` mtime is **09-27 20:35**, two minutes before my first run. These same slots passed under earlier script versions: `_regen-B.csv` (13:50) has all 6 pumpkin slots OK, `_regen-F.csv` (14:53) has pumpkin_monster-en OK. The 17:2x-17:3x ogg timestamps show the previous session already hit the same guard.
+
+## On-disk artifact state (script-written, I edited nothing)
+
+| slot | oggs | state |
+|---|---|---|
+| pumpkin_pillow/en | 9/10 | missing `boot.ogg`, rest stale 17:25-17:28 |
+| pumpkin_pillow/es | 9/10 | missing `boot.ogg`, stale 17:29-17:32 |
+| pumpkin_monster/en | 8/10 | missing `boot.ogg` + `wake.ogg`, stale 17:34-17:36 |
+| pumpkin_monster/es | 9/10 | missing `nose_1.ogg`; **`boot.ogg`/`wake.ogg` rewritten 21:02-21:03 while the other 7 are from 17:37-17:39 — mixed generations** |
+| elf/en | **10/10** | all fresh 20:47-20:49, consistent |
+
+Action needed from you: `pumpkin_monster/es` now mixes today's boot/wake with 17:3x audio — do not pack or flash it as-is. All 4 pumpkin slots still need a successful full run; that requires the `expectedMax` guard to accommodate the slow pumpkin voices (e.g. raise the 2.0x margin or the 4.0s floor for `speech_rate <= -7` voices), which is a script change I did not make.
+
+Files touched by running the script only: `C:\AITOY\doll-voice\_regen-S3.csv`, `%LOCALAPPDATA%\Temp\regen-<slot>.log`, and the oggs above. No zh slot was run.

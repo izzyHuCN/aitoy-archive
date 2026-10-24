@@ -1,0 +1,278 @@
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] release watch unavailable; round11 clear-at-delivery kept sid=abddc34203dc41d5b371ba1f199195d8
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] settle watchdog unavailable (no release watch); device stop cannot be confirmed sid=dee7b6d8dbee4172a710afaa0d066acd cause=settle
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] settle watchdog unavailable (no release watch); device stop cannot be confirmed sid=6d556721062c4bec8f1604a36d72eb3c cause=settle
+
+PASS G0a 候选 sha == 冻结值
+
+PASS G0b PREV sha == 现役 6eeed7bc
+
+
+
+-- G1 增益解析矩阵（永不放音，非法即回落 0.25）--
+
+PASS G1 gain(None)->0.25
+
+PASS G1 gain('')->0.25
+
+PASS G1 gain('   ')->0.25
+
+PASS G1 gain('0.25')->0.25
+
+PASS G1 gain('0.5')->0.5
+
+PASS G1 gain('0')->0.0
+
+PASS G1 gain('0.0')->0.0
+
+PASS G1 gain('1')->1.0
+
+PASS G1 gain('1.0')->1.0
+
+PASS G1 gain('2')->1.0
+
+PASS G1 gain('9.9')->1.0
+
+PASS G1 gain('-1')->0.0
+
+PASS G1 gain('abc')->0.25
+
+PASS G1 gain('nan')->0.25
+
+PASS G1 gain('inf')->0.25
+
+PASS G1 gain('-inf')->0.25
+
+PASS G1 gain('0.1')->0.1
+
+PASS G1 gain(' 0.3 ')->0.3
+
+PASS G1 gain('1e-1')->0.1
+
+PASS G1 gain('0.999999')->0.999999
+
+PASS G1 gain('-0.5')->0.0
+
+PASS G1 default_is_0.25
+
+PASS G1 hard_cap_is_1.0
+
+
+
+-- G2 ffmpeg 命令构造（-af 只在衰减时出现一次）--
+
+PASS G2 gain=None 无滤镜
+
+PASS G2 gain=None 保留 -t/-ac/-ar
+
+PASS G2 gain=None 滤镜在 -t 之后、-ac 之前
+
+PASS G2 gain=None procs 收干净
+
+PASS G2 gain=1.0 无滤镜
+
+PASS G2 gain=1.0 保留 -t/-ac/-ar
+
+PASS G2 gain=1.0 滤镜在 -t 之后、-ac 之前
+
+PASS G2 gain=1.0 procs 收干净
+
+PASS G2 gain=1.5 无滤镜
+
+PASS G2 gain=1.5 保留 -t/-ac/-ar
+
+PASS G2 gain=1.5 滤镜在 -t 之后、-ac 之前
+
+PASS G2 gain=1.5 procs 收干净
+
+PASS G2 gain=0.25 有且仅有一次 -af
+
+PASS G2 gain=0.25 保留 -t/-ac/-ar
+
+PASS G2 gain=0.25 滤镜在 -t 之后、-ac 之前
+
+PASS G2 gain=0.25 procs 收干净
+
+PASS G2 gain=0.5 有且仅有一次 -af
+
+PASS G2 gain=0.5 保留 -t/-ac/-ar
+
+PASS G2 gain=0.5 滤镜在 -t 之后、-ac 之前
+
+PASS G2 gain=0.5 procs 收干净
+
+PASS G2 gain=0.0 有且仅有一次 -af
+
+PASS G2 gain=0.0 保留 -t/-ac/-ar
+
+PASS G2 gain=0.0 滤镜在 -t 之后、-ac 之前
+
+PASS G2 gain=0.0 procs 收干净
+
+PASS G2 gain=-0.5 有且仅有一次 -af
+
+PASS G2 gain=-0.5 保留 -t/-ac/-ar
+
+PASS G2 gain=-0.5 滤镜在 -t 之后、-ac 之前
+
+PASS G2 gain=-0.5 procs 收干净
+
+
+
+-- G3 真实 ffmpeg：幅值/时长/格式/无削顶 --
+
+PASS G3 源存在且非空
+
+PASS G3 none procs 空
+
+PASS G3 quarter procs 空
+
+PASS G3 one procs 空
+
+PASS G3 zero procs 空
+
+PASS G3a 原样输出有声且未削顶
+
+PASS G3b 0.25 峰值比≈0.25
+
+PASS G3c 0.25 RMS 比≈0.25
+
+PASS G3d 1.0 与原样等幅
+
+PASS G3e 1.0 与原样等长(±0.1s)
+
+PASS G3f 0.0 为静音
+
+PASS G3g 0.25 输出确实被改写
+
+PASS G3 none 单声道/24000Hz/16bit
+
+PASS G3 none 时长为 30s 上限
+
+PASS G3 quarter 单声道/24000Hz/16bit
+
+PASS G3 quarter 时长为 30s 上限
+
+PASS G3 one 单声道/24000Hz/16bit
+
+PASS G3 one 时长为 30s 上限
+
+
+
+-- G4 只有音乐 FILE 路径受影响（与 PREV 6eeed7bc 逐句对比）--
+
+PASS G4a PREV 播放命中
+
+PASS G4b 候选 播放命中
+
+PASS G4c 两边都恰好一句引导语
+
+PASS G4c2 PREV 仍是旧口径
+
+PASS G4c3 候选是加载口径
+
+PASS G4c4 候选写明实测等待区间
+
+PASS G4d DTO 种类序列一致
+
+PASS G4e FILE 恰好一份
+
+PASS G4f DTO 无任何音量字段
+
+PASS G4g PREV 台账没有 gain 键
+
+PASS G4h 候选台账 gain=0.25
+
+PASS G4i 候选台账 download_bytes>0
+
+PASS G4j timings_ms 四键齐全
+
+PASS G4k timings_ms 全为非负整数
+
+PASS G4l ready >= probe+download
+
+PASS G4m ready <= probe+download+transcode+100（含入队/启动开销）
+
+PASS G4n 台账行内没有音频直链/令牌
+
+PASS G4o 台账顶层无 None
+
+PASS G4p note 写明 30 秒不是启动超时保证
+
+PASS G4q 候选台账仍记许可与抽样
+
+PASS G4q2 台账字段集合仅新增三项
+
+PASS G4r 失败路径两边都命中
+
+PASS G4s 失败文案各自绑定本模块常量（round11 有意改 NO_RESULT_ZH，不再说「这首」）
+
+PASS G4s2 失败路径也只有一句引导语 + 一句失败说明
+
+PASS G4s3 失败路径的引导语各自保持本回合口径
+
+PASS G4t 失败路径不落账
+
+PASS G4u 失败路径不发 FILE
+
+
+
+-- G5 源码级：不碰设备音量/喇叭，只有一个增益调用点 --
+
+PASS G5a 代码里不出现 set_volume
+
+PASS G5b 代码里不出现 audio_speaker
+
+PASS G5c 增益只有一个调用点
+
+PASS G5d 滤镜格式串仅 定义+使用
+
+PASS G5e -af 只出现一次
+
+PASS G5f 只读 AITOY_MUSIC_GAIN 一处
+
+
+
+-- G7 取消/停止：带滤镜同样不留进程与文件 --
+
+PASS G7a 命中并进入下载
+
+PASS G7b 停止被受理
+
+PASS G7c 没有 FILE 交付
+
+PASS G7d procs 清空
+
+PASS G7e 音乐目录无残留
+
+PASS G7f 不落已交付行
+
+
+
+GAIN PASS 110/110
+
+
+LEGACY_FINAL_EXIT=0

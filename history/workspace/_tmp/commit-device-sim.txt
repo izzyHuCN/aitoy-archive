@@ -1,0 +1,12 @@
+fix(工具): device_sim.py 打不出助手回复 ⇒ 菜单第 2 项「火山线路体检」三语恒假失败
+
+- 根因：`tools\loadtest\device_sim.py` 取回复文本时只认 `reply_text` 这一种消息
+  （`"reply": (found.get("reply_text", "") or "")[:300]`），而现役服务端把助手回复放在 `llm` 消息里
+  ⇒ `REPLY` 恒为「(无回复文本)」⇒ `sweep_variants.ps1` 第 312 行的 `REPLY\s*:\s*(.+)` 拿不到真文本
+  ⇒ 「回复非空 / 回复语言」两项必挂 ⇒ 三语全报 FAIL（跟业务无关，同一时刻服务端日志明明写着
+  `大模型收到用户消息` → `句子语音生成成功： 😌 来吧，抱抱…`）。
+- 修法：先取 `llm.text`，再兜底 `reply_text`。修后手跑：
+  `python tools\loadtest\device_sim.py --role bear_r33 --lang zh --clip boot.ogg --device-id d0:cf:13:31:65:38 --turns 1 --host 127.0.0.1 --port 8000`
+  → `REPLY : 😌` / `result : OK` / `tts=35041 bytes` / `first_tts=1617ms`。
+- 残留限制（已写进计划 §8）：它只取**第一片** llm 文本（服务端按句分片下发），所以体检的
+  「回复语言」判定仍可能报不符；要看整句回复请读容器日志的 `句子语音生成成功： …`。

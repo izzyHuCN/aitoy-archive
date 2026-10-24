@@ -1,0 +1,78 @@
+user: 你在 C:\AITOY 工作区执行一次**只读**盘点任务，范围：C:\AITOY\_tmp\、C:\AITOY\.mimosa\、C:\AITOY\app\.mimosa\、C:\AITOY\esp-idf-5.5\、C:\AITOY\.zcode\。
+
+【只读契约 · 必须遵守】
+1) 严禁任何写操作：不得创建/修改/删除/移动文件，不得构建、不得 idf.py、不得 git 写命令、不得联网。只允许 read / grep / glob / 只读 PowerShell（git status/log/diff --stat 属只读，可用）。
+2) 结论带证据：绝对路径 + 行号/原文短句。读不到写"未读/不存在"。
+3) 不要调用 skill 工具加载任何技能，直接按本契约执行。
+
+【要做的】
+A. _tmp\（2758 文件 / 2176MB，572 个顶层条目）：这是历史工作草稿区。给出：
+   - 顶层文件按前缀聚类（_edit_* / _dry* / _check* / _v1b_* / _snap* / _menu_* 等）并说清每类在做什么
+   - 子目录 batch\ docgen\ epro2\ flutter_setup\ render\ sieve\ 各自内容与体积
+   - 大文件 Top 15（路径 + 大小）
+   - 抽样读 8-12 个有代表性的脚本/输出（例如 _final_verify.py、_offline_verify.py、_apply_hold_bat.py、_sieve_regex_check.ps1、_baseline_manifest.json 的头部），说清这些临时工具实际在验证什么
+   - 判断：哪些是已完成的证据存档、哪些是可删垃圾、哪些可能是唯一副本
+B. .mimosa\hook-state\：文件清单、每个 session 的 json 里记什么（读 2-3 个样本说结构）。app\ 下与其它子目录下的 .mimosa 一并统计（数量/体积）。
+C. esp-idf-5.5\：git HEAD 与 commit（已知 refs/heads/release/v5.5 @ 166f1168）、`git status --porcelain` 的 5 个改动是什么、components\ 组件数量、docs\ examples\ tools\ 规模、整体版本号（读 version.txt 或 tools\cmake 里的版本定义）。
+D. .zcode\：只有 plans\ 吗？plans 下 5 个文件已在别处覆盖，这里只报目录结构与体积。
+
+【汇报格式，≤1200 字】
+① _tmp 聚类表：前缀/目录 | 文件数 | 干什么 | 结论（存档/可删/唯一）
+② 大文件 Top 15
+③ .mimosa 状态文件结构说明
+④ esp-idf-5.5 概况（版本、改动、组件规模）
+⑤ 未读/跳过 + 原因
+⑥ 风险与清理建议（只提建议，不要动手）
+Your parent agent id is "session-9c303005-d739-418c-8d48-49641e4c08ff". Before you finish, send your result to that agent with send_message({ agent_id: "session-9c303005-d739-418c-8d48-49641e4c08ff", message: "<self-contained result>" }). The parent shares your workspace but does not automatically receive your transcript, tool output, or reasoning. Send earlier messages as well when a finding changes what the parent should do next; sending a message does not end your turn.
+
+assistant: I'll start the read-only inventory. Let me begin with parallel reconnaissance across all five targets.
+
+assistant: Reconnaissance done. Now let me aggregate `_tmp` clustering and run the esp-idf checks in parallel.
+
+assistant: 
+Good. Now the esp-idf details, `.zcode`, and `_tmp` sample reads in parallel.
+
+assistant: 
+
+Now the sample script reads — checking the named files first, then reading representative ones.
+
+assistant: 
+
+Files confirmed. Now reading the representative sample scripts and the `.mimosa` state JSONs.
+
+assistant: 
+
+Now the `.mimosa` state files and the baseline manifest.
+
+assistant: 
+
+Enough for most sections. Final gap-filling batch: `sieve\temp`, `docgen`, the baseline manifest, and the remaining `.mimosa` samples.
+
+assistant: One last safety check before reporting — flagging the known critical file in `_tmp`:
+
+assistant: Critical: `keystore密码.txt` (21 B) confirmed in `_tmp` — and `sieve\temp`'s 1441 mp3s need a uniqueness check.
+
+assistant: 盘点完成，全程只读（未创建/修改/删除任何文件，未构建、未跑 `idf.py`、未联网），完整报告已 `send_message` 发给 `session-9c303005-d739-418c-8d48-49641e4c08ff`。
+
+## 核心结论
+
+**① `_tmp\` = 2758 文件 / 2176MB**，顶层 572 条目（565 文件 + 7 目录）。前缀聚类的主题是**同一件事的一条产线**：ESP-Spot 玩偶固件三档灵敏度 + 生产四变体（bear/santa）的编译验证、触控菜单 `ESP-Spot测试菜单.bat` 定点编辑、BGM hold 改动、voice pack 烧录、筛选工程试听。
+
+已抽读 12 个脚本，机制清楚（非垃圾）：
+- `_tmp\_final_verify.py:9` `APP_PART = 0x3F0000  # ota_0 in partitions/v2/16m.csv`，比对三档 level 2/3/4（milli 35/15/8、charge 234/468/468、period 11/8/8、baseline 100/40/40）+ 四变体零影响，md5 分块校验
+- `_tmp\_offline_verify.py` 造假日志证明验收判据**真读产品档**而非写死 hand/foot，`-SkipDocker` 不碰 DB
+- `_tmp\_apply_hold_bat.py:17` `assert b.count("\n") == b.count("\r\n")` + `assert len(hits) == 1`，加 `CONFIG_ESP_BGM_HOLD_MS=2000`（音乐改长按 2 秒）
+- `_tmp\_edit_menu_profiles.py`(30KB)、`_tmp\_dry_prep-group.ps1`(25KB)、`_tmp\batch\conv.py` 同族
+
+**② 大文件 Top 3 全是 `flutter_setup\`**：Flutter 3.47.5 zip **1843.9MB** + cmdline-tools **147.8MB** + `version_bat.log` **66MB** —— 该目录 2092.6MB = `_tmp` 总体的 **96%**。
+
+**③ `.mimosa\hook-state\`** 每 session 是三件套：主状态 json（`sess_9b71e102…` 达 1,042,550B）+ `.continue.json`(177B) + `.muvfhhuc-12416-….baseline\`（**5000 文件 / 130.18MB**，每文件一份 `<sha256>.source` 内容快照）。主 json 的 `baseline.candidateLimit = 5000` 而实际恰为 5000 → **已触顶**。
+
+**④ `esp-idf-5.5`** = **5.5.5**（`tools\cmake\version.cmake:1-3`），HEAD `166f11686a1d`，`git status --porcelain` 恰 5 条 —— 其中 3 条是**同一个本地未提交改动**（`4 files changed, 51 insertions(+), 1 deletion(-)`）：新增 FreeRTOS `xTaskCreateRestrictedPinnedToCore(...)` 静态分配+钉核 API。`components\` **110 个组件** / 15057 文件 262.8MB。
+
+## 两个需要你决断的风险
+
+1. ⚠️ **`C:\AITOY\_tmp\keystore密码.txt` 确认存在，仅 21 字节** —— 明文 Android 签名密码。它在 `_tmp` 清理的首选目录里，**删了就无法给已安装用户升级**。建议先移入密码管理器再谈清理。
+2. `sieve\temp\aitoy-slot-audition\` 的 1441 个 mp3 是**派生**产物（`doll-voice\` 源为 `.ogg` 2550 个，mp3 仅 2 个），删前需确认 `C:\AITOY\筛选工程_交接\试听\` 已落地成品。
+
+未读部分已在报告 §⑥ 逐条列明（杂项仅聚类未逐个读、node_modules 只列包名、mp3/PNG 二进制未读、`docs\examples` 只统计）。

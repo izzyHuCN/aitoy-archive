@@ -1,0 +1,60 @@
+STATE_T 2026-10-16 03:14:10 CST
+STATE_COMPOSE bytes=12792 sha=00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58
+STATE_HOST 5bb3f075 338cca5f 96ddf454 
+STATE_CONT 5bb3f075 338cca5f 96ddf454 
+STATE_HEALTH running/healthy restarts=0
+STATE_STATE_FILE absent
+STATE_TOP n=16 bak_compose=3 bak_dirs=0
+=== CASE plan : plan ===
+RC_plan=0
+PLAN mode=plan compose=/opt/xiaozhi/docker-compose.cloud.yml hostp=/opt/xiaozhi/patches src=/tmp/final-deploy/patches container=xiaozhi-esp32-server service=xiaozhi-esp32-server
+SRC_SHA_OK
+time="2026-10-16T03:14:10+08:00" level=warning msg="/opt/xiaozhi/docker-compose.cloud.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+COMPOSE_CONFIG_OK
+CURRENT_STATE_KNOWN host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+--- current ---
+HOST send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+CONT send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+HEALTH status=running health=healthy restarts=0
+--- staged ---
+STAGED sendAudioHandle.py sha=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 bytes=14585
+STAGED audioRateController.py sha=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 bytes=8748
+STAGED aitoy_music_route.py sha=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef bytes=271171
+--- target ---
+TARGET send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+--- plan ---
+1) backup compose -> /opt/xiaozhi/docker-compose.cloud.yml.bak.<ts> ; 备份三个宿主件 -> /tmp/final-deploy/backup-<ts>/ ; 记录 PRE_HOST_* 与 PRE_CONT_* 到 /tmp/final-deploy/last-apply.env
+2) compose 保证两条 core mount 行（route 行已在）；需要时插入 # [17] 注记
+3) install 三个宿主件到 /opt/xiaozhi/patches/
+4) sudo -n docker compose -f /opt/xiaozhi/docker-compose.cloud.yml up -d --force-recreate --no-deps xiaozhi-esp32-server
+5) 门禁 healthy（最多 120 s）+ 三件 SHA（宿主/容器）+ import 探针；任一失败进入 auto_rollback
+6) auto_rollback 五步复核（还原 cmp / config -q / force-recreate / healthy / PRE_HOST_*+PRE_CONT_* 全等）后才打 AUTO_ROLLBACK_OK；否则 AUTO_ROLLBACK_FAILED + 退 10 或 11
+7) 成功打 FINAL_DEPLOY_OK
+FINAL_PLAN_DONE
+=== CASE verify : verify ===
+RC_verify=1
+VERIFY_BEGIN
+HOST send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+CONT send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+HEALTH status=running health=healthy restarts=0
+GATE_HEALTH status=running health=healthy restarts=0
+GATE_SHA cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+GATE_SHA host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+GATE_FAIL container sha mismatch want=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+FINAL_VERIFY_FAIL
+=== CASE rollback : rollback ===
+RC_rollback=3
+ROLLBACK_BEGIN
+ROLLBACK_NO_BACKUP use BAK=... BAKDIR=...
+=== CASE bogus : bogus ===
+RC_bogus=2
+UNKNOWN_MODE bogus expected plan|apply|verify|rollback
+STATE_T 2026-10-16 03:14:11 CST
+STATE_COMPOSE bytes=12792 sha=00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58
+STATE_HOST 5bb3f075 338cca5f 96ddf454 
+STATE_CONT 5bb3f075 338cca5f 96ddf454 
+STATE_HEALTH running/healthy restarts=0
+STATE_STATE_FILE absent
+STATE_TOP n=16 bak_compose=3 bak_dirs=0
+R32_LEFTOVER 2
+R32_DONE

@@ -1,0 +1,311 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。任务：写一个**静态三向预检脚本**，让你在**不接真机**的情况下就知道 45 套里有没有雷。
+
+## 目标脚本
+新增 `C:\AITOY\tools\check-consistency.ps1`（并在 `C:\AITOY\ESP-Spot测试菜单.bat` 的第 12 项「音色矩阵：预览/同步」子菜单里加一个编号，叫"一致性预检（45 套）"；⚠️ 改 .bat 必须 GBK+CRLF、无 emoji、分隔符 `&`，用 PowerShell 的 `ReadAllBytes` + `Encoding.GetEncoding(936)` + `WriteAllBytes` 整串替换，**禁止用 Python 改 .bat**；不要打乱现有编号）。
+
+## 它对每个槽位（15 角色 × zh/en/es）核这四件事
+1. **资源包**：`doll-voice\packs\<角色>-<语言>-assets.bin` 存在、字节数 > 1 MB（并打印 MB）
+2. **包内唤醒词 == voices.json**：用 `python 'C:/AITOY/doll-voice/show-pack.py'` 的输出解析每个包的 `language` 与 `wake word`（格式：`  wake word : '<wake>' -> display '<display>' (wake)`），与 `voices.json` 的 `wake`/`wake_display`/`lang_code` 比对
+3. **云端音色 == voices.json**：查智控台（`docker exec xiaozhi-esp32-server-db mysql -uroot -pREDACTED -N -B -e ...`）
+   - `ai_agent`（`ag_<角色>_<语言>`）的 `tts_model_id`/`tts_voice_id`/`tts_rate`/`tts_pitch`/`agent_name`
+   - 经 `ai_tts_voice` 取到真实音色名 → 与 `voices.json` 的 `volc_voice`/`speech_rate` 比对；`tts_pitch` 与 `round(12*log2(pitch))` 比对
+4. **配方表**：`xiaozhi-server\patches\voice_fx.json` 里存在该槽位的 `(voice, rate)` 配方（火山腿与 edge 腿都算；打印 pitch/fx 是否一致）
+
+## 输出要求
+- 控制台：逐槽一行（简短），形如
+  `tree-zh    pack 2.99MB 唤醒词OK 音色OK 语速OK 变调OK(-2) 配方OK`
+  有问题的槽位在那一列打 `✗` 并**在最后集中列出全部问题**（每条：槽位 + 哪一项 + 期望 vs 实际）
+- 报表 CSV：`C:\AITOY\christmas-assets\consistency-<yyyyMMdd>.csv`（列：槽位 / pack字节 / 包内唤醒词 / 期望唤醒词 / 包语言 / 期望语言 / 云端音色 / 期望音色 / 云端rate / 期望rate / 云端pitch / 期望pitch / 配方 / 判定）
+- 结尾：`共 45 槽：全部一致` 或 `有 N 处不一致（见上）`；有 ✗ 时 `exit 1`
+- **友好报错**：如果 Docker 没起/查库失败，打印一句中文提示（"本机自建栈没起：先跑菜单第 8 项"）+ `exit 2`，**不要 PowerShell 堆栈**
+
+## 必须做的验证（贴原始输出）
+1. 先真跑一次：`powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/tools/check-consistency.ps1'` → 期望 `共 45 槽：全部一致`（如果有不一致，**如实报出来**，不要改任何素材去凑）
+2. **故意制造故障验证它能抓**：临时把某个 agent 的 `tts_rate` 改成一个错值（例如 `ag_tree_zh` 的 rate 改成 `-99`），重跑脚本 → 必须报出 `tree-zh ... rate ✗`；**验证完立刻改回原值**（`-8`）并重跑确认 `全部一致`
+3. 报表 CSV 的路径 + 行数（应 46 行含表头）
+4. `.bat` 的字节校验：无 BOM / CRLF / GBK 解码正常 / 新增那个编号的行原文 / `%HERE%` 引用文件都在
+5. 回归：`ps1-bom-check.ps1 -Fix` → `missing BOM 0`；`selfcheck.py` → `结果：全部就位`；新脚本贴 `PARSE OK`
+
+## 汇报
+1. 新脚本的核心逻辑说明 + 控制台输出原文（45 行 + 结尾）
+2. 故意制造故障那次的原输出（证明它抓得住）
+3. CSV 路径/行数/前 3 行原文
+4. `.bat` 校验结果与新增行原文
+5. 回归输出
+6. 任何不确定/做不到的，如实说
+
+## 硬约束
+- **只新增** `tools\check-consistency.ps1` 并改 `ESP-Spot测试菜单.bat`（只加一个子菜单编号）；**不改**其它脚本/voices.json/音频/资源包
+- 验证时对数据库的临时改动**必须改回**（并在报告里贴改回后的复跑结果）
+- **不要烧录、不要占用 COM5**（另有人正在用串口做真机验证）；不动 docker 容器（只读查询）
+- 危险操作禁止：不 `docker compose down -v`、不 `erase-flash`
+- 不编造输出
+
+assistant: I'll start by exploring the project structure to understand what I'm working with.
+
+assistant: Let me examine the key files.
+
+assistant: Now let me read the core reference files.
+
+assistant: Docker is up. Let me examine how existing scripts query the DB and what the cloud data looks like.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me verify the UTF-8 roundtrip works from a real .ps1 file.
+
+assistant: Let me verify the exact `mysql -e` invocation form works from PowerShell with Chinese output.
+
+assistant: Now I have everything I need. Let me write the check script.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me remove a leftover dead stub, then add the UTF-8 BOM and syntax-check.
+
+assistant: Now the real run.
+
+assistant: Found a bug — the `-f` argument indices are off by one, so the column marks are shifted (the last column shows pitch instead of the recipe check). Let me fix it.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Output now matches the spec. Let me verify the CSV.
+
+assistant: CSV verified: 46 lines. Now the deliberate fault-injection test.
+
+assistant: It catches the fault. Now restoring the original value and re-verifying.
+
+assistant: Now let me verify the friendly exit-2 path (without touching Docker) using a throwaway copy in TEMP.
+
+assistant: The exit-2 path works (mojibake is only from my nested-shell capture). Let me confirm the message text cleanly.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now let me clean up temps and test the .bat control-flow construct I plan to add.
+
+assistant: The construct works. Let me first verify the .bat round-trips losslessly through GBK before editing.
+
+assistant: Now let me edit the .bat with the required PowerShell GBK method.
+
+assistant: The helper needs a UTF-8 BOM (PS 5.1 read it as GBK). Let me add it.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Final verification pass.
+
+assistant: Let me verify the exact new menu command line end-to-end (minus `start`/`pause`).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: The direct `cmd /c "..."` form parses differently; the menu uses `start "title" cmd /c "..."`. Let me retest with the exact menu form.
+
+assistant: The console code page in my test shell differs from a real double-clicked cmd window. Let me make the test faithful by forcing cp936.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: The redirect inside parens is what breaks it. Let me retest the errorlevel-branch form without redirects, using `start /b` so I can observe it.
+
+assistant: The test files were LF-only — cmd requires CRLF (that explains the eaten characters). Let me redo with CRLF.
+
+assistant: CRLF was the issue — all constructs work. Let me now test the exact final handler line for all three exit branches.
+
+assistant: All three branches fire correctly. Let me confirm the `?` is just my sandbox's console code page.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: One more check — whether Chinese survives a redirect inside a parenthesized `if` block.
+
+assistant: All good — Chinese survives correctly (the earlier `?` was a test artifact). Let me do the final consolidated verification.
+
+assistant: Note: another process is concurrently active in `tools\` (files created after mine). Let me check they won't be clobbered by the `-Fix` regression.
+
+assistant: Safe — those are ASCII-only, which `ps1-bom-check` skips. Running the final regressions.
+
+assistant: All checks pass. Final report:
+
+## 1. 新增脚本与核心逻辑
+
+**新文件**：`C:\AITOY\tools\check-consistency.ps1`（20672 字节，UTF-8 带 BOM，LF，`PARSE OK`）
+
+只读脚本：不写库、不动容器、不碰串口；唯一写盘产物是那份 CSV。
+
+- **环境预检** → Docker 不在 / 查库失败 / 缺 python / 缺文件 → 打印「本机自建栈没起：先跑菜单第 8 项」+ `exit 2`（无堆栈；顶层有 try/catch 兜底）
+- **`[Console]::OutputEncoding = UTF8`**（沿用 `apply-voice-matrix.ps1` 的做法，否则 mysql 吐的 UTF-8 中文全乱码，`agent_name` 比对会永远"不一致"）
+- **① 资源包**：`doll-voice\packs\<角色>-<语言>-assets.bin` 存在 + 字节数 > 1MB，打印 MB
+- **② 包内唤醒词**：跑 `python doll-voice\show-pack.py`，按 `^([a-z_]+)-(zh|en|es)-assets\.bin$` 分段解析每个包的 `language` / `wake word` / `display`，比对 `voices.json` 的 `wake` / `wake_display` / `lang_code`；顺带查"包内唤醒词条数 ≠ 1"
+- **③ 云端音色**：一条 SQL 把 45 个 `ag_*` 全查回来（`ai_agent LEFT JOIN ai_tts_voice`，`COALESCE` 防 NULL），比 `tts_model_id` / 反解出的真实音色名（悬空引用会明确写出来）/ `agent_name`（`名字·语言后缀`）/ `tts_rate` / `tts_pitch`（`round(12*log2(pitch))`，与 `apply-voice-matrix.ps1` 同一算法）
+- **④ 配方表**：`voice_fx.json` 按 `(voice, rate)` 建索引；火山腿查 `(volc_voice, speech_rate)`，edge 腿查 `(voice, rate)`；两腿都查，并核对每条配方的 `pitch` / `fx` 与 `voices.json` 是否一致
+- 列定义：`音色`＝模型行＋真实音色名＋agent_name；`变调`成功显示 `OK(半音)`，失败显示 `✗(实际,期望实际)`。槽位逐行，问题最后集中列（每条＝槽位＋哪一项＋期望＋实际），并写 CSV，`exit 1`
+
+**控制台输出原文**（45 行 + 结尾，实跑）：
+```
+============================================================
+  ESP-Spot 45 槽一致性预检（静态，不接真机）
+============================================================
+  真源：C:\AITOY\doll-voice\voices.json
+  包目录：C:\AITOY\doll-voice\packs
+  云端：本机 Docker / 容器 xiaozhi-esp32-server-db
+
+  voices.json：15 角色 x 3 语言 = 45 槽
+  voice_fx.json：90 条配方
+
+  云端读回 45 个 ag_ 智能体
+
+  santa-zh         pack    2.95MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  santa-en         pack    2.99MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  santa-es         pack    2.97MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  child-zh         pack    2.94MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  child-en         pack    2.98MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  child-es         pack    2.98MB 唤醒词OK 音色OK 语速OK 变调OK(2) 配方OK
+  bear-zh          pack    2.90MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  bear-en          pack    2.98MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  bear-es          pack    2.98MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  reindeer-zh      pack    2.91MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  reindeer-en      pack    2.97MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  reindeer-es      pack    2.96MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  duck-zh          pack    2.91MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  duck-en          pack    3.01MB 唤醒词OK 音色OK 语速OK 变调OK(4) 配方OK
+  duck-es          pack    2.96MB 唤醒词OK 音色OK 语速OK 变调OK(4) 配方OK
+  pumpkin_pillow-zh pack    2.98MB 唤醒词OK 音色OK 语速OK 变调OK(-3) 配方OK
+  pumpkin_pillow-en pack    3.06MB 唤醒词OK 音色OK 语速OK 变调OK(-2) 配方OK
+  pumpkin_pillow-es pack    3.03MB 唤醒词OK 音色OK 语速OK 变调OK(-2) 配方OK
+  pumpkin_monster-zh pack    2.93MB 唤醒词OK 音色OK 语速OK 变调OK(-7) 配方OK
+  pumpkin_monster-en pack    3.02MB 唤醒词OK 音色OK 语速OK 变调OK(-7) 配方OK
+  pumpkin_monster-es pack    2.98MB 唤醒词OK 音色OK 语速OK 变调OK(-7) 配方OK
+  elf-zh           pack    2.90MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  elf-en           pack    2.98MB 唤醒词OK 音色OK 语速OK 变调OK(1) 配方OK
+  elf-es           pack    2.98MB 唤醒词OK 音色OK 语速OK 变调OK(1) 配方OK
+  hat-zh           pack    2.91MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  hat-en           pack    2.98MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  hat-es           pack    2.97MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  snowman-zh       pack    2.91MB 唤醒词OK 音色OK 语速OK 变调OK(-1) 配方OK
+  snowman-en       pack    2.98MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  snowman-es       pack    2.99MB 唤醒词OK 音色OK 语速OK 变调OK(-1) 配方OK
+  rabbit-zh        pack    2.89MB 唤醒词OK 音色OK 语速OK 变调OK(1) 配方OK
+  rabbit-en        pack    2.96MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  rabbit-es        pack    2.97MB 唤醒词OK 音色OK 语速OK 变调OK(2) 配方OK
+  cookie-zh        pack    2.89MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  cookie-en        pack    2.97MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  cookie-es        pack    2.97MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  skeleton-zh      pack    2.93MB 唤醒词OK 音色OK 语速OK 变调OK(-1) 配方OK
+  skeleton-en      pack    3.02MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  skeleton-es      pack    2.98MB 唤醒词OK 音色OK 语速OK 变调OK(-4) 配方OK
+  tree-zh          pack    2.95MB 唤醒词OK 音色OK 语速OK 变调OK(-2) 配方OK
+  tree-en          pack    3.01MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  tree-es          pack    2.99MB 唤醒词OK 音色OK 语速OK 变调OK(-3) 配方OK
+  beard-zh         pack    2.92MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  beard-en         pack    2.98MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  beard-es         pack    2.98MB 唤醒词OK 音色OK 语速OK 变调OK(-2) 配方OK
+
+------------------------------------------------------------
+  配方表：命中 90/90 条（volc 腿 45 + edge 腿 45），pitch/fx 与 voices.json 全部一致
+------------------------------------------------------------
+
+  报表：C:\AITOY\christmas-assets\consistency-20260928.csv
+
+共 45 槽：全部一致
+EXITCODE=0
+```
+
+⚠️ 中途发现并修掉一个我自己的 bug：`Write-Host -f` 的实参序号错位（`{2}` 拿到了 pack 的标记），导致列标记整体右移一位、`配方` 列显示的是变调值。修好后重跑才是上面的输出。
+
+## 2. 故意制造故障（证明抓得住）
+
+先记录原值 `ag_tree_zh` → `-8`，再注入 `-99`：
+```powershell
+docker exec ... mysql ... -e "USE xiaozhi_esp32_server; UPDATE ai_agent SET tts_rate=-99 WHERE id='ag_tree_zh'; SELECT id, tts_rate FROM ai_agent WHERE id='ag_tree_zh';"
+```
+→ 回读 `ag_tree_zh	-99`
+
+重跑脚本的原输出（结尾部分）：
+```
+  skeleton-zh      pack    2.93MB 唤醒词OK 音色OK 语速OK 变调OK(-1) 配方OK
+  skeleton-en      pack    3.02MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  skeleton-es      pack    2.98MB 唤醒词OK 音色OK 语速OK 变调OK(-4) 配方OK
+  tree-zh          pack    2.95MB 唤醒词OK 音色OK 语速✗ 变调OK(-2) 配方OK
+  tree-en          pack    3.01MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  tree-es          pack    2.99MB 唤醒词OK 音色OK 语速OK 变调OK(-3) 配方OK
+  ...
+------------------------------------------------------------
+  配方表：命中 90/90 条；下方 1 处不一致需要处理
+------------------------------------------------------------
+
+全部问题（1 处，槽位 + 哪一项 + 期望 vs 实际）：
+   1) tree-zh          语速         期望 -8
+                                   实际 -99
+
+  报表：C:\AITOY\christmas-assets\consistency-20260928.csv
+
+有 1 处不一致（见上）
+EXITCODE=1
+```
+
+**已改回**（`UPDATE ... SET tts_rate=-8 WHERE id='ag_tree_zh'`，回读 `ag_tree_zh	-8`），复跑结果：
+```
+------------------------------------------------------------
+  配方表：命中 90/90 条（volc 腿 45 + edge 腿 45），pitch/fx 与 voices.json 全部一致
+------------------------------------------------------------
+
+  报表：C:\AITOY\christmas-assets\consistency-20260928.csv
+
+共 45 槽：全部一致
+EXITCODE=0
+```
+
+**exit 2 友好报错**也验证过了（受限不能停容器 → 用 `%TEMP%` 里的一份一次性副本、只把容器名换成 `aitoy-nonexistent-db`，跑完即删）：
+```
+  [失败] 本机自建栈没起：先跑菜单第 8 项
+  （aitoy-nonexistent-db 容器不在运行中）
+============================================================
+EXITCODE=2
+```
+无 PowerShell 堆栈。
+
+## 3. 报表 CSV
+
+`C:\AITOY\christmas-assets\consistency-20260928.csv` — **46 行（含表头）**，UTF-8 带 BOM，全 CRLF，末行也有 CRLF。前 3 行原文：
+```
+"槽位","pack字节","包内唤醒词","期望唤醒词","包语言","期望语言","云端音色","期望音色","云端rate","期望rate","云端pitch","期望pitch","配方","判定"
+santa-zh,3094519,sheng dan lao ren,sheng dan lao ren,cn,cn,zh_male_yizhipiannan_uranus_bigtts,zh_male_yizhipiannan_uranus_bigtts,-6,-6,0,0,volc+edge 腿都命中，pitch/fx 一致,一致
+santa-en,3137944,santa claus,santa claus,en,en,en_male_father-christmas_uranus_bigtts,en_male_father-christmas_uranus_bigtts,-6,-6,0,0,volc+edge 腿都命中，pitch/fx 一致,一致
+```
+
+## 4. `.bat` 校验
+
+用 PowerShell `ReadAllBytes` + `GetEncoding(936)` + `WriteAllBytes` 整串替换（先断言两个锚点各命中 1 次，否则一个字节都不写）。备份 → 逐行 diff → 确认**只插入了两行**，删掉这两行后与原文逐行完全相同。
+
+- 13744 → **14130 字节**；**无 BOM**；**CRLF 337 段 / bareLF 0 / bareCR 0**；GBK 严格解码 OK 且 `s.encode('gbk') == b`（往返无损）
+- 新增两行原文：
+```
+echo    3 = 一致性预检（45 套，静态不接真机）
+if "%m%"=="3" start "一致性预检 看这个窗口" cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -File %HERE%tools\check-consistency.ps1 & if errorlevel 2 (echo. & echo [提示] 本机自建栈没起：先跑菜单第 8 项) else if errorlevel 1 (echo. & echo [失败] 有槽位不一致 —— 看上面的清单与报表) else (echo. & echo [OK] 45 套全部一致) & pause"
+```
+- 主菜单 1–14 与子菜单 1/2/0 编号**未动**（新增插在 `2 =` 与 `0 =` 之间）
+- `%HERE%` 引用检查：`selfcheck.py` 输出 `OK   tools\check-consistency.ps1`；新行引用的文件存在
+- 新处理器行的分支逻辑我用一份 GBK+CRLF 的一次性测试 .bat（`chcp 936`，`start "标题" cmd /c "..."`，`exit 0/1/2` 三种情况）实跑过，三个分支分别落到 `[OK] 45 套全部一致` / `[失败] 有槽位不一致...` / `[提示] 本机自建栈没起...`，中文以 GBK 正确落盘。
+  - 说明：中途我的测试 .bat 是 LF 换行的，cmd 把命令**吃掉字符**（报 `'d' 不是内部或外部命令`），一度让我误判这个构造有风险；补齐 CRLF 后全部正常。真实菜单本来就是 CRLF。
+
+## 5. 回归
+
+```
+########## ps1-bom-check.ps1 -Fix ##########
+
+ps1 with non-ASCII: fine 39 / missing BOM 0
+
+########## selfcheck.py ##########
+结果：全部就位
+
+########## 新脚本 PARSE ##########
+PARSE OK
+
+########## CSV ##########
+路径: C:\AITOY\christmas-assets\consistency-20260928.csv
+行数(含表头): 46
+```
+（`fine 37 → 39` 是因为 `tools\` 下另有人刚加了 2 个带 BOM 的中文 ps1；`missing BOM 0` 不变。）
+
+## 6. 需要说明的
+
+1. **有另一个人/进程正在并发改 `C:\AITOY\tools\`**：`tools\_tmp_inv_test.ps1`(09:37:55)、`_tmp_def_test.ps1`(09:39:29)、`_tmp_clobber_test.ps1`(09:39:39)、`doll-identity.ps1`(09:39:59)、`_tmp_check_lookup.ps1`(09:40:11) —— 都在我的 `check-consistency.ps1`(09:35:00) 之后出现，**不是我建的、我一个字节都没碰**。`ps1-bom-check -Fix` 对这些文件是安全的（无 BOM 但那三个是纯 ASCII，脚本会跳过）。
+2. **只验证了"静态"这一层**：脚本证明的是"四份数据自洽"。它**不能**证明设备端听感、固件唤醒词、串口行为 —— 那仍需菜单第 4 项上真机。
+3. **exit 2 那条路径没有用"真的把容器停掉"来验证**（题目禁止动容器），只用改容器名的一次性副本验证了分支与文案；`docker` 守护进程本身没起的场景未实测（命令不存在/容器不在运行中这两种我都覆盖了）。
+4. `voice_fx.json` 里"配方总数多于被引用数"的情况我按**提示行**处理、不计入不一致（当前 90/90 全命中，这条没触发）。
+5. 全程未烧录、未占用 COM5、未 `docker compose down -v`、未 `erase-flash`；数据库只做了那一次注入并已改回（见 §2 复跑结果）。

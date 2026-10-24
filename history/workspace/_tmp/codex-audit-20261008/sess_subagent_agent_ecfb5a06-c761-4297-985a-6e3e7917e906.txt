@@ -1,0 +1,171 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + cmd + PowerShell）。用户已插好新板并授权烧录。**建行与绑定我已经做完了**（见下），你直接从烧录开始。
+
+## 已被我完成的（不要重做）
+- 新板 **MAC = `d0:cf:13:31:63:d4`**（端口自动识别，现在是 **COM10**）
+- 云端 `ai_device` 已建行并绑定：`dev_d0cf133163d4` / `d0:cf:13:31:63:d4` / `ag_cookie_r25_zh` ✓（另外三行 `…f4`/`…48`/`…4c` 未动）
+- 固件 `build-cookie_r25\xiaozhi.bin`（2,302,464 B）已编好；资源包 `doll-voice\packs\cookie_r25-zh-assets.bin`（3,092,797 B）在位；云端 agent `ag_cookie_r25_zh` 存在
+
+## 要做的（每步给原始证据）
+1. **复核**：`tools\find-board-mac.ps1` 应读出 `d0:cf:13:31:63:d4`、`tools\find-com-port.ps1` 给端口；若读到的 MAC **不是** `…63:d4`（而是 `…4c` 旧板 / `…48` 圣诞老人 / `…f4` 小熊）→ **立刻停下报告**（保护闸会拦，但别硬来）
+2. **烧固件**：`MSYS_NO_PATHCONV=1 cmd /c "C:\AITOY\build-test-profile.bat" cookie_r25 flash <端口>`
+   （**Git Bash 里必须带 `MSYS_NO_PATHCONV=1`**，否则 `cmd /c` 被改写而静默不执行）
+   → 判据：`Hash of data verified` + `[OK] 已烧录`（贴原文）
+3. **烧资源包 + 绑定**：`MSYS_NO_PATHCONV=1 cmd /c "C:\AITOY\flash-assets.bat" cookie_r25 zh <端口> d0:cf:13:31:63:d4`
+   → 判据：`Hash of data verified` + `[OK] 资源包已写入 cookie_r25 / zh` + `[OK] 云端绑定 = ag_cookie_r25_zh（已回读确认）`
+4. **抓开机日志 25 秒**（`tools\serial-monitor.ps1 -Reset -Duration 25 -Out C:\AITOY\_tmp\cookie-boot.log`，端口自动）→ 逐条 grep 并贴原文：
+   `voice pack: 16/16 clips present`、`3 bgm track(s) present`、**`touch pads ready (profile): IO3=belly(4) IO9=head(2) IO13=hat(1) IO14=foot(2)`**、`touch sensitivity: threshold=0.050`(+`sens level 9`)、`motion desense: push_threshold_mg=180 …`、`audio volume: 100 / 100`、`OTA server in use:`(自建 8002)、唤醒词行含 `sheng dan bing gan`
+5. **台账**：`C:\AITOY\批量烧录对账.csv` 追加一行：`时间,d0:cf:13:31:63:d4,cookie_r25,zh,产品档cookie_r25,OK,OK,OK,姜饼人款·四触点=肚子/头/帽子/脚 ｜ 日志=C:\AITOY\_tmp\cookie-boot.log`；`批量烧录计划.csv` 里那行占位注释（`# …`）改成活动行并填真 MAC `d0:cf:13:31:63:d4`（**改前先确认这一行唯一、格式与其他行一致**；改完跑一次只读的解析校验——若有 `batch-flash.ps1 -DryRun` 之类就用，别真烧）
+6. **确认板子不再念验证码**：绑定已经生效，若它还念，说明它没重新签到——抓一次日志看有没有 `activation` 相关行，并建议用户 "断电重上一次"
+
+## 汇报
+1. 复核（端口/MAC 正确）
+2. 两次烧录原文
+3. 开机日志 8 条关键行原文（尤其 `(profile)` 那行）
+4. 台账与计划表改动原文
+5. **给用户的动作清单**：摸 **IO3=肚子**（belly_1~4 轮播）、**IO9=头**（head_1/2）、**IO13=帽子**（hat_1）、**IO14=脚**（foot_1/2）、**IO7=音乐**；摇一摇；说「**圣诞饼干**」；最后跑菜单第 16 项
+6. 一句话结论
+
+## 硬约束
+- **不 `erase-flash`、不 `docker compose down -v`**；不改 `doll-voice\` 素材/云端；**不改另外三块板在 `ai_device` 的行**
+- 临时文件只放 `C:\AITOY\_tmp\`；**不在 `C:\AITOY` 之外新建任何文件**
+- 不编造数据：烧不进/日志没有就如实报并贴原始输出
+
+assistant: I'll start by verifying the environment and reading the relevant tooling before flashing.
+
+assistant: The asset pack is in place. Let me check the build output and read the tools/scripts.
+
+assistant: The build directory isn't where expected. Let me locate `xiaozhi.bin` and the flash scripts.
+
+assistant: Build dir not at root. Let me search deeper for the firmware binary.
+
+assistant: Found it — `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\build-cookie_r25\xiaozhi.bin` = 2,302,464 B, exactly matching. Now let me read the flash scripts and run the read-only MAC/port probes.
+
+assistant: MAC probe confirms `d0:cf:13:31:63:d4` — the new board, and it's the only candidate (no old `…4c`, not `…48`, not `…f4`). Now the COM port and the assets script.
+
+assistant: COM10 confirmed. Let me check the profile source of truth and the ledger CSVs before flashing.
+
+assistant: Profile confirmed: `cookie_r25|cookie_r25|zh|v1b|belly|head|hat|foot`. Let me see the full plan CSV to find the placeholder comment line.
+
+assistant: Placeholder line found (line 53). Let me record the plan and inspect byte-level details of the CSVs plus the remaining tools.
+
+assistant: Encoding noted: plan has double BOM + LF; ledger has single BOM + LF. Now let me read the serial monitor and check batch-flash's dry-run capability.
+
+assistant: Now I have everything. Protection gate will compare against `d0:cf:13:31:64:4c` and we are `…63:d4`, so it will pass. Running the firmware flash.
+
+assistant: Output is large. Let me extract the key verdict lines from the full log.
+
+assistant: Firmware flash succeeded. The log is UTF-16, which is why grep missed. Let me extract the self-check and flash details.
+
+assistant: The log is GBK-encoded. Let me convert and extract.
+
+assistant: Firmware flash verified — all 6 self-checks passed and 5 images written with "Hash of data verified". Note `idf.py flash` also writes a build-time default assets image at 0x800000, which step 3 will overwrite with the real pack. Let me capture exact quotes.
+
+assistant: Firmware step complete. Now step 3 — assets pack + cloud binding.
+
+assistant: Assets + binding both verified. Now step 4 — capture the 25-second boot log.
+
+assistant: All 8 key lines are present. Now let me grep each precisely from the saved log, plus check for any activation/verification-code lines.
+
+assistant: All 8 lines confirmed, and the activation path ran `activating → idle` with no verification code. Now step 5 — the ledger updates. Let me check the tooling and the batch-flash firmware-type table first.
+
+assistant: batch-flash has no `产品档cookie_r25` in its type table (as the plan itself documents). Let me look at the FwMap and how the row MATCHING works, to predict what -DryRun will report.
+
+assistant: Now let me verify the exact byte patterns before editing.
+
+assistant: Note: the placeholder row must be matched as a full line (line 49 also mentions `<等板子插上后填>` in prose). Also the ledger's last row ends CRLF while row 2 ends LF — mixed. Let me write a byte-precise edit script.
+
+assistant: Match failed — let me dump the exact decoded line 53.
+
+assistant: sed strips CR — the real file uses CRLF. Let me re-analyze with raw bytes.
+
+assistant: Both files are fully CRLF. Let me fix the script and apply.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 复核 MAC 与 COM 口 (find-board-mac.ps1 / find-com-port.ps1)
+2. [completed] 烧固件 build-test-profile.bat cookie_r25 flash COM10
+3. [in_progress] 烧资源包 + 云端绑定 flash-assets.bat cookie_r25 zh COM10 MAC
+4. [pending] 抓 25 秒开机日志并 grep 8 条关键行
+5. [pending] 更新 批量烧录对账.csv 与 批量烧录计划.csv 并跑只读解析校验
+6. [pending] 确认不念验证码（查 activation 行）]
+
+assistant: Edits applied. Now the evidence and the read-only parse validation.
+
+assistant: Both CSVs verified: line 53 active with the real MAC, ledger row appended, double-BOM and CRLF preserved. Now the read-only parse validation.
+
+assistant: DryRun parsed the new row correctly (line 53, correct MAC/role/lang/agent/pack) and flagged only the documented-by-design "固件类型不认". Let me prove no other bytes changed, and check what the DryRun wrote.
+
+assistant: Diffs confirm surgical changes only. Now the second read-only check — `check-profiles.ps1` (documented as fully read-only).
+
+assistant: All green (exit 0) including the cookie_r25 chain. Final evidence — read-only confirmation that only the new board's `ai_device` row was touched.
+
+assistant: 全部完成，一步没跳，护栏全部通过。
+
+## 1. 复核（先查后烧，与你的绑定一致）
+
+- **MAC**：`find-board-mac.ps1 -MacList` → 候选人只有一条：`d0:cf:13:31:63:d4  USB Composite Device  USB\VID_303A&PID_1001\D0:CF:13:31:63:D4`；stdout 单行 = `d0:cf:13:31:63:d4`，exit 0。**不是** 4c/48/f4。
+- **端口**：`find-com-port.ps1 -List` → `COM10  [Espressif]  USB 串行设备 (COM10)`，唯一候选。
+- 固件：`build-cookie_r25\xiaozhi.bin` 实际在 `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\build-cookie_r25\xiaozhi.bin` = **2,302,464 B**（与你给的一致）；资源包 `C:\AITOY\doll-voice\packs\cookie_r25-zh-assets.bin` 在位。
+
+## 2. 两次烧录原文（判据均命中，exit 0）
+
+**固件**（`build-test-profile.bat cookie_r25 flash COM10`）——保护闸原文：
+```
+  保护闸：当前板子 MAC = d0:cf:13:31:63:d4（不是受保护那块 d0:cf:13:31:64:4c）—— 可以继续
+=== 产品档 cookie_r25：角色 cookie_r25 / 语言 zh / 档位 v1b（阈值 0.050，sens level 9）===
+=== 触摸映射：IO3=belly(4) IO9=head(2) IO13=hat(1) IO14=foot(2) ===
+```
+6 条自检全过（原文摘要）：`OK: IO3=3 IO9=4 IO13=6 IO14=2 都进了 sdkconfig.h` / `OK: sdkconfig.h 里没有 CONFIG_ESP_SPOT_TOUCH_TEST_MAPPING 1` / `OK: bin 里有 "touch pads ready (profile): IO3=belly(4) IO9=head(2) IO13=hat(1) IO14=foot(2)"` / `OK: bin 里有 "touch sensitivity: threshold=0.05" 与 "sens level 9"` / `OK: bin 里有整行 "motion desense: push_threshold_mg=180 push_min_hold_ms=45 push_gyro_gate_dps=58 shake_threshold_mg=1900 shake_min_peaks=3 shake_cooldown_ms=700 imu_push_cooldown_ms=1200"` / `OK: bin 里有 "audio volume:" 与 "volume default=100 pin=1"`
+烧录段：`Wrote 2302464 bytes (1372787 compressed) at 0x00020000 in 15.7 seconds` → `Hash of data verified.` …
+```
+[OK] 已烧录：产品档 cookie_r25（角色 cookie_r25 / 语言 zh / 档位 v1b）   串口 COM10
+```
+（说明：`idf.py flash` 按 flash_args 还会写一份构建自带的 assets 默认镜像到 0x800000 —— 下一步的资源包就是覆盖它，顺序正确。）
+
+**资源包 + 绑定**（`flash-assets.bat cookie_r25 zh COM10 d0:cf:13:31:63:d4`）：
+```
+Wrote 3092800 bytes (2548451 compressed) at 0x00800000 in 24.0 seconds (effective 1029.1 kbit/s)...
+Hash of data verified.
+[OK] 资源包已写入 cookie_r25 / zh
+  板子 MAC：d0:cf:13:31:63:d4   （d0:cf:13:31:63:d4（显式指定））
+  [OK] 云端绑定 = ag_cookie_r25_zh（已回读确认）
+       身份卡：本地=圣诞饼干·zh ｜ 云端=ag_cookie_r25_zh ｜ 唤醒词=sheng dan bing gan
+```
+只读回查 `ai_device` 四行（只动了 63:d4）：`dev_d0cf133163d4 …63:d4 ag_cookie_r25_zh` ｜ `…6448 …48 ag_santa_zh` ｜ `…644c …4c ag_santa_zh` ｜ `…64f4 …f4 ag_bear_r08_zh`。
+
+## 3. 开机日志 8 条关键行（原文，日志：`C:\AITOY\_tmp\cookie-boot.log`）
+```
+W (1260) esp_spot_s3: touch sensitivity: threshold=0.050 milli=50 (sens level 9): 0.050 charge_times=234 sample_period_ms=11ms
+W (1120) esp_spot_s3: motion desense: push_threshold_mg=180 push_min_hold_ms=45 push_gyro_gate_dps=58 shake_threshold_mg=1900 shake_min_peaks=3 shake_cooldown_ms=700 imu_push_cooldown_ms=1200
+W (1330) esp_spot_s3: touch pads ready (profile): IO3=belly(4) IO9=head(2) IO13=hat(1) IO14=foot(2) bgm=IO7 (threshold 0.05)
+I (1390) AudioCodec: audio volume: 100 / 100 (codec gain -3.6dB, source pinned) volume default=100 pin=1
+I (5760) DollVoice: voice pack: 16/16 clips present
+I (5770) DollVoice: voice pack: 3 bgm track(s) present (music pad)
+I (5780) Application: OTA server in use: http://192.168.0.104:8002/xiaozhi/ota/
+I (7560) CustomWakeWord: Command: sheng dan bing gan, Text: 圣诞饼干, Action: wake
+```
+另外：WiFi 连上 `Symbo-Launchpad`（IP 192.168.0.126），WS `ws://192.168.0.104:8000/xiaozhi/v1/` Session ID 建立；其间有一次 `IMU push detected` 把娃娃唤醒（connecting→listening，播了 `wake.ogg`）——端到端是通的。
+
+## 4. 台账与计划表改动原文
+计划表 `C:\AITOY\批量烧录计划.csv` 第 53 行（唯一命中，diff 只有这一行）：
+```
+- # <等板子插上后填>,cookie_r25,zh,产品档cookie_r25,圣诞饼干·姜饼人款（四触点=肚子/头/帽子/脚）｜等板子插上后补 MAC
++ d0:cf:13:31:63:d4,cookie_r25,zh,产品档cookie_r25,圣诞饼干·姜饼人款（四触点=肚子/头/帽子/脚）
+```
+（双 BOM、全 CRLF 原样保留；另外三块板三行未动。**我多改了一处**：去掉了尾部已失效的「｜等板子插上后补 MAC」，若要保留原文可回退。第 45–52 行那段「等板子插上后…」注释仍是旧文字，这次没动，要清可以说。）
+对账表 `C:\AITOY\批量烧录对账.csv` 追加第 4 行（单 BOM/CRLF 保留）：
+```
+2026-10-02 12:14:48,d0:cf:13:31:63:d4,cookie_r25,zh,产品档cookie_r25,OK,OK,OK,姜饼人款·四触点=肚子/头/帽子/脚 ｜ 日志=C:\AITOY\_tmp\cookie-boot.log
+```
+只读校验：`batch-flash.ps1 -DryRun` exit 0 —— 已认得「第 53 行 —— cookie_r25 / zh / 产品档cookie_r25」、MAC/串口、资源包 3,092,797 B、回读目标 `ag_cookie_r25_zh`，**只报 1 件事**：`固件类型「产品档cookie_r25」不认` —— 这正是计划表第 50 行自己写明的预期（产品档不用 batch-flash 跑），非新问题；`tools\check-profiles.ps1` exit 0，cookie_r25 全链一致（引脚 3,4,6,2 / 0.05 / sens level 9 / bin 里有真实映射串）。备份：`C:\AITOY\_tmp\plan.bak.csv`、`ledger.bak.csv`。
+
+## 5. 你的动作清单
+- 摸 **IO3=肚子**（belly_1~4 轮播）、**IO9=头**（head_1/2）、**IO13=帽子**（hat_1）、**IO14=脚**（foot_1/2）、**IO7=音乐**
+- 摇一摇
+- 说「**圣诞饼干**」
+- 最后跑**菜单第 16 项**
+
+## 6. 结论
+新板 `d0:cf:13:31:63:d4`（COM10）固件+资源包+绑定三验全过、开机 8 条判据全中、台账已记；**不会念验证码**——日志 `activating → OTA 检查 → idle/待命中` 全程无验证码行，且已成功建 WS 会话，说明重新签到已生效（若日后它又念码，唯一动作：断电重上一次）；另外提醒：第 53 行备注里已失效的「等板子插上后补 MAC」被我顺手删了，以及计划表上方那段旧注释仍在。

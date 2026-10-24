@@ -1,0 +1,166 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + Python 3.12）。任务：**把 `C:\AITOY\doll-voice\voices.json` 从 15 个角色扩到 30 个角色**（每个 × zh/en/es = 90 个新槽位），为新 SKU 人设铺路。
+
+## 输入
+- 清单：`C:\AITOY\选品-人设对照表_30套_20260928.csv`（30 行：slug / 基线角色 / 复用 or 新建 / 备注）
+- 现有 `voices.json`：15 角色 × 3 语言，每槽 11 个字段（`engine` / `volc_voice` / `speech_rate` / `pitch` / `fx` / `voice` / `rate` / `name` / `wake` / `wake_display` / `lang_code`）；文件顶部 `_comment` 写明了字段契约，**先读它**
+- 重要语义（已核实）：`engine=volc` 时现役链路读 **`volc_voice` + `speech_rate` + `pitch` + `fx`**；`voice`/`rate` 是 edge 回滚腿字段，**也要一并复制**，口径保持一致
+
+## 你要做的
+对清单里 30 个 slug，每个补 zh/en/es 三个槽位：
+1. **21 个"复用型" SKU**（santa_r05 / elf_r06 / reindeer_r07 / bear_r08 / tree_r09 / elf_r12 / snowman_r15 / beard_r17 / beard_r19 / beard_r20 / tree_r21 / snowman_r22 / pumpkin_r23 / skeleton_r24 / cookie_r25 / rabbit_r26 / santa_r27 / snowman_r28 / beard_r29 / hat_r29 / santa_r30）
+   - 11 个字段**从基线角色逐字段复制**（音色/BGM 复用是用户口径）
+   - `name`（显示名）改成能区分的 SKU 中文名，例如 `圣诞老人·大摆件`、`圣诞树·带腿款`（清单 CSV 的"代表选品/造型判定"列可参考）
+   - `wake` / `wake_display` **与基线一致**（同角色同唤醒词）
+2. **4 个新角色**（gnome_r10 / mouse_r18 / kangaroo_r18 / elf_elder_r14）：
+   - `elf_elder_r14`：**音色字段直接用 santa 的**（用户指定"复用圣诞老人的音色"），`name` = `圣诞精灵·老人版`；`wake`/`wake_display` = **新设计的**（见第 3 条）
+   - `gnome_r10` / `mouse_r18` / `kangaroo_r18`：音色暂用**占位**——从现有 45 槽里挑一个**最接近**的（在 `_comment` 或新增 `_todo` 字段里写明"占位，等音色试听定稿后替换"），**不要**自己拍板最终音色
+   - 另外 4 个 gnome 系 SKU（gnome_r11 / gnome_r13 / gnome_r16 / gnome_r19 / gnome_r20）**与 gnome_r10 完全同音色**（复制即可，等 gnome 定稿时一起替换）
+3. **唤醒词**（新角色必须新设计；规则：别太短、多音节、好念、与角色贴，且 zh 用拼音空格分隔风格、en/es 用英文词）：
+   - 侏儒 gnome：例如 `sheng dan xiao ai ren` / `christmas gnome`
+   - 老鼠 mouse：例如 `sheng dan lao shu` / `christmas mouse`
+   - 袋鼠 kangaroo：例如 `sheng dan dai shu` / `christmas kangaroo`
+   - 老精灵 elf_elder：例如 `sheng dan lao jing ling` / `christmas elf elder`
+   - `wake_display` 给对应的中文/英西显示名。**这几个是你提的候选，报告里单独列出来让用户确认/改**
+4. 保持文件格式与现有风格（缩进、编码、键顺序：`_comment` 在最前，角色按现有顺序追加在末尾）；**不要动原有 15 角色的任何字段**（改完用哈希证明）。
+5. 校验：
+   - JSON 可被 `python -c "import json;json.load(open(...))"` 解析（注意可能是 BOM/注释：先看现有文件用的是哪种写法，保持一致）
+   - 槽位总数 15+30=45 角色 × 3 = **135 槽**；键无重复
+   - 用 `python C:\AITOY\doll-voice\make-voice-fx.py --check`（若支持）确认**配方键不冲突**（配方键 =(volc_voice, speech_rate)，重复是允许的——多个 SKU 共享同一配方；只要不报错即可），把输出贴出来
+   - **不要真的生成音频**
+
+## 汇报
+1. 改动摘要 + 新增 90 槽的字段来源说明（哪些复制自谁）
+2. 4 个新角色的**唤醒词候选 + 占位音色**（单独一节，供用户确认）
+3. 校验输出（解析 OK / 135 槽 / make-voice-fx --check）
+4. "原 15 角色字段未变"的哈希证明
+5. 一句话结论
+
+## 硬约束
+- 只改 `voices.json`（以及 `make-voice-fx.py --check` 的只读运行）；不改 `lines.json`、不改音频、不打包、不合成、不烧录、不碰 COM5、不动 docker、不碰云端
+- 不编造数据
+
+assistant: I'll start by exploring the project structure and reading the key files.
+
+assistant: Now let me check the environment, back up the original, and inspect current state.
+
+assistant: Important: there are design docs and consistency tools. Let me read them before inventing anything.
+
+assistant: Docs confirm conventions (zh=pinyin, en/es=English wake, `es` runs the en model). Now let me check how existing tools parse voices.json.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me check how `name` is consumed (DB limits, etc.) before deciding on name formats.
+
+user: <task-notification>
+<task-id>exec_cd24b629-ce6b-4a21-91d9-3f96529642ad</task-id>
+<tool-use-id>call_00_V6a3ooGGT5Nn9kr74Vkj2652</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_745b7711-e465-4d7a-938a-cfd8360645c5\call_00_V6a3ooGGT5Nn9kr74Vkj2652-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Locate ai_agent DDL" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Let me confirm temp path and the DDL search result, then write the generator.
+
+assistant: Now I'll write the generator script (in temp, outside the repo, so only `voices.json` changes).
+
+assistant: Written. Now the full validation sweep.
+
+assistant: Two issues to run down — one may be my verifier's logic, one needs a byte diff.
+
+assistant: My verifier had two bugs (dropped `_comment` from the reconstruction; and for new roles it compared the intentionally-new wake fields against the source). Fixing both.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read voices.json, CSV, make-voice-fx.py, docs, parsers
+2. [in_progress] Decide per-SKU field sources (21 reuse + 4 new + 5 gnome-clones) incl. placeholders & wake words
+3. [pending] Write scripts/append 90 slots into voices.json preserving format (CRLF/indent/key order)
+4. [pending] Validate: JSON parse, 135 slots, no dup keys, hashes of original 15 roles
+5. [pending] Run make-voice-fx.py --check and capture output]
+
+assistant: All checks pass now, including the byte-level proof. Now the required CLI checks.
+
+assistant: Predicted conflict confirmed. Let me verify an existing consumer still parses the file, and check the tool's head first.
+
+assistant: Final consolidated evidence gathering.
+
+user: <task-notification>
+<task-id>exec_d7ebb15b-e978-48d2-bc51-ef991d07f8a9</task-id>
+<tool-use-id>call_01_PqMTPVmEPvgoHxi87Zw90437</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_745b7711-e465-4d7a-938a-cfd8360645c5\call_01_PqMTPVmEPvgoHxi87Zw90437-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Prove only voices.json changed" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: One more evidence check for my recommendation: how the cloud patch loads the recipe table.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read voices.json, CSV, make-voice-fx.py, docs, parsers
+2. [completed] Decide per-SKU field sources (21 reuse + 4 new + 5 gnome-clones) incl. placeholders & wake words
+3. [completed] Write scripts/append 90 slots into voices.json preserving format (CRLF/indent/key order)
+4. [in_progress] Validate: JSON parse, 135 slots, no dup keys, hashes of original 15 roles
+5. [pending] Run make-voice-fx.py --check and capture output]
+
+assistant: Let me produce the full per-role hashes for the proof section.
+
+assistant: 验证完成，全部证据齐备。
+
+## 1. 改动摘要 + 90 个新槽的字段来源
+
+只改了一个文件：`C:\AITOY\doll-voice\voices.json`（17283 B / 618 行 → 52095 B / 1849 行；UTF-8 无 BOM、CRLF、2 空格缩进、中文不转义，与原文风格逐字节一致）。文件级 diff：**只在旧文件里的行 = 0**，只在新文件里的行 = 1231 → 纯追加，没有删改任何一行。新增的 `_todo`（紧跟 `_comment`）写明了占位音色与新唤醒词待确认。
+
+30 个滑格（角色）按 CSV 序号追加在 `beard` 之后，每个 zh/en/es 三槽、每槽 11 字段、键顺序不变；135 槽 `engine` 全是 `volc`，`lang_code` 分布 cn=45 / en=90（照原 15 角色惯例）。
+
+| 类型 | slug | 音色/唤醒词来源 |
+|---|---|---|
+| 复用型 21 个 | santa_r05 / santa_r27 / santa_r30 ← santa；elf_r06 / elf_r12 ← elf；reindeer_r07 ← reindeer；bear_r08 ← bear；tree_r09 / tree_r21 ← tree；snowman_r15 / snowman_r22 / snowman_r28 ← snowman；beard_r17 / beard_r19 / beard_r20 / beard_r29 ← beard；pumpkin_r23 ← pumpkin_monster；skeleton_r24 ← skeleton；cookie_r25 ← cookie；rabbit_r26 ← rabbit；hat_r29 ← hat | 11 字段逐字段整槽复制（含 volc_voice/speech_rate/pitch/fx 与 edge 回滚腿 voice/rate），**只改 `name`**；`wake`/`wake_display` 与基线逐字节相同（已逐槽断言，0 处不一致） |
+| 新角色 3 个 | gnome_r10 ← beard；mouse_r18 ← duck；kangaroo_r18 ← child | 整槽复制（占位，见第 2 节）+ 新设计 wake/wake_display + 新 name |
+| 用户指定音色 1 个 | elf_elder_r14 ← santa | 音色 10 字段取 santa（定稿口径，非占位）；name=圣诞精灵·老人版；wake/wake_display 全新 |
+| gnome 系 5 个 | gnome_r11 / gnome_r13 / gnome_r16 / gnome_r19 / gnome_r20 | 从 **gnome_r10** 整槽复制（与 gnome_r10 完全同音色、同唤醒词），只改 name |
+
+`name` 三个语言都加了 SKU 后缀（如 `圣诞老人·立式摆件` / `Santa Claus · Standing` / `Papá Noel · De Pie`，取自 CSV 的"造型判定/货号"列）。理由：下游 `tools\check-consistency.ps1` 用 `agent_name = name + "·" + 语言后缀`，只改中文会让 en/es 在云端仍然不可区分。若你只想要中文带后缀，删掉 en/es 后缀即可。
+
+## 2. 4 个新角色：唤醒词候选 + 占位音色（请确认/改）
+
+| 角色 | zh wake | en/es wake（es 走 en 模型，必需英文） | wake_display（zh / en / es） | 占位音色 |
+|---|---|---|---|---|
+| gnome_r10（+5 个 gnome 系滑格） | `sheng dan xiao ai ren` | `christmas gnome` | 圣诞小矮人 / Christmas Gnome / Gnomo de Navidad | **beard 整槽（占位）** |
+| mouse_r18 | `sheng dan lao shu` | `christmas mouse` | 圣诞老鼠 / Christmas Mouse / Ratón de Navidad | **duck 整槽（占位）** |
+| kangaroo_r18 | `sheng dan dai shu` | `christmas kangaroo` | 圣诞袋鼠 / Christmas Kangaroo / Canguro de Navidad | **child 整槽（占位）** |
+| elf_elder_r14 | `sheng dan lao jing ling` | `christmas elf elder` | 圣诞精灵·老人版 / Christmas Elf Elder / Elfo Anciano de Navidad | santa（你指定的定稿口径） |
+
+- 占位理由（已写进 `_todo`）：gnome = 白胡遮脸的"老者"感 → beard；mouse = 小体型+快语速+en/es 抬调 1.28 的"小动物吱吱"感 → duck（duck 是唯一没被这 30 个 SKU 占用的怪声小动物）；kangaroo = 弹跳卡通小动物、且要和 mouse 版听感拉开 → child。**gnome 一族 6 个槽位要等试听定稿后一起替换**。
+- 两个需要你拍板的小口径：
+  1. gnome 的中文我按你的唤醒词示例统一成了 **圣诞小矮人**（这么写 zh 唤醒词 `sheng dan xiao ai ren` 正好是显示名的拼音，与现有 45 槽惯例一致）；CSV 里写的是"侏儒"，要改成 `圣诞侏儒` + `sheng dan zhu ru` 说一声即可。
+  2. `wake_display` 按现有惯例做成了"该语言的显示名"（zh 显示名 / en 英文名 / es 西语名），与你给的候选串含义一致。
+- 提示（不改，只提醒）：`sheng dan lao jing ling` 与现有 elf 的 `sheng dan jing ling` 只差一个音节、`christmas elf elder` 与 `christmas elf` 同族；另外同族 SKU 共用唤醒词是本次口径（santa 一族 4 个滑格都是 `sheng dan lao ren`），同房间多只会互相唤醒。真机注册时留意。
+
+## 3. 校验输出
+
+```
+python -c "import json;json.load(open(r'C:\AITOY\doll-voice\voices.json'))"   -> 解析 OK（同一命令读改前备份也 OK，无回归）
+角色 45 / 槽位 135 / 每槽 11 字段且顺序一致 / zh-en-es 顺序不变 / JSON 无重复键（角色层+语言层）/ 135 槽 × 2 腿 = 270 次配方查找全部命中现有 voice_fx.json，且同键多条配方 pitch+fx 逐条一致（0 处二义）
+python C:\AITOY\doll-voice\make-voice-fx.py --check
+  配方键冲突：('zh_male_yizhipiannan_uranus_bigtts', -6) 同时属于 santa/zh 与 santa_r05/zh（云端会二义）
+  EXIT=1      <-- 改前这一条是通过的（"[OK] voice_fx.json 与 voices.json 一致（90 条配方）"）
+tools\list-roles.ps1  -> 正常输出 45 个角色（santa(圣诞老人) ... gnome_r20(圣诞小矮人·黄光锥款)），现有消费方没被撑坏
+```
+
+**这条 --check 需要你决策（我没有改脚本，属超范围）**：`make-voice-fx.py` 的 `build()` 对**任何**重复的 `(voice, rate)` 键都直接报错退出，而"复用型 SKU 逐字段复制"必然产生重复键——这是该 guard 与本次 SKU 克隆口径的天然冲突，不是数据错。它为什么无害（已核代码）：两条云腿的配方查找都是线性扫、首个命中即用（`xiaoyi-server\patches\REDACTED.py:114`、`deploy\out\patches\edge_tts_postprocess.py:41`），同键多条只要 pitch/fx 相同就完全等价；`tools\check-consistency.ps1:153` 的 recipeMap 本身就是"键→列表"，容忍重复。而且新槽的键**全部已有配方**，云端今天这份表就覆盖 135 槽，`voice_fx.json` 无需重生成（它的 mtime 仍是 09-27 22:29，我没碰）。建议的修法（一句话级）：把那句 raise 改成"同键且 pitch+fx 相同 → 跳过；同键但 pitch/fx 不同 → 才报冲突"，既保留抓真二义的能力，`--check` 也能重新变绿。需要你点头我再动。
+
+## 4. "原 15 角色字段未变"的哈希证明
+
+- 改前 `voices.json` sha256 = `0bd3e8af6b078fa841bef1fce8a4fdad51a0940ec5adb48268fb90c5c130b6f7`（17283 B）
+- 改后 sha256 = `662cada1f1f8a8390e813081b9854f3cf6647ca81a66ff483650715c55b86a22`（52095 B）
+- **字节级证明**：把新文件里的 30 个新角色 + `_todo` 摘掉后重新序列化（`_comment` + 原 15 角色），得到 sha256 = `0bd3e8af6b078fa8…b6f7`，与改前文件**逐字节相同**
+- 角色级（规范化 JSON 的 sha256，改前→改后全部一致）：santa `d70f00542dd9088d…5bf5`、child `dc8b8065bd096c73…f135`、bear `eb232f8f109644e6…df03`、reindeer `abb6031a2d515c99…c3d5`、duck `84dadc7224c92717…f750`、pumpkin_pillow `c17a5466a32194d8…8a2f`、pumpkin_monster `2f722bde06b9de89…1e2c`、elf `a91ebe9ca730f2de…7034`、hat `c8ecde5c00ba3f28…deb0`、snowman `f26bba55f43f9163…19d8`、rabbit `4243b53cd9e94899…a1ec`、cookie `2cc0feb076067be2…ecb1`、skeleton `7617332eed1d4c6f…0c33`、tree `c92d771e6b223499…0075`、beard `1e55c2497dbf5467…9eaa`；45 槽整体哈希 `6b91edbc0a53c18f…d386` 改前改后相同。
+
+## 5. 结论
+
+voices.json 已按 CSV 30 个 slug 扩到 45 角色 × 3 语 = 135 槽，格式/键顺序/原 15 角色逐字节未变（有哈希证据），可直接用；唯一待你决策的是 `make-voice-fx.py --check` 里那条"重复配方键"guard（属该脚本的过严判定，云端两条腿实际容忍且新槽全部已命中现有配方），以及第 2 节的唤醒词/占位音色候选。
+
+补充提醒（我没动，属后续）：① 现在所有读 voices.json 的工具分母变成 135 槽，但 90 个新槽的 `lines.json`/BGM/资源包/云端智能体都还没做，跑 `verify-packs.ps1` / `make-checklist.ps1` / `check-consistency.ps1` 会如实报缺失（预期）；② `doll-voice\README.md`、交接文档、`新角色设计稿_20260927.md` 里"15 角色 / 45 套"的说法已过时。本次未生成任何音频、未改 `lines.json`、未改 `voice_fx.json`、未碰 docker/云端/COM5。生成与校验脚本在 `C:\Users\26922\AppData\Local\Temp\mk_sku_voices.py` 与 `verify_sku_voices.py`（仓库外），改前备份 `C:\Users\26922\AppData\Local\Temp\voices.json.orig-20260928`。

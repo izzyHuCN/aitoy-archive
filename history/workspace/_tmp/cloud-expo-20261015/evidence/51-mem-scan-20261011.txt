@@ -1,0 +1,183 @@
+== mem-scan 2026-10-11_00:55:24 镜像=sha256:93f5d4451fe43d0ed434772a8ff018fcfef64dbd554c5f367538f8da02260621 ==
+
+--- 1) 模块级可变全局（跨会话共享、可能只增不减）---
+
+--- 2) global 声明 / 缓存 ---
+/opt/xiaozhi-esp32-server/core/utils/output_counter.py:31:    global _last_check_date
+/opt/xiaozhi-esp32-server/core/utils/gc_manager.py:119:    global _gc_manager_instance
+grep: /opt/xiaozhi-esp32-server/core/api/__pycache__/ota_handler.cpython-310.pyc: binary file matches
+grep: /opt/xiaozhi-esp32-server/core/utils/cache/__pycache__/manager.cpython-310.pyc: binary file matches/opt/xiaozhi-esp32-server/core/api/ota_handler.py:60:        self._bin_cache: Dict = {
+/opt/xiaozhi-esp32-server/core/api/ota_handler.py:62:            "ttl": config.get("firmware_cache_ttl", 30),
+/opt/xiaozhi-esp32-server/core/api/ota_handler.py:66:    def _refresh_bin_cache_if_needed(self):
+/opt/xiaozhi-esp32-server/core/api/ota_handler.py:68:        ttl = int(self._bin_cache.get("ttl", 30))
+/opt/xiaozhi-esp32-server/core/api/ota_handler.py:70:            self._bin_cache.get("updated_at", 0)
+/opt/xiaozhi-esp32-server/core/api/ota_handler.py:71:        ) < ttl and self._bin_cache.get("files_by_model"):
+/opt/xiaozhi-esp32-server/core/api/ota_handler.py:96:            self._bin_cache["files_by_model"] = files_by_model
+/opt/xiaozhi-esp32-server/core/api/ota_handler.py:97:            self._bin_cache["updated_at"] = now
+/opt/xiaozhi-esp32-server/core/api/ota_handler.py:302:                self._refresh_bin_cache_if_needed()
+/opt/xiaozhi-esp32-server/core/api/ota_handler.py:303:                files_by_model = self._bin_cache.get("files_by_model", {})
+/opt/xiaozhi-esp32-server/core/utils/cache/manager.py:13:class GlobalCacheManager:
+/opt/xiaozhi-esp32-server/core/utils/cache/manager.py:18:        self._caches: Dict[str, Dict[str, CacheEntry]] = {}
+/opt/xiaozhi-esp32-server/core/utils/cache/manager.py:34:    def _get_cache_name(self, cache_type: CacheType, namespace: str = "") -> str:
+/opt/xiaozhi-esp32-server/core/utils/cache/manager.py:40:    def _get_or_create_cache(
+/opt/xiaozhi-esp32-server/core/utils/cache/manager.py:45:            if cache_name not in self._caches:
+/opt/xiaozhi-esp32-server/core/utils/cache/manager.py:46:                self._caches[cache_name] = (
+/opt/xiaozhi-esp32-server/core/utils/cache/manager.py:53:            return self._caches[cache_name]
+/opt/xiaozhi-esp32-server/core/utils/cache/manager.py:64:        cache_name = self._get_cache_name(cache_type, namespace)
+/opt/xiaozhi-esp32-server/core/utils/cache/manager.py:66:        cache = self._get_or_create_cache(cache_name, config)
+/opt/xiaozhi-esp32-server/core/utils/cache/manager.py:79:                    del cache[key]
+/opt/xiaozhi-esp32-server/core/utils/cache/manager.py:80:                cache[key] = entry
+/opt/xiaozhi-esp32-server/core/utils/cache/manager.py:86:                    del cache[oldest_key]
+/opt/xiaozhi-esp32-server/core/utils/cache/manager.py:90:                cache[key] = entry
+/opt/xiaozhi-esp32-server/core/utils/cache/manager.py:96:                    del cache[victim_key]
+/opt/xiaozhi-esp32-server/core/utils/cache/manager.py:106:        cache_name = self._get_cache_name(cache_type, namespace)
+/opt/xiaozhi-esp32-server/core/utils/cache/manager.py:108:        if cache_name not in self._caches:
+/opt/xiaozhi-esp32-server/core/utils/cache/manager.py:112:        cache = self._caches[cache_name]
+/opt/xiaozhi-esp32-server/core/utils/cache/manager.py:120:            entry = cache[key]
+/opt/xiaozhi-esp32-server/core/utils/cache/manager.py:124:                del cache[key]
+/opt/xiaozhi-esp32-server/core/utils/cache/manager.py:133:                del cache[key]
+
+
+--- 3) 日志 handler（每个连接新建 handler 会是典型泄漏）---
+/opt/xiaozhi-esp32-server/core/websocket_server.py:26:        logger = logging.getLogger(logger_name)
+
+--- 4) 连接注册表与清理路径 ---
+38:from plugins_func.register import Action, ActionResponse, all_function_registry, module_func_map
+
+--- 5) asyncio.create_task 数量（未 cancel 的后台任务会常驻）---
+28
+/opt/xiaozhi-esp32-server/core/utils/gc_manager.py:38:        self._task = asyncio.create_task(self._gc_loop())
+/opt/xiaozhi-esp32-server/core/utils/audioRateController.py:180:        self.pending_send_task = asyncio.create_task(_send_loop())
+/opt/xiaozhi-esp32-server/core/connection.py:237:            self.timeout_task = asyncio.create_task(self._check_timeout())
+/opt/xiaozhi-esp32-server/core/connection.py:240:            self._aec_cache_cleanup_task = asyncio.create_task(self._check_aec_cache_expiry())
+/opt/xiaozhi-esp32-server/core/connection.py:250:            asyncio.create_task(self._background_initialize())
+/opt/xiaozhi-esp32-server/core/connection.py:346:            asyncio.create_task(check_bind_device(self))
+/opt/xiaozhi-esp32-server/core/handle/textHandler/mcpMessageHandler.py:20:            asyncio.create_task(
+/opt/xiaozhi-esp32-server/core/handle/textHandler/listenMessageHandler.py:154:                asyncio.create_task(conn.asr._send_stop_request())
+/opt/xiaozhi-esp32-server/core/handle/textHandler/iotMessageHandler.py:20:            asyncio.create_task(handleIotDescriptors(conn, msg_json["descriptors"]))
+/opt/xiaozhi-esp32-server/core/handle/textHandler/iotMessageHandler.py:22:            asyncio.create_task(handleIotStatus(conn, msg_json["states"]))
+/opt/xiaozhi-esp32-server/core/handle/helloHandle.py:65:        asyncio.create_task(send_mcp_initialize_message(conn))
+/opt/xiaozhi-esp32-server/core/handle/helloHandle.py:125:            asyncio.create_task(wakeupWordsResponse(conn))
+/opt/xiaozhi-esp32-server/core/handle/receiveAudioHandle.py:50:            conn.vad_resume_task = asyncio.create_task(resume_vad_detection(conn))
+/opt/xiaozhi-esp32-server/core/providers/asr/xunfei_stream.py:144:            self.forward_task = asyncio.create_task(self._forward_results(conn))
+/opt/xiaozhi-esp32-server/core/providers/asr/xunfei_stream.py:276:            asyncio.create_task(self.asr_ws.close())
+/opt/xiaozhi-esp32-server/core/providers/asr/doubao_stream.py:120:                self.forward_task = asyncio.create_task(self._forward_asr_results(conn))
+/opt/xiaozhi-esp32-server/core/providers/asr/doubao_stream.py:262:            asyncio.create_task(self.asr_ws.close())
+/opt/xiaozhi-esp32-server/core/providers/asr/fun_server.py:125:                send_task = asyncio.create_task(
+/opt/xiaozhi-esp32-server/core/providers/asr/fun_server.py:128:                receive_task = asyncio.create_task(self._receive_responses(ws))
+/opt/xiaozhi-esp32-server/core/providers/asr/aliyunbl_stream.py:106:            self.forward_task = asyncio.create_task(self._forward_results(conn))
+/opt/xiaozhi-esp32-server/core/providers/asr/aliyun_stream.py:172:        self.forward_task = asyncio.create_task(self._forward_results(conn))
+/opt/xiaozhi-esp32-server/core/providers/tts/huoshan_double_stream.py:250:                self._monitor_task = asyncio.create_task(self._start_monitor_tts_response())
+/opt/xiaozhi-esp32-server/core/providers/tts/xunfei_stream.py:289:                self._monitor_task = asyncio.create_task(self._start_monitor_tts_response())
+/opt/xiaozhi-esp32-server/core/providers/tts/alibl_stream.py:249:                self._monitor_task = asyncio.create_task(self._start_monitor_tts_response())
+/opt/xiaozhi-esp32-server/core/providers/tts/aliyun_stream.py:351:                self._monitor_task = asyncio.create_task(self._start_monitor_tts_response())
+
+--- 6) TTS websocket 复用（enable_ws_reuse）---
+201:        enable_ws_reuse_value = config.get("enable_ws_reuse", True)
+202:        self.enable_ws_reuse = False if str(enable_ws_reuse_value).lower() == 'false' else True
+223:                if self.enable_ws_reuse:
+283:                        if self.enable_ws_reuse:
+544:                        if not self.enable_ws_reuse:
+232:                if self.enable_ws_reuse:
+
+--- 7) ASR 音频缓冲（conn.asr_audio 是否被截断）---
+/opt/xiaozhi-esp32-server/core/providers/asr/aliyunbl_stream.py:162:                audio_data = conn.asr_audio
+/opt/xiaozhi-esp32-server/core/providers/asr/aliyunbl_stream.py:177:                        if conn.asr_audio:
+/opt/xiaozhi-esp32-server/core/providers/asr/aliyunbl_stream.py:178:                            for cached_pcm in conn.asr_audio[-10:]:
+/opt/xiaozhi-esp32-server/core/providers/asr/aliyun_stream.py:201:                audio_data = conn.asr_audio
+/opt/xiaozhi-esp32-server/core/providers/asr/aliyun_stream.py:231:                        if conn.asr_audio:
+/opt/xiaozhi-esp32-server/core/providers/asr/aliyun_stream.py:232:                            for cached_pcm in conn.asr_audio[-10:]:
+/opt/xiaozhi-esp32-server/core/providers/asr/base.py:46:                message = conn.asr_audio_queue.get(timeout=1)
+/opt/xiaozhi-esp32-server/core/providers/asr/base.py:64:            conn.asr_audio.append(pcm_frame)
+/opt/xiaozhi-esp32-server/core/providers/asr/base.py:67:            conn.asr_audio.append(pcm_frame)
+/opt/xiaozhi-esp32-server/core/providers/asr/base.py:71:                conn.asr_audio = conn.asr_audio[-10:]
+/opt/xiaozhi-esp32-server/core/providers/asr/base.py:76:                # 直接使用asr_audio中的PCM数据
+/opt/xiaozhi-esp32-server/core/providers/asr/base.py:77:                pcm_bytes = b"".join(conn.asr_audio)
+/opt/xiaozhi-esp32-server/core/providers/asr/base.py:84:    async def handle_voice_stop(self, conn: "ConnectionHandler", asr_audio_task: List[bytes]):
+/opt/xiaozhi-esp32-server/core/providers/asr/base.py:90:            pcm_data = asr_audio_task
+/opt/xiaozhi-esp32-server/core/providers/asr/base.py:100:                asr_audio_task, conn.session_id
+/opt/xiaozhi-esp32-server/core/providers/asr/base.py:167:                audio_snapshot = asr_audio_task.copy()
+/opt/xiaozhi-esp32-server/core/providers/asr/REDACTED.py:67:                cached = getattr(conn, 'asr_audio', [])[-10:]
+/opt/xiaozhi-esp32-server/core/providers/asr/doubao_stream.py:123:                if conn.asr_audio and len(conn.asr_audio) > 0:
+/opt/xiaozhi-esp32-server/core/providers/asr/doubao_stream.py:124:                    for cached_pcm in conn.asr_audio[-10:]:
+/opt/xiaozhi-esp32-server/core/providers/asr/doubao_stream.py:163:                audio_data = conn.asr_audio
+/opt/xiaozhi-esp32-server/core/providers/asr/xunfei_stream.py:147:            if conn.asr_audio and len(conn.asr_audio) > 0:
+/opt/xiaozhi-esp32-server/core/providers/asr/xunfei_stream.py:148:                first_pcm = conn.asr_audio[-1] if conn.asr_audio else b""
+/opt/xiaozhi-esp32-server/core/providers/asr/xunfei_stream.py:154:                for cached_pcm in conn.asr_audio[-10:]:
+/opt/xiaozhi-esp32-server/core/providers/asr/xunfei_stream.py:226:                        await self.handle_voice_stop(conn, conn.asr_audio)
+/opt/xiaozhi-esp32-server/core/providers/asr/xunfei_stream.py:253:        self, conn: "ConnectionHandler", asr_audio_task: List[bytes]
+/opt/xiaozhi-esp32-server/core/providers/asr/xunfei_stream.py:267:            await super().handle_voice_stop(conn, asr_audio_task)
+
+--- 8) 对话历史/记忆是否常驻内存 ---
+/opt/xiaozhi-esp32-server/core/utils/dialogue.py:27:        self.dialogue: List[Message] = []
+/opt/xiaozhi-esp32-server/core/utils/dialogue.py:32:        self.dialogue.append(message)
+/opt/xiaozhi-esp32-server/core/utils/dialogue.py:58:        system_msg = next((msg for msg in self.dialogue if msg.role == "system"), None)
+/opt/xiaozhi-esp32-server/core/utils/dialogue.py:103:            (msg for msg in self.dialogue if msg.role == "system"), None
+/opt/xiaozhi-esp32-server/core/utils/dialogue.py:151:        non_system_messages = [m for m in self.dialogue if m.role != "system"]
+/opt/xiaozhi-esp32-server/core/connection.py:111:        self.chat_history_conf = 0
+/opt/xiaozhi-esp32-server/core/connection.py:166:        self.dialogue = Dialogue()
+/opt/xiaozhi-esp32-server/core/connection.py:282:            # 仅在服务端开启 chat_history 上报时才触发标题生成，
+/opt/xiaozhi-esp32-server/core/connection.py:283:            # 否则服务端无法按 session_id 反查到对应的 agent/chat_history，
+/opt/xiaozhi-esp32-server/core/connection.py:285:            if self.session_id and self.chat_history_conf != 0:
+/opt/xiaozhi-esp32-server/core/connection.py:313:                                self.dialogue.dialogue, self.session_id
+/opt/xiaozhi-esp32-server/core/connection.py:695:        self.dialogue.put(Message(role="user", content="给我讲个故事吧", is_temporary=True))
+/opt/xiaozhi-esp32-server/core/connection.py:696:        self.dialogue.put(Message(
+/opt/xiaozhi-esp32-server/core/connection.py:705:        self.dialogue.put(Message(
+/opt/xiaozhi-esp32-server/core/connection.py:713:            self.dialogue.put(Message(role="user", content="拜拜", is_temporary=True))
+/opt/xiaozhi-esp32-server/core/connection.py:714:            self.dialogue.put(Message(
+/opt/xiaozhi-esp32-server/core/connection.py:723:            self.dialogue.put(Message(
+/opt/xiaozhi-esp32-server/core/connection.py:727:            self.dialogue.put(Message(
+/opt/xiaozhi-esp32-server/core/connection.py:737:        if self.chat_history_conf == 0:
+/opt/xiaozhi-esp32-server/core/connection.py:915:        if private_config.get("chat_history_conf", None) is not None:
+/opt/xiaozhi-esp32-server/core/connection.py:916:            self.chat_history_conf = int(private_config["chat_history_conf"])
+/opt/xiaozhi-esp32-server/core/connection.py:1053:        self.dialogue.update_system_message(self.prompt)
+/opt/xiaozhi-esp32-server/core/connection.py:1066:            self.dialogue.put(Message(role="user", content=query))
+/opt/xiaozhi-esp32-server/core/connection.py:1092:            self.dialogue.put(
+/opt/xiaozhi-esp32-server/core/connection.py:1137:                    self.dialogue.get_llm_dialogue_with_memory(
+/opt/xiaozhi-esp32-server/core/connection.py:1145:                    self.dialogue.get_llm_dialogue_with_memory(
+/opt/xiaozhi-esp32-server/core/connection.py:1307:                            self.dialogue.put(Message(role="assistant", content=da_response))
+/opt/xiaozhi-esp32-server/core/connection.py:1332:                    self.dialogue.put(Message(role="assistant", content=streamed_text))
+/opt/xiaozhi-esp32-server/core/connection.py:1386:            self.dialogue.put(Message(role="assistant", content=text_buff))
+/opt/xiaozhi-esp32-server/core/connection.py:1399:                    self.dialogue.get_llm_dialogue(), indent=4, ensure_ascii=False
+
+--- 9) 每次连接是否会新建 logger（含队列 handler）---
+grep: /opt/xiaozhi-esp32-server/core/api/__pycache__/vision_handler.cpython-310.pyc: binary file matches
+grep: /opt/xiaozhi-esp32-server/core/api/__pycache__/base_handler.cpython-310.pyc: binary file matches
+grep: /opt/xiaozhi-esp32-server/core/utils/cache/__pycache__/manager.cpython-310.pyc: binary file matches
+grep: /opt/xiaozhi-esp32-server/core/api/base_handler.py:2:from config.logger import setup_logging
+/opt/xiaozhi-esp32-server/core/api/base_handler.py:8:        self.logger = setup_logging()
+/opt/xiaozhi-esp32-server/core/api/vision_handler.py:4:from config.logger import setup_logging
+/opt/xiaozhi-esp32-server/core/utils/modules_initialize.py:2:from config.logger import setup_logging
+/opt/xiaozhi-esp32-server/core/utils/modules_initialize.py:6:logger = setup_logging()
+/opt/xiaozhi-esp32-server/core/utils/cache/manager.py:29:            from config.logger import setup_logging
+/opt/xiaozhi-esp32-server/core/utils/cache/manager.py:31:            self._logger = setup_logging()
+/opt/xiaozhi-esp32-server/core/utils/tts.py:6:from config.logger import setup_logging
+/opt/xiaozhi-esp32-server/core/utils/tts.py:9:logger = setup_logging()
+/opt/xiaozhi-esp32-server/core/utils/prompt_manager.py:13:from config.logger import setup_logging
+/opt/xiaozhi-esp32-server/core/utils/prompt_manager.py:58:        self.logger = logger or setup_logging()
+/opt/xiaozhi-esp32-server/core/utils/context_provider.py:3:from config.logger import setup_logging
+/opt/xiaozhi-esp32-server/core/utils/context_provider.py:12:        self.logger = logger or setup_logging()
+/opt/xiaozhi-esp32-server/core/utils/voiceprint_provider.py:7:from config.logger import setup_logging
+/opt/xiaozhi-esp32-server/core/utils/voiceprint_provider.py:12:logger = setup_logging()
+/opt/xiaozhi-esp32-server/core/utils/memory.py:4:from config.logger import setup_logging
+/opt/xiaozhi-esp32-server/core/utils/memory.py:6:logger = setup_logging()
+/opt/xiaozhi-esp32-server/core/utils/asr.py:11:from config.logger import setup_logging
+/opt/xiaozhi-esp32-server/core/utils/asr.py:14:logger = setup_logging()
+/opt/xiaozhi-esp32-server/core/utils/vad.py:5:from config.logger import setup_logging
+/opt/xiaozhi-esp32-server/core/utils/__pycache__/tts.cpython-310.pyc: binary file matches
+grep: /opt/xiaozhi-esp32-server/core/utils/__pycache__/llm.cpython-310.pyc: binary file matches
+grep: /opt/xiaozhi-esp32-server/core/utils/__pycache__/intent.cpython-310.pyc: binary file matches
+grep: /opt/xiaozhi-esp32-server/core/utils/__pycache__/gc_manager.cpython-310.pyc: binary file matches
+grep: /opt/xiaozhi-esp32-server/core/utils/__pycache__/voiceprint_provider.cpython-310.pyc: binary file matches
+grep: /opt/xiaozhi-esp32-server/core/utils/__pycache__/modules_initialize.cpython-310.pyc: binary file matches
+grep: /opt/xiaozhi-esp32-server/core/utils/__pycache__/memory.cpython-310.pyc: binary file matches
+grep: /opt/xiaozhi-esp32-server/core/utils/__pycache__/vad.cpython-310.pyc: binary file matches
+grep: /opt/xiaozhi-esp32-server/core/utils/__pycache__/asr.cpython-310.pyc: binary file matches
+grep: /opt/xiaozhi-esp32-server/core/utils/__pycache__/audioRateController.cpython-310.pyc: binary file matches
+grep: /opt/xiaozhi-esp32-server/core/utils/__pycache__/prompt_manager.cpython-310.pyc: binary file matches
+grep: /opt/xiaozhi-esp32-server/core/utils/__pycache__/vllm.cpython-310.pyc: binary file matches
+
+--- 10) 运行中容器当前内存与线程数（快照）---
+xiaozhi-esp32-server 1.247GiB / 7.346GiB 16.98% 0.00%
+bash: line 1: ps: command not found
+12

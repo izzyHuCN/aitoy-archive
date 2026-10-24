@@ -1,0 +1,246 @@
+user: Read-only web research task (WebSearch / WebFetch only). Do NOT modify anything, do not log in, do not write files.
+
+CONTEXT: A maker is producing plush dolls (ESP32-S3, xiaozhi-compatible firmware, currently on the OFFICIAL xiaozhi platform whose free tier forbids commercial use). They want a commercially-safe architecture: a SELF-HOSTED server that talks to their dolls over the same protocol, using 火山引擎/豆包 (Volcengine/Doubao) for ASR (speech-to-text) and TTS (text-to-speech) and DeepSeek for the LLM. Firmware side is MIT (github.com/78/xiaozhi-esp32) so it may be used commercially; the question is the server.
+
+RESEARCH AND REPORT (cite URLs; mark uncertain items explicitly):
+
+1. SERVER OPTIONS — for each, report: project name + repo URL, license, whether commercial use is permitted by the license, current activity (latest release/date), and which of the required pieces it supports:
+   a) `xinnan-tech/xiaozhi-esp32-server` (Chinese, most popular) — does it support 火山/豆包 ASR + TTS, DeepSeek LLM, knowledge base (RAG), voice cloning, multi-device management, per-device persona? What deployment forms does it offer (docker compose? single image? panel UI?) and what are the minimum machine requirements?
+   b) `hackers365/xiaozhi-esp32-server-golang` — same questions.
+   c) Any other actively maintained xiaozhi-compatible server (e.g. Python/Java/Go forks, `xiaozhi-esp32-server` variants). Include a one-line note on maturity.
+   d) Is there an official statement from the xiaozhi firmware project (78/xiaozhi-esp32 README / docs) about self-hosting being allowed, and does the firmware require anything from the official cloud (OTA endpoint, activation) that a self-hosted server must implement to replace it?
+
+2. HARDWARE / RUNNING COST for self-hosting (China): what cloud VM specs are realistically needed (CPU/RAM/disk) to serve, say, 1 doll in testing and 50–200 dolls in production? Quote current typical prices (阿里云/腾讯云 轻量应用服务器 or ECS 入门档, 元/月) for the suggested specs, and note whether a 轻量服务器 is enough or whether 带宽/公网 IP matters for 50–200 devices (estimate concurrent WebSocket connections and bandwidth per doll: opus audio ~16 kbps each direction while talking).
+
+3. EFFORT / OPERATIONS: what does the operator have to run and maintain (docker services list, database, panel, updates, monitoring), and what happens if the server is down (do dolls stop working entirely or fall back to local touch sounds?). Note anything documented about stability/scale limits reported by the community (issues, discussions).
+
+4. FIRMWARE-SIDE SWITCHING: to point a doll at a self-hosted server instead of the official one, what has to change on the device (OTA URL / WebSocket / MQTT settings — is it a compile-time Kconfig, an NVS setting, or something a user can change at runtime)? Prefer evidence from the firmware docs/repo; cite files or docs if you can find them, otherwise say uncertain.
+
+5. SUMMARY: a short "what it takes to run route B" paragraph: server software + where to host it + monthly cost for ~50 dolls + what the maker must hand-maintain.
+
+Deliver a structured report with URLs. Be explicit about what you verified vs what is community rumour.
+
+assistant: I'll research this systematically. Let me start with parallel searches on the server options and firmware docs.
+
+assistant: Good start. Now let me dig into deployment docs, firmware configuration, and activity dates.
+
+assistant: Let me verify release dates directly and check the firmware-building doc.
+
+assistant: Now let me check pricing, the official ecosystem page, and community scale reports.
+
+assistant: Let me verify firmware-side details directly from the source repo.
+
+assistant: Let me verify the firmware's runtime OTA URL override in source code.
+
+assistant: Confirmed the NVS override in firmware source. Let me check the config portal and protocol docs.
+
+assistant: Let me verify the config portal and the server's activation/OTA implementation.
+
+assistant: Found key docs. Let me fetch firmware settings, performance tester, and the Volcano voice cloning doc.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Important detail found: the OTA URL field visibility is server-controlled. Let me trace that.
+
+assistant: Let me finish verifying the OTA URL portal field and remaining feature confirmations.
+
+assistant: Found the key line. Let me check the 4G board variants and one pricing source.
+
+assistant: I have enough verified evidence. Here is the report.
+
+---
+
+# Route B: self-hosted xiaozhi-compatible server — research report
+
+Legend: **[V]** = verified in source/API/docs I read. **[C]** = community/secondary source. **[U]** = uncertain, could not verify.
+
+---
+
+## 1. SERVER OPTIONS
+
+### a) `xinnan-tech/xiaozhi-esp32-server` (Python; the mainstream choice)
+
+- Repo: https://github.com/xinnan-tech/xiaozhi-esp32-server
+- **License: MIT** **[V]** — confirmed via GitHub API (`spdx_id: MIT`) and the badge/LICENCE in the README. MIT permits commercial use, modification, redistribution, and sale; the only obligation is retaining the copyright + licence notice. There is no non-commercial clause, no "no commercial use" rider.
+- Activity **[V]** (GitHub API, fetched 2026-09-22): 10,652 stars, 3,633 forks, 716 open issues, last push **2026-09-21** (i.e. active today). Latest release **v0.9.6**, listed as 24 Jul on the releases page (https://github.com/xinnan-tech/xiaozhi-esp32-server/releases); v0.9.5 30 Jun, v0.9.4 03 Jun, v0.9.3 27 Apr.
+- **火山/豆包 ASR + TTS: YES** **[V]** — I read `main/xiaozhi-server/config.yaml`. Named modules include `DoubaoASR`, `DoubaoStreamASR`, `DoubaoStreamASRV2` (ASR, `type: doubao_stream`), and for TTS `DoubaoTTS` (`type: doubao`), `HuoshanDoubleStreamTTS`, `HuoshanDoubleStreamTTSV2` (`type: huoshan_double_stream`), plus `VolcesAiGatewayTTS`. Also iFlytek/Tencent/Aliyun/Baidu/OpenAI and local FunASR/Sherpa/FishSpeech/GPT-SoVITS/Index-TTS.
+- **DeepSeek LLM: YES** **[V]** — `DeepSeekLLM` exists as a first-class entry in `config.yaml` (`type: openai`, OpenAI-compatible endpoint). Also `DoubaoLLM`, `AliLLM`, `OllamaLLM`, `DifyLLM`, etc. Selection is a one-line `selected_module.LLM` switch.
+- **Knowledge base / RAG: YES** **[V]** — `docs/ragflow-integration.md` in-repo; a `search_from_ragflow` plugin and `context_providers` are in `config.yaml`. Dify/FastGPT/Coze also listed. Note RAGFlow is a separate, heavy stack you also host.
+- **Voice cloning: YES** **[V]** — dedicated doc `docs/huoshan-streamTTS-voice-cloning.md`: 智控台 model config takes your Volcengine App ID + Access Token, then 音色克隆 → 音色资源 → upload audio → 立即复刻 → assign the cloned voice to an agent's TTS. This is the Volcengine (火山) 声音复刻 feature, driven through the panel.
+- **Multi-device management: YES (full-module install only)** **[V]** — `Deployment_all.md` / README table: 全模块 = 多用户管理 + 多智能体管理 + 智控台界面操作, data in database. 最简化 install is single-agent, config-file only, no DB.
+- **Per-device persona: YES** **[V]** — 智控台 智能体管理 → 配置角色 lets you set prompt/voice/LLM/TTS per agent; `docs/device-call-guide.md` and agent tags exist. Devices are assigned to an agent on activation. (Assigning a distinct agent per physical doll is supported; per-doll prompt overrides within one agent are not documented — **[U]**.)
+- **Deployment forms [V]:**
+  - *最简化 (server only)*: single container `ghcr.nju.edu.cn/xinnan-tech/xiaozhi-esp32-server:server_latest`, one service in `docker-compose.yml`, ports **8000** (WebSocket) and **8003** (OTA/HTTP).
+  - *全模块 (full)*: `main/xiaozhi-server/docker-compose_all.yml` defines **4 services**: `xiaozhi-esp32-server` (Python core), `xiaozhi-esp32-server-web` (Java + Vue 智控台 panel), `mysql:latest` (`xiaozhi-esp32-server-db`), `redis:8.0` (`xiaozhi-esp32-server-redis`). Full-module OTA is on **8002**.
+  - *Lazy install script* for Ubuntu only; plus source deployment (`docs/Deployment_all.md`), and an auto-update source method (`docs/dev-ops-integration.md`).
+  - Panel UI = 智控台, reached on the web container.
+  - **Docker images are x86-only since v0.8.2** **[V]**; arm64 requires building from `docs/docker-build.md`.
+- **Minimum machine requirements [V]** (README table, lines 172–173):
+  - 最简化, local FunASR: **2 core / 4 GB**; 最简化, all-API: **2 core / 2 GB**
+  - 全模块, local FunASR: **4 core / 8 GB**; 全模块, all-API: **2 core / 4 GB**
+- **Two README disclaimers that matter commercially [V]** (raw README lines 156 and 159):
+  - "本项目与对接的任何第三方API服务商…均不存在商业合作关系，不为其服务质量及资金安全提供任何形式的担保" — no commercial relationship with, or warranty for, the third-party API vendors.
+  - "本项目功能未完善，且未通过网络安全测评，**请勿在生产环境中使用**" — "functions incomplete, has not passed a network security assessment, **do not use in production**." This is advice/warranty disclaimer, **not** a licence restriction — MIT still permits commercial use. But it is an on-the-record risk statement from the maintainers, which a maker shipping a product should read as "you own the hardening."
+- The public test platform is explicitly **capped at 6 concurrent** sessions (README line 177) **[V]**.
+
+### b) `hackers365/xiaozhi-esp32-server-golang` (Go)
+
+- Repo: https://github.com/hackers365/xiaozhi-esp32-server-golang
+- **License: MIT** **[V]** (GitHub API `spdx_id: MIT`; README "## 📄 License → MIT License").
+- Activity **[V]**: **419 stars**, 143 forks, 18 open issues, last push **2026-08-25**. Latest release **v0.6.4 (20 Jul)**, v0.6.3 25 May, v0.6.2 29 Apr.
+- 火山/豆包: **YES** **[V]** — engine table lists `Doubao ASR` and TTS `Doubao / EdgeTTS / CosyVoice`. Uses the Eino framework.
+- **DeepSeek: NOT explicitly listed** **[V]** — LLM row reads "Eino 框架兼容、OpenAI、Ollama 等". Since DeepSeek is OpenAI-compatible it will work via the OpenAI-compatible LLM entry, but there is no named DeepSeek provider in the README table. Treat as **works-but-unofficial-configuration [U]**.
+- Knowledge base: **YES** **[V]** — Dify / RAGFlow / WeKnora.
+- Voice cloning: **YES** **[V]** — 声音复刻 via Minimax / CosyVoice / 千问, with per-user creation and preview. Note this is *not* the same as the Volcengine 声音复刻 path in (a).
+- Multi-device: **YES** **[V]** — explicit "连接替换策略" (one active session per `deviceID` at a time) plus a resource pool and pool stats logged every 5 minutes. This is a real architectural advantage over the Python version for fleet operation.
+- Per-device persona: **[U]** — agent-level management exists (设备管理与消息注入, 智能体维度 MCP), but per-device persona is not documented in the README.
+- Deployment **[V]** (`doc/docker_compose.md`): 4 services — **MySQL 8.0** (`xiaozhi-mysql`), `xiaozhi-main-server` (WS 8989, MQTT 2883, UDP 8888/udp), backend admin API, frontend web console on **8080**. Also a single-container Docker mode and a prebuilt **aio** bundle (main + console + voiceprint service). Host ports to watch: 8080, 8989, 2883, 8990.
+- Maturity note **[V]**: 419 stars vs 10.6k — substantially smaller user base, fewer battle-tested deployments, but architecturally cleaner for concurrency and it ships health checks + `restart: unless-stopped`. Minimum machine requirements are **not stated [U]** — Go plus MySQL implies ~2 core / 2–4 GB is plausible but unverified.
+
+### c) Other actively maintained options
+
+| Project | License | Activity **[V]** | One-line maturity note |
+|---|---|---|---|
+| https://github.com/joey-zhou/xiaozhi-esp32-server-java | **MIT [V]** | 1,353 stars, last push 2026-09-20, latest **v5.1.0 (2026-04-21)** | Spring Boot + MySQL + Redis + Vue enterprise-style console, dual-process (admin :8091 / dialog :8092) so it scales independently; **some features are reportedly closed-source/paid [C] — verify before relying on them.** |
+| https://github.com/AnimeAIChat/xiaozhi-server-go | **NOASSERTION [V]** | 485 stars, last push 2026-08-27 | **Licence is not a recognised SPDX licence** and the project brands itself as a 商业版 (commercial edition) with a 3000+ concurrent claim and payment-system features **[C]**. For a commercial product I would **not** pick this without a lawyer reading the actual licence file. |
+| `RuoYi-xiaozhi` https://github.com/dbcjl/RuoYi-xiaozhi | [U] | [U] | Hobby/smaller scale, RuoYi + Java 21 virtual threads + Spring AI. Community-project maturity. |
+
+The xiaozhi official site does publish an ecosystem list naming Python (xinnan-tech), Java (joey-zhou), AnimeAIChat's commercial edition, and Go (hackers365): https://xiaozhi.me/home/en/ecosystem/ **[V]**.
+
+### d) Official position on self-hosting + what the firmware demands
+
+**Self-hosting is explicitly blessed by the firmware project [V].** The `78/xiaozhi-esp32` README (https://github.com/78/xiaozhi-esp32) states the project is "released under the MIT license, allowing anyone to use it for free, **including for commercial purposes**," and then points readers to community server implementations "for server deployment on personal computers" — listing xinnan-tech (Python), joey-zhou (Java), AnimeAIChat (Go) and hackers365 (Go). There is no clause anywhere restricting you to the official cloud, and the four listed servers are recommended, not merely tolerated.
+
+**What the firmware actually requires from *a* server** (all verified by reading `main/ota.cc` on branch `main`):
+
+1. **An OTA/config endpoint.** `Ota::GetCheckVersionUrl()` resolves the URL as: NVS namespace `wifi`, key `ota_url`, else compile-time `CONFIG_OTA_URL` (default `https://api.tenclass.net/xiaozhi/ota/`). The device POSTs its system info there and the response supplies the **WebSocket (or MQTT) endpoint** — the device never needs a hard-coded WS URL.
+2. **An activation endpoint.** `ota.cc` also appends `/activate` to that same base URL (line ~502) and POSTs an activation payload, polling on HTTP 202. So your server must implement `/xiaozhi/ota/` **and** `/xiaozhi/ota/activate`. Both xinnan-tech and hackers365 implement these; xinnan's documented behaviour is 200 = activated, 202 = pending, both directions keyed on a 6-digit code **[C]** (docs + DeepWiki).
+3. **No xiaozhi.me account, no official activation code required.** Activation is served by whatever server the device points at — the code is generated and validated by your own server **[C, consistent with the code path in ota.cc]**. The `Activation-Version: 2` HMAC path only engages when a serial number is burned into eFuse, which off-the-shelf dev boards do not have **[C]**.
+
+Net: nothing about the official cloud is load-bearing once you replace the OTA URL.
+
+---
+
+## 2. HARDWARE / RUNNING COST (China)
+
+### Sizing
+
+Because you are putting **ASR, TTS and LLM all on cloud APIs** (火山 + DeepSeek), the server is essentially a streaming relay: WebSocket termination, Opus decode/encode, VAD, session state, DB. The README's own "all-API" figures are the right row of the table **[V]**:
+
+| Scale | Form | Specs |
+|---|---|---|
+| 1 doll, testing | 最简化 (single container, no DB) | **2 core / 2 GB**, 40 GB disk |
+| 1 doll, full panel experience | 全模块 (4 containers incl. MySQL/Redis) | **2 core / 4 GB** |
+| ~50 dolls | 全模块, all-API | **2 core / 4 GB** is the documented floor; **4 core / 8 GB** gives real headroom |
+| ~50–200 dolls | 全模块, all-API | **4 core / 8 GB**, 60–80 GB SSD |
+
+**Do not run FunASR locally on the same box if you are paying for 火山 ASR** — local FunASR is what forces the 4 core / 8 GB tier. If you ever want a local fallback, budget 8 GB.
+
+### Bandwidth
+
+- Per doll while actively talking: Opus **~16 kbps** up (microphone) + **~16 kbps** down (TTS) **[user-supplied figure; the firmware's own hello advertises `format: opus, sample_rate 16000/24000, frame_duration 60` — verified in `docs/websocket_zh.md`]**. That is ~32 kbps ≈ **4 KB/s per doll, only while speaking**, plus a negligible WebSocket keepalive when idle.
+- 200 dolls *all talking simultaneously* = 200 × 32 kbps = **6.4 Mbps** of sustained, symmetric traffic. With a realistic 5–10 % duty cycle the average is well under 1 Mbps, but **the peak is what the product experiences at a demo/launch moment**, so size for ~6–8 Mbps.
+- **This is the constraint that eliminates most cheap 轻量 plans.** 腾讯云轻量 typical tiers are 3 M / 4 M / 5 M / 6 M / 12 M fixed outbound — a 4 M or 5 M plan gives you roughly 100–150 dolls at peak and will visibly stutter beyond that. 阿里云轻量 advertises **200 Mbps peak with 不限流量 (unmetered)**, which is the safer shape for a fleet; you are then peak-bandwidth-limited rather than quota-limited. **[C — plan structure, from aggregator/promo pages]**
+- Also note the **outbound-only asymmetry**: 腾讯轻量 bills overage at ~0.8 元/GB after the monthly quota (e.g. 2000 GB/month on the 4c8g12M tier). **[C]**
+
+### Prices (CNY, promotional — treat all as "check the official page today")
+
+| Plan | Price **[C]** | Effective |
+|---|---|---|
+| 腾讯云轻量 2核2G | 29 元/月, or 38–99 元/年 promos (some 续费同价) | ~3–8 元/月 |
+| 腾讯云轻量 2核4G | ~57 元/月, or 188–199 元/年 promo | ~16 元/月 |
+| 腾讯云轻量 4核8G / 12M / 2000 GB月流量 | **446 元/年** promo (~37 元/月); 880 元/15个月 variant | ~37–58 元/月 |
+| 阿里云轻量 2核2G / 200M峰值 / 不限流量 | 38 元/年 秒杀, 68–99 元/年 | ~3–8 元/月 |
+| 阿里云轻量 2核4G / 200M峰值 / 不限流量 | **199 元/年** 秒杀, 379 元/年 常规 | ~17–32 元/月 |
+| 阿里云轻量 4核8G / 200M峰值 / 不限流量 | **~1159 元/年** | ~97 元/月 |
+
+Caveats I want stated plainly: **every number above comes from aggregator/agency/promo pages, not from a logged-in official console** — I could not fetch the official purchase pages (login-gated 302). First-year promo pricing routinely reverts to list price at renewal, and 秒杀 tiers are stock-limited. **[U on exact figures]**
+
+### 备案 and public IP
+
+- A **mainland-China** VM serving a domain over 80/443 requires **ICP 备案** on a MIIT-approved TLD with real-name auth matching the filing entity; unfiled domains are blocked. 轻量 servers are eligible for 备案 only with a mainland public IP and ≥3 months prepaid. Hong Kong/Singapore nodes skip 备案 but add latency and are less stable from the mainland. **[C]**
+- Running plain `ws://`/`http://` on a non-standard port by raw IP avoids 备案 in principle, but sends **audio and tokens in cleartext** and is fragile against carrier interference. For a shipped product you want a filed domain + TLS + `wss://`. **[C]**
+- 轻量 gives you a public IPv4 by default **[C]** — that part is fine; you do need the port opened in the provider firewall.
+
+### The cost that actually bites — cloud API concurrency, not the VM
+
+This is the thing I would flag hardest for a maker, and it is usually missed:
+
+- 火山 default concurrency: some ASR services **5 or 10 concurrent**; 豆包流式语音识别模型2.0 **50 concurrent**; some services 100. Concurrency expansion pricing: ASR **300 元/并发/月** (500 for the Doubao 2.0 concurrent edition), **大模型流式语音识别-并发版 1500 元/并发/月**, **大模型语音合成-并发版 2000 元/并发/月**. **[C]**
+- TTS 大模型语音合成 list price **3.5–5 元/万字符**; streaming ASR **~4.5 元/小时**; 声音复刻 per-voice resource **~150 元/年** plus storage. Free tiers: 20 h streaming ASR and 20,000 TTS characters per app. **[C]**
+- Worked example from the vendor material: a 10-minute conversation (4 min user speech, 800 chars transcribed, 1000-char reply) across 火山 ASR + 火山 TTS + doubao-seed-1.6 LLM ≈ **1.03 元**. **[C]** With DeepSeek replacing the LLM the LLM portion drops to near zero, so ~**0.8–1.0 元 per 10 conversation-minutes per doll** is a fair working figure.
+- **50 dolls × heavy daily use is a real variable cost**, and the 50-concurrency ASR ceiling on the cheap tier means a busy hour with 50+ dolls talking simultaneously will hit 429s. Budget either 并发版 seats or a queue/backpressure design. **[C, arithmetic mine]**
+
+---
+
+## 3. EFFORT / OPERATIONS
+
+**What you run and maintain [V] (from the actual compose files):**
+- xinnan-tech 全模块: `xiaozhi-esp32-server` (Python), `xiaozhi-esp32-server-web` (Java + Vue 智控台), `mysql`, `redis` — 4 containers, plus mounted `models/SenseVoiceSmall/model.pt`, `data/.config.yaml`, `logs`.
+- hackers365 golang: `xiaozhi-mysql` (MySQL 8.0), `xiaozhi-main-server`, backend admin, frontend console — 4 containers; add the separate 声纹/voiceprint service if you want voiceprint, and FunASR as a separate service if you go local.
+- Optional add-ons you would host: **RAGFlow** for RAG (its own MySQL + Redis + Elasticsearch + MinIO stack — genuinely heavy, plan a separate 4 core / 16 GB box or accept the pain), a voiceprint service, and an **OTA firmware host** (`docs/ota-upgrade-guide.md`) if you want to push firmware updates.
+
+**Recurring chores:** pull new images, back up `.config.yaml` (the docs specifically warn to copy secrets individually because new config keys appear), stop/rm containers, restart. Panel-driven config means most model swaps are click-ops. Monitoring is thin: `docker logs -f xiaozhi-esp32-server`, plus the 智控台 device online/offline view. There is no built-in Prometheus/metrics story on the Python side; the Go side logs pool statistics and ships health checks. Expect to add your own uptime/alerting.
+
+**What happens when the server is down — this is the commercially important answer.** The doll **stops working as a conversation partner.** Verified mechanics: wake-word detection runs locally on the ESP32, so the doll *does* still light up and respond to its name, but `Application::HandleWakeWordDetectedEvent()` cannot open the audio channel, so the exchange fails. Reported device behaviour is an error expression (`[sad]` / `[circle_xmark]`) with a **local error prompt tone**, and OTA failures retry on a timer (e.g. "检查新版本失败，将在 40 秒后重试") **[C — derived from GitHub issues #1568 (server outage) and #1093 (OTA unreachable) plus reading application.cc].** There is **no documented local "touch sound" fallback** in the upstream firmware — the plush does not become a passive stuffed animal with pleasant sounds when your server dies; it beeps sadly and retries. If you want graceful degradation for a shipped toy you will have to author it yourself in firmware. This is, in my view, the single largest product risk in route B.
+
+**Stability and scale, what is actually documented:**
+- The maintainers' own "do not use in production, not security-audited" warning **[V]**.
+- Public test platform limited to **6 concurrency** **[V]** — that is a demo cap, not a measured ceiling, but it is the only number the project itself publishes.
+- Changelog evidence of past memory problems: v0.8.9 "优化 websocket 连接时内存回收"; v0.8.11 moved memory summarisation out of the WS handler to fix **long WebSocket close times** caused by summarisation blocking shutdown **[V]**.
+- 716 open issues on the Python repo **[V]** — high velocity, high backlog.
+- A widely-circulated CSDN claim of "4 core / 8 GB handles 200+ concurrent voice streams, CPU peak <65 %" **[C — treat as rumour]**. It directly contradicts the maintainers' production warning and the 6-concurrency demo cap, and I could not find a reproducible methodology. Do not put that in a business plan without running `docs/performance_tester.md` yourself.
+- The Go variant is the more defensible bet at fleet scale purely on architecture (resource pooling, one-session-per-device replacement, health checks) **[V]**, at the cost of a 25× smaller community.
+
+---
+
+## 4. FIRMWARE-SIDE SWITCHING
+
+There are **three layers**, and I verified all of them in source:
+
+**(1) Compile-time — `CONFIG_OTA_URL` [V]**
+`main/Kconfig.projbuild` has exactly one server-connection entry:
+```
+config OTA_URL
+    string "Default OTA URL"
+    default "https://api.tenclass.net/xiaozhi/ota/"
+```
+Note what is **absent** from current `main`: there is **no `WEBSOCKET_URL` and no `CONNECTION_TYPE`** in Kconfig anymore. Change it via `idf.py menuconfig` → *Xiaozhi Assistant*, or non-interactively by adding `CONFIG_OTA_URL="https://your.domain/xiaozhi/ota/"` to `sdkconfig.defaults`. (The "modify WEBSOCKET_URL on firmware <1.6.2" advice you will find in blogs **[C]** is stale for current main — I could not find that symbol in the tree.)
+
+**(2) Runtime NVS — `ota_url` [V]**
+`main/ota.cc`:
+```cpp
+std::string Ota::GetCheckVersionUrl() {
+    Settings settings("wifi", false);
+    std::string url = settings.GetString("ota_url");
+    if (url.empty()) { url = CONFIG_OTA_URL; }
+    return url;
+}
+```
+So NVS key `wifi`/`ota_url` **overrides** the build-time default. `main/ota.cc` also POSTs to `<ota_url>/activate`, so whatever URL you set must serve both `…/xiaozhi/ota/` and `…/xiaozhi/ota/activate`.
+
+**(3) User-changeable at runtime — the config portal's Advanced tab [V]**
+This is the answer to "can a user do it without a compiler": **yes, on Wi-Fi boards.**
+- `78/esp-wifi-connect` (pinned `~3.3.1` in `main/idf_component.yml`) serves `assets/wifi_configuration.html`, which contains a hidden-by-default row:
+  `<!-- OTA URL (visibility controlled by show_ota_config from server) --> <div id="ota_url_row" ...><input id="ota_url" name="ota_url">`, rendered when `show_ota_config` is true.
+- `wifi_configuration_ap.cc` reads/writes NVS `ota_url` (`nvs_get_str`/`nvs_set_str`, lines 184–189 and 604–610) and emits `"show_ota_config"` in its JSON (line 533).
+- The flag is set by the board: `main/boards/common/wifi_board.cc` line 59 → `config.show_ota_config = true;`
+- User procedure (matches xinnan's `docs/firmware-setting.md` **[V]**): enter pairing mode, open the AP page, tap **高级选项 / Advanced**, fill **Custom OTA URL**, save, reboot. xinnan's doc says firmware **1.6.1+** is needed **[C]** — I did not verify the version number in firmware source.
+
+**Important gotcha I verified by elimination [V]:** `show_ota_config = true` exists **only in `wifi_board.cc`**. I grepped `ml307_board.cc`, `nt26_board.cc`, `rndis_board.cc`, `ethernet_board.cc` and `dual_network_board.cc` — **none of them set it.** So:
+- Wi-Fi dolls: the end user can repoint the server from the phone, no reflash.
+- **4G/ML307, NT26 and dual-network dolls: the Custom OTA URL field is hidden.** For those you must set `CONFIG_OTA_URL` at compile time. This matters if your plush uses a 4G module.
+
+**What does *not* need changing:** the WebSocket URL. The device obtains `websocket.url` (or the MQTT block) from the OTA response and stores it in NVS **[C, from the protocol docs]** — so you only ever repoint the OTA URL, and you configure `server.websocket` **on the server** (in `data/.config.yaml`, or 智控台 → 参数管理 → `server.websocket`, `wss://your.domain/xiaozhi/v1/`) **[V — xinnan `docs/firmware-setting.md` + `config.yaml`]**. Sanity check: browse your OTA URL; it must print "OTA接口运行正常，websocket集群数量：X" **[V]**.
+
+**Recommendation for a shipped product:** bake `CONFIG_OTA_URL` into your own firmware build (you are compiling anyway, since you are customising boards), and treat the portal field as a support/debug convenience. Do not ship relying on the portal field — it is absent on 4G boards and its visibility is gated by a compile-time flag.
+
+---
+
+## 5. SUMMARY — what it takes to run route B
+
+Run **`xinnan-tech/xiaozhi-esp32-server` (MIT, 10.6k stars, pushed yesterday)** as the server, because it is the only option that gives you, out of the box and verified in its config: 火山/豆包 streaming ASR + 火山 streaming TTS, **DeepSeek as a named LLM provider**, Volcengine voice cloning driven from the panel, RAGFlow knowledge base, per-agent persona/role assignment, and multi-user/multi-device management. Take the **全模块** install (4 containers: Python core + Java/Vue 智控台 + MySQL + Redis). If you later find the Python build straining under load, the **golang** variant is the migration target on architecture (session pooling, one-session-per-device, health checks) — but budget for DeepSeek being an unlisted OpenAI-compatible config there, and for a 25× smaller community.
+
+**Host:** a mainland-China 轻量应用服务器 with a **filed domain + TLS + `wss://`**. For 1 doll testing, 2 core / 2 GB is enough. For **50 dolls, the documented floor is 2 core / 4 GB (all-API) but buy 4 core / 8 GB and a high-peak-bandwidth plan** — 阿里云轻量's 4 core / 8 GB at 200 Mbps peak with unmetered traffic (~**1,159 元/年 ≈ 97 元/月**) is the shape that fits a fleet, versus 腾讯云轻量 4核8G12M (~**446 元/年 promo, reverting at renewal**) which is cheaper but caps you near 150 dolls at peak on bandwidth. **Monthly cost for 50 dolls: roughly 40–100 元/month of VM, plus roughly 0.8–1.0 元 per 10 conversation-minutes per doll in 火山 ASR/TTS usage** — the API bill, not the VM, is the real recurring cost, and 火山's **default ASR/TTS concurrency ceilings (single-digit to 50 depending on service)** will throttle a busy fleet long before the CPU does.
+
+**What the maker must hand-maintain:** the four containers and their updates; `.config.yaml` backups (new keys appear between versions); MySQL/Redis backups; the `server.websocket` value in the panel; the OTA URL baked into firmware via `CONFIG_OTA_URL` (the in-portal Advanced field only exists on Wi-Fi boards — 4G/dual-network dolls don't expose it); your own uptime monitoring, because the project ships only `docker logs` and a panel; your own security hardening, because the maintainers state it "has not passed a network security assessment"; and — the item I would not skip — **your own offline-degradation behaviour**, because when the server is down a doll still wakes to its name, still fails to reach the audio channel, and plays a sad error tone on a retry loop. There is no built-in "just a cuddly toy with touch sounds" fallback. The firmware is MIT and the server is MIT, so route B is legally clean; the exposure is operational, not licensing.

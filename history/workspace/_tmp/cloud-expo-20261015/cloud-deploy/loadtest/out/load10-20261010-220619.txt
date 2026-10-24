@@ -1,0 +1,24 @@
+AITOY 云端对话测试 2026-10-10 22:06:19
+目标      : ws://127.0.0.1:18000/xiaozhi/v1/
+设备      : 10 路，轮数/时长: turns=3 duration=7200.0s，总墙钟 7222.8s
+成功/失败 : 6 / 4
+
+zh-01-bear_r08         OK     hello=4096 ms turns=465 tts=7344605  
+zh-02-santa_r05        OK     hello=4123 ms turns=484 tts=3924556  
+zh-03-gnome_r10        OK     hello=4061 ms turns=553 tts=4975202  
+zh-04-skeleton_r31     OK     hello=4047 ms turns=466 tts=7671877  
+en-05-elf_r06          FAIL   hello=4040 ms turns=454 tts=6352905  [no_tts_audio] turn 422(talk)：没有收到 TTS 音频（已重试一次）; [no_tts_audio] turn 423(talk)：没有收到 TTS 音频（已重试一次）; [no_tts_audio] turn 424(talk)：没有收到 TTS 音
+en-06-snowman_r15      FAIL   hello=4508 ms turns=458 tts=6040245  [no_tts_audio] turn 425(talk)：没有收到 TTS 音频（已重试一次）; [no_tts_audio] turn 426(talk)：没有收到 TTS 音频（已重试一次）; [no_tts_audio] turn 428(talk)：没有收到 TTS 音
+en-07-tree_r09         FAIL   hello=4552 ms turns=364 tts=8909416  [no_tts_audio] turn 328(talk)：没有收到 TTS 音频（已重试一次）; [no_tts_audio] turn 329(talk)：没有收到 TTS 音频（已重试一次）; [no_tts_audio] turn 330(talk)：没有收到 TTS 音
+es-08-pumpkin_r23      OK     hello=4116 ms turns=438 tts=5624741  
+es-09-reindeer_r07     OK     hello=4519 ms turns=493 tts=4288890  
+es-10-duck             FAIL   hello=4031 ms turns=473 tts=5507505  [no_tts_audio] turn 425(talk)：没有收到 TTS 音频（已重试一次）; [no_tts_audio] turn 426(talk)：没有收到 TTS 音频（已重试一次）; [no_tts_audio] turn 427(talk)：没有收到 TTS 音
+
+首音延迟 talk   : n=4489  P50=1246.0ms  P95=3038.6ms  max=8180ms
+首音延迟 wake   : n=10  P50=1144.0ms  P95=1674.3ms
+首音延迟 talk*  : n=4489  P50=1246.0ms  P95=3038.6ms  max=8180ms
+  * 从本路音频发送结束算起；服务端 VAD 提前收尾时该值可为负/≈0，不能单独当容量指标
+服务端响应 talk : n=4493  P50=901.0ms  P95=2281.8ms  max=5716ms  （收到 STT 结果 → 第一帧 TTS，恒正，用于 1/3/10 路对比）
+端到端 talk    : n=4483  P50=1306.0ms  P95=3095.9ms  max=8210ms  （我方最后一帧音频 → 第一帧 TTS，含服务端 VAD 判定，最有现场意义）
+early_tts 次数  : 0  （服务端在我方发完音频前就已作答的回合数）
+错误分类        : {'no_tts_audio': 149}

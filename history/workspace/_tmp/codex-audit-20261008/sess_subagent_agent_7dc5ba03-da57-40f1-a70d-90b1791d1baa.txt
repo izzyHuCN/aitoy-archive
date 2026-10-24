@@ -1,0 +1,110 @@
+user: Read-only research task. Do NOT modify, write, or download anything.
+
+CONTEXT: Project `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up` (ESP32-S3, ESP-IDF 5.5, xiaozhi firmware 2.0.5, 8MB PSRAM, 16MB flash). It currently uses `CONFIG_USE_AFE_WAKE_WORD=y` with `CONFIG_SR_WN_WN9_NIHAOXIAOZHI_TTS=y` ("你好小智").
+
+GOAL (planning only): the user wants a product line of 7 plush dolls, **each doll with its OWN wake word** (compiled per-doll, i.e. one firmware variant per doll is acceptable and desired). Example wake words they might want: 圣诞老人 / 圣诞小熊 / 圣诞麋鹿 / 圣诞鸭子 / 圣诞小孩 / 南瓜 / 万圣节 etc. (Chinese; possibly also English ones like "Hey Santa").
+
+INVESTIGATE AND REPORT (with absolute paths + file:line evidence, and explicit "uncertain/not found" markers):
+
+1. WHAT WAKENET MODELS EXIST LOCALLY: list every model directory under `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\managed_components\espressif__esp-sr\model\` (wakenet_model, multinet_model, nsnet, vad, etc.), with the model folder names, their sizes, and which languages/phrases they correspond to (folder names encode them, e.g. wn9_nihaoxiaozhi_tts). Report the FULL list of available wakenet phrases (including english ones like alexa/jarvis/computer/hey will) and the multinet models (which languages, and whether a Chinese multinet model is present).
+
+2. CUSTOM WAKE WORD PATH: read `main\Kconfig.projbuild` wake-word section and the firmware code path for `CONFIG_USE_CUSTOM_WAKE_WORD` (search main/ for use_custom_wake_word, custom_wake_word, multinet). Answer precisely:
+   - Can a custom Chinese wake word (e.g. "圣诞老人"/pinyin "sheng dan lao ren") be configured without training a model? What exactly does the Multinet path do (command-word recognition as wake word)? Cite the code.
+   - What limits apply (threshold option, phrase length, model choice, memory)?
+   - Does `scripts/build_default_assets.py` package multinet models into the assets partition (read `read_multinet_from_sdkconfig` / `read_custom_wake_word_from_sdkconfig` / `get_multinet_model_paths` around lines 461-660) — i.e. would a per-doll custom wake word need the assets partition flashed?
+3. ACCURACY/QUALITY EVIDENCE: search the repo and any local docs/READMEs for notes on Multinet-based custom wake words vs wakenet (false-trigger rate, recommended phrases, common pitfalls). Also check whether esp-sr ships a wake-word *training/customization* tool requiring an online Espressif service, and whether any such model exists locally for phrases other than the built-in wakenet list.
+4. COMPILE-TIME SURFACE: for a per-doll firmware build, list exactly which files/config a wake-word change touches (Kconfig defaults file, sdkconfig.defaults*, assets, CMake) so a build script could set the phrase per doll. Note anything that would force a full reconfigure (e.g. assets partition content changes).
+5. If multinet models are NOT present locally, state what would have to be downloaded and from where (do not download; just identify the source and size if documented).
+
+Deliver a concise, decision-oriented report: for each of the 7 example wake words, say whether it is (a) achievable today with local models, (b) achievable via Multinet command-word, or (c) requires something we do not have.
+
+assistant: I'll start by exploring the model directory structure and the Kconfig/code paths in parallel.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: I have everything needed. Here is the report.
+
+## TL;DR verdicts for the 7 planned dolls
+
+| Wake word (pinyin) | (a) Today with local WakeNet | (b) Multinet command-word | (c) Needs something not present |
+|---|---|---|---|
+| 圣诞老人 `sheng dan lao ren` | No | **Yes** (4 syllables) | — |
+| 圣诞小熊 `sheng dan xiao xiong` | No | **Yes** | — |
+| 圣诞麋鹿 `sheng dan mi lu` | No (but `小鹿小鹿`/wn9_xiaoluxiaolu_tts2 exists) | **Yes** | — |
+| 圣诞鸭子 `sheng dan ya zi` | No (but `小鸭小鸭`/wn9_xiaoyaxiaoya_tts2 exists) | **Yes** | — |
+| 圣诞小孩 `sheng dan xiao hai` | No | **Yes** | — |
+| 南瓜 `nan gua` | No | Technically yes, but **2 syllables** = high false-trigger risk; not recommended | — |
+| 万圣节 `wan sheng jie` (fallback for 南瓜) | No | **Yes** (3 syllables) | — |
+| "Hey Santa" (English) | No | Possible (mn7_en/mn6_en/mn5q8_en present locally) but the EN runtime-command path is unproven in this repo -> **uncertain** | Test needed |
+
+All required pinyin syllables exist in the shipped Multinet vocabulary. So Multinet is the only viable local path for all 7 dolls today. The full 7/7 product line is achievable **without any model training and without paying Espressif**, at the cost of the Multinet trade-offs listed in section 2/3.
+
+---
+
+## 1. WakeNet / MultiNet models present locally
+
+Root: `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\managed_components\espressif__esp-sr\model\`
+Component version: **esp-sr 2.2.2**, commit `6ab0744f2fcb9ab7dae8488bd2a24d2acc8ffdbc` (`managed_components\espressif__esp-sr\idf_component.yml`). Total component 160 MB; `wakenet_model` 23 MB, `multinet_model` 30 MB.
+
+**`model\wakenet_model\` — 70 model dirs.** Each dir is 3 files (`wn9_data`, `wn9_index`, `_MODEL_INFO_`); sizes 129K-300K for wn9*, 698K-1.5M for wn7/wn8.
+The `_MODEL_INFO_` line encodes the phrase(s), e.g. `wn9_nihaoxiaozhi_tts\_MODEL_INFO_` = `wakenet9l_tts1h8_你好小智_3_0.631_0.635`.
+
+Chinese phrases available locally (full list from `_MODEL_INFO_` + `managed_components\espressif__esp-sr\README.md:44-96`):
+你好小智 (wn9_nihaoxiaozhi_tts, wn9_nihaoxiaozhi, wn9l_nihaoxiaozhi_tts3, wn9s_nihaoxiaozhi), 你好喵伴, 小爱同学 (wn9_xiaoaitongxue, wn9l_xiaoaitongxue, wn7_xiaoaitongxue, wn7q8_xiaoaitongxue), 嗨乐鑫 / Hi乐鑫 (wn9_hilexin, wn9s_hilexin, wn8_hilexin), Hi ESP, 你好小鑫, 小美同学, Hi 小星, 小龙小龙, 喵喵同学, Hi 喵喵, Hi Lily/莉莉, Hi Telly/泰力, 小滨小滨/小冰小冰, Hi 小巫, **小鸭小鸭**, 璃奈板, 小酥肉, 小宇同学, 小明同学, 小康同学, 小箭小箭, 小特小特, 你好小益, 你好百应, **小鹿小鹿**, 你好东东, 你好小安, 你好小脉, 你好小瑞, 嗨小欧, 小珈小珈, 小峰小峰.
+English phrases: Alexa (wn9_alexa, wn9s_alexa, wn8_alexa), Jarvis, Computer, Hey Willow, Hi M Five, Sophia (2 versions), Hey Wanda, Hey Printer, Mycroft, Hi Joy, Hi Jason, Astrolabe, Hey Ily, Hi Jolly, Hi Fairy, Blue Chip, Hi Andy, Hey Ivy, Hi Stack Chan, Hi Wall E/Hi瓦力, Hi 小星.
+No Christmas/Halloween phrase exists. `wn9_customword` is not a customized model — its info is `WakeNet9_v1h24_小爱同学` (duplicate of 小爱同学).
+
+**`model\multinet_model\`** — Chinese: `mn3_cn` (2.8M), `mn4_cn` (1.8M), `mn4cn` (1.8M), `mn4q8_cn` (869K), `mn5q8_cn` (2.1M), `mn6_cn` (3.6M), `mn6_cn_ac` (3.6M), `mn7_cn` (2.6M), `mn7_cn_ac` (2.6M). English: `mn5q8_en` (2.1M), `mn6_en` (3.7M), `mn7_en` (2.6M). Plus `fst\` (8K: `commands_cn.txt` 313 AC commands, `commands_en.txt` 44 commands).
+**A Chinese multinet model IS present** (mn5q8/mn6/mn7). `mn6_cn\vocab` and `mn7_cn\vocab` are 408-entry toneless-Mandarin syllable tables; I verified every syllable needed by the 7 dolls is present (`sheng, dan, lao, ren, xiao, xiong, mi, lu, ya, zi, hai, nan, gua, wan, jie` all found).
+
+Also present: `nsnet_model\nsnet1`, `nsnet_model\nsnet2`, `vadnet_model\vadnet1_medium`, and an unused `model\target\` (prebuilt English fst + `mn6_en_ctc` + `wn9_hiesp`; `movemodel.py` never reads it).
+
+## 2. Custom wake word path — yes, no training required
+
+- Kconfig: `main\Kconfig.projbuild:151-181` (`choice WAKE_WORD_TYPE`), `:175-179` `USE_CUSTOM_WAKE_WORD`, `:183-188` `CUSTOM_WAKE_WORD` string (default `"xiao tu dou"`, help says *"use pinyin for Chinese, separated by spaces"*), `:190-195` `CUSTOM_WAKE_WORD_DISPLAY` (default `"小土豆"` = the text sent to the server), `:197-203` `CUSTOM_WAKE_WORD_THRESHOLD` (int %, default 20, range 1-99).
+- Implementation `main\audio\wake_words\custom_wake_word.cc`: it is **command-word recognition used as the wake word** — no WakeNet at all. `:109` `mn_name_ = esp_srmodel_filter(models_, ESP_MN_PREFIX /*"mn"*/, language_)`; `:120-122` `multinet_->create(mn_name_, duration_)` + `set_det_threshold()`; `:123-127` `esp_mn_commands_clear()` then `esp_mn_commands_add(i+1, commands_[i].command)` then `esp_mn_commands_update()`; `:145-187` each 16 kHz frame is fed to `multinet_->detect()`; on `ESP_MN_STATE_DETECTED` the matched command with `action == "wake"` fires the callback with the command's `text`. The code even points at the xiaozhi doc for adding custom wake words at `:116`.
+- The phrase actually used at runtime comes from **`index.json` in the assets partition**, not the binary: `:39-84` `ParseWakenetModelConfig()` reads the `multinet_model` object (`language`, `duration`, `threshold`, `commands[{command,text,action}]`). The CONFIG_* values are only a fallback used when no assets are loaded (`:91-97`).
+- Which engine runs is decided at boot purely by the model list in `srmodels.bin`: `main\audio\audio_service.cc:652-668` — any `mn*` model -> `CustomWakeWord`; else any `wn*` -> `AfeWakeWord`. On S3/P4 both implementations are always compiled (`main\CMakeLists.txt:87-92`), so no code edit is needed to switch.
+- Limits (from `managed_components\espressif__esp-sr\include\esp32s3\esp_mn_iface.h`): `:8-10` `ESP_MN_RESULT_MAX_NUM 5`, `ESP_MN_MAX_PHRASE_NUM 400`, `ESP_MN_MAX_PHRASE_LEN 63`; `:114-119` detection threshold range `0.0~0.9999` (Kconfig exposes 1-99%). Timeout/'duration' default 3000 ms (`custom_wake_word.h:52`, `scripts\build_default_assets.py:847`). Model choice is one CN + one EN slot (esp-sr `Kconfig.projbuild:298-354`, both are `choice` blocks) — a doll is effectively single-language, chosen by the `language` field in index.json; mn7_cn is the sensible pick (2.6 MB, P4/S3 capable). RAM cost not documented locally -> uncertain.
+- **Assets partition is mandatory.** `scripts\build_default_assets.py:461-507` (`read_multinet_from_sdkconfig` maps `CONFIG_SR_MN_CN_MULTINET7_QUANT` -> `mn7_cn`, and `:504-505` appends `fst` for MN6/MN7); `:627-662` `get_wakenet_model_paths`/`get_multinet_model_paths`; `:796-819` the decision logic — WakeNet models are packaged **only** if `USE_AFE_WAKE_WORD`/`USE_ESP_WAKE_WORD` is set, Multinet **only** if `USE_CUSTOM_WAKE_WORD` is set, and it hard-errors (`sys.exit(1)`) at `:810-813` if custom is on but no `CONFIG_SR_MN_*` is selected; `:836-859` builds the `multinet_model` block written into `index.json` by `:275-301`. `srmodels.bin` (with `fst`) is then packed inside `assets.bin` (`:157-198`) and flashed to the `assets` partition by `main\CMakeLists.txt:406-420`. Current build proof: `build\generated_assets.bin` (291 KB) strings contain `srmodels.bin`, `wn9_nihaoxiaozhi_tts`, `wn9_data/wn9_index` and no `multinet_model`.
+
+## 3. Accuracy / quality evidence
+
+- No local benchmark or false-trigger data exists. Grepping the whole repo (plus READMEs and esp-sr docs shipped in the component) for 误唤醒/误触发/false trigger returned only BMI270 motion notes. Treat any claim about Multinet-vs-WakeNet false-accept rates as **not found locally / must be measured on hardware**.
+- Espressif's own guidance in `managed_components\espressif__esp-sr\README.md:37-38` says WakeNet customization is a separate process; the linked doc (fetched) states it is an **offline Espressif service, paid**, corpus-based (16 kHz mono WAV, 500+ speakers incl. 100 children, <40 dB room), "usually takes two to three weeks", up to 5 wake words per model, wake word typically 3-6 symbols. There is **no WakeNet training tool in this repo** — the only local tools are for MultiNet: `managed_components\espressif__esp-sr\tool\multinet_pinyin.py` (pypinyin -> toneless pinyin), `tool\multinet_g2p.py` (English phonemes), `tool\fst\prepare_for_fst.py` (sentencepiece 0.1.97, `tool\fst\requirements.txt`), `tool\README.md`.
+- Espressif explicitly frames MultiNet as the no-retraining path (`README.md:109` "you can easily add your own speech commands, eliminating the need to train model again"), and xiaozhi's own Kconfig calls the Multinet option "Custom Wake Word". So Multinet-as-wake-word is the sanctioned cheap route.
+- Engineering trade-offs that are visible in this codebase (these are the real quality risks, not documented as accuracy numbers):
+  1. The Multinet wake path gets **raw mic samples, no AFE/AEC/NS** (`custom_wake_word.cc:145-163` vs `afe_wake_word.cc:43-96`), so speaker echo during playback can trigger it.
+  2. **No barge-in**: `main\application.cc:716-717` re-enables wake detection while speaking only when `audio_service_.IsAfeWakeWord()` is true, which is false for `CustomWakeWord` (`audio_service.cc:680-684`). Today's 你好小智 AFE setup does support this.
+  3. Phrase design: the shipped CN command list is 4-7 syllables; a 2-syllable command such as `nan gua` is the classic false-trigger trap. Prefer 3-4+ distinctive syllables (`wan sheng jie`, `sheng dan lao ren`).
+  4. `SEND_WAKE_WORD_DATA` still works for Multinet (`Kconfig.projbuild:205-210`, `application.cc:820-826`): 2 s of wake audio is uploaded as the first message.
+- Trademark caveat for commercial use: esp-sr `README.md:100-102` (Chinese + English) requires you to own/have rights to the wake word. Your own phrases (圣诞老人 etc.) are fine.
+
+## 4. Compile-time surface for a per-doll build
+
+Key finding: the wake word text is **runtime data, never compiled into the app** (grep for 你好小智 in `main\` returns nothing; AFE reads it from the packaged model's `_MODEL_INFO_` via `afe_wake_word.cc:57,141`, Multinet from `index.json`). Therefore **one app binary + N `assets.bin` files** is a legitimate product-line strategy.
+
+Files/config touched by a per-doll wake word:
+1. Model selection (which model dir goes into `srmodels.bin`): `sdkconfig` / `sdkconfig.defaults.esp32s3:18` (`CONFIG_SR_WN_WN9_NIHAOXIAOZHI_TTS=y`, currently mirrored at `sdkconfig:702`) for WakeNet, or `main\Kconfig.projbuild:175-203` (`CONFIG_USE_CUSTOM_WAKE_WORD=y`, `CONFIG_CUSTOM_WAKE_WORD="sheng dan lao ren"`, `CONFIG_CUSTOM_WAKE_WORD_DISPLAY="圣诞老人"`, `CONFIG_CUSTOM_WAKE_WORD_THRESHOLD`) plus esp-sr `Kconfig.projbuild:298-354` (`CONFIG_SR_MN_CN_MULTINET7_QUANT=y`) for Multinet. Note `sdkconfig`, `sdkconfig.old` and `sdkconfig.bak-christmas` are byte-identical (md5 `a754bee2d277f7ad05befbd58680f3e8`) — the earlier "christmas" experiment changed nothing.
+2. Assets generation: `scripts\build_default_assets.py` (invoked from `main\CMakeLists.txt:298-347`, passing `--esp_sr_model_path` and `--xiaozhi_fonts_path` at `:324-325`) writes the phrase into `index.json`; result is flashed as the `assets` partition at `main\CMakeLists.txt:406-420` (`esptool_py_flash_to_partition(flash "assets" ...)`).
+3. Partition/space: `partitions\v2\16m.csv` — `assets` is 8 MB at `0x800000`; current assets.bin is 291 KB, adding `mn7_cn`+`fst` gives ~2.9 MB, comfortably inside 8 MB (and this board uses no LVGL/fonts, so nothing else competes: `main\boards\esp-spot\esp_spot_board_push.cc`, `build\generated_assets.bin`).
+4. Reconfigure cost: any `sdkconfig` change regenerates `sdkconfig.h` -> broad app recompile, but for Multinet the app content is unaffected; only the assets partition really differs. Avoid touching sdkconfig entirely by using the prebuilt-assets route: `main\Kconfig.projbuild:19-29` (`FLASH_CUSTOM_ASSETS` + `CUSTOM_ASSETS_FILE`, "local file relative to the project directory or a remote url") handled at `main\CMakeLists.txt:411-419` — you can flash 7 prebuilt `assets_doll1..7.bin` over one firmware.
+5. Existing build-loop hook: `scripts\release.py:156-196` already iterates per-variant builds and appends `sdkconfig_append` lines before `idf.py build`; `main\boards\esp-spot\config.json` shows the variant format (`sdkconfig_append` array). That is the natural place to add 7 doll entries.
+6. Bonus, zero-build distribution: the server can push a new assets image at runtime — MCP tool `self.assets.set_download_url` (`main\mcp_server.cc:292-299`) stores `download_url` in NVS, then on next boot `main\application.cc:83-121` downloads it and `main\assets.cc:107-147` reapplies it (`srmodel_load` -> `SetModelsList`). Caveat: the downloaded `srmodels.bin` must contain the `mn*` model + `fst`, so either the factory assets already carry `mn7_cn` or the downloaded image must include it.
+
+## 5. Downloads needed
+
+Nothing, for the 7 planned Chinese wake words — every needed model (`mn7_cn`, `mn6_cn`, `mn5q8_cn`, `fst`) is already on disk. If you ever needed a model that is not here, it comes from the ESP-IDF Component Manager package `espressif/esp-sr` (declared `~2.2.0` in `main\idf_component.yml:38`, installed as 2.2.2) from components.espressif.com; the model directories ship inside that component (160 MB unpacked). A true WakeNet model for a new phrase is **not downloadable at all** — it requires Espressif's paid corpus-based offline customization service (2-3 weeks, contact sales), per the customization doc linked at esp-sr `README.md:37-38`; the alternative shown there (and in `README.md:134`) is the TTS-sample training pipeline in esp-sr issue #88, also Espressif-run.
+
+## Uncertain / not found
+
+- Runtime RAM (internal RAM vs PSRAM) for mn7_cn vs the current wn9 wakenet on ESP32-S3 — not documented anywhere locally.
+- The English MultiNet runtime-command path (`mn7_en` + `ESP_MN_PREFIX`+`"en"` + a plain-text "HEY SANTA" command): the local English data is BPE/phoneme-based (`model\multinet_model\fst\commands_en.txt` uses a 3-column phoneme format, `model\target\fst\commands.txt` uses BPE tokens) while the Chinese `commands_cn.txt` is plain syllable text, and `tool\fst\bpe.model` is not shipped under `model\`. Whether `esp_mn_commands_add(1, "HEY SANTA")` works for mn6_en/mn7_en without precompiling tokens must be verified on hardware before promising "Hey Santa" dolls.
+- No local measurement of false-accept rates for any phrase; the threshold (default 20%) behaviour per phrase is only described qualitatively in `esp_mn_iface.h:114-119` and `main\Kconfig.projbuild:197-203`.
+- Whether `esp_mn_commands_add` rejects out-of-vocabulary pinyin at runtime — `check_speech_command` is called inside the lib (`src\esp_mn_speech_commands.c:110-117`) and `esp_mn_commands_update()` returns the failed phrase list (`src\include\esp_mn_speech_commands.h`, `esp_mn_commands_update` doc), but no local error log from this project was found to confirm which phrases get rejected; the vocab check I did (408 syllables) suggests all planned phrases pass.

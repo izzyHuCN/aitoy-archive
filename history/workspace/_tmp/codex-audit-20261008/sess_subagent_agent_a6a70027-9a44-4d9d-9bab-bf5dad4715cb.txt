@@ -1,0 +1,126 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows）。任务：**给现有 15 个角色的中文套各新增 6 条触摸词文案（手×2、脚×2、头×2）**，只写文案、不合成音频。
+
+## 要改的文件
+`C:\AITOY\doll-voice\<角色>\zh\lines.json`，15 个角色：
+`santa, child, bear, reindeer, duck, pumpkin_pillow, pumpkin_monster, elf, hat, snowman, rabbit, cookie, skeleton, tree, beard`
+
+## 新增的 6 个键（语义固定，三语要对齐）
+| 键 | 触发场景（孩子碰这里） | 内容要求 |
+|---|---|---|
+| `hand_1` | 摸到/握住玩偶的**手** | 第一反应：被握住了、握手、小手 |
+| `hand_2` | 继续玩**手**（手心/牵手/招手） | 第二句，别和 hand_1 重复 |
+| `foot_1` | 摸到**脚/鞋** | 踩雪、走路、靴子 |
+| `foot_2` | 继续玩**脚** | 踢雪、跳、脚凉 |
+| `head_1` | **拍/摸头** | 头顶、被拍拍 |
+| `head_2` | 继续玩**头** | 头发/耳朵/轻轻拍 |
+
+## 硬性要求
+1. **只追加这 6 个键**：现有 10 个键（`boot, wake, nose_1, nose_long, hat_1, belly_1..4, neck_1`）与 `_comment` 的值**一个字符都不许改**（改完请用哈希证明）。
+2. JSON 保持原格式（缩进、编码、键顺序）：6 个新键**追加在 `neck_1` 之后**。
+3. 长度：**中文 12~24 字**（与现有台词同量级；现有闸门要求有效语音 ≤6 秒，超过会红）。
+   - 先读现有 10 句感受节奏，新句要和它们**同语气、同人称、同世界观**（读 `persona.txt` 了解角色）。
+4. 内容要求：
+   - 第一人称、口语、有画面感、儿童友好、正向；不要出现"（"括号、不要 emoji、不要星号、不要引号包台词；
+   - **不要重复**现有 10 句里已经用过的梗（例如鼻子怕挠、肚子咕咕、围巾飞起来）；
+   - 每句独立成句，不要写成"续上一句"的口气（固件是随机/单点触发的）。
+5. 角色贴合：圣诞老人=老人口气；小孩=奶气；骷髅=咔哒/骨头；树=沙沙；雪人=呼呼；鸭子=嘎嘎；精灵=叮当；饼干=掉渣；兔子=蹦跳；麋鹿=铃铛/雪橇；幽灵=飘/低语；南瓜怪=嘿嘿；帽子=绒球；胡须=呼噜；小熊=慢慢来。
+
+## 汇报
+1. **一张 15 行的表**：`角色 | hand_1 | hand_2 | foot_1 | foot_2 | head_1 | head_2`（原文全贴，供人审）
+2. 每个文件"现有 10 键未变"的哈希证据：对比改前/改后，用 `python -c` 或 PowerShell 计算**除 6 个新键外**的 JSON 内容的哈希（或逐键值比对），贴出 15 个文件的结果
+3. 有没有哪个角色你觉得 6 条写不贴（说明）
+
+## 硬约束
+- **只改这 15 个 `zh\lines.json`**：不碰其它语言目录、不碰 `voices.json`、不合成、不打包、不烧录、不碰 COM5、不动 docker
+- 不要用 Python 的 `json.dump` 整体重写（会改缩进/顺序）；用最小改动方式（插入 6 行）或确保 `ensure_ascii=False` 且缩进与原文件一致后再比对
+- 不编造数据
+
+assistant: I'll start by exploring the project structure and understanding the existing files.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now I understand the full picture. Let me set up tracking and capture pre-change hashes.
+
+assistant: Pre-change state captured. Now let me draft the 6 new lines per role in a temp script with validation.
+
+assistant: Drafts validate cleanly (all 12-24 CN chars, max 18 total). Let me refine a few lines for quality, then re-validate.
+
+assistant: All 90 lines pass. Let me snapshot the originals (for a byte-level diff proof), then apply the minimal insertion.
+
+assistant: Now the verification: hashes, key order, format, and a byte-level "only lines added" proof.
+
+assistant: All 15 pass. Let me confirm nothing else was touched and that PowerShell's parser (used by the pack tooling) also accepts the files.
+
+assistant: Two things to check: my PowerShell one-liner had an escaping bug (test-only), and `en/lines.json` mtimes look recent — let me investigate whether a concurrent process is touching them.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Capture pre-change hashes of existing 10 keys + _comment for all 15 files
+2. [pending] Draft 6 new touch lines per role (hand_1/2, foot_1/2, head_1/2) honoring persona + length budget
+3. [pending] Validate drafts programmatically (length 12-24, no forbidden chars, no gag repeats)
+4. [pending] Insert 6 keys after neck_1 in each of the 15 zh/lines.json via minimal edit
+5. [pending] Re-verify: hashes unchanged, JSON valid, key order, byte diff shows only additions
+6. [pending] Produce final report table + hash evidence]
+
+assistant: A concurrent process (not me) is adding the same 6 keys to the `en` files right now. Let me confirm my zh writes are untouched and fix the PowerShell parser check.
+
+assistant: All checks pass. Let me produce the final content table and a sample diff.
+
+assistant: Done. 15 files updated, all evidence checks pass.
+
+## 1. 新增文案（原文全贴，共 90 句）
+
+| 角色 | hand_1 | hand_2 | foot_1 | foot_2 | head_1 | head_2 |
+|---|---|---|---|---|---|---|
+| santa | 呵呵，小手一握上来，暖和和的。 | 来，把手心给我，暖一暖再出发。 | 这双大靴子踩雪，咯吱咯吱响。 | 抬脚磕一磕，雪就从靴上掉啦。 | 拍拍头顶，我把好运分你一半。 | 白头发轻轻一拍，像刚落的小雪。 |
+| child | 哇，你握住我的手啦，好暖和呀！ | 我们拉着手，一起去看看雪橇吧。 | 新靴子一踩进雪里，凉丝丝的！ | 我跳一下，雪里就有两个脚印。 | 你拍拍我的头，我又长高一点点。 | 头发上有雪，帮我轻轻拍一拍。 |
+| bear | 嗯……你握住我的手啦，暖乎乎的。 | 我们手心贴手心，慢慢捂一会儿。 | 我的厚靴子踩雪，慢慢的，不滑。 | 嗯……脚凉凉的，帮我搓一搓好吗？ | 你拍拍我的头顶，像盖了小被子。 | 耳朵软软的，轻轻拍两下就好。 |
+| reindeer | 你握住我的蹄子啦，我们一起跑！ | 牵着我走两步，我带你认认路。 | 我的蹄子踩进雪里，一点也不冷。 | 我扬蹄一踢，雪花飞出去老远！ | 你拍拍头顶，这对角结实得很。 | 耳朵一抖，风雪的声音我都听得见。 |
+| duck | 嘎嘎！你握住我翅膀啦，握紧点！ | 我摆摆翅膀，就是跟你招手啦。 | 脚蹼踩雪，吧嗒吧嗒，像打拍子。 | 踢起一脚雪，正好配一句高音！ | 拍拍头顶，我唱得比刚才温柔。 | 耳朵藏在羽毛里，轻轻拍拍刚好。 |
+| pumpkin_pillow | 呼……你握住我的手了，是不是凉凉的？ | 我的手心像一小片雾，牵一下吧。 | 呼……我踩雪没有脚印，因为我飘着。 | 我的脚是棉花做的，踢雪不怕凉。 | 拍拍头顶，我头上的风就散开了。 | 我没有头发，只有一缕凉凉的风。 |
+| pumpkin_monster | 嘿嘿，你握住我的手，可别吓一跳。 | 来比手心呀，看谁的手更凉一点。 | 我这双脚踩着雪，像两只大南瓜。 | 踢一脚雪，猜猜雪里藏了什么？ | 拍拍头顶，我脑袋里都是笑话。 | 我没有耳朵，但听笑话最清楚。 |
+| elf | 叮！你握住我的手啦，别松开哦！ | 手心搓一搓，包礼物更快一点！ | 小靴子踩雪，我一路小跑去工坊。 | 踢一脚雪，就当彩纸撒出去啦！ | 拍拍头顶，我一高兴就叮一下！ | 耳朵尖尖的，一点动静都听得见。 |
+| hat | 叮铃！你捧住我啦，手上真暖和。 | 两只手一起把我扶正，刚刚好！ | 出门记得穿棉靴，我陪你踩雪。 | 脚冷了走两步，耳朵也别冻着。 | 叮铃！拍拍头顶，像在敲我的门呀。 | 耳朵和帽檐贴在一起，轻轻拍就好。 |
+| snowman | 呼……你握住我的手啦，是树枝做的。 | 我的手心也是雪，摸起来凉凉的。 | 我一整天站在雪里，脚埋在雪下面。 | 呼……踢起来的雪，会粘在你手套上。 | 轻轻拍拍头顶，雪会掉一点点哦。 | 耳朵埋在雪里，你拍拍我就听见。 |
+| rabbit | 蹦蹦！你握住我的手啦，好暖呀！ | 我的手心甜甜的，刚拿过小饼干。 | 蹦一下，小靴子在雪里踩个印。 | 我的后腿有力气，踢雪踢得高！ | 蹦蹦！拍拍头顶，耳朵先竖起来。 | 我的耳朵又长又软，轻轻拍会抖。 |
+| cookie | 咔嚓！你握住我啦，手上沾了糖粉。 | 来，手心张开，接住一点糖粉吧。 | 你穿着靴子踩雪，我在盒里听着。 | 你踢雪吧，我在口袋里跟着你晃。 | 拍拍头顶，我头上的糖粉会飞起来。 | 我头上有个葡萄干纽扣，轻点拍呀。 |
+| skeleton | 咔哒……你握住我的手了。有点凉吧？ | 我的手心有点硬……牵着也是暖的。 | 咔哒……我踩在雪上，一点不觉得冷。 | 我踢一脚雪……骨头也跟着咔哒响。 | 你拍拍我头顶……我就点点头，咔哒。 | 耳朵没有了……轻轻拍我，也听得见。 |
+| tree | 沙沙……你握住我的手了，那是树枝。 | 我的手心是树皮，摸着粗粗的。 | 沙沙……树根扎在雪里，我站得很稳。 | 雪落在树根边，沙沙的，像在说话。 | 拍拍头顶……星星跟着晃了一下。 | 我的叶子就是头发，轻轻拍会响。 |
+| beard | 呼噜……你抓住我啦，是不是软的？ | 来，把手搁我这儿，捂一小会儿。 | 厚靴子踩进雪里，我听着就暖和。 | 脚冷了跺一跺，袜子湿了要换。 | 你拍拍头顶……呵呵，胡子跟着抖。 | 耳朵旁边也是毛，轻轻拍就好。 |
+
+字数：全部 12~14 个汉字（含标点总长 ≤18 字符），与现有 10 句同量级（现有最长 20 字）。字符集限定为 `，。！？…`，无括号/emoji/星号/引号。
+
+## 2. 哈希证据（现有 10 键 + `_comment` 未变）
+
+每行三列：改前「旧键规范哈希」→ 改后复算，以及「最小插入证明」（把 6 行新键删掉、并把 `neck_1` 行尾的逗号还回去后，逐字节等于原文件）。
+
+| 角色 | 旧键哈希（改前=改后） | 全文件 sha256(新,前10位) | 旧键未变 | 最小插入 |
+|---|---|---|---|---|
+| santa | 835305b219915d4f | 402f059527 | YES | OK |
+| child | 0d9414b64aace3b2 | f8460a8842 | YES | OK |
+| bear | 1ba4717b4b6981a3 | 4c4bb17288 | YES | OK |
+| reindeer | 9c5d0ab2cdaef10c | 2ac158461e | YES | OK |
+| duck | 29b768e8a3acebcf | d1f7f9c6e8 | YES | OK |
+| pumpkin_pillow | 4ead8b4e23ca67f8 | 8799c444ab | YES | OK |
+| pumpkin_monster | 639b9124ee427595 | 254f5a9ddf | YES | OK |
+| elf | 9a1c8fc742f86a8f | 8706c0d9b7 | YES | OK |
+| hat | b747dfcf5ebb8cf4 | 64f5ba6dbb | YES | OK |
+| snowman | 4aa93e2b88d16e43 | 693e195f30 | YES | OK |
+| rabbit | 99a02e852c845f6f | 964771f021 | YES | OK |
+| cookie | 2e61716ecf701da4 | dbc2091ec8 | YES | OK |
+| skeleton | 2faafccee3228bae | b5fe359b76 | YES | OK |
+| tree | 4c3e3708c3946878 | c6021a2937 | YES | OK |
+| beard | 39b79fd0d53cb9a3 | 21352bb393 | YES | OK |
+
+旧键哈希口径：`sha256(json.dumps({除6新键外的全部键}, sort_keys=True, ensure_ascii=False, separators=(',',':')))`。santa 的逐行 diff 只有 1 改 6 增（`neck_1` 加逗号 + 追加 6 行），其余 14 个角色同一形态。
+
+其它校验：15 个文件均 17 键、键序 `...neck_1, hand_1, hand_2, foot_1, foot_2, head_1, head_2`；UTF-8 无 BOM、LF、2 空格缩进、结尾换行均保持；Python `json` 与 PowerShell `ConvertFrom-Json`（`make-checklist.ps1` 用的同一解析器）都能读出 16 个片段键。未使用 `json.dump` 整体重写，全部是字符串手术式最小插入。
+
+## 3. 需要你知道的两件事
+
+- **有别的进程在并发改 `en`**：我写 zh 的同一分钟（12:56:21），13 个角色的 `doll-voice\<角色>\en\lines.json` 被写入了同样这 6 个键，12:56:40 还在继续写 cookie。这不是我做的（我的脚本只打开 `zh\lines.json`，写入日志逐条为 zh 路径）。到 12:57:04 复查，15 个 zh 文件内容和 mtime 未被波及。若那不是我方预期动作，建议查一下是否有并行任务在跑；`es` 尚未开始。
+- **角色贴合度**：14 个角色我都有把握。唯一略勉强的是 `hat`（圣诞帽子）——它没有手脚，所以 hand/foot 四条改成"你把帽子捧在手里""出门记得穿棉靴，我陪你踩雪"这种从帽子视角说话的方式；`cookie` 同理由（"我在盒里听着""我在口袋里跟着你晃"），都还在人设范围内，但如果你觉得"玩偶没有手脚"的拟人化过头，这两套的四条手/脚文案可以换写法。
+
+改前快照留在 `C:\Users\26922\AppData\Local\Temp\aitoy_zh_before\<角色>.json`（15 个），需要复核可随时 diff。未碰其它语言目录、`voices.json`、未合成/未打包/未烧录/未碰 COM5/未动 docker。

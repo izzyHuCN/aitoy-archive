@@ -1,0 +1,257 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + ESP-IDF 双版本环境）。任务：**实现"唤醒音被云端打断"的固件修复（方案 B：本地音频播放期间不上行）**，并**编译 4 个固件变体**验证可编译。**不要烧录**（用户可能正在真机上测试）。
+
+## 根因（已由前序探查实测坐实，别重新论证）
+- 唤醒时**先开麦后播本地语**（`main\application.cc:687` 的 `SetListeningMode` 早于 `:691` 的 `doll_voice::PlayLocal("wake.ogg")`），且设备端 AEC 关闭（`CONFIG_USE_DEVICE_AEC` 未定义 → `aec_mode_ = kAecOff`；AFE 实测日志 `1 microphone, 0 playback`，Pipeline 里无 AEC 节点）。
+- 于是玩偶**听见自己**：麦克风采集 → AFE 输出无条件上行（`main\audio\audio_service.cc:52-54` 的 `OnOutput` 回调直接把帧塞进编码队列）→ 云端 ASR 把本地台词原样转成文字（`docker logs` 里出现过 `我在这呢。`、`叮当。我是圣诞精灵。包装第一名。`、`哎呀，别挠我的鼻子` 等与 `lines.json` 逐字相同的文本）→ 云端 LLM 回复 → TTS 下发 → 设备转入 Speaking 时 `audio_service_.ResetDecoder()`（`main\application.cc:765`）把本地正在播的音频清掉。
+- 触摸音、开机音同样在自激（不只是唤醒）。
+
+## 目标实现
+**本地音频（doll_voice 播放的 boot/wake/触摸音/BGM）正在播放期间，不把麦克风采集的音频塞进上行发送队列**；播放结束（含被 CancelLocalAudio 打断、正常播完、BGM 停止）后立即恢复正常上行。
+
+## 实现要点（先读代码确认，再用最小改动落地）
+1. 工程根：`C:\AITOY\esp-spot\example\xiaozhi_wakeword_up`
+2. 在 `main\doll_voice.cc` / `doll_voice.h` 里**暴露"本地音频正在播"的状态**：
+   - 现有链路是 `RequestPlay()` → `PlayerTask()` → `DoPlay()`（见 `doll_voice.cc` 里对应行），请把状态置位/清除挂在**播放真正开始与结束**处；
+   - **必须覆盖所有退出路径**：正常播完、`CancelLocalAudio()` 打断、投递新请求打断旧请求、播放失败/文件缺失、任务退出；
+   - 建议用一个 `std::atomic<bool>` 或已有的代际计数机制；**避免用裸 bool + 跨任务竞态**；若 `doll_voice` 已有内部锁/队列，优先复用。
+   - BGM 播放（`PlayRandomBgm` 等）也走同一条路：**一并纳入**（音乐也在被麦克风拾取）。
+3. 在 `main\audio\audio_service.cc:52-54` 的 AFE 输出回调里加**门禁**：本地播放中 → **不上行**（直接 return，不 `PushTaskToEncodeQueue`）。
+   - **注意**：只挡"上行发送"，**不要**影响本地唤醒词检测（esp-sr MultiNet）本身，也不要停 AFE 任务；
+   - 用 `#include` 引入 doll_voice 的状态接口（若造成循环依赖，改用更轻的办法并在报告里说明）；
+   - 加一行**仅在状态变化时**打印的日志（例如 `I (xxx) DollVoice: local clip playing -> upstream muted` / `... -> upstream resumed`），方便真机验收时 grep；**不要每帧打印**。
+4. **不要**改 `SetListeningMode`/`PlayLocal` 的调用顺序（那是方案 A，本轮不做）；**不要**动 `ResetDecoder()` 的既有逻辑。
+5. 代码风格与注释语言跟现有文件一致（中文注释是允许的，看周围怎么写）。
+
+## 验证（不烧录）
+1. **静态自检**：把改动点连同上下文贴出来（改前/改后），并说明每一条"退出路径"如何保证状态被清除（逐条列出：正常播完 / CancelLocalAudio / 新请求打断 / 文件缺失 / 任务结束）。
+2. **编译 4 个变体**（这是本任务的核心验证）：
+   - 先确认项目既有的构建方式（看 `C:\AITOY` 下的 `rebuild-idf55.bat` / `build*.bat` / `rebuild-idf55.bat` 与 `sdkconfig` / `sdkconfig.en` / `sdkconfig.console` / `sdkconfig.console-en` 的使用方式；双 IDF 分工见项目记忆：6.1 与 5.5 两套）
+   - **4 个变体都要编过**，逐个贴出编译结束原文（含 `Project build complete` 或等价成功行，以及 bin 大小）
+   - 若某个变体的构建方式不明确，先读现有脚本，不要自己发明新流程
+3. 编完**不要烧录**；把生成的 bin 路径列出来供后续烧录用。
+4. 顺带做一次**回归风险自查**：列出这次改动可能影响的既有行为（例如"本地播放期间孩子说话会丢"、"BGM 播放期间麦克风静音"），并说明你是否在代码里留了开关。
+
+## 汇报
+1. 改动清单：文件:行 + 改前/改后原文
+2. 状态置位/清除的**逐路径**说明（5 条路径）
+3. 4 个变体编译结果原文 + bin 路径
+4. 真机验收判据（给用户照着测）：唤醒后本地唤醒语是否完整播完；`docker logs` 里**不再出现**本地台词文本的 ASR；触摸音同理；唤醒后正常说话仍能被识别
+5. 一句话结论 + 你留的开关（若有）
+
+## 硬约束
+- **只改固件源码**（`doll_voice.cc/.h` 与 `audio_service.cc`，必要时最小的头文件改动）
+- **不烧录、不碰 COM5**、不改 `doll-voice\` 音频素材、不改 `lines.json`/`voices.json`、不打包、不动 docker、不碰云端
+- 不要为了"让编译过"而注释掉既有功能
+- 不编造数据：编译失败就贴原始错误
+
+assistant: I'll start by exploring the project structure and reading the relevant source files.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now I have the full picture. Let me make the edits to `doll_voice.h` first.
+
+assistant: Now the `DoPlay` change with the RAII guard covering every exit path.
+
+assistant: Now the public getter in `doll_voice.cc`.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Read code: doll_voice, audio_service, application, CMakeLists include paths
+2. [pending] Implement local-playing state in doll_voice.h/.cc (all 5 exit paths)
+3. [pending] Add drain-aware gate in audio_service.cc OnOutput + IsPlaybackIdle helper
+4. [pending] Build 4 firmware variants (sdkconfig / .en / console / console-en)
+5. [pending] Regression risk self-check + final report]
+
+assistant: Now the gate in `audio_service.cc` plus the new `IsPlaybackIdle()` query.
+
+assistant: Variant 1 (default `sdkconfig` → `build/`) built. Now variant 2 (English wake word).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read code: doll_voice, audio_service, application, CMakeLists include paths
+2. [completed] Implement local-playing state in doll_voice.h/.cc (all 5 exit paths)
+3. [in_progress] Add drain-aware gate in audio_service.cc OnOutput + IsPlaybackIdle helper
+4. [pending] Build 4 firmware variants (sdkconfig / .en / console / console-en)
+5. [pending] Regression risk self-check + final report]
+
+assistant: Let me add an early-out so a new request never waits behind the drain poll.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read code: doll_voice, audio_service, application, CMakeLists include paths
+2. [completed] Implement local-playing state in doll_voice.h/.cc (all 5 exit paths)
+3. [in_progress] Add drain-aware gate in audio_service.cc OnOutput + IsPlaybackIdle helper
+4. [pending] Build 4 firmware variants (sdkconfig / .en / console / console-en)
+5. [pending] Regression risk self-check + final report]
+
+assistant: All 4 variants built and verified. Let me do the final regression review of the complete change set.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read code: doll_voice, audio_service, application, CMakeLists include paths
+2. [completed] Implement local-playing state in doll_voice.h/.cc (all 5 exit paths)
+3. [completed] Add drain-aware gate in audio_service.cc OnOutput + IsPlaybackIdle helper
+4. [in_progress] Build 4 firmware variants (final pass after early-out tweak)
+5. [pending] Regression risk self-check + final report]
+
+assistant: 方案 B 已落地，4 个变体全部编译通过，未烧录。
+
+## 1. 改动清单（4 个文件，共 3 处功能改动 + 1 处头文件声明）
+
+### ① `main\audio\audio_service.cc:5`（新增 include，无循环依赖）
+`doll_voice.h` 内部**不含任何 `#include`**，只声明 `namespace doll_voice`，所以 `audio_service.cc → doll_voice.h` 不成环（已由 4 次编译证实）。
+```cpp
+ #include "audio_service.h"
+ #include <esp_log.h>
+ #include <cstring>
++
++#include "doll_voice.h"     // doll_voice::IsLocalAudioPlaying()
+```
+
+### ② `main\audio\audio_service.cc:54-66`（门禁本体）
+改前（原文 52-54 行）：
+```cpp
+    audio_processor_->OnOutput([this](std::vector<int16_t>&& data) {
+        PushTaskToEncodeQueue(kAudioTaskTypeEncodeToSendQueue, std::move(data));
+    });
+```
+改后：
+```cpp
+    audio_processor_->OnOutput([this](std::vector<int16_t>&& data) {
+        // 玩偶自己的声音（doll_voice 播的 boot / wake / 触摸音 / BGM）正在响时，
+        // 这些麦克风帧就是"玩偶听见自己"，不能上行：设备端 AEC 是关的
+        // （AFE 只有 1 microphone / 0 playback），上行只会被云端 ASR 当成孩子
+        // 说话、把本地台词原样转成文字，然后 TTS 回来把本地音频掐掉。
+        // 只挡上行发送这一条路：唤醒词检测走的是 AudioInputTask 里的
+        // wake_word_->Feed()，音频测试走 kAudioTaskTypeEncodeToTestingQueue，
+        // AFE 任务本身也照常跑（VAD 回调不受影响）。
+        if (doll_voice::IsLocalAudioPlaying()) {
+            return;
+        }
+        PushTaskToEncodeQueue(kAudioTaskTypeEncodeToSendQueue, std::move(data));
+    });
+```
+只 `return`、不停 AFE、不动 `OnVadStateChange`：唤醒词检测（MultiNet）与 VAD 回调完全不受影响。
+
+### ③ `main\audio\audio_service.h:95-97` + `audio_service.cc:654-660`（新增"喇叭还响着吗"查询）
+```cpp
+     bool IsIdle();
++    // 喇叭是不是还响着（解码队列 / 播放队列为空 = 放完了）。doll_voice 用它判断
++    // 一条本地音频真的播完，从而知道什么时候可以恢复上行（见 doll_voice.cc）。
++    bool IsPlaybackIdle();
+```
+```cpp
++bool AudioService::IsPlaybackIdle() {
++    std::lock_guard<std::mutex> lock(audio_queue_mutex_);
++    return audio_decode_queue_.empty() && audio_playback_queue_.empty();
++}
+```
+
+### ④ `main\doll_voice.cc:82-117`（状态本体 + 只在翻转时打一行日志）
+```cpp
++std::atomic<bool> s_local_playing{false};
++
++void SetLocalAudioPlaying(bool playing) {
++    if (s_local_playing.exchange(playing) == playing) { return; }   // 只在状态变化时打印
++    ESP_LOGI(TAG, "local clip %s -> upstream %s",
++             playing ? "playing" : "finished", playing ? "muted" : "resumed");
++}
++
++constexpr int kDrainTimeoutMs = 3000;
++constexpr int kDrainPollMs = 20;
++
++void WaitPlaybackDrained() {
++    auto& audio = Application::GetInstance().GetAudioService();
++    const TickType_t deadline = xTaskGetTickCount() + pdMS_TO_TICKS(kDrainTimeoutMs);
++    while (!audio.IsPlaybackIdle()) {
++        if (s_req_pending) { return; }                    // 新请求在等，立刻让位
++        if (xTaskGetTickCount() >= deadline) {
++            ESP_LOGW(TAG, "playback still busy after %d ms, resuming upstream anyway", kDrainTimeoutMs);
++            return;
++        }
++        vTaskDelay(pdMS_TO_TICKS(kDrainPollMs));
++    }
++}
+```
+**为什么必须等排空**：`AudioService::PlaySound()` 是逐包阻塞入队，短 clip（唤醒语约 1~2s = 25 包）**几毫秒就返回了**，音频还在播放队列里；若在它返回时就放开上行，整条唤醒语照样被拾取，修复等于没做。所以置位区间 = 第一包入队 → 解码/播放队列排空。
+
+### ⑤ `main\doll_voice.cc:139-165`（RAII 置位/清除 + `doll_voice::IsLocalAudioPlaying()`）
+```cpp
++class UpstreamMute {                      // 构造置位，析构清除
++public:
++    UpstreamMute() { SetLocalAudioPlaying(true); }
++    ~UpstreamMute() { SetLocalAudioPlaying(false); }
++    UpstreamMute(const UpstreamMute&) = delete;
++    UpstreamMute& operator=(const UpstreamMute&) = delete;
++};
+
+ bool DoPlay(const char* name) {
+     ...
+     if (!GetClip(name, &data, &size)) { ESP_LOGW(...); return false; }  // 缺失：从未置位
+-    Application::GetInstance().PlaySound(std::string_view(data, size));
+-    ESP_LOGI(TAG, "play %s (%u bytes)", name, static_cast<unsigned>(size));
++    Application& app = Application::GetInstance();
++    {
++        UpstreamMute mute;
++        app.PlaySound(std::string_view(data, size));
++        ESP_LOGI(TAG, "play %s (%u bytes)", name, static_cast<unsigned>(size));
++        WaitPlaybackDrained();
++    }
+     return true;
+ }
+```
+BGM 走同一条 `RequestPlay → PlayerTask → DoPlay` 链，自动纳入。`doll_voice.h:28` 新增公开声明 `bool IsLocalAudioPlaying();`（实现 `doll_voice.cc:242`，仅 `atomic.load()`）。**未改** `SetListeningMode`/`PlayLocal` 顺序，**未改** `ResetDecoder()`。
+
+## 2. 状态置位/清除逐路径（置位只有 `UpstreamMute` 构造一处，清除靠 RAII 析构，共 1 个出口）
+
+| 路径 | 怎么保证被清除 |
+|---|---|
+| 正常播完 | `PlaySound` 返回 → `WaitPlaybackDrained` 等到解码+播放队列空 → 作用域结束 → 析构清除（日志 `upstream resumed`） |
+| `CancelLocalAudio()` 打断（`RequestPlay` 每次先调用它） | `local_audio_gen_++` 让 `PlaySound` 下一包前 `return` → `ResetDecoder()` 已清空两个队列 → 排空查询立刻为真 → 析构清除 |
+| 新请求打断旧请求 | 同上；且 `WaitPlaybackDrained` 里读 `s_req_pending` **提前让位**（≤20ms 内把播放任务交还给下一条），避免"等尾巴把新触摸压住" |
+| 播放失败/文件缺失 | `GetClip()` 失败时在 `UpstreamMute mute;` **之前** `return false`——从未置位，故无需清除（不会残留 true） |
+| 任务结束 | 播放任务常驻不死；唯一"无任务"分支（`xTaskCreate` 失败）走 `RequestPlay` 里的同步回退 `DoPlay(name)`，同样成对置位/清除。任务内任何提前 return 都由析构兜底 |
+
+兜底：即便队列因云端 TTS 被重新填满而一直不空，最长 3s 后强制恢复并打 `resuming upstream anyway` 警告——**不存在"上行被永久关死"**。
+
+## 3. 四个变体编译结果（IDF 5.5，全部未烧录）
+
+| 变体 | 构建方式（既有脚本） | 退出码 | 编译结束原文 | bin |
+|---|---|---|---|---|
+| 默认中文唤醒 | `rebuild-idf55.bat <proj>` | 0 | `xiaozhi.bin binary size 0x238130 bytes. Smallest app partition is 0x3f0000 bytes. 0x1b7ed0 bytes (44%) free.` / `Project build complete.` | `build\xiaozhi.bin` (2,326,832 B) |
+| 英文唤醒 | `build-lang-en.bat`（无参数） | 255* | `xiaozhi.bin binary size 0x2cfc90 bytes. ... 0x120370 bytes (29%) free.` / `Project build complete.` | `build-en\xiaozhi.bin` (2,948,240 B) |
+| 中文+智控台 | `build-console.bat cn` | 0 | `xiaozhi.bin binary size 0x231a60 bytes. ... 0x1be5a0 bytes (44%) free.` / `Project build complete.` | `build-console\xiaozhi.bin` (2,300,512 B) |
+| 英文+智控台 | `build-console.bat en` | 0 | `xiaozhi.bin binary size 0x2c9620 bytes. ... 0x1269e0 bytes (29%) free.` / `Project build complete.` | `build-console-en\xiaozhi.bin` (2,922,016 B) |
+
+完整日志：`C:\AITOY\_build-mute-20260928\build-{default,en,console-cn,console-en}.log`（首轮全量日志同目录 `*-pass1.log`）。
+
+\* **exit=255 不是编译失败**：`build-lang-en.bat` 末尾 `if /i "%1"=="flash" ( ... echo ... build\ (sdkconfig). )` 括号不配对（echo 文本里有 `(sdkconfig)`），cmd 解析该块时报 `此时不应有 。`，于是 `exit /b 0` 没执行到 → 返回 255；构建本身已打印 `Project build complete.`。我用 6 行探针脚本单独复现了同一报错（`probe exit=255`），与本次源码改动无关。
+
+**附加静态证据**：4 个 `xiaozhi.bin` 里都能 `grep -a` 到新日志字符串 `local clip %s -> upstream %s` 与 `resuming upstream anyway`（各 1 处），证明新代码确实链进了 4 个镜像；4 份日志中 `doll_voice.cc.obj`/`audio_service.cc.obj` 均被重新编译，**无 error**，唯一告警是 `audio_service.cc:539 '++' expression of 'volatile'-qualified type is deprecated`——那是改动前就存在的 `local_audio_gen_++`（行号只是被我上面新增的行推移了）。
+
+## 4. 真机验收判据（刷完固件后照此测）
+1. **唤醒语完整**：唤醒后串口应看到 `play wake.ogg (N bytes)`，且此后**不再出现** `Abort speaking` / 被掐断迹象；音频听感上一条台词完整放完（改前是被 TTS 下发的 `ResetDecoder` 拦腰切断）。
+2. **串口新日志（grep 用）**：`local clip playing -> upstream muted` 与 `local clip finished -> upstream resumed`，成对出现；**没有**每帧刷屏。
+3. **`docker logs` 不再出现本地台词**：唤醒/触摸后 `docker logs`（云端 ASR）里不再有 `我在这呢。`、`叮当。我是圣诞精灵。包装第一名。`、`哎呀，别挠我的鼻子` 等与 `lines.json` 逐字相同的文本（改前是一抓一个准）。
+4. **触摸同理**：任一部位触摸后同样为一对 muted/resumed，云端无本地台词 ASR。
+5. **不受影响项**：(a) 唤醒词检测照旧（门禁不碰 `wake_word_->Feed()`），BGM 播放期间说唤醒词仍能唤醒；(b) 唤醒语播完后 2 秒内说"讲个故事"仍被识别并回复（`upstream resumed` 之后的帧正常上行）；(c) 触摸时仍能打断云端回复（`AbortSpeaking`/`StopListening` 未动）。
+6. 注意 `.flashed-firmware.txt` 当前记的是 `console-en`——要复验这条线就刷 `build-console-en\xiaozhi.bin`。
+
+bin 路径（烧录用，**本轮未烧**）：`build\xiaozhi.bin`（默认中文，`idf.py flash`）、`build-en\xiaozhi.bin`（`build-lang-en.bat flash`）、`build-console\xiaozhi.bin`（`build-console.bat cn flash`）、`build-console-en\xiaozhi.bin`（`build-console.bat en flash`）。
+
+## 5. 回归风险自查（是否留开关）
+- **本地播放期间孩子说话会丢**（方案 B 的固有代价）：唤醒语/触摸语窗口内（约 1~4s）孩子插话不入上行；窗口结束即恢复。BGM 最长（整曲），但 BGM 由音乐触点启动，且 `PlayRandomBgm` 本来就会 `AbortSpeaking+StopListening`，触摸可随时打断。
+- **BGM 播放期间麦克风对该云端会话静音**：同上，属预期；唤醒词检测仍在跑，所以"喊唤醒词"依旧能唤醒并打断。
+- 尾包精度：`AudioOutputTask` 取出最后一包后还要放 ~60ms，极端情况下最后 ≤60ms 可能早放行上行（不足以成词）。
+- 未覆盖范围（按任务约束）**不是 doll_voice 播的系统音**：`OGG_SUCCESS`（boot 回退）、`OGG_POPUP`（wake 回退）、`OGG_LOW_BATTERY`、配网数字音走的是 `Application::PlaySound`（`application.cc`，本轮禁改），仍会自激；当前 45 套包都带 `wake.ogg`/`boot.ogg`，回退不会触发。要一并挡，只需把 `IsLocalAudioPlaying` 的判据也接到 `AudioService::PlaySound`（一行）。
+- **开关**：没加 Kconfig/运行时开关（Kconfig 需改 `Kconfig.projbuild`，超出硬约束）。回滚点唯一：删掉 `audio_service.cc:62-64` 那 4 行 `if (...) { return; }` 即恢复原行为；可调参数只有 `doll_voice.cc:99-100` 的 `kDrainTimeoutMs=3000` / `kDrainPollMs=20`。
+
+**一句话结论**：本地音频（boot/wake/触摸音/BGM）从第一包入队到喇叭真正放空期间，AFE 输出不再进上行编码队列，日志只在状态翻转时各打一行；5 条退出路径全部由 RAII + 排空查询（含 3s 上限与"新请求让位"）保证恢复，4 个变体均编译通过、未烧录、未碰 COM5 与云端。

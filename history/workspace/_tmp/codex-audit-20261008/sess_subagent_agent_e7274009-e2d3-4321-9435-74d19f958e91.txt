@@ -1,0 +1,249 @@
+user: 在 Windows 上探索目录 C:\AITOY\deploy\（只读，不要修改任何文件）。这是一个 ESP32 AI 玩偶项目的"上云部署"目录，接下来我要用 `first-deploy.ps1` 把本机 Docker 自建栈（语音服务 8000 / 智控台 8002 / 视觉 8003 + MySQL + Redis，4 个容器）部署到一台全新的腾讯云 Ubuntu 轻量服务器。
+
+请给我一份精确的"事实清单"，供我据此写执行计划与验收判据。需要回答：
+
+1. 目录清单：deploy\ 下所有文件（含 keys\、out\ 子目录），带大小与修改时间。特别注意 out\ 里的导出件是否齐全（db.sql 或 db.sql.gz、docker-compose.full.yml、config、patches、离线模型 models 等），以及它们的时间戳/大小是否像"最近一次 export-local.ps1 的产物"。
+
+2. `first-deploy.ps1`：完整读一遍，报告
+   - 全部参数（名字/类型/默认值/是否必需），特别是 -Server、-OnlyCheck、-SkipModels；
+   - 它按什么顺序尝试登录用户名（root/ubuntu/lighthouse…）；
+   - 用 ssh/scp 的具体调用方式（是否 StrictHostKeyChecking=no、私钥路径、端口）；
+   - 它调用哪些远端脚本、传什么参数；
+   - 每一步的失败处理（是否会中止、是否报错退出码）；
+   - 有没有硬编码的 IP / 用户名 / 路径 / 端口；
+   - 有没有会卡在交互式提示的地方（如首次 host key 确认、sudo 密码）；
+   - 最后输出什么（成功判据）。
+
+3. `01-init-server.sh`：装了什么（docker / docker compose 版本、时区、ufw 规则具体开了哪些端口、swap、内核参数），是否需要 root/sudo，是否幂等（重复跑会否出错），有没有把 3306/6379 暴露出去。
+
+4. `02-deploy-stack.sh`：怎么起栈（docker compose 文件路径、镜像来源是 pull 还是本地 tar/load）、怎么导库（db.sql 的导入命令、中文编码处理）、最后打印什么（如 ai_agent 行数）、失败如何处理。
+
+5. `sync-to-cloud.ps1`：参数（-Server、-What 的可选值 config/patches/models/all 等），每个 What 具体同步什么、同步后重启哪个容器，是否先让云端备份。
+
+6. `backup.sh` / `restore.sh` / `update.sh`：用法与子命令（尤其 update.sh 的 cache / all / pull 分别做什么）。
+
+7. `deploy\keys\`：有哪些文件，`aitoy_cloud.pub` 是不是 RSA 公钥、密钥位数（读 .pub 的第一行即可），私钥文件名是什么，权限是否看起来是私钥明文（不要复述私钥内容）。
+
+8. 全目录搜索硬编码的本机地址（192.168.0.103 / 192.168.0.104 / localhost / 127.0.0.1），列出文件:行号 与上下文用途，判断哪些在"迁到云"时会出问题。
+
+9. 有没有 grep 到任何密钥字面量被写进 deploy\ 下的脚本（例如 mysql 密码、server.secret）——只报告"哪个文件哪一行有硬编码密码"这种事实，不要把密钥值完整写出来（写前 4 位 + 省略号即可）。
+
+输出请按上面的编号组织，用中文，事实优先、少解释。引用路径写成 文件:行号 方便我复读。
+
+assistant: I'll start by exploring the deploy directory structure and then read the key files in parallel.
+
+assistant: Now let me read the core scripts in parallel.
+
+assistant: The grep matched db.sql extensively. Let me run targeted searches.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: 已读完整目录。以下为事实清单（不含任何密钥值，密钥均只给掩码前缀）。
+
+---
+
+## 1. `deploy\` 目录清单（大小 / 修改时间）
+
+| 文件 | 大小 | 修改时间 |
+|---|---|---|
+| `C:\AITOY\deploy\01-init-server.sh` | 1758 B | 2026-09-23 21:23 |
+| `C:\AITOY\deploy\02-deploy-stack.sh` | 2171 B | 2026-09-23 21:23 |
+| `C:\AITOY\deploy\backup.sh` | 819 B | 2026-09-23 21:23 |
+| `C:\AITOY\deploy\restore.sh` | 1214 B | 2026-09-23 21:23 |
+| `C:\AITOY\deploy\update.sh` | 1742 B | 2026-09-23 21:23 |
+| `C:\AITOY\deploy\verify-dump-import.sh` | 3151 B | 2026-09-23 21:34 |
+| `C:\AITOY\deploy\docker-compose.cloud.yml` | 3802 B | 2026-09-26 14:16 |
+| `C:\AITOY\deploy\export-local.ps1` | 4454 B | 2026-09-23 21:31 |
+| `C:\AITOY\deploy\first-deploy.ps1` | 7065 B | 2026-09-24 19:04 |
+| `C:\AITOY\deploy\sync-to-cloud.ps1` | 3267 B | 2026-09-23 21:30 |
+| `C:\AITOY\deploy\README.md` | 4666 B | 2026-09-24 19:03 |
+| `C:\AITOY\deploy\上云第一步_买服务器.md` | 6509 B | 2026-09-24 19:05 |
+| `C:\AITOY\deploy\.mimosa\...` | 3 个 hook 状态 json | 09-23 21:24 / 21:40 |
+
+`out\`（合计 **47 MB**，20 个文件）：
+
+| 产物 | 大小 | 时间 | 备注 |
+|---|---|---|---|
+| `out\db.sql` | 331577 B（1044 行） | 2026-09-26 12:26 | 文件尾 `-- Dump completed on 2026-09-26 12:26:58`，与 mtime 一致 → **确实是这次导出的** |
+| `out\docker-compose.full.yml` | 4190 B | 2026-09-26 12:08 | mtime 是"源文件当时的 mtime"（Copy-Item 保留时间）；与当前 `xiaozhi-server\docker-compose.full.yml` **内容逐字节相同** |
+| `out\data.config.yaml` | 906 B | 2026-09-22 22:40 | 与源 `xiaozhi-server\data\.config.yaml` 内容相同 |
+| `out\patches\REDACTED.py` | 1895 B | 2026-09-22 18:32 | |
+| `out\patches\REDACTED.py` | 2923 B | 2026-09-22 18:34 | |
+| `out\patches\edge_tts_postprocess.py` | 7992 B | 2026-09-26 12:11 | |
+| `out\models\vosk-model-small-es-0.42\` | 46 MB / 14 文件 | 全为 2026-09-23 13:04 | 完整（am/final.mdl 16.1MB、graph/Gr.fst 21.8MB、HCLr.fst 12.2MB、ivector/… ） |
+
+**导出件缺失/不一致（重要）**：
+- **没有 `out\patches\voice_fx.json`**，但 `out\docker-compose.full.yml:35` 与 `docker-compose.cloud.yml:35` 都挂载 `./patches/voice_fx.json`。源目录里**存在**该文件（`C:\AITOY\xiaozhi-server\patches\voice_fx.json`，1753 B，09-26 12:17，早于 12:26 的导出）→ 是 `export-local.ps1:57` 的 `patches\*.py` 通配漏掉了 `.json`，不是"未生成"。
+- 没有 `db.sql.gz`（只有明文 `db.sql`）；没有 `data-bin\`（源 `xiaozhi-server\data\bin` 为空，`export-local.ps1:72-79` 跳过）。
+- 有 `docker-compose.cloud.yml`（云端版编排），但**没有任何脚本引用它**：`first-deploy.ps1:87` 上传的是 `out\docker-compose.full.yml`。两者语义相同，仅注释不同（另 `docker-compose.cloud.yml` 为 LF，`out\docker-compose.full.yml` 为 **CRLF**）。
+- 现在**没有** `out\.config.yaml.tmp`（该临时文件由 `first-deploy.ps1:93-97` 生成）。
+- 文档口径过时：`README.md:14`、`上云第一步_买服务器.md:87` 写 "57.8MB"，实测 out 为 **47MB**（差的就是跳过 `data-bin`）。
+
+数据行数（`out\db.sql` 实测，两种独立计数一致）：`ai_agent` **21**、`ai_tts_voice` **245**、`ai_model_config` **66**、`sys_params` **47**、`ai_device` 1 行（MAC `d0:cf:13:31:64:4c` → `ag_santa_zh`）。21 个 agent_code 为 santa/reindeer/bear/child/duck/pumpkin_monster/pumpkin_pillow × zh/es/en。注意 245 ≠ 文档里反复写的 "242 音色"。
+
+---
+
+## 2. `first-deploy.ps1`（130 行，UTF-8 with BOM）
+
+**参数**（`first-deploy.ps1:19-26`）
+
+| 参数 | 类型 | 默认 | 必需 |
+|---|---|---|---|
+| `-Server` | string | 无 | **是**（Mandatory） |
+| `-User` | string | `""` → 自动试 | 否 |
+| `-KeyPath` | string | `C:\AITOY\deploy\keys\aitoy_cloud` | 否 |
+| `-RemoteRoot` | string | `/opt/xiaozhi` | 否 |
+| `-SkipModels` | switch | 关 | 否 |
+| `-OnlyCheck` | switch | 关 | 否 |
+
+前置校验：`out\db.sql` 必须存在（:32），私钥文件必须存在（:33）；否则 `throw`（PS 退出码非 0）。
+
+**登录用户名尝试顺序**（`:58`）：`-User` 指定则只用它；否则依次 `root` → `ubuntu` → `lighthouse` → `debian` → `centos`，判据是远端 `echo AITOY-OK` 回显匹配（`:64-66`）。全失败 → `throw`（`:69`）。登录成功后 `$SUDO` = 空（root）或 `"sudo "`（`:75`）。
+
+**ssh/scp 调用方式**（`:44`）：`ssh -i <KeyPath> -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ConnectTimeout=15 <user>@<Server> <cmd>`。**没有 `-p`/端口参数（隐含 22）**，没有 `BatchMode=yes`；scp 复用同一组选项（`:79,87,89,98,105,112`）。首次连接不会卡 host key 确认（accept-new 自动写入 known_hosts）；但**若密钥不被接受又没有 sshpass，ssh 可能落到密码提示而挂住**（脚本注释 `:11` 也承认要靠 sshpass 或网页终端）。
+
+**远端动作顺序**
+1. `:72` `uname -a; whoami; nproc; free -m`（探活）
+2. `:73` `-OnlyCheck` → 打印 "OnlyCheck：到此为止" 后 `exit 0`
+3. `:78` `sudo mkdir -p /opt/xiaozhi/{data,patches,models,uploadfile,backup,deploy}`（依赖远端 shell 的 brace expansion，即 bash）
+4. `:79-81` scp 5 个脚本 → `$RemoteRoot/deploy/`（01/02/backup/restore/update）
+5. `:84` `sudo chown -R <登录用户>:<登录用户> /opt/xiaozhi`
+6. `:87` scp `out\db.sql`＋`out\docker-compose.full.yml` → `/opt/xiaozhi/`
+7. `:89` scp `out\patches\*.py` → `/opt/xiaozhi/patches/`（**不含 voice_fx.json**）
+8. `:93-98` 把 `out\data.config.yaml` 的 `vision_explain` 用正则 `http://[\d\.]+:8003/mcp/vision/explain` 换成 `http://<Server>:8003/...`，写 `out\.config.yaml.tmp`，再 scp 成远端 `data/.config.yaml`（改名）。**注意 `:93` 的 `if (-not (Test-Path ...))`：tmp 已存在就复用旧内容 → 换服务器 IP 时会推旧 IP**
+9. `:101-108` 非 `-SkipModels` 时 scp `-r out\models\vosk-model-small-es-0.42`（46MB）
+10. `:109-113` 若存在 `out\data-bin` 才传固件（当前不存在）
+11. `:116` `sudo bash /opt/xiaozhi/deploy/01-init-server.sh`（**无参数**）
+12. `:119` `sudo bash /opt/xiaozhi/deploy/02-deploy-stack.sh`（**无参数**）
+
+**失败处理**：`$ErrorActionPreference = "Stop"`（`:28`）；`Invoke-SSH` 按 `$LASTEXITCODE` 判定，非 0 即 `throw "远端命令失败（exit N）"`（`:54`）——函数虽定义了 `-AllowFail` 开关，但**没有任何调用使用它**，即每一步失败都中止；每个 scp 后单独查 `$LASTEXITCODE` → `throw`（`:82,88,90,99,106`）。无 try/catch 兜底，无重试，无回滚。远端 `01/02` 内部是 `set -euo pipefail`，所以远端失败会以非 0 退出码冒泡到这里。
+
+**硬编码项**：无公网 IP；硬编码路径 `C:\AITOY\deploy\out`、`C:\AITOY\deploy`、`/opt/xiaozhi`、私钥路径；端口 8000/8002/8003 只出现在末尾提示文案（`:123-129`）；末尾还硬编码了自检用 MAC `d0:cf:13:31:64:4c`（`:129`）。
+
+**交互式卡点**：host key 已用 accept-new 规避；`sudo` 在 `ubuntu` 用户下免密、在自建 `deploy` 用户下**根本不在 sudoers**（01 脚本没加 sudo 组）；最大风险是密码提示（见上）与 apt/debconf（01 未设 `DEBIAN_FRONTEND=noninteractive`，实测风险低）。
+
+**最后输出（成功判据）**：`02` 会打印 `ai_agent 行数 = N （应为 21）`；然后 `first-deploy.ps1:121-129` 打印 4 条后续动作：打开 `http://<IP>:8002`、改 `server.websocket`/`server.ota`、跑 `update.sh cache && update.sh all`、`curl http://<IP>:8002/xiaozhi/ota/ -H "device-id: d0:cf:13:31:64:4c"`。脚本本身**不校验** ai_agent 是否为 21，也不做 HTTP 自检。
+
+---
+
+## 3. `01-init-server.sh`（45 行，`set -euo pipefail`，需 root）
+
+- `:8` 时区 `Asia/Shanghai`（`timedatectl set-timezone`）。
+- `:12` 建 `deploy` 用户：`adduser --disabled-password --gecos "" --uid 1000 deploy`，**只在 `id -u deploy` 不存在时执行**；`:13-14` `mkdir -p /opt/xiaozhi/{data,patches,models,uploadfile,backup,deploy}` + `chown -R 1000:1000`。
+  **风险**：腾讯云 Ubuntu 镜像默认用户 `ubuntu` 通常就是 uid 1000，`adduser --uid 1000` 会因 UID 被占用报错，`set -e` 会让整个初始化中止（需真机确认；`deploy` 也**没有**加入 sudo 组）。
+- `:17-26` Docker：`command -v docker` 已装则跳过；否则 `curl -fsSL https://get.docker.com -o /tmp/get-docker.sh` 再 `sh` 执行（先落盘后执行，不直接管道）。`:27` `usermod -aG docker deploy`；`:28-29` 打印 `docker --version` / `docker compose version`（版本不锁定，取决于 get.docker.com 当时最新 → docker-ce + compose v2 插件）。
+- `:32-33` `apt-get update -qq`；装 `fail2ban unattended-upgrades ufw dos2unix`（`-y -qq`）。
+- `:34-38` ufw：**只放行 22、8000、8002、8003 四个 tcp**，然后 `yes | ufw enable || true`。**没有 3306 / 6379 的 allow**，且 compose 里 MySQL/Redis 不映射宿主端口（`docker-compose.cloud.yml:72,83`）→ 未对外暴露。`:39` 打印 `ufw status`。
+- **没有**：swap 配置、任何 sysctl/内核参数（`swappiness`/`vm.*`/`net.core.*`）、`limits.conf`/ulimit、docker 日志轮转、chrony/NTP、fail2ban 规则定制。全 deploy 目录 grep `swap|sysctl|vm\.|net\.core|ulimit|limits.conf` = 0 命中。
+- **幂等性**：时区/mkdir/apt/ufw allow/docker 安装判断都是幂等的；唯一例外是上面 `:12` 的 uid 1000 冲突（首跑就可能失败）。重复跑不会报错（`yes | ufw enable` 第二次仅提示已启用）。
+- 结束时打印两步提示，指向手动放文件 + `bash /opt/xiaozhi/deploy/02-deploy-stack.sh`。
+
+---
+
+## 4. `02-deploy-stack.sh`（49 行，`set -euo pipefail`）
+
+- `ROOT=${ROOT:-/opt/xiaozhi}`，`cd $ROOT`（`:7-8`）。
+- `:11-14` 素材体检，只查 5 项：`docker-compose.full.yml`、`data/.config.yaml`、`patches/REDACTED.py`、`patches/REDACTED.py`、`db.sql`；缺任一 → **`exit 2`**（不检查 `patches/edge_tts_postprocess.py`，也不检查 `patches/voice_fx.json`）。
+- `:16-18` `dos2unix patches/*.py`（失败忽略）+ `chown -R 1000:1000 $ROOT`。
+- `:21` **起栈方式**：`docker compose -f docker-compose.full.yml up -d` → **纯 pull**（`ghcr.nju.edu.cn/xinnan-tech/xiaozhi-esp32-server:server_latest` / `:web_latest` / `mysql:8.0` / `redis:7-alpine`），**没有任何本地 tar / docker load 路径**。`:22` 硬等 `sleep 25`，`:23` 打印 `compose ps`（不做 healthcheck 判定）。
+- `:27-30` 等 MySQL：最多 30 次 ×2s 用 `docker exec ... mysql -uroot -p… -e "SELECT 1"` 探测；**探不通也不会报错，继续往下走**。
+- `:31` **导库命令**：`cat db.sql | docker exec -i xiaozhi-esp32-server-db mysql -uroot -p… --default-character-set=utf8mb4`。中文编码靠两端 `utf8mb4`；`db.sql` 本身是 UTF-8 无 BOM、LF、尾部无 BOM 头，且含 `CREATE DATABASE /*!32312 IF NOT EXISTS*/` + `USE` + 每表 `DROP TABLE IF EXISTS`（:`out/db.sql:22,24,30…`）→ **重复导入会清空并覆盖现有数据**（包括你在智控台改好的参数）。→ 若这一步失败，`set -e` + 管道 `pipefail` 直接中止。
+- `:32-33` 打印 `ai_agent` 行数并附 "应为 21"（**只打印不判定**，不匹配也不退出）。
+- `:36-40` `chmod +x` deploy 下 `backup.sh restore.sh update.sh`。
+- `:43-48` 打印后续三步（参数管理改公网地址、`update.sh cache && update.sh all`、`curl .../xiaozhi/ota/`）。无退出码差异（成功即 0）。
+
+---
+
+## 5. `sync-to-cloud.ps1`（75 行，UTF-8 BOM）
+
+**参数**（`:17-24`）：`-Server`（必需）、`-User`（默认 **`deploy`**，非 root）、`-KeyPath`（默认 `""`，即用系统默认密钥/代理）、`-What`（ValidateSet `config|patches|models|all`，默认 `all`）、`-RemoteRoot`（`/opt/xiaozhi`）、`-NoRestart`（switch）。ssh 选项只有 `-o StrictHostKeyChecking=accept-new`（无 ConnectTimeout、无端口）。源目录硬编码 `C:\AITOY\xiaozhi-server`（`:27`）。
+
+- **先备份**：`:41` `ssh <deploy@IP> "test -x /opt/xiaozhi/deploy/backup.sh && /opt/xiaozhi/deploy/backup.sh || echo '(云端还没有 backup.sh，跳过)'"`（以 deploy 身份跑 docker exec，依赖其在 docker 组；`backup.sh` 里没有 `|| true`，失败会让这一步非 0，但该 ssh 未做退出码检查，脚本继续）。
+- `-What config`（`:44-47`）：scp `C:\AITOY\xiaozhi-server\data\.config.yaml` → `/opt/xiaozhi/data/.config.yaml`。**注意：没有任何 IP 改写，本地文件里是 `http://192.168.0.103:8003/...`（`xiaozhi-server\data\.config.yaml:14`）→ 会把云端已经改好的公网地址改回局域网。**
+- `-What patches`（`:48-52`）：scp `xiaozhi-server\patches\*.py` → `/opt/xiaozhi/patches/`，然后 `dos2unix`。**同样不含 `voice_fx.json`**。
+- `-What models`（`:53-61`）：scp `-r xiaozhi-server\models\vosk-model-small-es-0.42` → `/opt/xiaozhi/models/`（本地没有则打印跳过）。
+- 属主：`:64` `chown -R 1000:1000 <data|patches|models> 2>/dev/null || true`（以 deploy 身份执行，越权时静默失败）。
+- **重启**：`:67-69` 只要 `-NoRestart` 未给，**无条件** `cd /opt/xiaozhi && docker compose -f docker-compose.full.yml restart xiaozhi-esp32-server`（**只重启语音服务，不重启 web**，也不清 Redis）。
+- 结尾提示清缓存命令：`docker exec ...redis-cli -a ... DEL server:config sys:params model:data:*`（`:71`）。
+
+---
+
+## 6. `backup.sh` / `restore.sh` / `update.sh`
+
+- **`backup.sh`**（23 行）：无参；产出 `/opt/xiaozhi/backup/db-YYYY-mm-dd-HHMM.sql.gz`（`mysqldump --single-transaction --default-character-set=utf8mb4 --databases xiaozhi_esp32_server | gzip`），保留最近 **14** 份（`:21` `tail -n +15 | xargs -r rm -f`）。打印备份路径+大小与当前份数。
+- **`restore.sh`**（25 行）：用法 `restore.sh <备份文件.sql.gz>`（`$1`）；`$1` 为空/文件不存在 → 列出最近 5 份并 **`exit 2`**。恢复前**自动先跑 `backup.sh`**（`:16`），然后 `gunzip -c FILE | docker exec -i ... mysql -uroot -p… --default-character-set=utf8mb4`（**覆盖式恢复，无确认提示**）；再删 Redis `server:config sys:params`，`docker compose restart xiaozhi-esp32-server-web xiaozhi-esp32-server`，最后打印 21 行自检 SQL 提示。
+- **`update.sh`**（43 行）：`CMD=${1:-all}`，子命令
+  - `server` → 重启 `xiaozhi-esp32-server`（语音）
+  - `web` → 重启 `xiaozhi-esp32-server-web`（智控台）
+  - `cache` → 只清 Redis：`DEL server:config sys:params`，再 `KEYS 'model:data:*'` 逐个 `DEL`（`:22-26`），并提示"改模型/音色后通常还需重启容器"
+  - `pull` → 打印"升级前请先 backup.sh + 快照"，然后 `compose pull` + `compose up -d`（`:29-33`）
+  - `all`（默认）→ `restart xiaozhi-esp32-server xiaozhi-esp32-server-web`（`:34-36`）
+  - 未知子命令 → 用法 + `exit 2`
+  - 末尾统一 `docker compose -f docker-compose.full.yml ps`（`:41-42`）
+
+---
+
+## 7. `deploy\keys\`
+
+- `aitoy_cloud`（私钥）：3357 B，49 行，首行 `[REDACTED_SECRET]`。解码后的头部标记只有 `openssh-key-v1` 与 `none`（ciphername=none / kdfname=none）→ **无口令加密、明文私钥落盘**。Windows 权限显示 `-rw-r--r--`（POSIX 位在 Windows 无意义，真正生效的是 ACL；`first-deploy.ps1:37-42` 每次部署前用 `icacls` 收紧到只留当前账户可读）。
+- `aitoy_cloud.pub`：725 B，**1 行**，以 `ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQC7…` 开头，**是 RSA 公钥**；`ssh-keygen -l` 结果 **4096 位**，指纹 `SHA256:fOObtXB0ghzqk+3Qj1BgX/ec6ZE1j/NSx1IjVD2PG04`，**无注释（no comment）**。
+- `keys\.mimosa\`：仅 hook 状态 json。
+- 忽略规则：`C:\AITOY\.zcodeignore:39-40` 已排除 `deploy/keys/`、`deploy/out/`（不进搜索/上下文，但**不代表不做版本控制保护**——本目录不是 git 仓库）。
+
+---
+
+## 8. 硬编码本机地址（file:line + 迁移影响）
+
+| 位置 | 内容 | 用途 | 迁云会不会出问题 |
+|---|---|---|---|
+| `deploy\out\data.config.yaml:14` | `vision_explain: http://192.168.0.103:8003/mcp/vision/explain` | 视觉接口 | **已自动处理**：`first-deploy.ps1:95` 正则改写成公网 IP（但 `sync-to-cloud.ps1 -What config` 会把它改回去） |
+| `deploy\out\db.sql:969` | `sys_params` id **106** `server.websocket=ws://192.168.0.103:8000/xiaozhi/v1/`、id **107** `server.ota=http://192.168.0.103:8002/xiaozhi/ota/` | OTA 下发给设备的地址 | **会出问题，且没有任何脚本改写它**。导库后必须人工在智控台【参数管理】改公网 IP，或改 SQL 后 `update.sh cache`；否则设备拿到的 OTA 是局域网地址 |
+| `deploy\out\db.sql:3` | `-- Host: localhost` | mysqldump 头注释 | 无害 |
+| `deploy\out\db.sql:969` | `server.fronted_url = http://xiaozhi.server.com`（同一条 INSERT 内） | 控制面板显示地址 | 占位域名，非必改，但正式化前应改 |
+| `deploy\docker-compose.cloud.yml:53` | 注释里的 `127.0.0.1:8002` | 仅仅注释 | 无影响；但注释声明"智控台只绑 127.0.0.1"与实际不符——`docker-compose.cloud.yml:54` 与 `out\docker-compose.full.yml:59` 实际都是 `"8002:8002"`（绑 0.0.0.0，公网可访问，这正是设备签到所需） |
+| `deploy\out\docker-compose.full.yml:12` | 注释里的 `127.0.0.1` | 仅仅注释 | 无影响 |
+| `deploy\sync-to-cloud.ps1:46`（源 `xiaozhi-server\data\.config.yaml:14`） | 推的是含 `192.168.0.103` 的本地配置 | 日常同步 config | **会出问题**：会把云端的公网地址覆盖回局域网，视觉接口随之失效 |
+| `deploy\first-deploy.ps1:129` | `d0:cf:13:31:64:4c` | 自检 MAC | 无影响（固定测试板） |
+| `deploy\上云第一步_买服务器.md:37`、`README.md:77` | RSA 公钥明文 | 绑到云实例 | 公钥不敏感，无影响 |
+| 周边（非 deploy）：`esp-spot\example\xiaozhi_wakeword_up\sdkconfig.console:605`、`sdkconfig.console-en:605`、`sdkconfig.defaults.selfhosted:11` | `CONFIG_OTA_URL="http://192.168.0.104:8002(或8003)/xiaozhi/ota/"` | 固件里烤死的 OTA | **会出问题**：设备连不上云；需重烧或用智控台"自定义 OTA 地址"覆盖（`上云第一步_买服务器.md:103` 提到这个坑） |
+
+其他事实：`192.168.0.104` 在 `deploy\` 下 **0 命中**（只在 `ESP-Spot玩偶_交接文档_20260926.md:93-97` 和固件 sdkconfig 里）。`localhost`/`127.0.0.1` 在 deploy 下的脚本（`.ps1/.sh/.yml`）里除上述注释外**没有功能性使用**——容器间通信用的是容器名（`xiaozhi-esp32-server-db` / `-redis`）。
+
+---
+
+## 9. 硬编码密钥字面量（只给前 4 位）
+
+**A. MySQL / Redis 密码（脚本里明文，多份）——值前缀均为 `xiaz…`**
+- `deploy\docker-compose.cloud.yml:48,51,67,80` 与 `deploy\out\docker-compose.full.yml:52,55,72,84`：`SPRING_DATASOURCE_DRUID_PASSWORD`、`SPRING_DATA_REDIS_PASSWORD`、`MYSQL_ROOT_PASSWORD`、`redis-server --requirepass`
+- `deploy\02-deploy-stack.sh:28,31,32`（`-uroot -pxiaz…`）
+- `deploy\backup.sh:14`；`deploy\restore.sh:20,23,25`；`deploy\update.sh:22,24,25`
+- `deploy\export-local.ps1:34`（mysqldump）
+- `deploy\verify-dump-import.sh:13`（`PW="xiaz…"`）、`:31`
+- `deploy\sync-to-cloud.ps1:71`（提示文案里的 `redis-cli -a xiaz…`）
+
+**B. 智控台 secret**
+- `deploy\out\data.config.yaml:17` `secret: 3c40…`
+- `deploy\out\db.sql:969` `sys_params` id **102** `server.secret = 3c40…`（两处一致，是 `manager-api` 握手用的同一把）
+
+**C. `out\db.sql` 内的其他敏感值（均为数据，不是脚本）**
+- `:969` SM2 `server.public_key = 04f7…`、`server.private_key = 00c0…`
+- `:969` `sys_user` 行：账号 `IzzyHu`，密码字段为 bcrypt hash（前缀 `$2a$…`）
+- `ai_model_config` INSERT（起始 `out\db.sql:579`，单行超长）：`api_key` 字段 31 处、其中 **23 处非空**；`access_token` 12 处/4 非空；`appid` 9 处/1 非空；`secret_key` 3 处/1 非空 → **真实供应商凭据（豆包 ASR / 火山 TTS 等在用行）在 `out\db.sql` 里**。→ 该文件与私钥同级别敏感，只能传自己的服务器。
+- 非空计数方法：awk `index()` 逐字段统计 `"<字段>\": \"`（值紧接 `\` 视为空串），近似但稳定；未输出任何值。
+
+**D. 私钥**：`deploy\keys\aitoy_cloud` 为无口令明文（见第 7 项）。
+
+---
+
+## 附：写执行计划时最该注意的 8 个事实（都有上文出处）
+
+1. **`voice_fx.json` 会漏传**：`export-local.ps1:57`、`first-deploy.ps1:89`、`sync-to-cloud.ps1:50` 都只处理 `*.py`，而 `out\docker-compose.full.yml:35` 挂载了它 → 云端 `edge.py` 补丁会打印 `[aitoy] 读取 ... 失败，跳过后期处理`（`edge_tts_postprocess.py:36-38` 捕获异常，**不崩但静默失去 aecho/rubberband/loudnorm**）。且 Docker 会把缺失的 host 路径建成**目录**，事后直接 scp 同名文件会失败，需先 `rm -rf /opt/xiaozhi/patches/voice_fx.json` 再传。
+2. **sys_params 106/107 无人改写**，导库后必须人工改公网 IP（`out\db.sql:969`）。
+3. **重跑 `02-deploy-stack.sh` 会重新导库**（`out\db.sql` 含 `DROP TABLE IF EXISTS`）→ 会抹掉第 2 步在智控台做的参数修改。
+4. **`01-init-server.sh:12` 的 uid 1000 可能与镜像自带 `ubuntu` 冲突**（`set -e` 会中止整个初始化），且新建的 `deploy` 不在 sudo 组、而 `sync-to-cloud.ps1:19` 默认就用 `deploy` 登录。
+5. **`first-deploy.ps1:93` 的 `.config.yaml.tmp` 复用逻辑**：换服务器 IP 时会推上一个 IP 的配置（当前 tmp 不存在，首次没事）。
+6. **`sync-to-cloud.ps1 -What config` 无 IP 改写**，会把公网地址覆盖回 `192.168.0.103`。
+7. **文档数字口径**：out 实际 47MB（文档写 57.8MB）；`ai_tts_voice` 实际 245 行（文档写 242）；`docker-compose.cloud.yml` 实际未被使用；README 说 8002 只绑 127.0.0.1，实际绑 0.0.0.0。
+8. **镜像只能 pull**（无 tar/load 兜底），01 拉 `get.docker.com`、02 拉 4 个镜像（含 `ghcr.nju.edu.cn` 镜像源），全部依赖外网；`-OnlyCheck` 在起栈前只验证 SSH + `uname/whoami/nproc/free`，不验证 apt/docker/镜像仓库连通性。

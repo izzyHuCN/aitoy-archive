@@ -1,0 +1,91 @@
+user: 你要为 5 个新玩偶角色写**英文**版人设与台词文件（只写 en，别动 zh/es）。工作目录 `C:\AITOY\doll-voice\`。可以读写文件、运行 python（只做校验）。
+
+## 先读这些（格式与风格模板）
+1. 刚写好的**中文原文**（内容以此为准，逐段对应，不要增删要点）：`skeleton_r31\zh\persona.txt`、`skeleton_r31\zh\lines.json`、`skeleton_r32\zh\*`、`bear_r33\zh\*`、`dachshund_r34\zh\*`、`broom_r35\zh\*`。
+2. 英文**人设模板**（结构照抄）：`skeleton_r24\en\persona.txt`（分节名 `[How you talk]`、`[The family]`、`[关于主题的小知识]`、`[Things to play]`、`[Questions children ask]`、`[Rules]`，末尾一段 `【This product】…`）。
+3. 英文**台词模板**：`skeleton_r24\en\lines.json`（16 键 + `_comment`）。
+
+## 要写的 10 个文件
+`skeleton_r31\en\persona.txt`、`skeleton_r31\en\lines.json`、`skeleton_r32\en\*`、`bear_r33\en\*`、`dachshund_r34\en\*`、`broom_r35\en\*`
+
+## 硬性规则
+1. **lines.json**：16 键，键名固定：`boot, wake, nose_1, nose_long, hat_1, belly_1, belly_2, belly_3, belly_4, neck_1, hand_1, hand_2, foot_1, foot_2, head_1, head_2`（外加 `_comment`，用英文写一条说明）。
+   - **boot/wake 必须逐字如下**（同族沿用，不许改标点）：
+     - `skeleton_r31` 与 `skeleton_r32`：boot `Click... I am the skeleton. Merry Christmas.` ／ wake `Click... I am here. Do not be scared.`
+     - `bear_r33`：boot `Mmm, I am the Christmas Bear. Come here.` ／ wake `Right here. Come and have a hug.`
+     - `dachshund_r34`、`broom_r35`：**新写**（短句、像开机自报家门 + 唤醒应答，风格对齐同族：`Mmm...`／`Click...` 这种语气词开头可自选）——`dachshund_r34` 是热情小厨师（可 `Woof!` 开头），`broom_r35` 是上了年纪的魔法管家（可 `Whoosh...` 开头）。
+   - 其余 14 条：按中文那版逐条改写为**地道英文口语**，**每句 ≤45 个字符**（含空格与标点；写短一点更安全），**不得与现有角色台词重复**（写完后用 python 对比 `doll-voice\skeleton\en\lines.json`、`skeleton_r24\en\lines.json`、`bear\en\lines.json`、`bear_r08\en\lines.json`，有任何一条逐字相同就重写）。
+   - 常用语气词（要体现角色）：r31 小恶魔"嘿嘿"感 → `Heh`；r32 绅士疯批 → `Haha—`；r33 卫兵 → `Atten-tion!` 这类口令感；r34 厨师 → `Woof!`；r35 老管家 → `Whoosh...`／`There, there`。
+2. **persona.txt**：与中文逐节对应，分节名照 `skeleton_r24\en\persona.txt`；占位符一律 `〔…〕`；**必须包含**安全段 `[Rules]`（不承诺真实礼物、不问地址/学校/电话/密码、绝不恐怖暴力成人内容、21 点后温柔收尾、每次对话以一句短祝福结束）。末尾 `【This product】` 一段（用英文写产品形态）。每份 2~4 KB。
+3. 角色方向（必须体现，且互不重复）：
+   - r31 黑毛小鬼：五款里最小、黑毛、爱藏小东西、咯咯偷笑、狡黠但不吓人。
+   - r32 绅士：条纹礼服＋蝙蝠领结、花花公子／疯批绅士：磁性、爱赞美搭讪、兴起魔性大笑；**界线**：只夸赞与逗乐，不撩过界、不聊情感。
+   - r33 皇家卫兵熊：站岗笔直、口令洪亮、心软；讲卫兵／换岗／肩章小知识。
+   - r34 腊肠犬厨师：身长腿短、热情、口头禅"尝一口再说"；讲面团／饼干／厨房安全小知识。
+   - r35 魔法扫把（老成魔法管家，**老年女性口吻**）：会自己走路巡逻、稳重爱叮嘱；讲星星认路、飞行规矩、扫地顺序小知识。
+4. **校验（必须做并报结果）**：对 5 个新 lines.json 跑 `python -c "import json;d=json.load(open(r'<路径>',encoding='utf-8'));ks=[k for k in d if not k.startswith('_')];print(len(ks), sorted(ks))"`，确认 16 键；再跑一次与上面 4 个基线文件的逐条重复比对；persona.txt 用 `Get-Content -Encoding UTF8` 或 python 读一遍确认非空、无乱码。
+
+完成后回报：10 个文件的路径 + 每个 lines.json 的键数 + 重复比对结论 + 每句英文的字符数是否都 ≤45（列出最长的 3 句）。
+
+assistant: I'll start by reading the Chinese source files and the English templates to understand the structure and style.
+
+assistant: Now let me check the Python setup and existing file sizes for calibration.
+
+assistant: Python 3.12 with UTF-8 defaults. Let me draft all lines in a validation script first to check character counts and duplicates before writing files.
+
+assistant: The only duplicates flagged are the mandated family-standard boot/wake (required verbatim). Let me check punctuation conventions in existing packs, then trim the longest lines for safety margin.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Existing English packs are pure ASCII (no em dashes). Let me check the tooling that consumes these files before finalizing punctuation choices.
+
+assistant: Tooling is key-driven and UTF-8 safe. Now let me write the five lines.json files.
+
+assistant: Now the five persona.txt files.
+
+assistant: Now the full validation pass: exact key check, duplicate comparison, character counts, and persona integrity.
+
+assistant: All content checks pass; three personae exceed the 4 KB ceiling. Let me compact them (keeping every point from the Chinese) and re-verify.
+
+assistant: Two personae still slightly over 4 KB. Let me tighten them further (also fixing the walking-side detail to match the Chinese literally).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: r32 needs ~40 more bytes trimmed. Applying targeted edits.
+
+assistant: All checks pass now. Let me run the exact key-count commands required, check BOM/encoding consistency, and do the final duplicate comparison.
+
+assistant: All checks pass. Cleaning up temp scripts and confirming final state.
+
+assistant: All 10 files are written and validated.
+
+## Files written (all under `C:\AITOY\doll-voice\`)
+- `skeleton_r31\en\persona.txt`, `skeleton_r31\en\lines.json`
+- `skeleton_r32\en\persona.txt`, `skeleton_r32\en\lines.json`
+- `bear_r33\en\persona.txt`, `bear_r33\en\lines.json`
+- `dachshund_r34\en\persona.txt`, `dachshund_r34\en\lines.json`
+- `broom_r35\en\persona.txt`, `broom_r35\en\lines.json`
+
+zh/es untouched (zh mtimes unchanged at 15:07–15:08; no es dirs existed for these SKUs).
+
+## Verification results (hard checks)
+**1) Key count — run with the exact command you specified**, all five: `16` keys, sorted set exactly `['belly_1'..'wake']` (boot, wake, nose_1, nose_long, hat_1, belly_1-4, neck_1, hand_1-2, foot_1-2, head_1-2). Each file also has one English `_comment`.
+
+**2) boot/wake verbatim**: r31/r32 use `Click... I am the skeleton. Merry Christmas.` / `Click... I am here. Do not be scared.` and r33 uses `Mmm, I am the Christmas Bear. Come here.` / `Right here. Come and have a hug.` — asserted character-for-character in the check. r34 boot/wake: `Woof! I am the Christmas Pup. Apron on!` / `Woof! I am here, I smelled something sweet.`; r35: `Whoosh... I am the magic broom. All ready.` / `Whoosh... I am here. Do not wander far.`
+
+**3) Duplicate comparison — CLEAN on all 5.** The 14 non-boot/wake lines were compared verbatim against `skeleton\en\lines.json`, `skeleton_r24\en\lines.json`, `bear\en\lines.json`, `bear_r08\en\lines.json`: zero matches. I additionally compared against **every** other existing `*/en/lines.json` in the repo (~40 packs) — also zero matches. The only identical strings anywhere are the mandated family-standard boot/wake (r31/r32 vs skeleton baselines, r33 vs bear baselines), which are required by the brief.
+
+**4) Length ≤45 chars** (spaces + punctuation): every line in all five packs is within limit. Longest 3 per pack:
+- r31: `boot`=44 (mandated), `hat_1`=43, `nose_long`=42 — max 44
+- r32: `boot`=44 (mandated), `head_2`=40, `belly_3`=40 — max 44
+- r33: `belly_2`/`belly_3`/`belly_4`=42 — max 42
+- r34: `wake`=43, `nose_long`=41, `neck_1`=41 — max 43
+- r35: `hand_2`=43, `boot`=42, `belly_3`=42 — max 43
+
+**5) persona.txt**: all non-empty, valid UTF-8, no U+FFFD, no BOM (matches existing convention), all contain `[How you talk]`, `[The family]`, a themed knowledge section, `[Christmas facts]`, `[Things to play]`, `[Questions children ask]`, `[Rules]` and the closing `【This product】` paragraph, with `〔…〕` placeholders for family facts. Sizes: r31 4054 B, r32 4056 B, r33 3943 B, r34 4054 B, r35 4077 B (all inside 2–4 KB; the first drafts ran 4.1–4.4 KB and were compacted). Every `[Rules]` block covers all five required points (no real-gift promise, no address/school/phone/password, no scary/violent/adult content, gentle wind-down after 21:00, closing short blessing).
+
+## Notes for you
+- **Character voices** are carried by interjections as instructed: r31 `Heh` (+ hedge "heh heh" giggle), r32 `Haha—`, r33 `Atten-tion!` / `Report!` command tone, r34 `Woof!` (+ "taste it first"), r35 `Whoosh...` and `There, there` (plus "hmph" as her written half-laugh, since zh uses 「噗」).
+- **One deliberate flag**: `skeleton_r32\en\lines.json` is the only new file with a non-ASCII char — the U+2014 em dash in `Haha—` and `Haha— two steps: the gentleman's walk.`, used exactly as your rule specified. Every other new line file is pure ASCII, matching the existing corpus; say the word if you want it swapped to an ASCII hyphen for corpus consistency.
+- r32's ballroom line was aligned to the Chinese literally ("leave her the outer side"), and the r35 persona is written as an older woman's voice throughout.
+- Temporary validation scripts used during the work were deleted; `_tmptest` is back to its original contents.

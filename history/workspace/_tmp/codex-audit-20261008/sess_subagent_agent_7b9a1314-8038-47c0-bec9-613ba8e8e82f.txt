@@ -1,0 +1,233 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。任务：**修正"变调单位"这个已被实测确认的 bug，并把云端重新同步**。
+
+## 已确诊的事实（子代理实测，别重新论证）
+- 火山原生 `post_process.pitch` 的单位是**半音**：`系数 = 2^(pct/12)`，且**钳位在 ±12 半音**（±1 个八度）。实测（同一音色同一句多次取均值）：pct −6 → 0.713、−9 → 0.603、−18 → **0.500（钳位）**、+7 → 1.363、+12/+50/+100 → 1.80/1.85/2.01（钳位 2.0）。
+- 本仓库一直按"**百分点**"算：`percent = 100 * log2(系数)`（`apply-voice-matrix.ps1` 的 `$pitchPct`，以及 `xiaozhi-server\patches\aitoy_tts_fx.py` 的注释/实现）。**两者差 8.33 倍** → 45 槽里 **14 个槽的 |pct|>12 被钳位**，听感上"云端比触摸低一个八度"（用户报的 tree 就是这个）。
+- 正确换算：`pct = round(12 * log2(系数))`。现役 45 槽系数最极端是 pumpkin_monster 0.68 → −6.7 半音 ✓ 全都在 ±12 内可表达。
+
+## 要改的文件（只改这些，别扩散）
+1. **`C:\AITOY\tools\loadtest\apply-voice-matrix.ps1`**
+   - `$pitchPct = [int][Math]::Round(100.0 * [Math]::Log([double]$cfg.pitch, 2.0))` → 把 `100.0` 改成 **`12.0`**
+   - 它上面那行注释（写着"±12 半音线性映射：percent = 100*log2(factor)"之类）改成正确表述：**火山 pitch 单位是半音，`pct = round(12*log2(系数))`，钳位 ±12 半音**
+2. **`C:\AITOY\xiaozhi-server\patches\aitoy_tts_fx.py`**
+   - 找到 `factor_to_percent`（以及任何 `percent_to_factor` / 反向换算）与相关注释（约 23~36 行），把 100 倍标度改成 **12 倍标度**，注释同步改正确
+   - **echo / aecho / loudnorm 那部分逻辑一行都不要动**（只动 pitch 标度）
+3. **`C:\AITOY\xiaozhi-server\patches\REDACTED.py`**：grep 一下有没有自己做 pitch 换算；有就同样改（没有就在报告里说"无"）
+4. **两处写反的注释**（只改注释，**不要改行为**）：
+   - `C:\AITOY\doll-voice\voices.json` 的 `_comment` 与 `C:\AITOY\doll-voice\make-pack-tts.ps1` 第 13 行附近写着 `formant=shifted（保共振峰）` —— 实测 `ffmpeg -h filter=rubberband` 明确：**`shifted`(0) = 共振峰跟着音高一起搬，`preserved`(1) = 保共振峰**。把注释改成正确说法（并在注释里说明"实测在小系数下两者差别 <2%，故继续用 shifted 不改音频"）。
+   - ⚠️ **不要把 `formant=shifted` 改成 `preserved`**（那会让 45 套本地音频全部失效）。
+
+## 然后重新同步云端
+1. `powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/tools/loadtest/apply-voice-matrix.ps1' -WhatIf` → 先看干跑：**所有 pitch≠1 的槽位的 `pitch 旧 -> 新` 都应变化**（例如 tree-zh `-18 -> -2`），pitch=1 的槽应保持 `0 -> 0`；把差异表的**全部行**贴出来
+2. 真同步（去掉 `-WhatIf`）：它会补音色行、写 `tts_pitch`、清 Redis、重启容器
+3. 等 60 秒（重启后服务要就绪），再回读自检（只读 SQL）：
+   - `SELECT a.id, v.tts_voice, a.tts_rate, a.tts_pitch FROM ai_agent a LEFT JOIN ai_tts_voice v ON a.tts_voice_id=v.id ORDER BY a.id;` → 把**所有非 0 pitch 的行**列出来，对照 `round(12*log2(系数))` 逐一核对（15 个角色的 pitch≠1 槽位：duck-en/es 1.28→+4? 你自己算、pumpkin_pillow 0.82→-3/0.9→-2、pumpkin_monster 0.68→-7、elf-en/es 1.05→+1、snowman-zh 0.95→-1/es 0.96→-1、rabbit-zh 1.08→+1/es 1.12→+2、skeleton-zh 0.94→-1/es 0.78→-3、tree-zh 0.88→-2/es 0.85→-2、beard-es 0.88→-2 等）
+   - `SELECT tts_model_id, COUNT(*) FROM ai_agent GROUP BY tts_model_id;` → 应仍是 `TTS_HuoshanApiKey 45`
+   - 悬空引用查询 → 应空
+4. 若 `make-seed-sql.ps1` 之前跑过种子，**这次也重导一次**（`powershell -File 'C:/AITOY/xiaozhi-server/make-seed-sql.ps1'`），报告结尾与文件大小
+
+## 汇报（原始数据）
+1. 每个文件改了什么（改动行 + 改前/改后原文）
+2. 干跑差异表的全部行（特别是 pitch 列）
+3. 真同步的关键输出 + 上面三条 SQL 的原始返回
+4. 种子导出结论
+5. 有任何失败：贴原始错误，**不要绕过**
+
+## 硬约束
+- 只改上面列的 4 个文件（其中两个只改注释）；**不改 voices.json 的数据字段**（只改 `_comment` 文本）、不改 lines.json、不改音频、不改资源包、不改 verify-packs/make-*.ps1 的逻辑
+- 危险操作禁止：不 `docker compose down -v`、不 `erase-flash`、不动 COM5（另有人在用串口）
+- 密钥不外发/不打印
+- 不编造数据
+
+assistant: I'll start by reading the four target files to understand the current state.
+
+assistant: Now let me check all call sites of these functions and the third file.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now the edits. File 1: `apply-voice-matrix.ps1`.
+
+assistant: Now file 2: `aitoy_tts_fx.py` (pitch scale only).
+
+assistant: Now file 3: `REDACTED.py` — comments/log text only (no own conversion found).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] 修正 apply-voice-matrix.ps1 的 pitch 标度（100→12）+ 注释
+2. [pending] 修正 aitoy_tts_fx.py 的换算与注释（100→12 标度）
+3. [pending] 核查 REDACTED.py 是否自做换算 + 修注释
+4. [pending] 修正 formant 写反的注释（voices.json 与 make-pack-tts.ps1，仅注释）
+5. [pending] 干跑 -WhatIf 并记录全部差异行
+6. [pending] 真同步（写库/清缓存/重启容器）
+7. [pending] 等待 60s 后回读三条 SQL 自检
+8. [pending] 重导种子 SQL 并报告大小]
+
+assistant: Now the `\u000b` typo in the same comment, and the make-pack-tts.ps1 comment.
+
+assistant: Caught a broken escape — fixing (JSON needs `\\v`, not `\v`).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] 修正 apply-voice-matrix.ps1 的 pitch 标度（100→12）+ 注释
+2. [pending] 修正 aitoy_tts_fx.py 的换算与注释（100→12 标度）
+3. [pending] 核查 REDACTED.py 是否自做换算 + 修注释
+4. [pending] 修正 formant 写反的注释（voices.json 与 make-pack-tts.ps1，仅注释）
+5. [pending] 干跑 -WhatIf 并记录全部差异行
+6. [pending] 真同步（写库/清缓存/重启容器）
+7. [pending] 等待 60s 后回读三条 SQL 自检
+8. [pending] 重导种子 SQL 并报告大小]
+
+assistant: Structure intact (45 pitch fields, 618 lines). Now the dry run.
+
+assistant: Dry run matches my computed table exactly (20 pitch changes, all `pitch=1` slots unchanged). Let me check what the restart/cache helpers do before the real run.
+
+assistant: Safe (only `docker restart` + Redis cache DEL). Running the real sync now.
+
+assistant: Sync succeeded. Waiting 60s for services to come up, then the SQL self-checks.
+
+assistant: In-container module confirmed live (0.88→-2, 1.28→4, 0.68→-7). Now the seed export.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 修正 apply-voice-matrix.ps1 的 pitch 标度（100→12）+ 注释
+2. [completed] 修正 aitoy_tts_fx.py 的换算与注释（100→12 标度）
+3. [completed] 核查 REDACTED.py 是否自做换算 + 修注释
+4. [completed] 修正 formant 写反的注释（voices.json 与 make-pack-tts.ps1，仅注释）
+5. [in_progress] 干跑 -WhatIf 并记录全部差异行
+6. [pending] 真同步（写库/清缓存/重启容器）
+7. [pending] 等待 60s 后回读三条 SQL 自检
+8. [pending] 重导种子 SQL 并报告大小]
+
+assistant: All checks pass. Let me capture the final state of each edited region for the report.
+
+assistant: 全部完成，无失败。以下为原始数据。
+
+## 1. 改动（4 个文件；两个只改注释）
+
+### A. `C:\AITOY\tools\loadtest\apply-voice-matrix.ps1`
+改动行（原 121–122）：
+- 改前：`# rubberband 系数 -> 火山原生 pitch 百分比（±12 半音线性映射：percent = 100*log2(factor)）` + `$pitchPct = [int][Math]::Round(100.0 * [Math]::Log([double]$cfg.pitch, 2.0))`
+- 改后：`$pitchPct = [int][Math]::Round(12.0 * [Math]::Log([double]$cfg.pitch, 2.0))`，注释改为「火山 pitch 的**单位是半音**（实测：系数=2^(pitch/12)，服务端钳位 ±12 半音）：`pct = round(12*log2(系数))`；旧代码 100*log2 差 8.33 倍会把 14 个槽顶进钳位区……别改回 100.0」
+- 附带（仅注释，同行语义）：头部坑位说明原写「变调槽位的 tts_pitch 保持 0」（与脚本行为矛盾），改为「变调由 ai_agent.tts_pitch 承载（单位=半音），provider 直接下发为火山原生 post_process.pitch」
+
+### B. `C:\AITOY\xiaozhi-server\patches\aitoy_tts_fx.py`
+- `semitones_to_percent`：改前 `return int(round(semitones * 100.0 / 12.0))` → 改后 `return int(round(semitones))`（配合 `factor_to_semitones = 12*log2`，等价于 `round(12*log2(系数))`；100 倍标度彻底移除）
+- 注释：`# 火山原生 pitch 是"百分比 -100..100 线性映射到 -12..12 半音"（见 core/utils/tts.py）` → `# 火山原生 pitch 的**单位就是半音**（2026-09-27 实测确认：合成系数 = 2^(pitch/12)，服务端钳位 ±12 半音；旧的"百分比"标度是错的，差 8.33 倍）`
+- 模块 docstring 第 7 行「（±12 半音，由 tts_pitch 百分比映射）」→「（单位=半音，直接取 ai_agent.tts_pitch，由系数按 12*log2 换算，服务端钳位 ±12）」
+- echo / aecho / loudnorm 逻辑**一行未动**（`parse_aecho` / `EchoPCM` 及之后全部原样）
+
+### C. `C:\AITOY\xiaozhi-server\patches\REDACTED.py`
+- **它没有自己做 pitch 换算**（无 100/12 标度代码），只 `from ... import factor_to_percent` 后调用 `factor_to_percent(pitch_factor)` → 修 A/B 两处即已生效。
+- 仅改注释/日志文本：docstring「（tts_pitch 百分比 ↔ ±12 半音线性）」→「（单位=半音，直接下发 ai_agent.tts_pitch）…（round(12*log2(系数))，服务端钳位 ±12）」；日志串 `(原生 pitch=%s%%)` → `(原生 pitch=%s 半音)`。逻辑零改动。
+
+### D. formant 注释（只改注释，`formant=shifted` 未动）
+- `C:\AITOY\doll-voice\voices.json` 的 `_comment`：加入「本地滤镜里固定写 formant=shifted —— 实测语义：**shifted(0) = 共振峰跟着音高一起搬，preserved(1) = 保共振峰**……实测小系数下两者差别 <2%，故不动这 45 套已定稿音频；别改成 preserved」
+- 同处修一个评论损坏：原文 `patches\u000boice_fx.json`（`\u000b` 吃掉 "v"）→ `patches\\voice_fx.json`。**数据字段全部未动**（改后 45 个 `"pitch":`、618 行 CRLF、15 角色，JSON 解析通过）
+- `C:\AITOY\doll-voice\make-pack-tts.ps1`：第 13 行滤镜链注释 + 第 92 行 `rubberband` 那行上方各加一段 formant 正确语义说明；`formant=shifted` 保持原样
+- ⚠️ 实测发现：任务描述里那两句写反的注释**并不存在**——`voices.json._comment` 与 `make-pack-tts.ps1` 全文都没有 `formant=shifted（保共振峰）` 字样（grep `formant`/`shifted`/`共振` 确认；`make-pack-tts.ps1` 只在第 92 行代码里有 shifted）。唯一读起来像"shifted=保共振峰"的位置在 `ESP-Spot玩偶_交接文档_20260926.md:124` 与 `.zcode\plans\plan-sess_9b71e102...md`，**不在允许改的 4 个文件内，未动**。我改为在指定的两个文件里补上正确说法。
+
+## 2. 干跑差异表（`-WhatIf` 全部行）
+汇总行：`新增音色行 0 条，需要改的智能体 20 个（本轮遍历 15 个角色）`。20 行 `*` 全是 pitch 变化、rate/音色/名字全 `=`；25 行 `=`（pitch=1 槽无 pitch 注释=保持 0）：
+
+```
+  = ag_santa_zh            zh_male_yizhipiannan_uranus_bigtts           rate   -6 ->   -6   名字: 圣诞老人·中文
+  = ag_santa_en            en_male_father-christmas_uranus_bigtts       rate   -6 ->   -6   名字: Santa Claus·English
+  = ag_santa_es            es_male_dani_uranus_bigtts                   rate   -6 ->   -6   名字: Papá Noel·Espanol
+  = ag_child_zh            zh_male_naiqimengwa_uranus_bigtts            rate    0 ->    0   名字: 圣诞小孩·中文
+  = ag_child_en            zh_female_peiqi_uranus_bigtts                rate    0 ->    0   名字: Christmas Kid·English
+  * ag_child_es            mx_female_leslie_uranus_bigtts               rate    0 ->    0   名字: Niño de Navidad·Espanol  pitch 16 -> 2
+  = ag_bear_zh             zh_male_wennuanahu_uranus_bigtts             rate   -8 ->   -8   名字: 圣诞小熊·中文
+  = ag_bear_en             en_male_simba_p1_uranus_bigtts               rate   -6 ->   -6   名字: Christmas Bear·English
+  = ag_bear_es             es_male_guillem_uranus_bigtts                rate   -6 ->   -6   名字: Osito de Navidad·Espanol
+  = ag_reindeer_zh         zh_female_liuchangnv_uranus_bigtts           rate    2 ->    2   名字: 圣诞麋鹿·中文
+  = ag_reindeer_en         en_female_rachel_p1_uranus_bigtts            rate    6 ->    6   名字: Christmas Reindeer·English
+  = ag_reindeer_es         mx_female_leslie_uranus_bigtts               rate    6 ->    6   名字: Reno de Navidad·Espanol
+  = ag_duck_zh             zh_female_yingtaowanzi_uranus_bigtts         rate    8 ->    8   名字: 圣诞鸭子·中文
+  * ag_duck_en             en_male_gollum_uranus_bigtts                 rate   12 ->   12   名字: Christmas Duck·English  pitch 36 -> 4
+  * ag_duck_es             es_female_ht_mx_f6_uranus_bigtts             rate   12 ->   12   名字: Patito de Navidad·Espanol  pitch 36 -> 4
+  * ag_pumpkin_pillow_zh   zh_male_xuanyijieshuo_uranus_bigtts          rate  -24 ->  -24   名字: 万圣幽灵·中文  pitch -29 -> -3
+  * ag_pumpkin_pillow_en   en_male_gollum_uranus_bigtts                 rate  -20 ->  -20   名字: Halloween Ghost·English  pitch -15 -> -2
+  * ag_pumpkin_pillow_es   mx_female_bv065_uranus_bigtts                rate  -20 ->  -20   名字: Fantasma de Halloween·Espanol  pitch -15 -> -2
+  * ag_pumpkin_monster_zh  zh_male_zhubajie_uranus_bigtts               rate   -7 ->   -7   名字: 南瓜怪·中文  pitch -56 -> -7
+  * ag_pumpkin_monster_en  en_male_gollum_uranus_bigtts                 rate   -7 ->   -7   名字: Pumpkin Monster·English  pitch -56 -> -7
+  * ag_pumpkin_monster_es  mx_male_bv165narrator_uranus_bigtts          rate   -7 ->   -7   名字: Monstruo Calabaza·Espanol  pitch -56 -> -7
+  = ag_elf_zh              saturn_zh_female_keainvsheng_tob             rate   12 ->   12   名字: 圣诞精灵·中文
+  * ag_elf_en              en_female_allison_uranus_bigtts              rate   12 ->   12   名字: Christmas Elf·English  pitch 7 -> 1
+  * ag_elf_es              mx_female_bv166emotion_uranus_bigtts         rate   10 ->   10   名字: Elfo de Navidad·Espanol  pitch 7 -> 1
+  = ag_hat_zh              zh_female_jitangnv_uranus_bigtts             rate   12 ->   12   名字: 圣诞帽子·中文
+  = ag_hat_en              en_female_dacey_uranus_bigtts                rate   12 ->   12   名字: Christmas Hat·English
+  = ag_hat_es              en_female_allison_uranus_bigtts              rate   10 ->   10   名字: Gorro de Navidad·Espanol
+  * ag_snowman_zh          zh_male_taocheng_uranus_bigtts               rate  -14 ->  -14   名字: 圣诞雪人·中文  pitch -7 -> -1
+  = ag_snowman_en          en_male_josh_uranus_bigtts                   rate  -14 ->  -14   名字: Christmas Snowman·English
+  * ag_snowman_es          es_male_guillem_uranus_bigtts                rate  -12 ->  -12   名字: Muñeco de Nieve·Espanol  pitch -6 -> -1
+  * ag_rabbit_zh           zh_female_tianmeixiaoyuan_uranus_bigtts      rate   14 ->   14   名字: 圣诞兔子·中文  pitch 11 -> 1
+  = ag_rabbit_en           en_female_allison_uranus_bigtts              rate   16 ->   16   名字: Christmas Rabbit·English
+  * ag_rabbit_es           es_female_bv084_uranus_bigtts                rate   16 ->   16   名字: Conejo de Navidad·Espanol  pitch 16 -> 2
+  = ag_cookie_zh           zh_female_tianmeitaozi_uranus_bigtts         rate   10 ->   10   名字: 圣诞饼干·中文
+  = ag_cookie_en           en_female_stokie_uranus_bigtts               rate   10 ->   10   名字: Christmas Cookie·English
+  = ag_cookie_es           mx_female_bv166emotion_uranus_bigtts         rate    8 ->    8   名字: Galleta de Navidad·Espanol
+  * ag_skeleton_zh         zh_male_baqiqingshu_uranus_bigtts            rate  -20 ->  -20   名字: 骷髅怪·中文  pitch -9 -> -1
+  = ag_skeleton_en         en_male_david_uranus_bigtts                  rate  -20 ->  -20   名字: Skeleton·English
+  * ag_skeleton_es         es_male_dani_uranus_bigtts                   rate  -20 ->  -20   名字: Esqueleto·Espanol  pitch -36 -> -4
+  * ag_tree_zh             zh_male_tangseng_uranus_bigtts               rate   -8 ->   -8   名字: 圣诞树·中文  pitch -18 -> -2
+  = ag_tree_en             en_male_ronald_uranus_bigtts                 rate  -15 ->  -15   名字: Christmas Tree·English
+  * ag_tree_es             es_male_guillem_uranus_bigtts                rate  -14 ->  -14   名字: Árbol de Navidad·Espanol  pitch -23 -> -3
+  = ag_beard_zh            zh_male_baqiqingshu_uranus_bigtts            rate  -12 ->  -12   名字: 圣诞胡须·中文
+  = ag_beard_en            en_male_cowboy-bob_uranus_bigtts             rate  -14 ->  -14   名字: Christmas Beard·English
+  * ag_beard_es            es_male_dani_uranus_bigtts                   rate  -14 ->  -14   名字: Barba de Navidad·Espanol  pitch -18 -> -2
+```
+（pitch≠1 的槽位实为 **20 个**，不是 15——15 是角色数；`skeleton-es 0.78` 是 **−4**，任务里猜的 −3 不对，`12*log2(0.78)=−4.30`。）
+
+## 3. 真同步（无 -WhatIf）
+```
+目标：local
+[目标] 本机 Docker：运行中容器 4 个（应为 4）
+库里现有音色行：EdgeTTS 21 条 / 火山 44 条
+…（同一张差异表，同上）…
+汇总：新增音色行 0 条，需要改的智能体 20 个（本轮遍历 15 个角色）
+  中文自检通过（ag_santa_zh agent_name = 圣诞老人·中文）
+  缓存已清（server:config / sys:params / model:data:* / timbre:details:*）
+  已重启智控台与语音服务（local）
+  自检通过：45 个智能体的音色行都存在 ✅
+```
+等待 60 s 后：容器 `xiaozhi-esp32-server` / `-web` 均 `Up About a minute`，`-db` / `-redis` `Up 13 hours`。
+
+**Q1 非 0 pitch 行（20 行，全部与 `round(12*log2(系数))` 逐一核对一致）**：
+```
+ag_beard_es -2          ag_child_es 2           ag_duck_en 4            ag_duck_es 4
+ag_elf_en 1             ag_elf_es 1             ag_pumpkin_monster_en -7
+ag_pumpkin_monster_es -7  ag_pumpkin_monster_zh -7  ag_pumpkin_pillow_en -2
+ag_pumpkin_pillow_es -2   ag_pumpkin_pillow_zh -3  ag_rabbit_es 2
+ag_rabbit_zh 1          ag_skeleton_es -4       ag_skeleton_zh -1
+ag_snowman_es -1        ag_snowman_zh -1        ag_tree_es -3           ag_tree_zh -2
+```
+（其余 25 行 pitch=0；45 行全打印，rate/voice 与差异表一致，例如 `ag_child_en  zh_female_peiqi_uranus_bigtts  0  0`）
+
+**Q2**：`TTS_HuoshanApiKey	45` ✅
+**Q3 悬空引用**：空 ✅
+
+**运行中容器内的实际模块已生效**（bind-mount `:ro`，重启后即新代码）：容器内 `python -c "import aitoy_tts_fx; print(...)"` → `0.88 -> -2 | 1.28 -> 4 | 0.68 -> -7`。（同一次调用里想顺便 `grep` 容器内路径，被 Git Bash 的路径重写搞成 `C:/Program Files/Git/opt/...` 而报 no such file——是 MSYS 路径转换问题，不是补丁问题，用容器内 python 导入核实为准则。）
+
+## 4. 种子导出
+```
+[1/4] 容器内导出… [2/4] 取回本机… [3/4] 加文件头…
+      旧文件已备份：seed_agents.backup-20260928-0004.sql
+[4/4] 自检… 智能体 id 命中 91 处；含万圣幽灵：True；乱码：False
+完成：C:\AITOY\xiaozhi-server\seed_agents.sql（272 KB）
+```
+- `C:\AITOY\xiaozhi-server\seed_agents.sql` = **278,096 字节**（Sep 28 00:04）
+- 备份：`seed_agents.backup-20260928-0004.sql`（278,108 B，含旧 -56/-18 标度）、`seed_agents.backup-20260927-2233.sql`（155,494 B）
+- 解析种子文件确认：45 个 agent、20 个非 0 pitch，与库内完全一致（`-56` 出现 0 次；唯一的 `-36` 命中是 `ai_tts_voice` 里 UUID `b320-36b89599f953`）
+
+## 5. 其他发现（未改，供决策）
+- `C:\AITOY\doll-voice\make-voice-fx.py` 第 6/26/28 行仍写「火山原生 pitch 百分比 / tts_pitch 百分比 ↔ ±12 半音」，是同一错误模型的残留注释（该文件不在允许改动清单内，未动）。
+- `C:\AITOY\doll-voice\volc_tts.py` 的 `--pitch` 帮助文本本来就是「火山原生 pitch（-12~12）」，单位正确，无需改。
+- 交接文档 `C:\AITOY\ESP-Spot玩偶_交接文档_20260926.md` 第 209 条（坑 13）整条就是错的百分比模型，建议后续单独修文档。
+
+硬约束遵守情况：只改了上述 4 个文件（其中 formant 两处仅注释、voices.json 仅改 `_comment` 文本）；未动 lines.json / 音频 / 资源包 / voice_fx.json / verify-packs；无 `docker compose down -v`；未碰 COM5；未打印任何密钥。

@@ -1,0 +1,198 @@
+# R25：试听执行单「锚点 / 命令 / 行号 / 文件指针」对冻结字节的机检（第 25 轮重跑）
+
+时间：2026-10-16 02:34–02:45 CST。性质：**只读**（本机读文件 + 宿主只跑一条只读探针；宿主写入仅 `/tmp/r25-report-form.sh` 与探针自身的 `/tmp/.b9-srvlog.*`，末尾已清）。
+对象：`music-batch/LISTEN-RUNSHEET-B9B7.md`（执行单，**非交付件**）——机检前 17,109 B / `4b81c958ddd2bde8103fcd06baa700aba9140b8f442d6f7dd63f3470c87499de`，机检后 **18479 B / `a5bc5f2e1149eb0269e6debec83af0db13e1b966fdcbcb480acd129bc2822180`**。
+缘由：01:58 那次机检（`runsheet-anchor-check.txt`，对象是 11,604 B / `c96ce7ce…` 的旧稿）之后，本单又被改过四轮（R20 回滚口径、R21 compose 口径、R22 报告窗口注意、R24 暂存面闸门）⇒ 旧机检已不覆盖现行字节。
+
+## §0 结论（六条）
+
+1. **锚点全部落地**：从现行单里抽出 38 条引号片段（锚点/形态），**逐条对应到真实打锚点处**——28 条直接命中冻结件的 `say`/`print`/`info` 行；6 条是「形态类」（把变量/占位符去掉后的稳定前缀命中，渲染后的真样见本文件 §2）；3 条属第 24 轮的面外前置闸门脚本（`/tmp/stage-verify.sh`，不在交付面）。**0 条落空**。
+   - 唯一落空的一条是 `FAKE_RECREATE`（假 docker 演练台的输出字样，交付载荷里 0 处）——已从单里删掉（§4）。
+2. **命令形态可执行**：去重后 25 条命令形态，逐条对照 `_host_listen_evidence.sh` 的 `case` 入口（`:162-181`）、`_host_window_run.sh` 的参数分支（`:32-36`）、`_host_final_deploy.sh` 的子命令分派（`:422-428`）。**发现并修掉 1 处「照抄就会失败」的命令**：`report before now` ⇒ `LISTEN_REPORT_FAIL no-such-mark now`、rc=3（宿主只读实测，§3）。
+3. **行号引用 8 处逐条命中**（§2 末表）：`LISTEN:147`、`B7:210/211/214`、`B7:4697-4700`、`B7:4833-4838`、`OPERATE-B6:31`、`OPERATE-B6:33`、`FIRMWARE-B6:4`、`FIRMWARE-B6:18-23`。
+4. **文件指针 6 处存在且 sha/字节与既有证据一致**：`listen-activity-rehearsal-r22.txt`（13,959 B）、`download-deadline-r19.txt`（19,311 B）、`rollback-postapply-r20.txt`（8,412 B / `8377192b…`）、`stage-verify-r24.txt`（12,562 B / `860fd960…`）、`runsheet-anchor-check.txt`（19,302 B，旧稿口径）、三份交付文档（`OPERATE-B6.md` / `LISTEN-KIT-B9B7.md` / `RECORD-LISTEN-B9B7.md`）。
+5. **两条附加发现**（都写进单里了）：① `/tmp/final-deploy/listen-marks/` 里的旧标签 `boot/t0/t1/t2` 是 01:0x 预演残留，其中 `t0/t1` 只有 epoch 行、没有 `local` 行 ⇒ 拿它当窗口起点会让时间窗**没有下界**（本次实测 `LISTEN_REPORT from=t0 local= to=now`）；② `report` 的输出若被 `| head` 提前截断，脚本收尾的 `rm -f /tmp/.b9-srvlog.*` 不执行（实测留下 2 个临时文件，SIGPIPE rc=141）。
+6. **交付面零改动**：五处修订全在执行单（不入清单）；清单仍 37 行 / `9c080f6f…` / 9,031 B，逐行复核 37/37。载荷三件与 `tasks/*.sh`、`tests/**` 一字未改 ⇒ 01:58 那次机检里的「12 脚本形态 + 21 说法断言 + 1365 判据」结论沿用（本轮只重跑锚点/命令/行号/指针四类）。
+
+## §1 冻结面（机检前后同值）
+
+| 件 | sha256 | bytes |
+| --- | --- | --- |
+| `code/aitoy_music_route.B7-PAUSE.py` | `a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef` | 271171 |
+| `code/sendAudioHandle.B9-CORE.py` | `5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3` | 14585 |
+| `code/audioRateController.B9-CORE.py` | `338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68` | 8748 |
+| `tasks/_host_final_deploy.sh` | `002965e60d04a9055aa84b5b68331ff9f3ec073d23e72740cb6e84cd5e5c7c07` | 17986 |
+| `tasks/_host_window_run.sh` | `1e90cfce03b68f0777cda4ec9b4e15826ccf5712d3bf1a655ede827a05f9e59e` | 4808 |
+| `tasks/_host_post_deploy_check.sh` | `1978353830cdbdcffd1733e1ba69f12e8c0307189b3dba8b6225795134157646` | 8446 |
+| `tasks/_host_listen_evidence.sh` | `4a856e508f854eb2485b9b252010707f1e6251a982414448f753c7de3c857f19` | 8279 |
+| （面外）`stage-verify.sh` @ 宿主 `/tmp/stage-verify.sh` | `28a89e0468bf13e25ef0b0eb98f83cfb655dd02cd8ac77ec2d102655186b6c8c` | 3438 |
+| （面外）`_host_listen_evidence.sh` 的用法入口 | — | `:162-181` |
+
+## §2 锚点核对表
+
+**A. 直接命中（28 条；site = 真正打锚点的那一行）**
+
+```
+FINAL_PLAN_DONE                     DEPLOY:358   say "FINAL_PLAN_DONE"
+FINAL_DEPLOY_OK                     DEPLOY:357   say "7) 成功打 FINAL_DEPLOY_OK"
+FINAL_VERIFY_OK                     DEPLOY:393   say "FINAL_VERIFY_OK"
+POSTDEPLOY_OK verdict=…             POSTCHECK:159 say "POSTDEPLOY_OK verdict=$VERDICT"
+DEPLOYED_B9B7                       POSTCHECK:154/-157  --expect-deployed 期望值
+POSTDEPLOY_SUMMARY                  POSTCHECK:156
+WINDOW_PLAN_OK                      WINDOW:68
+WINDOW_DRY_OK                       WINDOW:71
+WINDOW_APPLY_OK                     WINDOW:89
+WINDOW_VERIFY_OK                    WINDOW:99
+WINDOW_POSTDEPLOY_OK                WINDOW:110
+WINDOW_OK                           WINDOW:120
+WINDOW_STOP step=…                  WINDOW:64/80/95/105
+WINDOW_HINT                         WINDOW:65/86/96/106/107
+WINDOW_NOTE … AUTO_ROLLBACK_OK      WINDOW:82
+AUTO_ROLLBACK_OK                    DEPLOY:304  say "AUTO_ROLLBACK_OK pre_state_restored reason=$reason"
+AUTO_ROLLBACK_FAILED step=…         DEPLOY:290  say "AUTO_ROLLBACK_FAILED step=restore reason=$reason"
+ROLLBACK_OK                         DEPLOY:418  say "ROLLBACK_OK"
+RESTORED                            DEPLOY:263  say "RESTORED compose=$BAK hosts=$BAKDIR"
+UP_DONE                             DEPLOY:380  say "UP_DONE force-recreate --no-deps service=$SVC"
+ROLLBACK_STATE                      DEPLOY:303/413/414/417（值 = core_state_of：host=…,* cont=…,* [state=…]）
+ROLLBACK_NO_BACKUP                  DEPLOY:404  stop "ROLLBACK_NO_BACKUP use BAK=... BAKDIR=..." 3
+ROLLBACK_RESTORE_FAILED             DEPLOY:406  stop "ROLLBACK_RESTORE_FAILED" 3
+ROLLBACK_STATE_MISMATCH             DEPLOY:414  stop … 11
+ROLLBACK_HEALTH_FAILED              DEPLOY:413  stop … 11
+ROLLBACK_UP_FAILED                  DEPLOY:412  stop … 11
+EXPECT_STATE                        LISTEN:58   say "EXPECT_STATE core=$CX route=$RX shas=$SAME"
+MUSDIR                              LISTEN:83   say "MUSDIR count=$CN du=$DU"
+RESIDUAL_FFMPEG                     LISTEN:85（/proc/*/cmdline 扫描）
+SERVERLOG_WINDOW lines=…            LISTEN:134
+LISTEN_MARK                         LISTEN:46   say "LISTEN_MARK label=$1 epoch=… local=… utc=…"
+LEDGER_WINDOW n=… of …              LISTEN:148
+LEDGER_REC … / LEDGER_TEMP          LISTEN:76/77（snap 末三行）与 :151（窗口全量）
+本轮已被取代 / 在途音频批次已作废 / 发送第一段语音 / 发送音频消息:   LISTEN:34 的 MARK_RE + :102-110 计数
+[aitoy music] intro subtitle confirmed before delivery … waited=…   B7:3132
+[aitoy music] settle watchdog: device stop confirmed … after_ms=…   B7:2988
+pause/resume 的 offset_ms=                                          B7:4299/4541/4547 等 8 处
+话术『找到的曲子都放不了…』/『音乐这次放不了。』/『先停在这儿了…』/『接着放。』/『现在没有可以接着放的曲子…』/『刚才那首的音频已经不在了…』  B7:296/279/283/281(284)/307(4237)/285
+license_filtered_empty / ended_reason / actual_seconds / play failed:  B7:1665/4412/4400/4812
+```
+
+**B. 形态类（6 条：把变量去掉后的稳定前缀 + 渲染真样来自实跑证据）**
+
+| 单里写的形态 | 稳定前缀 | 渲染真样（出处） |
+| --- | --- | --- |
+| `HEALTH status=running health=healthy` | `HEALTH status=`（LISTEN:50） | `HEALTH status=running health=healthy restarts=0`（`final-plan-server.txt`、`postdeploy-before.txt`、`production-b9-live-log.txt`、`window-runner-dry-server.txt`、R21 `host-run-output.txt`） |
+| `RESIDUAL_FFMPEG 0` | `RESIDUAL_FFMPEG` | `RESIDUAL_FFMPEG 0`（`listen-kit-selftest.txt`、R24 `PS`/`stage-verify-r24.txt`） |
+| `MUSDIR count=0` | `MUSDIR count=` | `MUSDIR count=0 du=4.0K`（`listen-kit-selftest.txt`） |
+| `SERVERLOG_WINDOW lines=N` | `SERVERLOG_WINDOW lines=` | `SERVERLOG_WINDOW lines=11`（`listen-kit-selftest.txt`） |
+| `WINDOW_STOP step=<plan\|apply\|verify\|postcheck> rc=<码>` | `WINDOW_STOP step=` | 四步各一处（WINDOW:64/80/95/105），`window-runner-selftest.txt` 六情形实测 |
+| `ROLLBACK_STATE host=… cont=…` | `ROLLBACK_STATE ` | `ROLLBACK_STATE host=…, cont=…`（R20 `rollback-postapply-r20.txt`） |
+
+**C. 面外闸门（3 条，第 24 轮交付）**：`STAGE_VERIFY_OK` / `STAGE_VERIFY_FAIL` / `STAGE_VERIFY_STATE` ⇒ `/tmp/stage-verify.sh`（`28a89e04…`）`:42/45/48/56/57`，真实输出见 `stage-verify-r24.txt` §2/§3。
+
+**D. 行号引用（8 处）**
+
+| 单里的引用 | 实际内容 |
+| --- | --- |
+| `_host_listen_evidence.sh:147` | `w=[r for r in rs if r.get('ts') and float(r['ts']) >= E]`（只判下界） |
+| `max_seconds()` `:4833-4838` | `def max_seconds() … return max(1.0, min(value, HARD_MAX_SECONDS))` |
+| 硬上限 600 s `:211` | `HARD_MAX_SECONDS = 600  # 需求硬上限：任何配置都不能超过 600 秒` |
+| 下载墙 `:214` | `DEFAULT_DOWNLOAD_TIMEOUT = 12.0`（+`wait_for` 的 `+1.0` ⇒ 13.0 s，见 `:4697-4700`） |
+| 下载墙 `:4697-4700` | `download_bytes = await asyncio.wait_for(_http_download(…), timeout=DEFAULT_DOWNLOAD_TIMEOUT + 1.0)` |
+| `OPERATE-B6.md:31` | 语言口径：西语模式同时接受西语与英语 |
+| `OPERATE-B6.md:33` | ④/⑨ 听不清先查板侧 §2 |
+| `FIRMWARE-B6.md:4` / `:18-23` | 板端结论只能由板侧实测给出 / 四项板侧前置 |
+
+## §3 缺陷 1 实测：`report … now` 会失败（宿主只读，02:39 CST）
+
+探针：本机 `C:\AITOY\_tmp\gate\r25-report-form.sh` → 宿主 `/tmp/r25-report-form.sh`（只读；已删）。逐字输出：
+
+```
+--- marks present ---
+boot.stamp
+t0.stamp
+t1.stamp
+t2.stamp
+--- 反例 A：report t0 now（把 now 当标签） ---
+LISTEN_REPORT_FAIL no-such-mark now
+A_RC=3
+--- 正例 B：report t0（不带 <止>，默认到现在） ---
+LISTEN_REPORT from=t0 local= to=now local=2026-10-16 02:39:10 span_s=5846 log_lines=12
+---- SERVERLOG_WINDOW ----
+LOG_FILES /opt/xiaozhi-esp32-server/tmp/server.log 
+SERVERLOG_WINDOW lines=12
+---- SERVERLOG_MARK_COUNTS ----
+MARK[aitoy music]=0
+MARK[本轮已被取代]=0
+MARK[在途音频批次已作废]=0
+MARK[发送第一段语音]=0
+MARK[发送音频消息:]=0
+MARK[已取消音频发送任务_DEBUG级不落盘]=0
+---- SERVERLOG_TAIL5 ----
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - Websocket地址是	ws://172.19.0.5:8000/xiaozhi/v1/
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - =======上面的地址是websocket协议地址，请勿用浏览器访问=======
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - 如想测试websocket请启动digital-human模块，打开浏览器交互测试
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - =============================================================
+
+---- LEDGER_WINDOW ----
+LEDGER_WINDOW n=0 of 9
+---- MUSDIR_NOW ----
+MUSDIR count=0 du=4.0K
+total 0
+RESIDUAL_FFMPEG 0
+LISTEN_REPORT_DONE from=t0 to=now
+B_RC=0
+--- 正例 C：report t0 t2（两个都是真标签） ---
+LISTEN_REPORT from=t0 local= to=t2 local=2026-10-16 01:05:06 span_s=202 log_lines=12
+---- SERVERLOG_WINDOW ----
+LOG_FILES /opt/xiaozhi-esp32-server/tmp/server.log 
+SERVERLOG_WINDOW lines=12
+---- SERVERLOG_MARK_COUNTS ----
+MARK[aitoy music]=0
+MARK[本轮已被取代]=0
+MARK[在途音频批次已作废]=0
+MARK[发送第一段语音]=0
+MARK[发送音频消息:]=0
+MARK[已取消音频发送任务_DEBUG级不落盘]=0
+---- SERVERLOG_TAIL5 ----
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - Websocket地址是	ws://172.19.0.5:8000/xiaozhi/v1/
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - =======上面的地址是websocket协议地址，请勿用浏览器访问=======
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - 如想测试websocket请启动digital-human模块，打开浏览器交互测试
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - =============================================================
+
+---- LEDGER_WINDOW ----
+LEDGER_WINDOW n=0 of 9
+---- MUSDIR_NOW ----
+C_RC=141
+--- 副作用核对：/tmp/.b9-srvlog.* 残留 ---
+2
+```
+
+=> 反例 A（执行单原文写法）**rc=3**；正例 B（不带 `<止>`）rc=0，且 `LEDGER_WINDOW n=0 of 9`、`RESIDUAL_FFMPEG 0`、`MUSDIR count=0` ⇒ 生产此刻空闲、无残留。正例 C 的 rc=141 是本探针 `| head -20` 造成的 SIGPIPE，不是脚本问题。
+
+## §4 缺陷 2：`FAKE_RECREATE` 只属于假 docker 演练台
+
+- 交付载荷四处查遍（`_host_final_deploy.sh` / `_host_window_run.sh` / `_host_post_deploy_check.sh` / `_host_listen_evidence.sh`）：`FAKE_RECREATE` **0 处**；真机的对应输出是 `UP_DONE force-recreate --no-deps service=$SVC`（DEPLOY:380）。
+- 该字样出自本机演练台的假 docker 驱动：`C:\AITOY\_tmp\gate\final-deploy-test\drive-fix.sh`。
+- R20 R1 那行 `RESTORED … FAKE_RECREATE` 是**演练台**输出；照抄进执行单会让操作者在真机上等一个永远不会出现的字样 ⇒ 已改（§6）。
+
+## §5 附加发现（都写进单里）
+
+1. **旧标签**：`/tmp/final-deploy/listen-marks/` = `boot.stamp`(31 B)、`t0.stamp`(11 B)、`t1.stamp`(11 B)、`t2.stamp`(31 B)。11 B = 只有 epoch 行（旧版 `mark`）⇒ `report t0` 的 `local=` 为空，窗口**没有下界**（实测把 00:34 起的全部 12 行都算进来）。窗口起点必须用现场 `mark before`。
+2. **`| head` 截断**：`report` 收尾的 `rm -f "$LG" "$LG.win"`（LISTEN:154）在 SIGPIPE 下不会执行 ⇒ 实测 `/tmp/.b9-srvlog.*` 残留 2 个。
+
+## §6 执行单修订（5 处）与最终口径
+
+| # | 位置 | 改前 | 改后 |
+| --- | --- | --- | --- |
+| 1 | §4 B3 | `report before now` | `report before`（并注明 `now` 不是标签、rc=3；要用区间就写两个真标签） |
+| 2 | §9 撤回行 | `RESTORED` + `FAKE_RECREATE`/`UP_DONE` | `RESTORED compose=…` + `UP_DONE force-recreate --no-deps service=xiaozhi-esp32-server`（注明 `FAKE_RECREATE` 真机不会打） |
+| 3 | §0 前置 | — | 新增一条：别用 `boot/t0/t1/t2` 旧标签当窗口起点 |
+| 4 | §7 收尾 | — | 新增一条：报告别 `| head` 截断；截断了就 `rm -f /tmp/.b9-srvlog.*` |
+| 5 | §12 边界（同一处，顺带换指针） | 「25 锚点 + 12 脚本形态 + 21 说法断言 + 1365 判据」 | 换成第 25 轮口径：38 条锚点引号片段（28 直接 + 6 形态 + 3 面外 + 1 已修缺陷）、25 条命令形态、8 处行号、21 说法 + 1365 判据沿用 |
+
+结果：17,109 B / `4b81c958…` → **18,479 B / `a5bc5f2e1149eb0269e6debec83af0db13e1b966fdcbcb480acd129bc2822180`**（纯 LF / 176 行）。第 6 处修订：§12 的证据指针改为同时指向 01:58 旧稿与本轮重跑件；第 7 处：§12 「已在冻结字节上**上**机检通过」衍字删掉（同一行，纯错字）。执行单不入 `SHA256SUMS-B9B7.txt`，故清单与暂存面不受影响。
+
+## §7 边界
+
+- 本机检覆盖「单里说的 ↔ 冻结字节里有的」；**不覆盖**真机时序（健康等待、compose 重建、板端行为），那些仍由窗口内 `go` + 试听回答。
+- 「12 脚本形态 + 21 说法断言 + 1365 判据」三类**本轮未重跑**：载荷 sha 与 01:58 时完全相同（`a4d907e3…` / 271171 B），故沿用；本轮只重跑锚点/命令/行号/文件指针四类。
+- 锚点核对里「形态类」6 条是**前缀命中 + 实跑真样**两条证据合成，不是字符串相等；已在 §2B 写明出处。
+- 宿主侧只留了第 24 轮的三枚只读脚本与第 25 轮探针（探针已删）；生产零写入（`report` 只读容器日志与台账，临时文件在 /tmp）。

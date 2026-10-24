@@ -1,0 +1,286 @@
+L1	aitoy_music_route.py —— AITOY「音乐点播」候选路由（在线随机点播版，默认关闭、未部署）\n\n本轮（2026-10-14，任务 ④）把「固定取第一首」改成**每次点播都做在线查询 + 有界 offset 随机抽样**。\n行为与真实抽样范围见同目录 RANDOM_SELECTION_DESIGN.md；证据见\nevidence/jamendo-calibration-round2-20261014.txt（标签语义）、evidence/jamendo-api-verify-20261014.txt（鉴权/流）\n与 evidence/jamendo-calibration-round3-20261014.txt / .json（安静类 tags=chillout，2026-10-14 第三轮）。\n\n调研结论（证据见同目录 DESIGN_MUSIC.md；本文件不在服务器上，未挂载、未启用）：\n  * 音乐音频**不需要**交给角色 TTS，也不需要歌词。下发走的是现役 TTS 队列的\n    ContentType.FILE 分支：\n        core/providers/tts/base.py:393-399\n        elif ContentType.FILE == message.content_type:\n            self._process_remaining_text_stream(opus_handler=self.handle_opus)\n            self._process_audio_file_stream(tts_file, callback=self.handle_opus)\n  * 所以「播放音乐」= 往 conn.tts.tts_text_queue 放一条\n        TTSMessageDTO(sentence_id=..., sentence_type=SentenceType.MIDDLE,\n                      content_type=ContentType.FILE, content_file=<本地文件路径>)\n    上游现役实现就是这么做的：plugins_func/functions/play_music.py:215-222。\n  * opus 编码参数（24000Hz 默认 / 单声道 / 16bit / 60ms 帧）全部由框架负责：\n        core/providers/tts/base.py:307-313  OpusEncoderUtils(sample_rate=conn.sample_rate, channels=1, frame_size_ms=60)\n        core/utils/util.py:346-390        pcm_to_data_stream(... frame_duration=60 ...)\n        core/handle/sendAudioHandle.py:16 AUDIO_FRAME_DURATION = 60\n    本模块**不碰** opus，只保证交付一个 ffmpeg 生成、已截到 <=30s 的 wav。\n\n随机抽样（Jamendo 没有 random 排序、返回头没有总数：results_count 只是本次返回条数）：\n  * 只有 limit（最大 200）与 offset 可用，唯一分页线索是 headers.next；\n  * 每首歌最多 AITOY_MUSIC_MAX_PROBE（默认 3）次 HTTP：① 在 [0, 采样上界] 内随机取 offset\n    拉一页 → 该页**过滤后为空**则 ② 把 offset 折半再试 → 仍空则 ③ 取 offset=0；\n  * 过滤后按注入种子（AITOY_MUSIC_RANDOM_SEED）的 random.Random 均匀选一首，绝不是 tracks[0]；\n  * 「已知非空的最大 offset」按查询键记在进程内（_PROBE_META），用于收窄/放宽下次的采样上界；\n  * **实际抽样范围 = offset ∈ [0, observed_ceiling]（另有 AITOY_MUSIC_MAX_OFFSET_CEILING 硬上限），\n    不是全库均匀随机，也拿不到库总数** —— 任何文档/日志/汇报都不得写成「全库随机」。\n  * 上界不是硬编码 40：冷启动从 40 起，之后由**真实分页观察**驱动扩张/收窄\n    （满页 => ×2 扩张；非 0 offset 的短页 => 直接定出结果集总数；空页 => 收窄），\n    上限 = AITOY_MUSIC_MAX_OFFSET_CEILING（默认 2000）。台账每首一行如实记录\n    采样范围、依据（range_basis）、已验证下界与（若有）短页定出的总数。\n  * 为什么不用官方 fullcount（2026-10-14 两次授权 GET，evidence/jamendo-fullcount-round4-20261014.txt）：\n    本账户 /tracks 的 fullcount=true **既不给 results_fullcount，还会把该次响应的 results\n    打成空集**（同条件 limit=2&offset=46 却有 2 条）=> 生产路径绝不发 fullcount。\n\n不做什么（严格边界）：\n  * 不使用公共测试 client_id（缺失即不命中并写一条日志）。\n  * 不批量下载曲库、不把音乐做成离线资源包（临时文件一律删除，见 sweep()）。\n  * **不缓存 audio 直链**：from= 带时效令牌；缓存里只留标签/分页元数据（TTL 600-900s），\n    每次播放现取（selftest D19/D24 有断言）。\n  * 解析不出已知曲风/情绪时**明确说一句且不发任何 HTTP**（不假装支持，不静默降级）。\n  * 曲风+情绪组合查询 0 结果时**如实说一句**，不偷偷换类别、不放本地备曲。\n  * 不对音乐套角色 TTS 的 pitch/voice_fx：edge.py 的滤镜链只作用于 TEXT 合成，\n    FILE 分支完全绕开它（patches/edge_tts_postprocess.py:11-26）。引导语 TEXT 仍走角色声音。\n\n清理与防串音（只读调研 Q4 的落点）：\n  * 子进程：所有 ffmpeg 句柄登记在 state["procs"]；正常/超时在 finally 里摘登记，\n    **取消（CancelledError）也在 trim_to_wav 里先 kill()+wait() 再抛出**（旧写法只摘登记\n    不杀进程 => _supersede 的 kill_all_procs 找不到它，ffmpeg 变孤儿继续写 wav）。\n  * 流/队列：停止 = conn.clear_queues() + 设备侧 tts stop + sentence_id 轮换\n    （core/handle/abortHandle.py:9-19、core/connection.py:1686-1697、\n      core/handle/sendAudioHandle.py:23 与 core/providers/tts/base.py:375/379 的丢弃规则）。\n  * 回合有效性：受理时记下本回合标识（本模块 generation + conn.sentence_id +\n    **主链共享世代 conn._aitoy_lighting_generation**，见 GEN_ATTR/_claim_shared_gen），\n    网络查询/下载/转码/发 STT 之后逐次复核；失效就丢弃旧结果、不覆盖新 sid、\n    不把旧结果回给 LLM。已被受理的输入即便随后被淘汰，也返回 True（不回落给角色 LLM）。\n  * 文件：交付给队列的 wav 放在 tts.output_file 下（base.py:40\n    self.output_file = config.get("output_dir", "tmp/")），交给框架的 delete_audio_file\n    逻辑删除（base.py:541-547）；**绝不在交付后立刻 unlink**——TTS 线程可能还在读它，\n    提前删除会变成 pydub 读文件异常 = 句柄/串音事故。本模块只清理「没交付出去」的残留：\n    未交付的 wav 在生成时就登记进 state["files"]，取消/异常时删掉并摘登记；\n    一旦 _put(FILE) 交付成功立刻摘登记（所有权移交框架，交给 delete_audio_file/sweep）。\n
+L89	把本模块统一使用的 loguru `{}` 占位降级到 stdlib logging。\n\n        stdlib logging 是 %-style：把 `{}` 占位连同参数交给它，会在 emit 阶段抛\n        TypeError("not all arguments converted during string formatting") 并打印整段\n        "Logging error" 堆栈，把真正的现场淹没。这里只转换格式，不改级别、不改输出目标。\n        
+L142	把 URL 与凭据参数换成占位符，只保留「哪里失败」的可用信息（不落明文凭据）。
+L236	正在给你找{mood}的音乐，大概要等十几到二十几秒，准备好就播放。
+L237	正在给你找{genre}风格的音乐，大概要等十几到二十几秒，准备好就播放。
+L239	这次加载有点慢，我还在准备。
+L241	这次在曲库里没找到合适的，过一会儿再点一次吧。
+L242	音乐这会儿放不了，稍后再试。
+L243	好的，已经停了。
+L246	音乐这次没能送到设备上，我先停下了，待会儿再点一次吧。
+L249	我这边收尾没成功，先停下了，待会儿再试一次吧。
+L252	开场那句话还没送到设备上，这次先不放音乐了，待会儿再点一次吧。
+L253	这类风格的曲子我这儿暂时没有，换个别的试试。
+L254	找到的曲子这会儿都放不了，换一首试试吧。
+L255	最近都放过这些了，等会儿再换个新的给你。
+L257	我这边查得有点慢，没确认到结果，你过一会儿再说一次吧。
+L259	这次没查全，过一会儿再点一次吧。
+L264	我这边还不能接着放上一首，你说想听什么，我重新给你找一首。
+L265	这个心情的曲子我这儿暂时还没有。
+L266	这个曲风我这儿暂时还没有。
+L267	这个曲风我这儿暂时还没有，换个别的试试。
+L271	总开关：默认关闭。只有 AITOY_MUSIC 显式为真才可能命中。
+L284	返回 (agent_id, 来源)。来源只用于日志，不参与判定。
+L302	fail-closed：标识缺失时必须由 env 显式声明，且声明值要在白名单里。
+L362	当前时间（epoch 秒）。自测可替换模块级 _CLOCK 得到确定性时钟。
+L367	等待（秒）。自测可替换模块级 _SLEEP，让限流等待不真的花时间。
+L374	一次探测的**总时间预算**（秒）＝ 单次请求超时 × 探测次数上限。\n\n    默认 6.0 × 3 = 18.0s；硬上限 6.0 × 5 = 30.0s。这是本模块给自己定的期限，不是对上游的\n    保证：预算内没跑完就如实报 budget，**绝不**谎报「没找到」（round11）。\n    
+L383	每页条数（Jamendo limit），默认 20，硬上限 200。
+L388	每首歌最多几次 HTTP（offset 探测预算），默认 3，硬上限 5。
+L393	换一首时避开最近 N 首已播曲目，默认 5，硬上限 20。
+L398	进程级最小调用间隔：默认 5.0s；env 可调（>=0），供离线自测/部署校准使用。
+L403	标签/分页元数据缓存 TTL：默认 600s，env 只能在 [600, 900] 内调。
+L408	采样上界（offset 随机范围上限）的硬上限。**这不是库总数**。
+L413	可注入种子的随机数源：AITOY_MUSIC_RANDOM_SEED 仅测试用。
+L439	[aitoy music] {} 未配置：音乐点播不命中（不会回退到任何公共/测试 client_id）
+L459	停止播放
+L459	停止音乐
+L459	别放了
+L459	不要放了
+L459	别唱了
+L459	关掉音乐
+L459	关掉歌
+L460	停止
+L460	停一下
+L460	暂停音乐
+L460	暂停播放
+L460	不听了
+L460	别播了
+L463	换一首
+L463	换一个
+L463,501	换首歌
+L463,501	换一首歌
+L463,501	下一首
+L463,501	再换一首
+L463,501	再来一首
+L463,501	换个音乐
+L465	播放
+L465	放
+L465	来
+L465	听
+L465	要
+L469	不要
+L469	不想
+L469	不用
+L469	别再
+L469	别放
+L469	别提
+L469	没有音乐
+L476	音乐
+L476	歌曲
+L476	歌
+L476	曲子
+L476	曲
+L478	音乐会
+L478	音乐节
+L478	音乐课
+L478	音乐学院
+L478	音乐厅
+L481	^(?:请|麻烦|能否|能不能|可不可以|可以|能|帮我|帮忙|给我|你|您|我){0,3}(?:播放|放|来|点|唱|播)(?:一?[首段个点些])?
+L485	(?:我)?(?:想|要)(?:听|放|播放|来|点|唱)
+L487	(?:我)?(?:想|要)
+L490	如果
+L490	假如
+L490	要是
+L490	倘若
+L490	假使
+L490	万一
+L491	会怎样
+L491	会怎么样
+L491	会如何
+L491	会不会
+L495	(?:他|她|它|他们|她们|人家|别人|有人|朋友|妈妈|爸爸|老师|同学|宝宝)说
+L498	知道
+L498	叫什么
+L498	名字
+L498	歌词
+L498	谁唱
+L498	是谁
+L498	介绍
+L498	什么意思
+L498	好不好听
+L503	(?:换|再(?:来|放|唱|点|播|换)|下一|下个|别的|另外|其他)
+L505	吧呗啊呀哪哦呢嘛
+L509,683	放克
+L510	round2 A 组 tags=funk,jazz 两条均带 funk(73209/710584)
+L511,683	爵士
+L512	round2 A 组 73209/710584 均带 jazz；round1 15655 tags=nujazz,jazz
+L513,683	摇滚
+L514	round2 E 组 1204669 tags=pop,country,rock
+L515,683	电子
+L516	round2 B 组 1157361 tags=pop,electronic,funk；D 组 9507 tags=electronic,rock,gothic
+L517,683	钢琴
+L518	round1 26737 tags=chillout,piano,strings（Lead 真机取回）
+L519,683	民谣
+L520	本轮未做 tags=folk 查询（两轮上限用满），未校准
+L521,683	国风
+L522	本轮未校准；且自带 AND 语义，风险最高
+L523,683	圣诞
+L524,549,551	本轮未校准
+L529,678,3314	轻快
+L530	round2 E 组 tags=happy 返回 2 条(1204669/1157362)（limit=2 截断，非全量）
+L531,678	欢快
+L532	同「轻快」：round2 E 组 tags=happy 非空
+L533,678	安静
+L534	round3 R3-2 tags=chillout 实测非空：26737 Breathe/Tryad（CC BY-SA 2.5）、15655 Invisible Walls/Revolution Void（CC BY-NC-ND 3.0）；round3 R3-1 fuzzytags=chill+ambient 实测 0 条（不采用该组合）
+L537,678	轻松
+L538,540	同「安静」：round3 R3-2 tags=chillout 非空（2 条）
+L539,678	舒缓
+L541,678	专注
+L542	本轮未做 tags=instrumental 单独查询；round1 fuzzytags=instrumental+chill 非空但不能证明单词 tags= 非空
+L544,678	助眠
+L545	round3 R3-1 fuzzytags=chill+ambient 实测 0 条；未单独实测 tags=ambient ⇒ 仍未校准
+L546,678	派对
+L547	本轮未校准；旁证 round2 E 组 1157362 tags=dance,edm
+L548,678	伤感
+L550,678	浪漫
+L556,678	愤怒
+L557	round2 D 组 fuzzytags=aggressive 返回 2 条(1521942/9507)；C 组 angry=0 条
+L559	近似映射、非官方分类：angry 实测 0 条；aggressive 仅作最接近的实测非空标签
+L561	英文留位：round3 只实测 tags=chillout（非空）与 fuzzytags=chill+ambient（0 条），未单独实测 tags=chill
+L569	情绪 -> 标签。未给出或未知 => 兜底标签（非「随机全库」）。
+L576	曲风 -> 标签。未给出或未知 => 兜底标签。
+L583	曲风+情绪组合标签（tags= 逗号连接 => AND 语义）。
+L617	取最长（最具体）的命中键：避免「放克」被更短的键抢先命中。
+L625	把一句话解析成 {kind, mood, genre, unknown}；不认识就返回 None（走原聊天）。\n\n    支持的句式（至少）：\n      「我想要一首<X>的音乐」「放一首<X>风格的音乐」「来一首<X>的」「放<X>音乐」\n      「我想听点<X>的」「换一首」（=next）「停止播放」类（现有）\n    X 可同时含曲风+情绪（如「我想要一首轻快的放克风格的音乐」）。\n    kind=play 时 unknown 列出「被判为类别词但词表里没有」的维度（mood/genre），\n    路由据此**明确说一句且不发 HTTP**（见 route_music_command）。\n\n    英/西句式留位：当前只做中文，见 README_MUSIC.md「未验收项」。\n    
+L644	不要停
+L644	别停
+L679	生气
+L679	激昂
+L679	忧伤
+L679	快乐
+L679	开心
+L679	平静
+L679	抒情
+L679	治愈
+L679	励志
+L683	古典
+L683	金属
+L683	嘻哈
+L684	说唱
+L684	蓝调
+L684	雷鬼
+L684	乡村
+L684	流行
+L684,767	儿歌
+L684	摇滚乐
+L684	电子乐
+L694	剥掉尾部语气词（「停止播放吧」这类口语），最多两层。
+L703	句子里是否把「音乐/歌/曲子」当对象提到（先屏蔽音乐会/音乐节等场所活动词）。
+L711	stop 判句（round7：先剥尾部语气词；其余语义与 round4/5 一致）。
+L717	next 判句（round7 收紧）：不再是裸子串命中。\n\n    整句/结尾命中、音乐专用说法、或「换曲提示词 + 音乐名词」才算换曲——否则「我想换一个故事」\n    「这首歌叫什么名字」这类普通聊天会被误当换曲。
+L733	点播判句（round7）：必须同时有「明确句式」与「明确对象」。\n\n    只有标签词、角色名、情绪陈述、音乐讨论、假设、转述都不算点播（交回正常聊天）。
+L761	继续放
+L761	接着放
+L761	继续播
+L761	接着播
+L761	继续音乐
+L761	接着音乐
+L762	继续刚才
+L762	接着刚才
+L762	再放一遍
+L762	重新放一遍
+L766	故事
+L766	新闻
+L766	天气
+L766	笑话
+L766	谜语
+L766	古诗
+L766	绕口令
+L766	算术
+L767	提醒
+L767	闹钟
+L767	翻译
+L767	英语
+L767	单词
+L767	问题
+L772	是不是「继续放/接着放」这类**没有对象**的续播请求（保守判句，宁可漏报）。\n\n    只认明确的续播短语；句子里出现别的主题词、或出现情绪/曲风标签（那是新的点播请求，\n    会先被 parse_request 接走）时一律不认。\n    
+L792	音乐上下文是否还在有效期：有在途音乐，或最近一次音乐交互在 TTL 内。
+L806	音乐路由此刻是否仍持有在途任务或已交付的音频 —— 只用于判断**音乐上下文是否仍然有效**。\n\n    round11 边界复审（Codex）修正：它**不再**是「消不消费续播句」的闸门。真实入口每次输入都会先\n    invalidate_lighting_reply（共享世代 +1），在途探测/下载因此必然作废，speaking 时还会先\n    AbortMessage 清队列；所以在音乐函数里「不消费」保不住任何东西，只会把控制权交回 LLM。\n    现在的契约：音乐上下文内一律接管，然后按实情清理（_supersede）并如实回答。\n    
+L851	Jamendo /tracks 查询参数。\n\n    tags= 用**逗号**连接 => AND 语义（曲风+情绪同时命中）；\n    include 用 "licenses+musicinfo"（httpx 编码成 %2B，与 Lead 实测的写法一致）；\n    audioformat=mp31（2026-10-14 实测：audio/mpeg + ID3 开头；mp32 未验证）。\n    
+L871	AITOY_MUSIC_LICENSE_ALLOW：CC 许可 id 白名单（如 "by,by-sa,zero"）；默认空 = 不过滤。\n\n    比对许可 id 本身（by / by-sa / by-nc / by-nc-nd ...），不是子串匹配 —— 否则 "by" 会把\n    by-nc-nd 一起放行（evidence/jamendo-api-verify-20261014.txt 里的 4 首有 3 首是 NC-ND）。\n    
+L881	从 license_ccurl 抽许可 id：http://creativecommons.org/licenses/by-nc-nd/3.0/ -> by-nc-nd。
+L888	许可门 + 可播放门：只接受带 https 音频地址的条目，并记录 CC 许可与作者。\n\n    产出的每一首都**保留 audio 字段**（每次播放现取现放）；它**绝不**进入 _PAGE_CACHE。\n    
+L919	缓存里只留元数据（许可/作者/分页线索），**剥掉 audio 直链**（from= 令牌有时效）。
+L933	清掉进程内的页缓存 / 抽样元数据 / 限流时间（自测用；线上不调用）。
+L940	只清抽样元数据（保留页缓存）。
+L968	空页弱观察是否仍然有效：TTL 内返回那个 offset，过期/没有则返回 None。\n\n    空页证据本身**不是**可靠范围界（上游同参数短时间交替空/非空），所以：\n      * 只在 EMPTY_HINT_TTL 内收窄采样上界，过期只是回落，不删任何成功证据；\n      * 不触发重试、不增加 HTTP（调用方一次探测的预算完全不变）；\n      * lowest_empty_at 缺失（旧状态）按「当次会话内有效」处理，语义与改动前一致。\n    
+L991	记一次真实分页观察，并据此收缩/扩大后续随机 offset 的范围（观察驱动扩张）。\n\n    退化原因如实写在这里，也写进台账与文档：库总数拿不到 —— 本账户 /tracks 的\n    fullcount=true 既不给 results_fullcount，还会把该次响应打成空集\n    （evidence/jamendo-fullcount-round4-20261014.txt）。所以只用真实返回条数做有界推断：\n      * 满页（raw_count >= limit）：该 offset 之后还有内容 => 上界至少 ×GROWTH_FACTOR（有硬上限）；\n      * 非 0 offset 的短页（0 < raw_count < limit）：页面已到结果集末尾 => 总数 = offset+raw_count；\n      * 空页（raw_count == 0）：只记一条**有时效的弱观察**（EMPTY_HINT_TTL 内参考），\n        绝不据此把采样上界永久钉死、也绝不抹掉已验证范围；offset=0 的空页不作为范围证据\n        （上游同一参数 40 秒内 2 条 ↔ 0 条交替，见 evidence/credcheck-jamendo-20261015.txt）。\n    范围的真凭据只有「原始返回确实非空」的成功页（raw_count > 0；与许可过滤后剩多少无关），\n    成功页与更早的空页观察矛盾时以成功页为准，并撤销那条空页记录。\n    三个老键（ceiling_offset / observed_max_offset / lowest_empty_offset）语义保持不变，\n    新增键只做「已验证范围」的记录，任何一处都不等于库总数。\n    
+L1092	返回 (采样下界, 采样上界, 已知非空的最大 offset)。**上界不是库总数。**\n\n    空页只做**短时**收敛：超过 EMPTY_HINT_TTL 的空页观察不再影响上界（成功证据永不遗忘）。\n    
+L1113	采样上界的依据（写进台账/日志：如实说明「随机」的实际范围与退化原因）。
+L1127	有界 offset 探测序列：① 随机 → ② 折半 → ③ offset=0 …（最多 budget 次）。\n\n    自测用 random.Random(0) 可以复现 57/28/0 这种确定性序列。\n    
+L1184	取**一页**候选（默认 20 条），返回 {tracks, raw_count, offset, limit, next, cached, fresh, tags}。\n\n    * tracks 是**过滤后**的（许可门 + https 可播放门），且带 audio 字段 —— 现取现放；\n    * 缓存只存元数据（无 audio），TTL 600-900s；force_fresh=True 时绕过缓存（探测/播放路径用它）；\n    * 缓存命中的返回体带 stale=True，调用方只能拿它当分页线索，不能当候选；\n    * 最小调用间隔 5s（进程级，按查询键），缓存命中不受此限（不发请求）；\n    * timeout 是**本次请求自己的**超时（秒；缺省 DEFAULT_FETCH_TIMEOUT，夹在 [0.5, 6.0]）：\n      探测的总预算快用完时由调用方收紧它，绝不把一次探测拖过它自己的 deadline（round11）。\n    
+L1275	兼容旧签名的薄壳：取指定 offset 的一页，返回**过滤后**的曲目列表（带 audio）。
+L1293	在**过滤后**的候选里均匀选一首（绝不是 tracks[0]）。
+L1308	在线随机点播：有界 offset 探测 + 过滤后随机选一首。返回结构化结果（不抛异常）。\n\n    result.reason ∈ {ok, no_result, no_playable, all_recent, error, unconfirmed, budget, aborted}\n\n    「查无结果」只由**成功 API 响应**里的空页支撑：网络异常 / status!=success 一次都不算证据；\n    全部请求失败 => error；部分失败且没跑完 => unconfirmed（两者都没有资格说「库里没有」）。\n\n    round11 的两条硬规则：\n      * **总时间预算**：deadline = 开始时刻 + probe_total_budget()（默认 18s）。每次请求的超时\n        = min(DEFAULT_FETCH_TIMEOUT, 剩余预算)；剩余不够就不发请求，如实报 budget —— 绝不在\n        只探测了一部分的情况下说「没找到」。\n      * **可取消**：cancelled() 为真（停止/换歌/新输入）时立刻以 reason=aborted 收场，\n        调用方据此一个字都不说（旧回复留给旧回合）。\n    限流（JAMENDO_MIN_INTERVAL）的等待**不花预算、也不算一次探测结果**，但同样受 deadline 约束。\n    result.sampling 如实记录实际抽样范围（offset ∈ [sample_min, sample_max]，非全库均匀随机）\n    与每一次真实尝试的归因（attempts_detail）。\n    
+L1570	从台账读最近播过的 track_id（新的在前）。只读本地 jsonl，缺文件/坏行都不炸。
+L1634	ffmpeg 截到 <=30s、单声道、目标采样率。子进程登记后 kill+wait，绝不泄漏。\n\n    gain：**只有音乐这一路**会传（线性衰减，0.0..1.0）。None = 滤镜一个都不加，\n    命令与加增益之前逐字节相同 —— 这也让「只有音乐处理路径受影响」可被机械验证：\n    对话/引导语/失败提示走 TTS 队列的 TEXT 分支，根本不经过这个函数。\n    
+L1710	epoch 秒 → UTC ISO-8601（台账里写清推断时刻，避免被读成「永久库总数」）。
+L1723	许可/作者/来源台账：一行一条 JSON（格式见 README_MUSIC.md）。
+L1734	清理没交付出去 / 框架没删的残留（超过 max_age 秒的 wav/mp3）。
+L1812	本请求的独占回合快照（没有则为 None，一切判据 fail-open）。
+L1817	返回 (共享世代, 是否存在)。不存在（离线自测/旧主链）时按「无法判定」处理。
+L1828	把当前共享世代记进 state —— **仅供诊断/兜底，不再作为回合判据**。\n\n    m01878 §1：这个键活在 per-conn 共享 state 上，后一个音乐请求会覆盖它；旧请求\n    若拿它当唯一依据，就会把自己误判成「当前回合」。任何「本请求是否还有效」的判断\n    都必须用请求独占的 _new_turn() 快照（见 _turn_stale）。\n    
+L1840	请求独占的回合快照：受理时一次拍定，之后任何 await 都只与它比较。\n\n    **不可变**（写一次就只读）：不含 state 引用、不被任何后续请求改写，因此\n    「旧请求读到新快照」这类竞态在数据结构上不可能发生。\n    
+L1854	请求独占快照是否已被新输入取代（"" = 仍然有效，否则返回原因）。\n\n    只读 turn 自己拍的共享世代；**不读 state["shared_gen"]**（会被后来的请求覆盖）。\n    主链没有共享世代（离线自测/旧主链）或快照缺失时 fail-open，不拦截。\n    
+L1873	兜底判据（旧调用点/没有请求快照时用）：共享世代变过 => 旧结果作废。\n\n    注意：这里的 recorded 来自共享 state，可能已被后来的请求覆盖（m01878 §1）；\n    请求路径一律优先用 _turn_stale(conn, turn)。\n    
+L1889	长 await 之后的回合复核："" = 仍然有效，否则返回失效原因（只用于日志）。\n\n    有 turn（请求独占快照）时以它为唯一共享世代依据；没有时才回落到 state。\n    
+L1908	照抄 patches/aitoy_local_route.py:373-374 的 _is_current，并加本模块的 generation。\n\n    判据（保持 4 参位置签名，自测 F3c/F3d 直接调用）：本模块 gen、conn.sentence_id、\n    abort/close，外加**主链共享世代**（新输入一进来就作废）。\n\n    给了 turn（请求独占快照）就以 turn 为唯一共享世代依据 —— **不再读会被后来请求\n    覆盖的 state["shared_gen"]**（m01878 §1）；没给 turn 时才回落到 _shared_stale。\n    
+L1928	本回合标识（停止时自增 => 旧结果一律作废）。
+L1953	说一句（TEXT）。final=True 才补 LAST/ACTION。\n\n    关键：音乐 FILE 还没交付前**不能**下发 LAST——LAST 会触发\n    core/handle/sendAudioHandle.py:52-55 的 send_tts_message(conn, "stop", None)，\n    设备会立刻收尾（声音没了、聆听态提前恢复），等于把还没送到的那首歌掐掉。\n    
+L1976	抹掉某 sentence_id 的「待播文本」：迟到的实时音频包再也配不到文本。\n\n    为什么必须抹（2026-10-14 实机复现 + 源码定位，见 ROUND10 报告 §2）：\n      * _say 先入队 MIDDLE/TEXT 再 store_tts_text(sid, text)；\n      * install_reply_limit() 会把 tts.store_tts_text **永久**换成 store_spoken_text\n        （它只在同 sid 尚未累积文本时才用调用方传进来的文本，否则回写的是包装队列里\n        已经口播的累积文本）=> 交付音乐时那次 store_tts_text(sid, 曲名) 实际写回的是引导语原文；\n      * REDACTED（resource_type=True）的实时分支\n        core/providers/tts/huoshan_double_stream.py:521-536 每个 EVENT_TTSResponse 都会\n        get_tts_text(conn.sentence_id)，非空就补一个 FIRST =>\n        core/handle/sendAudioHandle.py:30-43 只对 FIRST 发 sentence_start =>\n        板端把同一句话**第二次上屏**（zh-music-gain8-live.log:78/81，间隔 15.1s）。\n\n    交付前清掉，本该配文本的那些实时包就落空（provider 那边只是不再补 FIRST）。\n    只影响本模块自己开的这个 sentence_id：音乐 FILE 音频走 MIDDLE，本来就不发\n    sentence_start，曲名也从没显示过；任何对话路径都不经这里。\n    
+L2045	有界超时读取：非法/越界一律夹到 [0.2, hard]，绝不接受 0 或负值（那就是无界）。
+L2050	识别 TTS 控制 json（只看 type=='tts'，避免把 stt/显示报文算成字幕）。
+L2074	**本连接 / 本 provider 实例**的透明观察包装（绝不全局替换其它对话）。\n\n    只做三件事，全部是「实际发出去」的证据：\n      1. 本回合音乐 FILE 的**首编码帧**是否真的写过 conn.websocket.send；\n      2. 某 sid 的 sentence_start 是否真的写过 conn.websocket.send；\n      3. provider 是否真的释放过 before_stop_play_files（辅助证据，不作停止条件）。\n\n    安装幂等（重复 install() 不叠加包装）；uninstall() 把每个被换掉的属性删回原实现，\n    可撤销、可重复调用。包装失败时 install() 返回 False —— 调用方必须退回旧行为并如实\n    记录「无法确认」，绝不允许在没有证据的情况下声称首帧已下发。\n    
+L2153	把 owner.name 换成 wrapper；记下原实现（含「本来没有实例属性」这一情形）。
+L2172	包装是否仍在位（别的代码可能又换过一层）。
+L2276	交付 FILE 之后开始等首帧：重置事件、记 sid、登记本回合的音乐文件。
+L2313	开始等「本回合的收尾真的下发到设备」。\n\n        与 begin_release 分开：前者等**播放帧**（交付路径），这里等**收尾**\n        （失败句 / 停止句那条非交付路径）。超时只说明「没等到证据」，绝不等于已收尾。\n        
+L2341	登记「这句话的待播文本还没被 provider 消费掉」。
+L2385	[aitoy music] watch: duplicate sentence_start sid={} (同一句二次上屏)
+L2391	[aitoy music] watch: sentence_start arrived AFTER its pending was revoked sid={} (字幕丢失签名)
+L2441	有界撤销失效 pending：绝不跨回合把旧文本留在映射里。
+L2467	取得（必要时安装）本连接 / 本 provider 实例的观察包装。\n\n    幂等：同一个 (conn, tts) 永远只有一份包装；换 provider 实例会重建。\n    装不上就返回 None —— 调用方必须退回旧行为，不得假装有证据。\n    
+L2492	撤销本连接的观察包装（回合收尾 / 进程退出）：每个被换掉的属性都删回原实现。
+L2510	登记「这句话的待播文本还没被 provider 消费掉」（清空时机的挂点）。\n\n    只有在观察层**已经装好**时才登记：没有观察层就没有「字幕实际送达」的确认点，\n    此时绝不能推迟清空，否则会退回 round11 的二次上屏；这种情况下交付路径仍按\n    老办法（交付即清）处理，并如实记一条日志。\n    
+L2527	撤销本回合的释放看门狗。**看门狗绝不取消/await 自身**：它只被动被这里取消。
+L2540	给「本回合音乐是否真的开始下发」装一个有界看门狗（同步返回，不阻塞主链）。\n\n    turn（请求独占回合快照）一路带到收尾函数：收尾的每个 await 之后都要用它复核归属，\n    否则取消等待期间来的新回合会被旧回合的收尾清掉音频。\n    
+L2559	有界等「首编码帧真的上 WS」；超时走有界收尾（绝不无限等上游结束响应）。
+L2579	（音乐已确认下发到设备：首帧 WS 发送成功）
+L2584	撤销本回合的收尾看门狗（同样：它绝不取消/await 自身）。
+L2598	给「非交付收尾」装一个有界守卫（同步返回，不阻塞主链）。\n\n    返回 True **仅**表示守卫真的装上了；调用方不得据此宣称「已经收尾」。\n    没有观察层（装不上 / 已被撤掉且再装失败）时返回 False 并如实记一条 —— 此时设备侧\n    stop 无法确认，绝不臆造。\n    
+L2626	有界等「本回合的收尾真的下发到设备」；超时走同一套有界收尾。\n\n    round12 never-finish 实测（真 provider + 假上游吞掉结束响应）暴露的**第二条**无界路径：\n    失败句 / 停止句只往队列里放 LAST，而设备侧 stop 要等上游 SessionFinished →\n    _process_before_stop_play_files → sendAudioMessage(LAST) 才发出；上游不回结束响应，这一轮\n    **永远不结束**（交付看门狗只守「已交付音乐」那条路，守不到它）。这里也只认**实际发送成功**\n    这一个证据；等不到就有界收尾，绝不无限依赖坏 provider。\n    
+L2658	直发一条控制 json（有界）。用于收尾 stop 与纯显示错误这两条路。
+L2678	把**本连接播放通道里已排队的旧音频**清掉（同步、有界、尽力而为）。\n\n    为什么必须有这一步（round12 stop 实测，stop 后旧音乐继续放 7.9s/133 帧）：\n      * 音乐 FILE 一旦交付，play 线程就按 60ms 间隔把帧灌进 conn.audio_rate_controller；\n      * clear_queues()（connection.py:1686）只清 provider 的 tts_text_queue/tts_audio_queue，\n        **清不到 controller 内部 self.queue 里已排队的包**；\n      * client_abort 标记又会被 _open_reply 立刻复位（毫秒级），发送循环的 send_callback\n        在 60ms 节拍上才检查它 => 靠 abort 标记停不住已经排队的音频。\n    所以显式 stop_sending()（取消发送任务）+ reset()（清空队列并把 queue_empty_event 置位，\n    让 _wait_for_audio_completion 不再空等）。任何异常都只记账不抛出：收尾路径不允许再无界。\n    只碰 conn.audio_rate_controller —— 不动 provider 的内部缓存/before_stop_play_files（那是\n    观察层 drop_file_frames 与 provider 自己的 FIRST clear() 的事）。\n    
+L2720	有界地**真发**一次 tts stop，返回实际走的通道名（记账用）。\n\n    send_tts_message 内部会 await _wait_for_audio_completion（sendAudioHandle.py:58），\n    播放没排空就可能长时间阻塞 => 必须 wait_for 包；超时/失败改直发 raw json。\n    两条路都是真发，只是分开记账，绝不写成「已停止播放」这种没有证据的话。\n    
+L2762	有界等「本回合引导字幕真的上屏了」，返回值三态：\n\n      * "confirmed" —— 该 sid 的 sentence_start **实际 WS 发送成功**（可以交付音乐）；\n      * "absent"    —— 本 sid 没有可等的 pending（无事可等，照常交付）；\n      * "late"      —— 窗口内没等到 => **音乐不上**。\n\n    为什么 "late" 不是「照常交付」：provider 在迟响应下会把带文本的 FIRST 排在 500 个音乐帧\n    **之后**（round12 late-first 实测：首个 FILE 帧 +1.07s 已下发，TTSResponse +2.0s 才到，\n    该回合 sentence_start 全程没上过 WS）—— 交付音乐就是「音乐压过还没播的引导语」。\n    有界性又排除「无界等它迟早会来」，所以在窗口外**主动放弃这次播放**（有界收尾 + 诚实提示），\n    而不是把音乐排到引导语前面。绝不假装确认过，也绝不用无界等待换顺序。\n    
+L2807	隔离旧会话之后，用一个**有效的收尾 sid** 说一句失败提示（有界）。\n\n    返回 True 仅当「这句话的字幕真的发出去过」（= 语音通道确实恢复了）；\n    否则如实记「口播未送达」，并补一条纯显示错误（send_display_message 那条路）。\n    绝不无限重试 TTS。\n\n    round12 补丁一：这里会**改写 conn.sentence_id**（换成收尾 sid），所以进门先复核本回合\n    是否仍持有通道；等字幕的等待之后也要再复核一次。归属已失时什么都不发 —— 否则新回合的\n    sentence_id 会被覆盖，它的音频会被 sendAudioMessage 的 sid 判据整批丢弃。\n    
+L2872	（音乐没有开始播放；失败提示也未能确认送达设备）
+L2881	有界收尾：cancel 请求 + 隔离旧会话 + 真实 stop + 诚实记账 + 有效收尾 sid。\n\n    严格有界：cancel_bound + stop_bound + announce_bound，绝不无限等待；也绝不假装\n    「用户听到了失败口播」——只有真的收到该 sid 的 sentence_start 才算通道恢复。\n    看门狗**不会取消/await 自身**，本函数由它顺序调用。\n\n    round12 用户三项补丁之一：**每个 await 之后都重新确认回合归属**（用请求独占的 turn\n    快照，而不是会被后来请求覆盖的 state["shared_gen"]）。cancel_session 的等待里完全可能\n    来了新输入：新回合已经拿到同一个 provider / 同一条 WS / 同一个 rate controller；此时若\n    照旧 purge + stop + 建收尾 sid，就会清掉**新回合**的音频、把它的 sentence_id 覆盖掉。\n    所以取消等待之后一旦发现本回合已失效：只撤销**旧 sid 自己**的 pending 与帧引用、记一笔\n    诊断，一个字节都不碰通道（不 purge、不 stop、不说收尾话、不改 state 的 playing/failed_for）。\n    
+L2903	本回合是否仍然持有这条通道（新输入/停止/关闭都会让它为假）。
+L2907	只撤销旧 sid 自己的隔离动作；安全，不碰新回合的任何东西。
+L2982	（收尾没有确认：提示语发出后 %.1f 秒内没有看到设备侧 stop 下发）
+L2986	（音乐没有播放：开场提示在 %.1f 秒内没有上屏，音乐没有排到它前面）
+L2989	（音乐没有开始播放：交付后 %.1f 秒内没有确认到任何播放帧下发）
+L2997	把某个 sentence_id 的「口播累积」清零，让下一句成为这一轮**唯一**的待播文本。\n\n    round11 实测（板端日志）：install_reply_limit 会把 tts.store_tts_text **永久**换成回写\n    「包装队列已口播累积」的版本（patches/aitoy_reply_limit.py:67-80），于是失败那次\n    _say(sid, 失败句) 写回映射的其实是「引导语 + 失败句」=> 板端把整段再上屏一次。\n    这里对**同一个 sid** 再调一次 install_reply_limit(..., new_reply=True)：\n      * 队列已经是 ReplyLimitedQueue 时不会二次包装（幂等），只多做一次 start_reply(sid)\n        清零累积；随后 _say 的 store_tts_text 写回的就是失败短句本身；\n      * 仍然清一次待播文本（迟到实时包配不到文本 => 不会二次上屏，见 _clear_tts_text）。\n    不换 sid（换 sid 会让正在播的音频对不上）、不丢队列、不碰任何对话路径。\n    
+L3018	把音乐路由的**真实结果**作为 assistant 事实写进对话历史（round11 空口承诺守卫）。\n\n    为什么：用户投诉「说了在准备/在放，实际没有」。角色 LLM 只能看到上一轮的点歌意图，\n    于是顺着意图继续承诺。这里追加一条**事实**（已开始播放 / 没有播放），让下一轮依据事实\n    说话；不改 system prompt/人设，也不覆盖任何既有历史。异常一律吞掉，不影响音乐主流程。\n    
+L3033	撤销「这次加载有点慢」的待发提示（交付/失败/取消/换歌都必须撤销）。
+L3040	预约唯一一次慢加载提示（非阻塞、有界、绝不跨回合）。\n\n    * 等过 SLOW_NOTICE_SECONDS 还没 ready 才发，且**只发一次**；\n    * 只在当前回合仍有效（_current）且未交付（delivered_for）未失败（failed_for）时发；\n    * 交付/失败/取消时由 _cancel_slow_notice 立即撤销 => 取消后绝不会再冒出一句；\n    * 独立 task：主下载链路一个 await 都不多，不拖慢音乐本身。\n    
+L3074	开一轮新回复：轮换 sentence_id、清 abort、发 STT、装限流。\n\n    返回 (tts, sid, ok)：ok=False 表示这一轮**已被新输入淘汰**（受理时拍的共享世代\n    在 await 期间变过，或 sid 已被新一轮改写）—— 此时不再写 dialogue、不装限流、\n    不下发 FIRST、也不说话，但调用方必须按「已受理」返回（防回落给角色 LLM）。\n\n    turn = 请求独占快照（_new_turn）：**旧请求在 _supersede await 期间醒来时，\n    只拿自己拍的世代与自己拍的世代比**，不会因为 state 已被新请求覆盖而反判为当前。\n    
+L3129	挂载点：core/handle/receiveAudioHandle.py:148 之后、handle_user_intent 之前。\n\n    返回 True = 本回合已被音乐路由消费（主链必须 return，避免重复回答）；\n    返回 False = 完全没碰，原聊天照常。\n    
+L3181	新回合 / 停止：取消后台任务、杀子进程、清理未交付的临时文件。\n\n    **保持 (conn, state) 两参签名**（Codex 复现脚本与 round4 自测 R4-3c 都直接包装它）；\n    本请求的回合快照从 _TURN_CTX 读（见 _current_turn），不靠参数、也不靠共享 state。\n\n    并发保护（m01878 §1）——本函数有多个 await，期间后来的请求会把**自己的**任务/\n    文件登记进同一份 state，所以：\n      ① 进入时若本请求的独占快照已失效（新输入早一步进来）=> 立刻收手，什么都不碰；\n      ② 取消/摘牌只针对「上一代（prev_gen）的任务」（state["task_gen"] 记归属），\n         绝不取消/摘掉更晚请求登记的任务；\n      ③ 每个 await 之后复核 gen，一旦已经前进（= 新请求接管）立即收手，\n         绝不删新请求的文件、也不重置新字段。\n    
+L3239	明确说一句（曲风/情绪认不出、组合查询 0 结果等）。\n\n    **不发任何 HTTP**（selftest D20/E31 有 fetch 次数断言），也不偷偷放无关类型或本地备曲。\n    
+L3310	%s的%s风格
+L3332	后台任务：在线随机抽样 -> 限流下载 -> ffmpeg 截到 <=30s -> 交付 FILE -> LAST。\n\n    任何失败都只播一句（_fail_once），且绝不重复回答。\n    回合有效性：抽样前记下 gen/sid，下载/转码/入队前**逐次复核**；失效立即丢弃旧结果。\n    
+L3351	停止/换歌/新输入一旦发生，探测立刻以 aborted 收场（round11）。
+L3449	probe 含抽样 HTTP 与限流等待；ready = 后台任务开始（引导语已入队）到 wav 就绪，不含 TTS 线程编码 opus 与板端播放。30 秒是音频时长硬上限，不是启动超时保证。
+L3476	实际抽样范围 = offset ∈ [sample_min, sample_max]（有界 offset 探测），不是全库均匀随机，也拿不到库总数。取证只覆盖一次具体请求：带 fullcount=true&limit=1&offset=0 的那次请求没有返回 results_fullcount、且该次 results 为空（evidence/jamendo-fullcount-round4-20261014.txt）——不能据此推断「该凭据不支持 fullcount」或「fullcount 必然清空结果」；生产路径因此不再发送 fullcount，退化为「冷启动上界 40 + 真实分页观察驱动扩张」（满页 ×2 扩张 / 非 0 offset 短页只作当次查询末尾推断 / 空页收窄）。total_exact 是当次推断（含推断时刻），不是永久钉死的曲库总数：后续满页越过它或空页与它矛盾时即作废（total_void_reason 留痕）。
+L3549	（音乐已交付播放队列：%s - %s）
+L3582	收尾包：等价于 play_music.py:223-230 的 LAST/ACTION。
+L3597	**仅**作用于音乐音频文件（Jamendo 下载后转码出的那份 wav）的线性增益。\n\n    默认 0.25（约 -12.04 dB）。只允许衰减：0.0（静音）..1.0（原样）；\n    非法、NaN、inf 一律回落安全默认；任何 >1 的取值被夹到 1.0（不肯放大）。\n    这里**不动**设备音量、不动角色 TTS 音量，也不改任何已有素材 ——\n    对话/引导语走的是 TTS 队列 TEXT 分支，根本不经过本函数。\n    
+L3617	=1 时严格遵守 Jamendo 的 audiodownload_allowed（缺字段视为不准，宁可不播）。\n\n    默认关：模块用的是 audio 流地址（不是 audiodownload 下载地址），且该字段的条款\n    语义尚未与 Jamendo 文档核对（见 DESIGN_MUSIC.md §7）；先如实落账，需要收紧时一键打开。\n    
+L3644	失败/超时只说一句，且同一个 sentence_id 只说一次（state['failed_for']）。
+L3663	（音乐没有播放：%s）
+L3667	如实回答「继续放/接着放」：本模块**没有续播能力**，一律明说，并按实情把残留收干净。\n\n    round11 边界复审（Codex）之后的契约：\n      * 真实入口（startToChat）每次输入都会 invalidate_lighting_reply（共享世代 +1），在途探测/\n        下载必然作废；speaking 时还会先 AbortMessage 清队列。所以**不能**用「本模块不改队列」\n        来声称「没打断」—— 旧任务必须按实情取消，不能让它继续跑；\n      * 已交付过 FILE 的 playing 标志没有「播放结束」信号（框架不回执），它**不得**永久阻断\n        续播解释：这里一律把 playing 归零，再如实回答；\n      * 回答里绝不出现「还在找 / 正在放 / 已继续」这类声明（没有真实依据）。\n    既有清理路径全部保留：_supersede 取消上一代任务 + 杀 ffmpeg + 删未交付临时文件，\n    再加一次 _cancel_slow_notice（防止慢提示跨回合说出「我还在准备」）。\n    
+L3700	（用户想接着放上一首；本模块没有续播能力，已按实情停下并请他重新点一首。）
+L3769	进程退出前调用（可选）：杀掉所有遗留 ffmpeg、清残留文件。

@@ -1,0 +1,46 @@
+# compose 漂移核查（2026-10-15 23:36，只读）——B7 部署前置条件的一次真实变动
+
+## 结论
+`/opt/xiaozhi/docker-compose.cloud.yml` 在 R12-FINAL 部署（18:05:47）**之后**被另一条工作流改过：
+当前 sha `553b9ec24f8b1c56abfc32841e48e1e6425d37467ab014b5c6aa2aa0c2dcd50e`、11781 B、mtime `2026-10-15 22:13:57`；
+R12 时代的值是 `6dfc590fd85da2651152cf56c98b60018d06f231d42bc297a2051a36ef0b85a7`、11679 B。
+差异**只有 1 行**（相对 `/opt/xiaozhi/backup/music-r12-final-20261015-180547/docker-compose.cloud.yml`）：
+
+```
+      - ./patches/dog_r1_edge731.py:/opt/xiaozhi-esp32-server/core/providers/tts/dog_r1_edge731.py:ro
+```
+
+即机器狗 TTS 提供方补丁的只读挂载（同批 `patches/dog_r1_edge731.py` mtime 也是 `20261015T221357`），与音乐无关。
+音乐相关接线**逐条未变**（当前 compose 原文）：
+
+```
+33:# [15] 音乐点播候选（2026-10-15 准备，**开关默认 0 = 关闭**）：patches/aitoy_music_route.py 以 :ro 挂载；
+34:#      env AITOY_MUSIC=1 才启用（改/删 env 必须 --force-recreate 才生效）；许可白名单默认 by,by-sa（不默认空表）；
+60:      - AITOY_MUSIC=${AITOY_MUSIC:-0}
+61:      - AITOY_MUSIC_AGENT=${AITOY_MUSIC_AGENT:-ag_rabbit_r26_zh}
+62:      - AITOY_MUSIC_LICENSE_ALLOW=${AITOY_MUSIC_LICENSE_ALLOW:-by,by-sa}
+63:      - AITOY_MUSIC_LEDGER=${AITOY_MUSIC_LEDGER:-/opt/xiaozhi-esp32-server/data/aitoy_music_ledger.jsonl}
+64:      - AITOY_MUSIC_DIR=${AITOY_MUSIC_DIR:-/opt/xiaozhi-esp32-server/data/aitoy_music}
+99:      - ./patches/aitoy_music_route.py:/opt/xiaozhi-esp32-server/patches/aitoy_music_route.py:ro
+```
+
+生产模块本身也未被这次漂移影响：宿主与容器内 `patches/aitoy_music_route.py` 仍同为 R12-FINAL `96ddf454…`/192341 B，
+容器 `healthy`，healthz 8000/8002 = 200/200，env 五键（`AITOY_MUSIC=1` / `ag_rabbit_r26_zh` / DIR / LEDGER / `LICENSE_ALLOW=by,by-sa`）齐全。
+
+## 对 B7 部署的影响与处理
+* **影响**：`tasks/_host_deploy_b7.sh` 原先把 compose 冻结在 R12 时代的 `6dfc590f…`，2026-10-15 23:36 的只读预检因此报 `GATE_FAIL compose-sha:553b9ec2…` —— 这正是该闸按设计工作（拒绝在未预期的 compose 上动生产）。
+* **处理**：闸值改为当前 `553b9ec2…`（可用 `--compose-sha` 覆盖），并新增**部署期间不变断言**：装模块前记录 `COMPOSE_SHA_BEFORE`，`config -q` 前重算 `COMPOSE_SHA_DURING`，不一致即 `GATE_FAIL compose-changed-during-deploy` 并回滚。
+* 不改 compose 本身；本次只替换 `patches/aitoy_music_route.py` 一个文件。
+
+## 复现（只读）
+
+```bash
+sudo -n sha256sum /opt/xiaozhi/docker-compose.cloud.yml
+sudo -n ls -l --time-style=+%Y%m%dT%H%M%S /opt/xiaozhi/docker-compose.cloud.yml
+sudo -n diff /opt/xiaozhi/backup/music-r12-final-20261015-180547/docker-compose.cloud.yml /opt/xiaozhi/docker-compose.cloud.yml | grep -c '^[<>]'   # 期望 1
+sudo -n grep -n 'aitoy_music_route.py\|AITOY_MUSIC' /opt/xiaozhi/docker-compose.cloud.yml
+```
+
+## 相关文件
+* `tasks/_host_deploy_b7.sh`（部署驱动，含本闸；sha 见 `README.txt`）
+* `b7-deploy-check-20261015.log`（本闸修正后的只读预检原始输出，末行 `DEPLOY_CHECK=OK`）

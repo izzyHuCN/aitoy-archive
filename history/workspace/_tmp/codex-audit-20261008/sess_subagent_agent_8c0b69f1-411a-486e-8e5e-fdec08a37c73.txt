@@ -1,0 +1,144 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。用现成脚本重新生成下列 5 个槽位的语音（合成腿刚换成**单向流式**，速度快很多）。
+
+**绝对不要修改任何文件**（不改脚本、不改 voices.json / lines.json / 任何配置），只运行脚本。
+
+## 你负责的槽位（只跑这些；**不要动任何 zh 槽位**）
+rabbit-en, rabbit-es, cookie-en, cookie-es, beard-es
+
+## 怎么跑（每槽位一条命令）
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only <槽位名> -OutCsv 'C:\AITOY\doll-voice\_regen-U5.csv'
+```
+每个槽位预计 1~3 分钟。`FAIL` 就等 30 秒对那槽位再跑一次（最多 2 轮）。
+
+## 汇报（原始数据）
+1. 5 个槽位各自的成果行原文
+2. 每个槽位的 **ogg 文件数**（必须 10）
+3. 每个槽位的 `[拆段修复]` 行数（应为 0）：`iconv -f UTF-16LE -t UTF-8 "$LOCALAPPDATA/Temp/regen-<槽位>.log" | grep -c "拆段修复"`
+4. 每个槽位 10 段时长（同一条 iconv 管道换成 `grep -a "bytes"`）
+
+不要跑 verify-packs、不要烧录、不要动 docker、不要改任何文件。
+
+assistant: I'll start by exploring the environment to understand the setup before running the scripts.
+
+assistant: Let me examine the slot configuration and supporting scripts.
+
+assistant: Let me check the target slots' current state and confirmation of the config.
+
+assistant: Checking prerequisites before launching (no files will be modified).
+
+assistant: Prerequisites look good (ffmpeg/ffprobe on PATH, python 3.12). Let me quickly confirm the new unidirectional-streaming leg in volc_tts.py (read-only), then start slot 1.
+
+assistant: Starting slot 1 of 5: **rabbit-en**. Note the CSV is rewritten per run, so I capture each row immediately after its run.
+
+assistant: Slot 1 (rabbit-en) OK. Now collecting its raw data and launching slot 2 (rabbit-es) in parallel.
+
+assistant: Slot 2 (rabbit-es) OK. Collecting its data and launching slot 3 (cookie-en).
+
+assistant: Slot 3 (cookie-en) OK. Collecting its data and launching slot 4 (cookie-es).
+
+assistant: Slot 4 (cookie-es) OK. Collecting its data and launching the final slot (beard-es).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: All 5 slots OK on the first pass, no FAIL/retries. Collecting the final slot's data.
+
+assistant: Final verification sweep across all 5 logs (retries / tail_bad / final summary lines).
+
+assistant: All 5 slots done. No FAILs, no retries needed, no files modified.
+
+## 1. 5 个槽位的成果行原文 (CSV)
+
+每槽位跑一条命令，`_regen-U5.csv` 每次被重写，所以逐行记录如下：
+
+```csv
+"rabbit-en","10","70566","2.70","0","OK",""
+"rabbit-es","10","76936","3.05","0","OK",""
+"cookie-en","10","80389","3.34","0","OK",""
+"cookie-es","10","80454","2.96","0","OK",""
+"beard-es","10","92946","3.90","0","OK",""
+```
+
+CSV 最终内容只剩最后一条（`beard-es`），因为 5 次调用共用同一路径。5 行的完整数据以本报告为准。
+
+控制台回显（每槽位）：
+- `rabbit-en ... OK 10 段 68.9 KB 最长 2.70s 超6秒 0`
+- `rabbit-es ... OK 10 段 75.1 KB 最长 3.05s 超6秒 0`
+- `cookie-en ... OK 10 段 78.5 KB 最长 3.34s 超6秒 0`
+- `cookie-es ... OK 10 段 78.6 KB 最长 2.96s 超6秒 0`
+- `beard-es ... OK 10 段 90.8 KB 最长 3.90s 超6秒 0`
+
+每个槽位 `汇总：1 套，失败 0 套`，`PS_EXIT=0`。
+
+## 2. ogg 文件数（必须 10）
+
+| 槽位 | ogg 数 | 路径 |
+|---|---|---|
+| rabbit-en | **10** | `C:\AITOY\doll-voice\rabbit\en\ogg\` |
+| rabbit-es | **10** | `C:\AITOY\doll-voice\rabbit\es\ogg\` |
+| cookie-en | **10** | `C:\AITOY\doll-voice\cookie\en\ogg\` |
+| cookie-es | **10** | `C:\AITOY\doll-voice\cookie\es\ogg\` |
+| beard-es | **10** | `C:\AITOY\doll-voice\beard\es\ogg\` |
+
+全部为本次新生成（mtime 09-27 22:11 ~ 22:14）。
+
+## 3. `[拆段修复]` 行数（应为 0）
+
+全部为 **0** —— rabbit-en=0, rabbit-es=0, cookie-en=0, cookie-es=0, beard-es=0。
+
+日志里也没有任何 `retry` 行，每槽位 `tail_bad=0 pad=0.50s`，即 5 槽位 × 10 段全部整句一次合成成功，单向流式腿未出现截断/偏短。
+
+## 4. 10 段时长（语音 X.XXs + 尾垫 Y.YYs）
+
+**rabbit-en**（2.08/1.61/2.37/2.70/1.82/2.01/1.62/1.78/2.24/1.98s）
+```
+  boot         7208 bytes  语音  2.08s + 尾垫 0.90s    wake         6034 bytes  语音  1.61s + 尾垫 1.01s
+  nose_1       8305 bytes  语音  2.37s + 尾垫 0.94s    nose_long    8957 bytes  语音  2.70s + 尾垫 0.81s
+  hat_1        6373 bytes  语音  1.82s + 尾垫 0.80s    belly_1      7074 bytes  语音  2.01s + 尾垫 0.80s
+  belly_2      6291 bytes  语音  1.62s + 尾垫 1.00s    belly_3      6151 bytes  语音  1.78s + 尾垫 0.69s
+  belly_4      7428 bytes  语音  2.24s + 尾垫 0.74s    neck_1       6745 bytes  语音  1.98s + 尾垫 0.83s
+```
+
+**rabbit-es**（3.05 最长）
+```
+  boot         9180 bytes  语音  3.05s + 尾垫 0.86s    wake         7867 bytes  语音  2.49s + 尾垫 0.83s
+  nose_1       7427 bytes  语音  2.42s + 尾垫 0.72s    nose_long    8874 bytes  语音  2.86s + 尾垫 0.85s
+  hat_1        7031 bytes  语音  2.22s + 尾垫 0.76s    belly_1      6840 bytes  语音  2.09s + 尾垫 0.87s
+  belly_2      7196 bytes  语音  2.05s + 尾垫 1.09s    belly_3      6742 bytes  语音  1.89s + 尾垫 1.09s
+  belly_4      8347 bytes  语音  2.57s + 尾垫 0.91s    neck_1       7432 bytes  语音  2.33s + 尾垫 0.84s
+```
+
+**cookie-en**（3.34 最长）
+```
+  boot        10183 bytes  语音  3.34s + 尾垫 0.76s    wake         9911 bytes  语音  3.14s + 尾垫 0.76s
+  nose_1       7034 bytes  语音  1.96s + 尾垫 0.97s    nose_long    9361 bytes  语音  2.93s + 尾垫 0.77s
+  hat_1        7459 bytes  语音  2.29s + 尾垫 0.64s    belly_1      5672 bytes  语音  1.70s + 尾垫 0.65s
+  belly_2      7660 bytes  语音  2.27s + 尾垫 0.83s    belly_3      8333 bytes  语音  2.40s + 尾垫 0.90s
+  belly_4      7218 bytes  语音  2.19s + 尾垫 0.74s    neck_1       7558 bytes  语音  2.27s + 尾垫 0.81s
+```
+
+**cookie-es**（2.96 最长）
+```
+  boot         8697 bytes  语音  2.79s + 尾垫 0.91s    wake         9398 bytes  语音  2.96s + 尾垫 1.15s
+  nose_1       7070 bytes  语音  2.18s + 尾垫 0.94s    nose_long    8750 bytes  语音  2.83s + 尾垫 0.98s
+  hat_1        8382 bytes  语音  2.36s + 尾垫 1.14s    belly_1      7021 bytes  语音  2.25s + 尾垫 0.89s
+  belly_2      8281 bytes  语音  2.62s + 尾垫 0.89s    belly_3      7085 bytes  语音  2.33s + 尾垫 0.82s
+  belly_4      8590 bytes  语音  2.73s + 尾垫 1.08s    neck_1       7180 bytes  语音  2.30s + 尾垫 0.85s
+```
+
+**beard-es**（3.90 最长，belly_3 是全场最长段）
+```
+  boot        11154 bytes  语音  2.95s + 尾垫 1.36s    wake        12109 bytes  语音  3.50s + 尾垫 1.11s
+  nose_1       8312 bytes  语音  2.46s + 尾垫 0.88s    nose_long    8493 bytes  语音  2.60s + 尾垫 0.74s
+  hat_1        8272 bytes  语音  2.28s + 尾垫 1.03s    belly_1      7091 bytes  语音  2.14s + 尾垫 0.72s
+  belly_2      8573 bytes  语音  2.68s + 尾垫 0.66s    belly_3     12673 bytes  语音  3.90s + 尾垫 0.81s
+  belly_4      8573 bytes  语音  2.47s + 尾垫 0.87s    neck_1       7696 bytes  语音  2.22s + 尾垫 0.91s
+```
+
+## 说明与边界
+
+- 未运行 verify-packs、未烧录、未动 docker 容器（火山 Key 由 `make-pack-tts.ps1` 自身经 `docker exec ... mysql` 只读查出）。
+- **未修改任何文件**：`regen-all-volc.ps1`、`make-pack-tts.ps1`、`volc_tts.py`、`voices.json`、`lines.json` 均未改动，只执行了脚本。写入的只有各槽位 `\ogg\*.ogg`（脚本产物，`\tts\` 临时目录按脚本惯例自动清理）和 `C:\AITOY\doll-voice\_regen-U5.csv`。
+- 未触碰任何 zh 槽位。
+- 全部 `over_6s=0`（有效语音均 ≤6s 预算），`tail_bad=0`（尾垫 0.5s 生效）。
+- 用时：5 槽位共约 3.5 分钟（22:11→22:14），单向流式腿确实比预期快。

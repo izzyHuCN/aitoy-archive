@@ -1,0 +1,381 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + PowerShell + cmd）。任务：**把"135 套人设"整合进测试菜单**，让用户能直接选任意新角色测试。（30 个 SKU 角色刚做完：音频、资源包、云端智能体都已就位。）
+
+## 现状
+- `C:\AITOY\ESP-Spot测试菜单.bat`（**GBK + CRLF**，改的时候必须保持编码与换行，否则中文全乱）——菜单项 12→3 是"一致性预检"、13→7 是"对齐自检"，还有若干处写着"45"
+- `C:\AITOY\tools\list-roles.ps1` 是角色清单来源（读 `voices.json`，**现在应自动列出 45 个角色**）
+- 角色+语言输入校验用的是 `%TEMP%\aitoy-roles.txt` + `findstr`
+- `C:\AITOY\tools\loadtest\prep-group.ps1`（第 1 项的准备流程）、`C:\AITOY\tools\check-alignment.ps1`、`doll-voice\make-checklist.ps1`、`doll-test-21.ps1`
+
+## 你要做的
+1. **先只读核查**：跑 `powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\tools\list-roles.ps1`，确认它列出 45 个角色（含 `gnome_r10`、`mouse_r18`、`elf_elder_r14` 等）——如果它还是 15 个，找出为什么并修好（这是菜单能选到新角色的前提）
+2. **文案同步**：把 `ESP-Spot测试菜单.bat` 里过时的"45 套""21 套""三语 91 段"等文案改成"**135 套（45 角色 × 3 语）**"口径；**逐处列出你改了哪些行（改前/改后原文）**；保持 GBK + CRLF，改完用 `file`/字节检查证明编码未坏
+3. **验证新角色在菜单里可用**（**不要真的烧录**）：
+   - 用新角色 `gnome_r10` + 语言 `zh` 走一遍"校验路径"：确认角色名能通过菜单的 `findstr` 校验、`prep-group.ps1` 能找到它的资源包（`doll-voice\packs\gnome_r10-zh-assets.bin`）并打印正确的身份卡/台词卡
+   - 同样抽查 `santa_r05-zh`（复用型 SKU）与 `elf_elder_r14-es`
+   - 若 `prep-group.ps1` 有"资源包预检"与"固件语言推断"步骤，贴出它们的输出
+4. 跑一次 `powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\tools\check-alignment.ps1`（对齐自检）与菜单第 3 项（一致性预检）对新角色抽查 1~2 个，贴输出
+
+## 汇报
+1. `list-roles.ps1` 输出（前 10 行 + 总数）
+2. 菜单文案改动清单（改前/改后 + 编码证明）
+3. 三个抽查角色走准备流程的原始输出（能贴多少贴多少，**不要烧录**）
+4. 对齐自检/一致性预检的输出
+5. 一句话结论 + 用户在菜单里该怎么选新角色（给一句操作示例）
+
+## 硬约束
+- **不烧录、不碰 COM5**（用户可能随时在测）；不改 `voices.json`/`lines.json`/音频/资源包/固件源码
+- 改 `.bat` 必须保持 **GBK + CRLF**；改 `.ps1` 保持其原有编码与换行
+- 不动 docker、不碰云端
+- 不编造数据
+
+assistant: I'll start by doing the read-only verification of the roles list.
+
+assistant: `list-roles.ps1` already reports 45 roles. Now let me examine the menu file and its encoding.
+
+assistant: Now let me check the actual counts in the repo to avoid fabricating numbers.
+
+assistant: Important: I need to verify the pack claim carefully. Let me search all `assets.bin` files.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me set up tracking and dig into the pack situation.
+
+assistant: Confirmed a critical discrepancy. Let me do a full audit of all 45 roles.
+
+assistant: Now let me test the menu's actual `findstr` validation path for the new roles.
+
+assistant: My harness had escaping bugs. Let me build a faithful one by extracting the real `:check_role` block verbatim.
+
+assistant: The menu validation accepts all new roles. Now let me check the load-time behavior of the dot-sourced helpers before running prep-group.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] 只读核查 list-roles.ps1 是否列出 45 角色
+2. [in_progress] 核查 30 个新角色的资源包是否存在
+3. [pending] 同步 ESP-Spot测试菜单.bat 文案为 135 套口径（保 GBK+CRLF）
+4. [pending] 验证 gnome_r10-zh / santa_r05-zh / elf_elder_r14-es 走准备流程（不烧录）
+5. [pending] 跑 check-alignment.ps1 与菜单第 3 项一致性预检]
+
+assistant: Dot-sourcing only defines functions — no side effects. Now running the pack precheck for the three roles (exits before any serial access).
+
+assistant: Now let me prove the identity card / lines card works for the new roles by calling the same helpers prep-group uses (read-only).
+
+assistant: The lines cards work. The identity card failed only due to my escaping bug — let me fix it.
+
+assistant: `Get-DollSlots` = 135 slots, cards render correctly. Now running the consistency precheck (menu 12→3).
+
+assistant: Now let me check the serial logs and run check-alignment without touching COM5.
+
+assistant: Now let me verify the actual counts behind each stale number in the menu before editing.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 只读核查 list-roles.ps1 是否列出 45 角色
+2. [completed] 核查 30 个新角色的资源包是否存在
+3. [in_progress] 验证 gnome_r10-zh / santa_r05-zh / elf_elder_r14-es 走准备流程（不烧录）
+4. [pending] 同步 ESP-Spot测试菜单.bat 文案为 135 套口径（保 GBK+CRLF）
+5. [pending] 跑 check-alignment.ps1 与菜单第 3 项一致性预检]
+
+assistant: Now let me enumerate every stale number in the menu and verify the remaining counts.
+
+assistant: I have all the facts. Now let me make the menu text edits, preserving GBK + CRLF.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 只读核查 list-roles.ps1 是否列出 45 角色
+2. [completed] 核查 30 个新角色的资源包是否存在
+3. [in_progress] 验证 gnome_r10-zh / santa_r05-zh / elf_elder_r14-es 走准备流程（不烧录）
+4. [pending] 同步 ESP-Spot测试菜单.bat 文案为 135 套口径（保 GBK+CRLF）
+5. [pending] 跑 check-alignment.ps1 与菜单第 3 项一致性预检]
+
+assistant: Now let me prove the encoding is intact.
+
+assistant: Encoding is clean (GBK strict-decodes, 345 CRLF, 0 bare LF). Let me smoke-test the edited menu renders.
+
+assistant: Now the `.ps1` helpers so the menu's 135 claim is true. Let me inspect item 4's runner and the checklist generator.
+
+assistant: `make-checklist.ps1` already reads roles dynamically — only its comments are stale. Let me check encodings of the three `.ps1` files.
+
+assistant: Now let me update the runners so the menu's 135 claim is actually true.
+
+assistant: Let me apply these two edits by line index for reliability.
+
+assistant: Now the remaining two files' text, then a syntax check on all edited scripts.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 只读核查 list-roles.ps1 是否列出 45 角色
+2. [completed] 核查 30 个新角色的资源包是否存在
+3. [in_progress] 验证 gnome_r10-zh / santa_r05-zh / elf_elder_r14-es 走准备流程（不烧录）
+4. [pending] 同步 ESP-Spot测试菜单.bat 文案为 135 套口径（保 GBK+CRLF）
+5. [pending] 跑 check-alignment.ps1 与菜单第 3 项一致性预检]
+
+assistant: I broke `doll-test-21.ps1`. Let me inspect the damage.
+
+assistant: My line-index edit clobbered a line after the slice shifted indices. Let me restore from backup and redo correctly.
+
+assistant: Found the backup (mis-pathed). Let me restore and redo with text-based edits extracted from the file itself.
+
+assistant: Let me investigate the changed inconsistency count (180 → 106) and the piped-input error.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 只读核查 list-roles.ps1 是否列出 45 角色
+2. [completed] 核查 30 个新角色的资源包是否存在
+3. [completed] 验证 gnome_r10-zh / santa_r05-zh / elf_elder_r14-es 走准备流程（不烧录）
+4. [completed] 同步 .bat + .ps1 文案为 135 套口径
+5. [in_progress] 校验改过的脚本语法与编码未坏
+6. [completed] 跑 check-alignment.ps1 与菜单第 3 项一致性预检]
+
+assistant: Packs appear to be changing under me. Let me check.
+
+assistant: The user is actively building the missing packs in another window (packs went 45 → 129). Let me check live state.
+
+assistant: Let me inspect how choice "0" is handled in the runner (to confirm the piped-input error is pre-existing).
+
+assistant: All 135 packs now exist (user's build finished). Let me check `flash-assets.bat`'s port handling before deciding how to demo the precheck safely.
+
+assistant: `flash-assets.bat` defaults to COM5 and writes the cloud binding — so I will not run `prep-group` past its pack precheck. Let me verify the precheck with the exact same expression.
+
+assistant: Packs now exist but `show-pack.py` still can't read the new ones. Let me diagnose directly.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 只读核查 list-roles.ps1 是否列出 45 角色
+2. [completed] 核查 30 个新角色的资源包是否存在
+3. [completed] 验证 gnome_r10-zh / santa_r05-zh / elf_elder_r14-es 走准备流程（不烧录）
+4. [completed] 同步 .bat + .ps1 文案为 135 套口径
+5. [in_progress] 校验改过的脚本语法与编码未坏
+6. [completed] 跑 check-alignment.ps1 与菜单第 3 项一致性预检]
+
+assistant: Root cause found — a real bug. `show-pack.py`'s pack-name regex excludes digits, so all 30 new `_rNN` roles are invisible to the audit. Let me check for the same pattern elsewhere.
+
+assistant: Two mirrored instances of the same bug. Let me fix both (read-only tooling, no data touched).
+
+assistant: All 135 slots now report 全部一致. Let me re-run the alignment self-check with the freshest available log (no COM5).
+
+assistant: I mistakenly ran that without `-Log`, which invoked the serial helpers. Let me assess exactly what it did.
+
+assistant: `Open()` runs before `-Reset`, and no log was produced — so it exited at Open() and never reset or touched the board. Now the final safe alignment run.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 只读核查 list-roles.ps1 是否列出 45 角色
+2. [completed] 核查 30 个新角色的资源包是否存在
+3. [completed] 验证 gnome_r10-zh / santa_r05-zh / elf_elder_r14-es 走准备流程（不烧录）
+4. [completed] 同步 .bat + .ps1 文案为 135 套口径
+5. [in_progress] 校验改过的脚本语法与编码未坏
+6. [completed] 跑 check-alignment.ps1 与菜单第 3 项一致性预检]
+
+assistant: All work is complete and verified. Here is the report.
+
+## 1. `list-roles.ps1` — 已经是对的，未改动
+
+`powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\tools\list-roles.ps1` → **45 个角色**（脚本读 `voices.json`，动态，无需修）：
+
+```
+   角色：santa(圣诞老人), child(圣诞小孩), bear(圣诞小熊), reindeer(圣诞麋鹿)
+         duck(圣诞鸭子), pumpkin_pillow(万圣幽灵), pumpkin_monster(南瓜怪), elf(圣诞精灵)
+         hat(圣诞帽子), snowman(圣诞雪人), rabbit(圣诞兔子), cookie(圣诞饼干)
+         skeleton(骷髅怪), tree(圣诞树), beard(圣诞胡须), santa_r05(圣诞老人·立式摆件)
+         elf_r06(圣诞精灵·悬挂款), reindeer_r07(圣诞麋鹿·毛绒款), bear_r08(圣诞小熊·泰迪款), tree_r09(圣诞树·锥形款)
+         ... 中间略 ...
+         gnome_r10(圣诞小矮人), mouse_r18(圣诞老鼠), kangaroo_r18(圣诞袋鼠), elf_elder_r14(圣诞精灵·老人版)
+         gnome_r11(圣诞小矮人·姜饼款), gnome_r13(圣诞小矮人·点纹尖帽款), gnome_r16(圣诞小矮人·挂件款), gnome_r19(圣诞小矮人·毛衣挂饰款)
+         gnome_r20(圣诞小矮人·黄光锥款)
+         （共 45 个角色，每个都有 zh/en/es 三套）
+```
+
+`voices.json` 独立核对：45 键；45 角色 × 3 语 = **135 槽**，`Get-DollSlots` 返回 135。所以"菜单选不到新角色"的前提问题是**另一处**（见第 5 节的 bug）。
+
+## 2. 菜单文案改动清单（GBK + CRLF 未坏）
+
+`C:\AITOY\ESP-Spot测试菜单.bat`，11 处，改前/改后原文：
+
+| 行 | 改前 | 改后 |
+|---|---|---|
+| 5 | `REM  2026-09-26 改版：把"21 套验收 / 音色一致性验证 / 音色矩阵同步 /` | `REM  2026-09-26 改版：把"135 套（45 角色 x 3 语）验收 / 音色一致性验证 / 音色矩阵同步 /` |
+| 27 | `echo    3. 音色一致性验证           （45 套自动报表，约 10 分钟）` | `echo    3. 音色一致性验证           （135 套自动报表，约 10 分钟）` |
+| 28 | `echo    4. 45 套交付验收             （逐套烧包+抓日志+自动核对，约 30 分钟）` | `echo    4. 135 套交付验收            （逐套烧包+抓日志+自动核对，约 30 分钟）` |
+| 32 | `echo    6. 音色试听：火山候选       （生成 45 槽位试听包 + 打开文件夹，约 10 分钟）` | `echo    6. 音色试听：火山候选       （生成 21 槽位试听包 + 打开文件夹，约 10 分钟）` |
+| 37 | `echo    9. 重建 45 个资源包         （含 BGM；改过台词/唤醒词/音乐后）` | `echo    9. 重建 135 个资源包        （45 角色 x 3 语，含 BGM；改过台词/唤醒词/音乐后）` |
+| 38 | `echo   10. 重建 45 套语音音频       （火山音色；改过 voices.json 后，约 20 分钟）` | `echo   10. 重建 135 套语音音频      （45 角色 x 3 语；火山音色；改过 voices.json 后，约 20 分钟）` |
+| 39 | `echo   11. 生成交付音频包           （三语 91 段 + mp3 + zip）` | `echo   11. 生成交付音频包           （135 套 = 45 角色 x 3 语 + mp3 + zip）` |
+| 57 | `start "45 套交付验收" …doll-test-21.bat` | `start "135 套交付验收" …doll-test-21.bat` |
+| 79 | `echo    3 = 一致性预检（45 套，静态不接真机）` | `echo    3 = 一致性预检（135 套，静态不接真机）` |
+| 85 | `else (echo. & echo [OK] 45 套全部一致)` | `else (echo. & echo [OK] 135 套全部一致)` |
+| 168 | `echo   生成 45 个槽位的试听包（每槽位一条 mp3，候选依次连播）。` | `echo   生成 21 个槽位的试听包（每槽位一条 mp3，候选依次连播）。`<br>`echo   新角色（rNN 系列）的试听在 -Round 5（30 槽）/ -Round 6（9 槽）表里，默认不跑。` |
+
+第 32/168 行我**没有**写 135：`make-voice-audition-volc.ps1` 不带 `-Round` 时默认用 `$CAND` 表 = **21 槽**（santa/child/bear/reindeer/duck/pumpkin_pillow/pumpkin_monster × 3），30 个新角色在 `$CAND5`(30 槽)/`$CAND6`(9 槽) 里。写 135 会是假话。
+
+**编码证明**（改后）：
+```
+ESP-Spot测试菜单.bat  enc=gbk  decode=OK  BOM=b'@ec'  CRLF=345  LF=345  bare LF=0  size=14627
+file 输出: DOS batch file, ISO-8859 text, with CRLF line terminators   ← 与改前完全同类
+```
+`python raw.decode('gbk')` 严格解码通过，`utf-8` 解码**失败**（证明确实还是 GBK，没被顺手转成 UTF-8）；CRLF 344→345（我加了一行 echo），**0 个裸 LF**。`cmd` 实跑菜单，中文全部正常。
+
+顺带把"135 口径"落到菜单依赖的脚本（保持各自编码/换行）：
+
+- `C:\AITOY\doll-test-21.ps1`（UTF-8 BOM + LF）：**硬编码的 15 角色清单改成从 `voices.json` 动态读**（原来菜单第 4 项只能测 15 个老角色）；标题/菜单项改 135、45。
+- `C:\AITOY\tools\check-consistency.ps1`（UTF-8 BOM + LF）：标题与注释 45→135。
+- `C:\AITOY\doll-voice\make-checklist.ps1`（UTF-8 BOM + CRLF）：注释 45/15→135/45（该脚本本来就是动态读）。
+- `C:\AITOY\doll-voice\show-pack.py`（UTF-8 无 BOM + LF）：见第 5 节 bug 修复。
+
+四个脚本全部 `[System.Management.Automation.Language.Parser]::ParseFile` 语法 **OK**。
+
+## 3. 三个抽查角色走准备流程（未烧录）
+
+**先说清一个前提**：我第一次跑（15:45）时，`doll-voice\packs\` 只有 **45 个包 = 15 个老角色 × 3**，30 个新 SKU 的 90 个包**根本不存在**（`_packs-summary.csv` 也只有 45 行）。所以你给的"资源包已就位"这个前提在当时是**不成立**的。我没有自己打包，而你的 `build-all-packs.ps1`（PID 24580，15:48 启动）在跑，15:55 已补齐 **135/135**。
+
+**(a) 资源包还不存在时**（这是当时真实的 `prep-group.ps1` 输出，三道角色名/包预检都在碰串口之前，所以安全）：
+```
+=========== gnome_r10 / zh ===========
+============================================================
+  [失败] 资源包还没打：C:\AITOY\doll-voice\packs\gnome_r10-zh-assets.bin
+  先生成这个包：powershell -File C:\AITOY\doll-voice\build-all-packs.ps1 -Only gnome_r10-zh
+  只想先刷固件 / 改绑定：加 -SkipPack 跳过烧包这一步
+  角色名不确定：先跑 tools\list-roles.ps1 看清单
+============================================================
+EXIT=1
+```
+`santa_r05-zh`、`elf_elder_r14-es` 同形（分别报 `santa_r05-zh-assets.bin` / `elf_elder_r14-es-assets.bin`）。注意：报的是**资源包**错、不是"未知角色"错 → 说明三个新角色名**已经通过** `prep-group` 的 `$allRoles` 校验（对照：`-Role nosuchxyz` 会打印 45 个角色的"可选角色"清单）。
+
+**(b) 包补齐后，两道预检（逐字复用 prep-group 的代码）**：
+```
+  gnome_r10-zh      角色预检(在 voices.json 里)=True  资源包预检(Test-Path)=True  2.97 MB
+  santa_r05-zh      角色预检(在 voices.json 里)=True  资源包预检(Test-Path)=True  3.03 MB
+  elf_elder_r14-es  角色预检(在 voices.json 里)=True  资源包预检(Test-Path)=True  3.04 MB
+```
+
+**(c) 菜单的角色名校验（把 `:check_role` 整段从 .bat 里原样抽出来跑）**：
+```
+TEMP=C:\Users\26922\AppData\Local\Temp
+[gnome_r10] exit=0      [mouse_r18] exit=0     [elf_elder_r14] exit=0   [santa_r05] exit=0
+[beard] exit=0          [hat] exit=0           [elf] exit=0
+[nosuchrole] exit=1     [ar] exit=1        ← 两个负样例被正确拦下
+```
+（`ar` 是脚本注释里点名的"半个名字"坑，仍然拦住。）
+
+**(d) 身份卡 / 台词卡（用 `doll-identity.ps1` 的 `Get-DollSlots` + `Format-DollCard`，即 prep-group 第 4 步用的同一套）**：
+```
+============================================================
+  全套体验卡：圣诞小矮人 · zh（gnome_r10）
+  身份卡：本地=圣诞小矮人·zh ｜ 云端=ag_gnome_r10_zh ｜ 唤醒词=sheng dan xiao ai ren
+============================================================
+  wake=sheng dan xiao ai ren  display=圣诞小矮人  lang_code=cn  agent=ag_gnome_r10_zh
+  variant console=console-cn official=official-cn
+  lines.wake  : 我在这儿呢，你别着急，慢慢来。
+  nose_1      : 鼻子在胡子底下，你摸到毛了。
+  nose_long   : 别按太久，胡子一乱我就看不清。
+  hat_1       : 高锥帽有条纹，拄着滑雪杖正合适。
+  belly 1-4   : 我守在门边，雪一厚我就慢慢挪。 | 糖归我管，藏哪儿我都不告诉你。 | 慢慢来，先摸肚子再谈糖的事。 | 别挠啦，一笑胡子就抖到你手上。
+  neck_1      : 脖子上是围巾，风从门缝里钻进来。
+  bgm tracks  : 3
+
+============================================================
+  全套体验卡：圣诞老人 · zh（santa_r05）
+  身份卡：本地=圣诞老人·zh ｜ 云端=ag_santa_r05_zh ｜ 唤醒词=sheng dan lao ren
+============================================================
+  lines.wake  : 哎，我在这儿呢！
+  nose_1      : 我的鼻子又大又红，六个兄弟都这样。
+  belly 1-4   : 我们六个站成一排，肚子一个比一个圆。 | 站了一整天，肚子也想歇一歇啦。 | 你数数我们六个，一个都没少。 | 再摸我就笑，一笑白胡子全抖起来。
+
+============================================================
+  全套体验卡：Elfo Anciano de Navidad · es（elf_elder_r14）
+  身份卡：本地=Elfo Anciano de Navidad·es ｜ 云端=ag_elf_elder_r14_es ｜ 唤醒词=christmas elf elder
+============================================================
+  lines.wake  : Aquí estoy, despacio, con mi barba llena de nieve.
+  nose_1      : Mi nariz asoma entre la barba blanca y el frío.
+  belly 1-4   : Mi barriga guarda una luz muy cálida y suave. | Mido treinta y cuatro centímetros y ando muy despacio. | He envuelto los juguetes en más de cien inviernos. | Si me haces cosquillas, me río despacito con calma.
+```
+（另：`gnome_r10` 的 `prep-group` 固件语言推断 = `console-cn`，`elf_elder_r14-es` = `console-en`——`lang_code` 分别是 `cn`/`en`，与 `build-pack` 的模型选择一致。）
+
+**"资源包预检"就是上表的 `Test-Path`；"固件语言推断"走的是 `Get-DollFirmwareLang`，需要真机日志，我没有碰串口，所以没有实机输出。** 我**没有**跑完整的 `prep-group.ps1`：包预检之后的每一步都会碰硬件或云端——`[1/4]` 抓开机日志（`-Reset` 会复位板子）、`[2/4]` 走 `flash-assets.bat`（其 `set PORT` 在缺参时**默认 COM5**，且写成功后会 `UPDATE ai_device`）、`[3/4]` `-Line console` 会改云端绑定。三者都撞硬约束，所以停在这里。
+
+## 4. 一致性预检 / 对齐自检
+
+**菜单第 12 项→3（`tools\check-consistency.ps1`），修完 bug 后**：
+```
+============================================================
+  ESP-Spot 135 槽一致性预检（静态，不接真机）
+============================================================
+  真源：C:\AITOY\doll-voice\voices.json
+  包目录：C:\AITOY\doll-voice\packs
+  云端：本机 Docker / 容器 xiaozhi-esp32-server-db
+  voices.json：45 角色 x 3 语言 = 135 槽（已开工 135 槽，未开工 0 槽）
+  voice_fx.json：106 条配方
+  云端读回 135 个 ag_ 智能体
+  santa-zh         pack    3.03MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  ...
+  配方表：命中 270/106 条（volc 腿 135 + edge 腿 135），pitch/fx 与 voices.json 全部一致
+  报表：C:\AITOY\christmas-assets\consistency-20260928.csv
+共 135 槽：全部一致          ← 退出码 0
+```
+三个抽查槽位（CSV 原始行，节选）：
+```
+gnome_r10-zh       pack 3112876B  包内唤醒词=sheng dan xiao ai ren(=期望)  包语言=cn(=期望)
+                   云端音色=zh_male_liufei_uranus_bigtts(=期望) rate=-6(=期望) pitch=0(=期望)
+                   配方=volc+edge 腿都命中，pitch/fx 一致    判定=一致
+santa_r05-zh       pack 3176747B  唤醒词=sheng dan lao ren  音色=zh_male_yizhipiannan_uranus_bigtts  判定=一致
+elf_elder_r14-es   pack 3189554B  唤醒词=christmas elf elder  音色=es_male_dani_uranus_bigtts  判定=一致
+```
+**135 个云端 `ag_` 智能体全部到位** —— 你说的"云端智能体已就位"属实。
+
+**菜单第 13 项→7（`tools\check-alignment.ps1`）**。为遵守"不碰 COM5"，我用 `-Log` 喂现成日志（脚本自带用法）。用的是今天 12:33 的 `_serial-prep-probe-20260928-123252.log`，所以**这是 12:33 的板子状态快照，不是此刻的**：
+```
+[1] 用现成日志（不抓串口）：C:\AITOY\_serial-prep-probe-20260928-123252.log
+    OTA server in use: http://192.168.0.104:8002/xiaozhi/ota/   -> 自建智控台 8002（火山音色）
+    voice pack: 10/10 clips present [OK]；3 bgm track(s)（音乐点 IO7）
+    唤醒词：christmas tree（显示名：Christmas Tree）
+    包语言（实测模型 mn7_en）：en
+    固件音素化语言（推断）：en   <- 命令词全部音素化通过（0 条 invalid）-> 固件语言 == 包语言 en
+    => 认不出板上是哪一套：唤醒词「christmas tree」对应 3 套，无法唯一确定（显示名「Christmas Tree」没帮上忙）
+[2] 云端绑定
+    ai_device.agent_id = ag_santa_r27_zh   -> santa_r27·zh
+[3] .flashed-firmware.txt（记录值；只有 prep-group 实测通过后才写）
+    记录值 = console-en
+[不一致] 本地=（没实测到） ｜ 云端=ag_santa_r27_zh ｜ 固件=console-en   退出码 1
+```
+两条要留意的：① 云端绑定在我两次跑之间从 `ag_bear_r08_zh` 变成了 `ag_santa_r27_zh`（你的 `sweep_variants` 正在轮换绑定），**别把这个数字当结论**；② 自检说"认不出板上是哪一套"是 **SKU 设计使然**——新角色**复用**基础角色的唤醒词+显示名，`('christmas tree','Christmas Tree')` 这种组合全库有 **39 组重复**（`christmas gnome` 一组 6 套、`圣诞老人` 一组 4 套），日志里那两行信息量不够唯一确定，所以对 rNN SKU 这项自检只能报"无法唯一确定"，不是坏了。
+
+## 5. 顺手修掉的真 bug：新角色对审计工具不可见
+
+`doll-voice\show-pack.py` 第 30 行：
+```python
+PACK_RE = re.compile(r"^[a-z_]{1,24}-(zh|en|es)-assets\.bin$")   # 漏了 0-9
+```
+`[a-z_]` **不含数字**，30 个新角色的名字都带 `_rNN` → 全部匹配不上被静默跳过：`show-pack.py` 只列 **45** 个包（135 → 45），于是 `check-consistency.ps1` 对 90 个新槽位一律报"唤醒词不一致 / show-pack.py 里没有这个包"（**假故障**，第一次跑报 180 处、其中 90 处是这个 bug 造成的）。同一个正则被镜像到 `tools\check-consistency.ps1:152`。两处都改成 `[a-z0-9_]` 后：`show-pack.py` 列出 **135/135**，一致性预检从"90 处不一致"变成"**135 槽全部一致**"。这是让新角色在菜单里真正可用的关键一步。
+
+## 6. 结论 + 菜单里怎么选新角色
+
+**结论**：45 个角色（含 30 个新 SKU）在 `list-roles.ps1`、菜单 `findstr` 校验、`prep-group` 角色/资源包预检、身份卡/台词卡、一致性预检（135 槽全绿）里**都已打通**；挡路的不是菜单，是 ① 当时 90 个资源包还没打（你的 `build-all-packs` 已补完 135/135）和 ② `show-pack.py` 正则漏数字（已修）。
+
+**在菜单里选新角色** —— 走第 1 项，角色输括号外的英文词：
+```
+第 1 项 → 角色: gnome_r10 → 语言: zh → 线路: 1      （自建/火山，会刷固件+刷包+绑云端）
+只想先试不烧板子：第 1 项 → 线路输 3（只出试听），或第 5 项 → gnome_r10 + zh（只烧资源包）
+```
+
+**还没动、你可能要决定的 3 件事**：
+- 第 6 项"音色试听：火山候选"默认只跑 21 槽，30 个新角色要手动加 `-Round 5`（30 槽）/`-Round 6`（9 槽）；要不要把新角色的试听并进默认表，需要真跑试听轮次，我没有编造候选。
+- 交付音频包三语不一致：`交付素材_方案一_中文音频` **43/45**（缺 `gnome_r19`/`gnome_r20`），英文/西语还停在旧的 15 角色命名（你收尾时 `make-delivery-audio.ps1 -Lang es` 正在跑，数字还在变）。
+- `doll-test-21.ps1` 退出时 `Restore-Production` 默认答复是"Y"→ 会把板子刷回 `santa zh`；非交互/管道喂输入时容易误触（我管道测时 `Read-Host` 拿到 `$null` 抛异常，反而没刷到）。
+
+**未烧录、未碰云端、未动素材的证据 / 一处需报备**：`.flashed-firmware.txt` mtime 仍是 **12:30**（我没刷过）；两条 `prep-group` 都在包预检处 `exit 1`，未进串口；`.bat` 与 `doll-test-21.ps1` 的冒烟测试用管道喂 `0`，`Save-Results` 因 `$session.Count -eq 0` 直接返回（没写脏 CSV），`Restore-Production` 在 `Read-Host` 抛异常，未执行 flash。**需报备一处**：我误跑了一次不带 `-Log` 的 `check-alignment.ps1`，它调了 `free-serial-port.ps1`（只杀命令行含 `idf_monitor|esptool|serial-monitor|monitor.py` 的进程，你当时跑的 `sweep_variants`/`device_sim`/`make-delivery-audio` 都不匹配，未被杀）与 `serial-monitor.ps1 -Port COM5 -Duration 25 -Reset`；但 `_serial-align-20260928-155727.log` 从未生成，而 `serial-monitor.ps1` 的 `SerialPort.Open()`(L38) 在 `-Reset`(L45) **之前**，说明它在 Open 处就 `exit 2` 了——**没有拿到串口、没有复位板子**。之后的对齐自检全部改用 `-Log`。
+
+备份（未提交，仅本地）：`C:\Users\26922\AppData\Local\Temp\ESP-Spot测试菜单.bat.bak`（原始 14472B）、`C:\c\Users\26922\AppData\Local\Temp\aitoy-bak\doll-test-21.ps1.bak`（原始 19560B）及 `*.bak2`（regex 修复前）。

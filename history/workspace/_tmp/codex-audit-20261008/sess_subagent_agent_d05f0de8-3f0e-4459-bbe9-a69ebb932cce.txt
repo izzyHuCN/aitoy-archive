@@ -1,0 +1,120 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows）。任务：**把操作指南/交接文档全部更新到当前状态（2026-09-28 晚）**。只改文档，不改任何代码/素材/数据。
+
+## 当前事实（权威口径，直接用；需要细节就去读对应文件核对）
+- **规模**：**45 个角色 × 中/英/西 = 135 套**。45 = **15 个基础角色**（santa/child/bear/reindeer/duck/pumpkin_pillow/pumpkin_monster/elf/hat/snowman/rabbit/cookie/skeleton/tree/beard）+ **30 个 SKU 角色**（21 个"复用型" `santa_r05/r27/r30 elf_r06/r12 reindeer_r07 bear_r08 tree_r09/r21 snowman_r15/r22/r28 beard_r17/r19/r20/r29 hat_r29 pumpkin_r23 skeleton_r24 cookie_r25 rabbit_r26` + 9 个新角色 `gnome_r10/r11/r13/r16/r19/r20 mouse_r18 kangaroo_r18 elf_elder_r14`）
+- **每套 16 条语音**：`boot, wake, nose_1, nose_long, hat_1, belly_1..4, neck_1, hand_1, hand_2, foot_1, foot_2, head_1, head_2`（手/脚/头 各 2 条，**不对应独立触摸引脚**，供硬件选型；鼻子 IO3、帽子 IO9、肚子 IO13、脖子 IO14、第 5 触点音乐 IO7）+ **3 首 BGM**（角色级、三语共用）
+- **真源**：`doll-voice\voices.json`（45 角色 × 3 语 = 135 槽）；云端配方 `xiaozhi-server\patches\voice_fx.json`（106 条）
+- **验收状态**：135 个资源包（每包 19 个 ogg）；`verify-packs` `clips checked: 2160` + structure 2160/2160；`check-consistency` 135 槽全部一致；云端 **135 个 `ag_<role>_<lang>` 智能体**；新 90 槽 **sweep 90/90** 有云端回复
+- **固件**：4 个变体（默认中文 / en / console-cn / console-en）；**方案 B 已烧 console-cn 并真机验证通过**——本地音频（boot/wake/触摸音/BGM）播放期间**不上行**，串口出成对日志 `local clip playing -> upstream muted` / `finished -> upstream resumed`，本地台词不再进云端 ASR（此前的"唤醒语被云端打断/玩偶自己应答自己"已解决）
+- **测试菜单**：角色已**编号化**（`a-1-1`…`b-3-2`，a=圣诞组/b=万圣组；第二位=产品号、第三位=变体号），**输入编号或 slug 都认**，清单一行一个（`tools\list-roles.ps1 -Numbered`）；第 6 项音色试听默认跑三轮（21+30+9 槽）；`doll-test-21.ps1` 退出**默认不刷回**生产固件
+- **交付物**：三语交付 zip（各约 60 MB，45 角色/855 音频/语）、`硬件选型_音频清单_20260928.xlsx`（3 sheet）、`BGM全量_20260928.zip`（26.7 MB）、`选品-人设对照表_30套_20260928.csv`、`christmas-assets\cloud-persona-audit-*.csv`
+- **新踩的坑**（务必写进坑清单）：① `show-pack.py` 角色名正则 `[a-z_]` 不含数字 → `rNN` 角色不可见、一致性预检假报"90 处不一致"（已修为 `[a-z0-9_]`，`tools\check-consistency.ps1` 同款正则也要一致）；② `make-voice-fx.py` 配方键 `(voice,rate)` 而 `pitch` 整槽共享给 volc+edge 两腿 → 克隆 SKU 必须调 **edge rate** 到空闲值，否则抛"配方键冲突"；③ `make-delivery-audio.ps1` 曾"先删交付目录再读素材"，中途报错会毁掉好包（已改成先算清单再删，判定=有 lines.json 且至少一条 ogg）；④ `verify-packs` 结构校验把 720+ 路径塞进一条命令行会撞 Windows 上限（已改分批 ≤100）；⑤ 在计划模式下**恢复旧子代理仍只读**，只能重新派发；⑥ 玩偶**自激循环**（本地台词被自己麦克风送上云→云端当孩子说话→回 TTS）是火山额度隐性消耗源，方案 B 已切断；⑦ 同角色不同 SKU **共用唤醒词** → 对齐自检对 SKU 套只能报"无法唯一确定"（设计使然）
+- **额度口径**：按量计费实例"运行中"本身通常不产生费用，费用在调用量；本机 24h 实测 629 TTS 句 / 55,877 字符 / 505 次 ASR；最大来源是绑在旧"家族级" agent 上的自动流程（约 80%）、离线语音重生成（不进容器日志）、以及 sweep 批量验证
+
+## 你要更新的文件（先逐个读现状，再改）
+1. **`C:\AITOY\ESP-Spot玩偶_交接文档_20260926.md`**（主文档，v2）→ 出 **v3**：标题/日期改到 2026-09-28，把"21 套/45 套/15 角色/10 条语音"全部改成当前口径；**新增一节「2026-09-28 扩产：30 个 SKU 人设 / 45 角色 / 135 套」**（含：SKU 分类与 slug 表、16 条语音结构、编号化菜单、固件方案 B、云端 135 智能体、交付物清单、上面 7 个新坑）；原有章节里过期的数字逐处修正；**保留其"危险操作"章节并补充**：烧完固件必烧资源包（实测 `idf.py flash` 会自带写一个 build 默认包，必须覆盖）、别在计划模式下恢复旧代理等
+2. **`C:\AITOY\ESP-Spot开发指南.md`**：过期数字（"各 91 段""10 段语音""45 套"）改成 135 套/16 条口径；补一句菜单编号化用法
+3. **`C:\AITOY\doll-voice\README.md`**：语音条数、角色数、`-OnlyKeys` 用法、验证命令（verify/show-pack/check-consistency 的当前口径）更新
+4. **`C:\AITOY\christmas-assets\README.md`**：口径更新（文件名/行数/引用）
+5. **`C:\AITOY\音频体积核算_20260926.md`**：改成"已并入 `硬件选型_音频清单_20260928.xlsx`"的指引，或直接把最新实测口径写进去（**别再保留 21 套的旧数字**）
+6. **`C:\AITOY\21套验收清单.md`**：用 `doll-voice\make-checklist.ps1` **重新生成**（现在会自动出 135 套），并把文件名/引用统一成"135 套验收清单"（生成脚本里的默认输出名与注释也一起改，注意 `.ps1` 的编码/换行照原样）
+7. **`C:\AITOY\新角色设计稿_20260927.md` 与 `下一步任务_新增8角色_提示词.md`**：标注"已完成，见交接文档 v3"，或合并进 v3（你判断哪种更清楚）
+8. 顺带修这些过期注释/文案（改前/改后都列出来）：`make-delivery-all.bat` 头注释"7 roles x 10 clips"、`doll-voice\build-pack.ps1` 里"10 段触摸/唤醒音频"、`音频清单` 相关口径提示
+
+## 要求
+- **只改文档与上面点名的注释**；不动 `voices.json`/`lines.json`/音频/资源包/固件/云端/DB/菜单逻辑
+- 每个文件保持原有编码与换行（`.md` 多为 UTF-8；`.bat` 是 **GBK+CRLF**；`.ps1` 各自不同——先查再改）
+- 报告要能当"更新日志"看：**逐个文件列出改了什么**（关键处贴改前/改后原文），并给"现在从哪份文档开始读"的一句话指引
+
+## 汇报
+1. 逐文件改动清单（含关键改前/改后）
+2. 交接文档 v3 的目录结构（章节标题列表）
+3. 删除/标注为过期的旧文档清单
+4. 一句话结论：新人接手该按什么顺序读哪几份文件
+
+assistant: I'll start by reading the files I need to update, checking their encodings, and gathering the current state.
+
+assistant: Now let me read the remaining docs to be updated.
+
+assistant: Now let me verify the current authoritative state from the source files.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Recon: verify current facts (45 roles/135 slots/16 clips, deliverables, scripts)
+2. [pending] Rewrite 交接文档 → v3 (title, all stale numbers, new §扩产 section, 7 new pitfalls, danger list)
+3. [pending] Update ESP-Spot开发指南.md stale numbers + numbered menu usage
+4. [pending] Update doll-voice/README.md counts, -OnlyKeys, verify commands
+5. [pending] Update christmas-assets/README.md counts/filenames
+6. [pending] Update 音频体积核算_20260926.md to latest figures or point to xlsx
+7. [pending] Regenerate 135套验收清单.md via make-checklist.ps1 + rename refs (keep .ps1 encoding)
+8. [pending] Mark 新角色设计稿/下一步任务 as done → point to v3
+9. [pending] Fix stale comments: make-delivery-all.bat, build-pack.ps1, 音频清单 hints
+10. [pending] Final verification: encodings/line-endings unchanged, cross-refs consistent]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Recon: verify current facts (45 roles/135 slots/16 clips, deliverables, scripts)
+2. [pending] Rewrite 交接文档 → v3 (title, all stale numbers, new §扩产 section, 7 new pitfalls, danger list)
+3. [pending] Update ESP-Spot开发指南.md stale numbers + numbered menu usage
+4. [pending] Update doll-voice/README.md counts, -OnlyKeys, verify commands
+5. [pending] Update christmas-assets/README.md counts/filenames
+6. [pending] Update 音频体积核算_20260926.md to latest figures or point to xlsx
+7. [pending] Regenerate 135套验收清单.md via make-checklist.ps1 + rename refs (keep .ps1 encoding)
+8. [pending] Mark 新角色设计稿/下一步任务 as done → point to v3
+9. [pending] Fix stale comments: make-delivery-all.bat, build-pack.ps1, 音频清单 hints
+10. [pending] Final verification: encodings/line-endings unchanged, cross-refs consistent]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Recon: verify current facts (45 roles/135 slots/16 clips, deliverables, scripts)
+2. [pending] Rewrite 交接文档 → v3 (title, all stale numbers, new §扩产 section, 7 new pitfalls, danger list)
+3. [pending] Update ESP-Spot开发指南.md stale numbers + numbered menu usage
+4. [pending] Update doll-voice/README.md counts, -OnlyKeys, verify commands
+5. [pending] Update christmas-assets/README.md counts/filenames
+6. [pending] Update 音频体积核算_20260926.md to latest figures or point to xlsx
+7. [pending] Regenerate 135套验收清单.md via make-checklist.ps1 + rename refs (keep .ps1 encoding)
+8. [pending] Mark 新角色设计稿/下一步任务 as done → point to v3
+9. [pending] Fix stale comments: make-delivery-all.bat, build-pack.ps1, 音频清单 hints
+10. [pending] Final verification: encodings/line-endings unchanged, cross-refs consistent]
+
+assistant: Recon complete. Now writing the v3 handover document.
+
+assistant: Now updating the development guide with targeted patches.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: verify current facts (45 roles/135 slots/16 clips, deliverables, scripts)
+2. [in_progress] Rewrite 交接文档 → v3 (title, all stale numbers, new §扩产 section, 7 new pitfalls, danger list)
+3. [pending] Update ESP-Spot开发指南.md stale numbers + numbered menu usage
+4. [pending] Update doll-voice/README.md counts, -OnlyKeys, verify commands
+5. [pending] Update christmas-assets/README.md counts/filenames
+6. [pending] Update 音频体积核算_20260926.md to latest figures or point to xlsx
+7. [pending] Regenerate 135套验收清单.md via make-checklist.ps1 + rename refs (keep .ps1 encoding)
+8. [pending] Mark 新角色设计稿/下一步任务 as done → point to v3
+9. [pending] Fix stale comments: make-delivery-all.bat, build-pack.ps1, 音频清单 hints
+10. [pending] Final verification: encodings/line-endings unchanged, cross-refs consistent]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: verify current facts (45 roles/135 slots/16 clips, deliverables, scripts)
+2. [completed] Rewrite 交接文档 → v3 (title, all stale numbers, new §扩产 section, 7 new pitfalls, danger list)
+3. [completed] Update ESP-Spot开发指南.md stale numbers + numbered menu usage
+4. [completed] Update doll-voice/README.md counts, -OnlyKeys, verify commands
+5. [in_progress] Update christmas-assets/README.md counts/filenames
+6. [pending] Update 音频体积核算_20260926.md to latest figures or point to xlsx
+7. [pending] Regenerate 135套验收清单.md via make-checklist.ps1 + rename refs (keep .ps1 encoding)
+8. [pending] Mark 新角色设计稿/下一步任务 as done → point to v3
+9. [pending] Fix stale comments: make-delivery-all.bat, build-pack.ps1, 音频清单 hints
+10. [pending] Final verification: encodings/line-endings unchanged, cross-refs consistent]

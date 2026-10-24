@@ -1,0 +1,205 @@
+user: Read-only code investigation. Do NOT modify, build, or flash anything. Read files and run read-only commands (grep, rg, ls, cat) only.
+
+PROJECT: `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up` (ESP32-S3, ESP-IDF 5.5, xiaozhi firmware 2.0.5, currently pointed at the official platform `https://api.tenclass.net/xiaozhi/ota/`).
+
+GOAL: The owner wants to demo TWO voice routes from one test menu:
+ (A) the official xiaozhi platform (current), and
+ (B) a self-hosted server on their LAN (`xinnan-tech/xiaozhi-esp32-server`, minimal mode: WebSocket on port 8000, OTA on port 8003, no activation code, no MQTT).
+I need to know exactly HOW a doll can be pointed at (B), what the device experience is, and whether anything in this project's customisations gets in the way. Cite file:line for every claim.
+
+INVESTIGATE:
+
+1. SERVER ADDRESS RESOLUTION — read `main/ota.cc` (and `main/settings.cc`, `main/Kconfig.projbuild`):
+   - Confirm the precedence: NVS namespace `wifi` key `ota_url` vs compile-time `CONFIG_OTA_URL`.
+   - Confirm the device also POSTs to `<ota_url>/activate` and describe when activation is required vs skipped (what does the device do if the OTA response contains no `activation` block? does it proceed straight to connecting?).
+   - Does the device need MQTT at all when the response contains only a `websocket` block? Trace how `Application` picks MqttProtocol vs WebsocketProtocol (file:line) and confirm a websocket-only server works.
+
+2. RUNTIME SWITCHING VIA THE CONFIG PORTAL — is the "custom OTA URL" field reachable in THIS build?
+   - Check `main/boards/common/wifi_board.cc` (the `show_ota_config = true` line) and confirm our board (EspSpot, push variant) goes through WifiBoard's `EnterWifiConfigMode()`.
+   - Read the web-config component (in `managed_components/78__esp-wifi-connect/`) for: the HTML row/field for the OTA URL (name/id/how it is shown), the code that reads/writes NVS `ota_url` (file:line), and what the page says to the user.
+   - What is the exact user procedure (enter config mode how? save? reboot needed?) and does saving the URL trigger a reboot automatically?
+
+3. OTHER WAYS TO SWITCH — list them with trade-offs: compile-time `CONFIG_OTA_URL` (a per-variant firmware), the NVS key set some other way, etc. Note which one the test menu should use.
+
+4. INTERFERENCE CHECK — confirm whether any of our customisations would break route (B):
+   - `CONFIG_USE_CUSTOM_WAKE_WORD` / MultiNet wake word (`sdkconfig.defaults.esp32s3`, `main/audio/wake_words/custom_wake_word.cc`) — is the wake word purely device-side (independent of which server)?
+   - `CONFIG_SEND_WAKE_WORD_DATA` is now OFF (wake word is not sent as an utterance) — does that assume anything about the server? Any risk with a self-hosted server?
+   - `CONFIG_DOLL_LOCK_ASSETS` (blocks cloud assets download) and the per-doll voice pack (`main/doll_voice.cc`, `main/doll_voice_pack/`) — do they depend on the server?
+   - Does anything else in `main/` assume the official platform (hardcoded hostnames, MCP-over-MQTT requirements, `self.assets.set_download_url`, OTA firmware URL handling)?
+
+5. DEVICE EXPERIENCE ON A SELF-HOSTED SERVER — from the code, what will the doll do on first boot against (B): any spoken code? any error if the server is unreachable? how long does it retry? (Point at the relevant retry/back-off code.) Also: when the self-hosted server is DOWN, what exactly happens on the device (it matters for the demo's "断网降级" story).
+
+Deliver a structured report with file:line citations and explicit "uncertain" markers. Do not propose code changes.
+
+assistant: I'll start by exploring the project structure and reading the key files in parallel.
+
+assistant: The `show_ota_config` line isn't in `wifi_board.cc`. Let me search the whole tree.
+
+assistant: No `show_ota_config` exists anywhere. Let me examine the web-config component and the Application flow.
+
+assistant: The OTA URL field IS in the web page. Let me read the server-side handler and the HTML advanced section.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Found the test menu. Let me read it.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: I have everything needed. Here is the report.
+
+---
+
+# How to point the doll at the self-hosted server (route B)
+
+Base path used below: `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\`
+Firmware version: `2.0.5` (`C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\CMakeLists.txt:7`).
+
+## 0. Headline findings (read these first)
+
+1. **`show_ota_config` does not exist in this tree.** A repo-wide grep (excluding `build/`) for `show_ota_config` / `ShowOtaConfig` / `SetShowOtaConfig` returns nothing. The pinned web-config component (`78/esp-wifi-connect`, git commit `cf1e89fd402a0f10409a597cf208d760d7c40556`, declared version 2.6.2 — `...\main\idf_component.yml:21-23`, `...\managed_components\78__esp-wifi-connect\idf_component.yml:11`) exposes only `SetSsidPrefix / SetLanguage / Start / Stop / StartSmartConfig / ConnectToWifi / Save / GetAccessPoints / GetSsid / GetWebServerUrl` (`...\managed_components\78__esp-wifi-connect\include\wifi_configuration_ap.h:19-28`). **In this version the OTA-URL field is unconditional**, so the premise "check the `show_ota_config = true` line" is stale — the field is reachable for any board that uses `WifiConfigurationAp`, which this board does.
+2. **The portal is not reachable on a working doll by any button/console path.** `WifiBoard::ResetWifiConfiguration()` (`...\main\boards\common\wifi_board.cc:163-173`) has **no caller** anywhere in `main/` (grep: only the declaration at `...\main\boards\common\wifi_board.h:19` and the definition). There is no serial console (`esp_console` not referenced in `main/`) and no `self.*` MCP tool for the OTA URL (`...\main\mcp_server.cc:45,55,68,83,102,130,138,152,177,192,246,292`). Config mode (`192.168.4.1`) is reached only by the two automatic paths in §2.
+3. **NVS `ota_url` beats `CONFIG_OTA_URL` permanently** (`...\main\ota.cc:43-50`). If anyone ever saves a URL in the portal, a per-variant firmware built with a different `CONFIG_OTA_URL` will be ignored until that NVS key is cleared. `idf.py flash` does **not** write NVS (no `nvs.csv` data file is registered; NVS is 16 KB at 0x9000 in `...\partitions\v2\16m.csv:3`), so the key survives reflashes.
+4. **The device never reaches the protocol if the OTA response contains an `activation.code` without a `challenge`** — it loops forever (§5.4). For route B, "no activation block at all" is the safe configuration.
+
+## 1. Server-address resolution
+
+### Precedence: NVS first, then compile-time
+`Ota::GetCheckVersionUrl()` (`C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\ota.cc:43-50`):
+- `Settings settings("wifi", false)` → `settings.GetString("ota_url")`; if non-empty that wins.
+- else `CONFIG_OTA_URL`.
+- `Settings` is a thin NVS wrapper (`...\main\settings.cc:8-10` opens the namespace; `:21-38` reads, `:40-47` writes, commit deferred to the destructor at `:14-16`).
+- Compile-time default: `...\main\Kconfig.projbuild:3-7` (`default "https://api.tenclass.net/xiaozhi/ota/"`), effective value `...\sdkconfig:605`.
+- Sanity gate: `url.length() < 10` → `ESP_ERR_INVALID_ARG` (`...\main\ota.cc:83-86`).
+- Request is `POST` whenever `board.GetSystemInfoJson()` is non-empty (`...\main\ota.cc:90-94`; body builder `...\main\boards\common\board.cc:70-120`), headers include `Activation-Version`, `Device-Id` (MAC), `Client-Id` (board UUID), optionally `Serial-Number` from efuse user_data, `Accept-Language` (`...\main\ota.cc:52-69`). Non-200 → error (`:100-104`).
+
+### `<ota_url>/activate`
+`Ota::Activate()` (`...\main\ota.cc:444-478`) rebuilds the same URL from `GetCheckVersionUrl()` and appends `/activate` (trailing-slash aware, `:450-455`), then `POST` with the HMAC-SHA256 payload (`:407-442`, uses `SOC_HMAC_SUPPORTED` + efuse serial).
+
+### When activation happens vs is skipped
+- Parse: `activation` object optional; `message`, `code`, `challenge`, `timeout_ms` extracted independently (`...\main\ota.cc:119-141`, flags reset at `:119-120`).
+- Decision in `Application::CheckNewVersion` (`...\main\application.cc:186-190`): **if neither `HasActivationCode()` nor `HasActivationChallenge()` → set `MAIN_EVENT_CHECK_NEW_VERSION_DONE` and `break`** — the device goes straight on to protocol selection. So **a response with no `activation` block ⇒ no spoken code, no `/activate` POST, straight to connecting**.
+- If a code and/or challenge is present: `ShowActivationCode()` (voice announces the status, then plays digit sounds `OGG_0..OGG_9`, `...\main\application.cc:217-245`) and then up to 10 × `Activate()` calls with 3 s (HTTP 202) / 10 s (other errors) spacing (`:199-213`).
+- Gotcha: `Activate()` returns `ESP_FAIL` immediately when there is no *challenge* (`...\main\ota.cc:445-448`) — a code-only server therefore loops the outer `while(true)` forever showing the same code (§5.4).
+
+### MQTT is not needed for a websocket-only server
+Protocol choice is a strict `if/else` in `Application::Start` (`...\main\application.cc:424-431`):
+- `ota.HasMqttConfig()` → `MqttProtocol`
+- else `ota.HasWebsocketConfig()` → `WebsocketProtocol`
+- else → warning + `MqttProtocol` (would fail: empty `mqtt/endpoint`, `...\main\protocols\mqtt_protocol.cc:58-72`).
+
+Both flags come **only from the response body**, not from stale NVS: `has_mqtt_config_` is set when an `mqtt` object is present (`...\main\ota.cc:143-162`), `has_websocket_config_` when a `websocket` object is present (`:164-183`), and each block's keys are copied into NVS namespaces `mqtt` / `websocket` (`:146-158`, `:167-179`). The websocket URL/token/version are read back from NVS at connect time (`...\main\protocols\websocket_protocol.cc:82-89`).
+
+⇒ **A response containing only `{"websocket":{"url":"ws://<lan-ip>:8000/xiaozhi/v1/"}}` works; MQTT is never touched.** Two server-side constraints follow directly from this code:
+- **The response must NOT contain an `mqtt` object**, otherwise MQTT wins and the doll cannot connect (no broker configured).
+- The `websocket` block **must** be present on every OTA response; if it is missing, the device falls back to MQTT even though a stale `websocket/url` may still sit in NVS (`:164-183` + `...\main\application.cc:424-431`).
+
+## 2. Runtime switching via the config portal
+
+### Reachability in this build
+Board selection: `CONFIG_BOARD_TYPE_ESP_SPOT_S3_PUSH=y` (`...\sdkconfig:648`) → `...\main\CMakeLists.txt:73-76` compiles `boards/esp-spot/esp_spot_board_push.cc`, whose class is a plain `class EspSpot : public WifiBoard` (`...\main\boards\esp-spot\esp_spot_board_push.cc:286`) and overrides only `GetLed` / `GetAudioCodec` / `SetPowerSaveMode` (`:679`, `:684`, `:692`) — **no override of `StartNetwork`, `EnterWifiConfigMode`, `ResetWifiConfiguration`**, so `WifiBoard`'s implementations are used. (No display either: `Board::GetDisplay()` returns a `NoDisplay`, `...\main\boards\common\board.cc:55-58`; the doll is voice/LED only.)
+
+`WifiBoard::EnterWifiConfigMode()` (`...\main\boards\common\wifi_board.cc:35-71`) starts the AP and then **blocks forever** (`:68-70`). Automatic entries into it:
+- `force_ap` NVS int == 1 at boot (`...\main\boards\common\wifi_board.cc:22-29`) — nothing in this project sets it;
+- no saved SSID (`:81-87`);
+- WiFi did not connect within 60 s (`:110-115`).
+
+User-facing hint (voice, since there is no display): `Lang::Strings::WIFI_CONFIG_MODE` + `CONNECT_TO_HOTSPOT<ssid>` + `ACCESS_VIA_BROWSER` + `http://192.168.4.1 "` with `OGG_WIFICONFIG` (`...\main\boards\common\wifi_board.cc:48-54`; strings at `...\main\assets\lang_config.h:17,65`). AP SSID prefix `"Xiaozhi"` (`:41`) → actual SSID `Xiaozhi-<MAC4><MAC5>` (`...\managed_components\78__esp-wifi-connect\wifi_configuration_ap.cc:109-121`), AP is open (`:160`), gateway fixed at `192.168.4.1` (`:137-146`), web URL hardcoded `http://192.168.4.1` (`:123-127`), captive-portal redirect registered (`:473-483`).
+
+### The OTA-URL field in the web page
+- HTML is embedded (`...\managed_components\78__esp-wifi-connect\CMakeLists.txt:9-11`, `EMBED_TXTFILES wifi_configuration.html`).
+- Page has two tabs: "Wi-Fi Config" and "Advanced" (`...\assets\wifi_configuration.html:229-232`), no gating.
+- Advanced tab form: `<form action="/advanced/submit" …>` (`:267`), the row is `<label for="ota_url" …>Custom OTA URL:</label>` + `<input type="text" id="ota_url" name="ota_url" style="flex: 1;">` + a clear button calling `clearOtaUrl()` (`:272-279`). Chinese label: `'自定义 OTA 地址:'` (`:991`). The Advanced form's submit button is "Save" (`:316`).
+- Read path: `loadAdvancedConfig()` `fetch('/advanced/config')` → sets `#ota_url.value` (`:1401-1414`); server side GET handler builds JSON with `ota_url` only if non-empty (`...\wifi_configuration_ap.cc:509-548`, esp. `:525-527`). The value shown comes from the NVS-backed member loaded once when the AP starts (`:176-186`: `nvs_open("wifi", NVS_READONLY)` → `nvs_get_str(nvs,"ota_url",…)`).
+- Write path: `submitAdvancedForm()` posts `{ota_url, max_tx_power, remember_bssid, sleep_mode}` (`...\wifi_configuration.html:1327-1349`); server handler `POST /advanced/submit` (`...\wifi_configuration_ap.cc:550-667`) — `nvs_open("wifi", NVS_READWRITE)` (`:592-593`), `nvs_set_str(nvs,"ota_url", …)` (`:601-608`), `nvs_commit` (`:647`), replies `{"success":true}` (`:659`) and logs the saved values (`:661-662`).
+- Clearing: `clearOtaUrl()` empties the input only (`...\wifi_configuration.html:1426-1428`); saving an empty string still writes `""` (the guard is `cJSON_IsString && valuestring`, `...\wifi_configuration_ap.cc:602`), and `GetString` strips trailing NULs → empty → falls back to `CONFIG_OTA_URL` (`...\main\ota.cc:46-48`). **So "❌ then Save" is a valid way back to the compiled-in URL.**
+- What the page tells the user: just the label + a toast `'Configuration saved'` (`...\wifi_configuration.html:1355-1356`). No reboot prompt, no syntax hint.
+
+### Exact user procedure and the reboot question
+Saving the OTA URL **does not reboot**. `/advanced/submit` never calls `esp_restart()` (contrast the `/reboot` endpoint at `...\wifi_configuration_ap.cc:437-471` and the SmartConfig path at `:814-818`), and the JS only shows a toast (`...\wifi_configuration.html:1350-1360`). Because `EnterWifiConfigMode()` blocks forever, a **manual power cycle is required** for the new URL to be used (`GetCheckVersionUrl()` is only read during boot-time `CheckNewVersion`, `...\main\application.cc:139-150`).
+
+Practical procedure in this build:
+1. Get the doll into config mode — the only in-scope ways are (a) first boot / NVS with no SSID, or (b) boot while its saved AP is unreachable, then wait ~60 s for the voice prompt "要联网啦…浏览器访问 192.168.4.1" (`...\main\boards\common\wifi_board.cc:110-115`, `:48-54`). There is no button shortcut in this project (see §0.2); forcing it otherwise means erasing the `wifi` NVS namespace, e.g. `idf.py erase-flash` + reflash — note that wipes the `assets` partition too, but `idf.py flash` rewrites it (`...\main\CMakeLists.txt:416-431`), so the doll voice pack returns.
+2. Phone joins the open hotspot `Xiaozhi-XXXX` (captive portal usually opens by itself; else browse `http://192.168.4.1`).
+3. Tap the **Advanced** tab, type the full URL into **Custom OTA URL** (e.g. `http://<lan-ip>:8003/xiaozhi/ota/` — the code appends only `/activate`, `...\main\ota.cc:450-455`), press **Save**, wait for the toast.
+4. Power-cycle the doll (battery unplug/replug; the KEY double-long-press path in `...\main\boards\esp-spot\esp_spot_board_push.cc:416-441` powers the board off).
+5. On the next boot the device POSTs to the new URL and picks the protocol from that response (`...\main\application.cc:414`, `:424-431`).
+
+Optional one-shot variant: if the user also submits the Wi-Fi tab, `/submit` connects + saves the credentials (`...\wifi_configuration_ap.cc:352-422`) and the browser lands on `/done.html`, which counts down 3 s and `fetch('/reboot')` (`...\assets\wifi_configuration_done.html:49-83`; handler `...\wifi_configuration_ap.cc:437-471`), giving an automatic reboot for free.
+
+## 3. Other ways to switch, with trade-offs
+
+| Mechanism | How | Pros | Cons / gotchas |
+|---|---|---|---|
+| **Portal NVS key** (runtime) | §2; key `wifi/ota_url` (`...\main\ota.cc:45`) | One firmware, no rebuild, per-unit; survives reflash | Needs config mode (§2 has no button/console entry in this build); needs a power cycle; silently overrides any later compile-time URL (gotcha §0.3) |
+| **Compile-time `CONFIG_OTA_URL`** (per-variant firmware) | `...\main\Kconfig.projbuild:3-7`; build with a modified sdkconfig/`sdkconfig.defaults` (pattern already used per-doll in `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\sdkconfig.defaults.esp32s3`); scripts `C:\AITOY\run-test.bat`, `C:\AITOY\flash-idf55.bat`, `C:\AITOY\run-christmas.bat` | Fully reproducible, no user interaction; route is pinned by the image | Two builds/binaries; **useless if `wifi/ota_url` is ever set** (`ota.cc:46-48`); `idf.py flash` leaves NVS intact so a leftover key keeps winning |
+| **Write NVS directly** (no UI) | `idf.py erase-flash`/`parttool.py write_partition --partition-name=nvs` with a generated `nvs.bin` (`nvs_partition_gen.py`, namespace `wifi`, key `ota_url`, string) — partition is `nvs, data, nvs, 0x9000, 0x4000` (`...\partitions\v2\16m.csv:3`) | Deterministic, scriptable, does not touch app/assets partitions; good for provisioning a whole batch | Overwrites the whole `wifi` namespace unless you include the existing SSID/password too; needs `esptool`/IDF python env, so it belongs in a host script, not on the doll; **uncertain** whether the menu's current flow (`C:\AITOY\run-test.bat`) already activates `parttool` — it does not (it only does `idf.py … flash … monitor`) |
+| **Server-side redirect** | Point the *official* URL's host at the LAN server via DNS mapping of the OTA host | No device change | Out of scope, needs a DNS/proxy hack; device TLS/SNI to the official host makes this messy; not developed here (uncertain feasibility in the owner's LAN) |
+| **Portal + WiFi tab combo** | §2 step 5 | Automatic reboot, saves Wi-Fi at the same time | Still needs config mode |
+
+**Recommendation for the test menu:** the menu currently has one xiaozhi entry, option 6, which runs the project and does not touch the server address (`C:\AITOY\ESP-Spot测试菜单.bat:32`; `C:\AITOY\run-christmas.bat:57`). Given the findings above, the mechanism with the least risk for a live demo is the **portal NVS key** for route B on a doll whose config mode is easy to trigger, backed by the **erase-flash + reflash** path if the doll must be reset to route A afterwards (erase-flash clears `wifi/ota_url`, and the reflash restores `CONFIG_OTA_URL` = official plus the doll assets pack). If the menu is supposed to switch routes *without* touching the doll, a second build directory with a modified `CONFIG_OTA_URL` is the only deterministic option — but then NVS must be guaranteed free of `ota_url` (§0.3). I am not proposing the concrete code/script change here.
+
+## 4. Interference check — do our customisations break route B?
+
+**Wake word: purely device-side. No server dependency.**
+- The MultiNet command list and threshold come from the local assets image at boot: `Application::Start` → `CheckAssetsVersion()` (`...\main\application.cc:410`) → `Assets::Apply()` reads `index.json`, loads `srmodels` via `srmodel_load()` and hands it to `AudioService::SetModelsList()` (`...\main\assets.cc:129-143`).
+- `SetModelsList` picks `CustomWakeWord` whenever an MN model is present (`...\main\audio\audio_service.cc:652-661`), and `CustomWakeWord::Initialize` builds the command list from `CONFIG_CUSTOM_WAKE_WORD` when no model list is passed, otherwise from `index.json → multinet_model` (`...\main\audio\wake_words\custom_wake_word.cc:87-101`, `:39-84`, `:120-130`). This happens **before** any HTTP is attempted (order: `...\main\application.cc:404-414`), so wake detection works with the server up, down, or absent.
+- The model ships inside the `assets` partition: `scripts/build_default_assets.py:157-201` packs `srmodels.bin` into the assets image, `...\main\CMakeLists.txt:416-431` flashes it to the `assets` partition, and the 16 MB table has **no `model` partition** (`...\partitions\v2\16m.csv`, vs. `CONFIG_MODEL_IN_FLASH=y` at `...\sdkconfig:687`) — so the fallback `esp_srmodel_init("model")` at `custom_wake_word.cc:93` is not the path used here.
+
+**`CONFIG_SEND_WAKE_WORD_DATA` off: no assumption about the server, but there is an inconsistency you should know about.**
+- Effective: `# CONFIG_SEND_WAKE_WORD_DATA is not set` (`...\sdkconfig:657`), option at `...\main\Kconfig.projbuild:205-210`.
+- The wake path `Application::OnWakeWordDetected()` respects it: with the flag off it does **not** send the wake word audio/text and instead plays the local `wake.ogg` (`...\main\application.cc:668-686`, esp. `:679-685`). Route-agnostic — a websocket server only ever receives `listen/start` when the doll enters the listening state (`...\main\application.cc:744`, `...\main\protocols\protocol.cc:56-66`). **No protocol message is missing, so there is no risk from this flag per se.**
+- **However** the *second* wake path, `Application::WakeWordInvoke()` (used by the BOOT button and by the IMU "push" gesture — `...\main\boards\esp-spot\esp_spot_board_push.cc:404-407`, `:750-769`, via `TriggerUplinkWakeWord()` at `:663-665`), is guarded by `#if CONFIG_USE_AFE_WAKE_WORD || CONFIG_USE_CUSTOM_WAKE_WORD` — **true in this build** — so it *always* sends the wake-word audio packets plus `SendWakeWordDetected("҉up")` to whatever server is connected (`...\main\application.cc:860-867`; the constant `kUplinkWakeWord` = `"҉up"` at `...\main\boards\esp-spot\esp_spot_board_push.cc:288`). On route B the self-hosted server therefore receives a `listen/detect` utterance equal to that odd string and may answer it, which is exactly the "doll replies to its own wake word" behaviour that `CONFIG_SEND_WAKE_WORD_DATA=0` was meant to suppress. Marked as a behavioural risk, not a compatibility break; **uncertain** how xiaozhi-esp32-server renders `"҉up"` (no server source available in this repo).
+
+**`CONFIG_DOLL_LOCK_ASSETS` (`...\sdkconfig:681`, option `...\main\Kconfig.projbuild:344`): route-independent.**
+- The guard is in `CheckAssetsVersion()`: if an `assets/download_url` setting exists it is erased and only a warning is logged (`...\main\application.cc:87-96`) — the download branch (`:97-128`) is not compiled in. The only setter of that setting is the user-only MCP tool `self.assets.set_download_url` (`...\main\mcp_server.cc:292-299`), and `assets.Download()` has no other caller (only `...\main\application.cc:111`). Nothing here depends on which platform answers the OTA.
+- **Per-doll voice pack: fully local.** `doll_voice.cc` resolves clips from the assets partition through `Assets::GetAssetData()` (`...\main\doll_voice.cc:34-49`, names listed `:14-26`, files in `...\main\doll_voice_pack\`); playback is `Application::PlaySound` (`:78-92`, `:95-104`), and the boot greeting only checks device state, not the network (`:106-116`). Touch pads call it directly (`...\main\boards\esp-spot\esp_spot_board_push.cc:448-486`).
+
+**Other things that could assume the official platform — checked, none found:**
+- No hardcoded platform hostname in `main/` outside Kconfig/sdkconfig (grep for `https?://` in `main/*.cc`/`main/*.h`/`main/boards/esp-spot/*.cc` yields only comments: `...\main\ota.cc:72,109`, `...\main\mcp_server.cc:3`).
+- Firmware upgrade uses whatever URL the response gives (`...\main\ota.cc:210-238`, download at `:264-287`); a server that returns no `firmware` block simply means no OTA (`:236-238`) — fine for route B.
+- MCP does not require MQTT: the WS hello advertises `features:{mcp:true}` and `transport:"websocket"` (`...\main\protocols\websocket_protocol.cc:202-219`), and MCP JSON is sent as `{"type":"mcp",…}` over whichever transport (`...\main\protocols\protocol.cc:75-78`).
+- Server-time, `settimeofday` on the `server_time` block, is optional (`...\main\ota.cc:185-208`, `ESP_LOGW "No server_time section"`).
+- Activation HMAC/efuse path only activates when the response asks (`...\main\ota.cc:26-37`, `:407-442`) — see warning in §0.4/§5.4.
+- AEC is off (`# CONFIG_USE_SERVER_AEC is not set`, `...\sdkconfig:659` → `aec_mode_ = kAecOff`, `...\main\application.cc:42-50`), so listening mode is always `kListeningModeAutoStop` (`:677`, `:679`, `:867`). This means **the server must do the end-of-speech VAD** — a real server-side requirement for route B (the official platform does this today). xiaozhi-esp32-server is expected to provide it; **uncertain**, since the server is not in this repo.
+- `CONFIG_RECEIVE_CUSTOM_MESSAGE` is off (`...\sdkconfig:662`), so a `custom` message type from any server is ignored (`...\main\application.cc:534-545`).
+
+## 5. Device experience against a self-hosted server
+
+### 5.1 First boot against (B) when the server is up
+1. Wi-Fi connects (LED/voice notifications `...\main\boards\common\wifi_board.cc:90-107`).
+2. `CheckAssetsVersion()` runs first but does nothing (assets locked, §4).
+3. `CheckNewVersion()` → `kDeviceStateActivating` (`...\main\application.cc:146`), POST to `<ota_url>`.
+4. Response has a `websocket` block, no `activation` → `break` (`:186-190`) → `MarkCurrentVersionValid()` (`:185`).
+5. Protocol = `WebsocketProtocol` (`:426-427`); its `Start()` is a no-op, **it does not connect at boot** (`...\main\protocols\websocket_protocol.cc:23-26`) → `SetDeviceState(kDeviceStateIdle)` (`...\main\application.cc:553`).
+6. **No spoken activation code, no digits, no `/activate` POST.**
+7. Boot greeting: after ≥3 s of uninterrupted idle the main loop plays the local `boot.ogg` — if the pack has it, else the stock success sound (`...\main\application.cc:621-639`, `...\main\doll_voice.cc:106-116`). Caveat worth testing: `PlayGreeting()` returns `true` (consumed, silent) when the state is not `kDeviceStateIdle`, while the caller sets `boot_greeted_ = true` unconditionally (`...\main\doll_voice.cc:113-115` + `...\main\application.cc:633-638`), so a doll that is still in the activating phase when that 3 s window elapses may skip the greeting entirely for that boot. **Behavioural, not server-specific.**
+8. First real wake word → `OpenAudioChannel()` (`...\main\protocols\websocket_protocol.cc:82-179`): WS connect to the NVS `websocket/url`, headers `Protocol-Version` / `Device-Id` / `Client-Id` (+`Authorization: Bearer …` if the server sent a token) (`:100-109`), then `hello` and a **10 s wait for the server `hello`** (`:182-193`); on success the doll enters listening (`...\main\application.cc:679-685`).
+
+### 5.2 First boot against (B) when the server is unreachable
+- `CheckVersion()` fails at HTTP open or non-200 (`...\main\ota.cc:94-104`) → `CheckNewVersion()` retries: **`MAX_RETRY = 10`, first delay 10 s, doubling each round** (`...\main\application.cc:140-142`, `:152-153`, `:165-172`) → waits 10, 20, 40, 80, 160, 320, 640, 1280, 2560, 5120 s ≈ **2 h 50 min of retries** before it gives up. Each failure is announced: status `ERROR`, sound `OGG_EXCLAMATION`, text from `CHECK_NEW_VERSION_FAILED` = "检查新版本失败，将在 %d 秒后重试：code=%d, url=%s" (`...\main\application.cc:158-164`; string `...\main\assets\lang_config.h:24`).
+- The wait is **interruptible**: the loop breaks out early as soon as the device state becomes idle (`...\main\application.cc:165-170`), which happens if the user presses the KEY button during `kDeviceStateActivating` (`ToggleChatState()` → `SetDeviceState(kDeviceStateIdle)`, `...\main\application.cc:267-270`; wired at `...\main\boards\esp-spot\esp_spot_board_push.cc:409-414`). Each press also causes the next retry to fire immediately. This is the only "skip the OTA wait" affordance on the doll — useful for the demo.
+- After the 10 retries: `CheckNewVersion` returns (`:153-156`) and `Application::Start` continues with no protocol flags set → **falls back to `MqttProtocol`** (`:428-431`), whose `Start()` finds no `mqtt/endpoint` and returns false with a `SERVER_NOT_FOUND`-flavoured warning (`...\main\protocols\mqtt_protocol.cc:48-72`) → `protocol_started == false` → the version notification is skipped (`...\main\application.cc:556-559`) → device ends at `kDeviceStateIdle` (`:553`). The doll is then silent but **not bricked**: local touch voice and wake detection still work.
+
+### 5.3 Server down while the doll is running ("断网降级" story, code-level)
+- The WS connection is only opened on demand (wake word / KEY click / IMU push) — there is no keepalive reconnect loop for websockets. Connect failure → `SetError(SERVER_NOT_CONNECTED)` (`...\main\protocols\websocket_protocol.cc:175-179`) → `Protocol::SetError` → `on_network_error` (`...\main\protocols\protocol.cc:35-40`) → `MAIN_EVENT_ERROR` (`...\main\application.cc:437-440`) → main loop sets state back to idle and plays the error alert `circle_xmark` + `OGG_EXCLAMATION` with the message "无法连接服务，请稍后再试" (`...\main\application.cc:588-591`; string `...\main\assets\lang_config.h:53`). Wake detection is re-armed immediately (`...\main\application.cc:662-665`), so the child can keep trying; each attempt costs one TCP connect (`connect()` with no explicit timeout, `...\managed_components\78__esp-ml307\src\esp\esp_tcp.cc:26-59`) and produces the error sound.
+- **The wake clip is *not* played on a failed connection**: `doll_voice::PlayLocal("wake.ogg")` sits after the successful `OpenAudioChannel()` in the `#else` branch (`...\main\application.cc:660-686`), and `WakeWordInvoke` has the same early return (`:851-856`). So with the server down, waking the doll yields an error tone instead of the doll's own wake line.
+- **What still works offline:** all touch clips (nose / hat / belly / neck) because they come from the assets partition (`...\main\boards\esp-spot\esp_spot_board_push.cc:448-486`, `...\main\doll_voice.cc:34-49`); the doll's own voice replaces the assistant's speech and even aborts it if it was talking (`...\main\doll_voice.cc:58-75`); MultiNet wake detection and the LED ring stay alive. The wake word is *recognised* (local) but the conversation cannot start — that is the honest "断网降级" boundary in the current firmware.
+- Note the IMU "push" gesture and the BOOT button both route into `WakeWordInvoke()` (`...\main\boards\esp-spot\esp_spot_board_push.cc:663-665`, `:750-769`), so they behave like a wake attempt: error tone when the server is down, and a `"҉up"` utterance when it is up (§4).
+
+### 5.4 Two failure modes to avoid on route B
+- **Never return an `activation` block with `code` but no `challenge`**: `Activate()` bails out immediately (`...\main\ota.cc:445-448`), the inner loop never sets `MAIN_EVENT_CHECK_NEW_VERSION_DONE`, and the outer `while(true)` (`...\main\application.cc:145`) re-runs the whole check forever, re-announcing the code and re-playing digits (`...\main\application.cc:192-213`, `:217-245`). The doll would never reach the protocol. Minimal mode (no activation at all) sidesteps this completely.
+- **The websocket URL is used verbatim** from `websocket/url` (`...\main\protocols\websocket_protocol.cc:83-84`), including scheme/host/port/path; a `ws://` LAN address works (plain TCP path at `...\managed_components\78__esp-ml307\src\web_socket.cc:126-137`), and the port must be reachable from the doll's VLAN.
+
+### Uncertain items (explicitly flagged)
+- Whether xiaozhi-esp32-server's minimal OTA response contains an `mqtt` object: if it does, this firmware will pick MQTT (`...\main\application.cc:424-431`) and route B fails. Not verifiable from this repo.
+- Whether that server tolerates the `"҉up"` utterance from the BOOT button / IMU push path (§4) — not verifiable here.
+- End-of-speech behaviour against route B is server VAD dependent because AEC is off (`...\sdkconfig:659`). Not verifiable here.
+- I did not build, flash, or run anything; all statements are from source. The `...\main\.mimosa\...\*.source` files that appear in greps are hook-state snapshots, not part of the build.

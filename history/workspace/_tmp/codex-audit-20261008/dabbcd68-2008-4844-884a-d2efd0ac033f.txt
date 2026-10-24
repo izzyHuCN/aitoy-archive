@@ -1,0 +1,49 @@
+user: 你是只读侦察员，任务：把 C:\AITOY 项目里**"插上板子 → 认出是哪块 → 烧对应角色固件与资源包"**这条链路的现状与缺口摸清楚。
+
+**铁律（违反即失败）**：只读。禁止 write/edit/删除/重命名/构建/刷机/跑有副作用的脚本（尤其不要跑任何 flash/build 脚本）。只允许读文件、列目录、只读检索。工作目录 C:\AITOY（Windows / PowerShell 7）。
+
+**要回答的问题**（每条必须给【绝对路径:行号】+ 原文片段）：
+1. **板子登记台账在哪**：搜这些线索 `台账`, `登记`, `ledger`, `boards.json`, `board_ledger`, `MAC`, `d0:cf:13:31`, `ag_bear_zh`, `ag_bind`, `bind_device`, `devices`。已知 5 块试产板（`64:48`→`ag_santa_r05_zh`、`64:4c`→`ag_bear_zh`、`64:f4`→`ag_bear_r08_zh`、`63:d4`→`ag_cookie_r25_zh`、`65:38`→`ag_skeleton_r31_zh`）。要找到**权威台账文件**（不是文档描述）：它记录什么字段（MAC / 角色 role / 语言 lang / 备注 / 受保护标记）、格式是什么、谁在读它、有没有脚本已经用它做决策。
+2. **端口与 MAC 探测**：读 `tools\find-com-port.ps1` 与 `tools\find-board-mac.ps1`（以及 `tools\check-com-port.ps1`，如果存在）。回答：各自几个探测来源、返回什么、失败/幽灵设备的处理、调用方是谁（谁在用它）。
+3. **烧录参数流**：读 `build-test-profile.bat`、`flash-assets.bat`、`tools\loadtest\prep-group.ps1`、`tools\build-all-profile-fw.ps1`、`tools\check-profile-bins.py`、`ESP-Spot测试菜单.bat` 里与烧录相关的项。回答：跑一次完整烧录要**人工提供哪些参数**（角色？语言？COM？MAC？），哪些步骤是自动的，四步验收分别是什么（找 `[OK]` 哨兵字符串），失败时会怎样（受保护板闸门 `AITOY_ALLOW_PROTECTED`、`Get-PrepBootLog` 探测时长等）。
+4. **"昨天插不同板子就失败"的可能原因清单**：列出代码/脚本层面能解释这一现象的机制（例如：脚本要求显式 COM/MAC 且默认值写死、受保护闸门拒绝、端口被占用、资源包语言与固件语言不匹配、MAC 与角色台账不一致、烧完资源分区是内置默认包导致没声音等）。每条给证据行号。
+5. **缺口清单**：要实现"只要板子已登记绑定在案，就能自动识别并烧录"（用户要求），现在**缺哪些环节**？请给一个最小改造方案（新增/修改哪个脚本的哪一段，读什么台账，如何从 MAC 反查 role+lang，怎么在 MAC 未登记时报错并给指引），并标注每处改动的影响面（会不会影响其它脚本/菜单项）。
+
+**输出格式**（中文 Markdown，≤ 200 行）：
+- 第 1 段「台账现状」：文件路径 + 字段 + 样例一条 + 谁在读它。
+- 第 2 段「现有探测与烧录链路」：一步步列命令与参数（含四步验收哨兵）。
+- 第 3 段「失败机制清单」（带行号）。
+- 第 4 段「自动识别最小改造方案 + 缺口 + 影响面」。
+- 第 5 段「未确认项」：写「未确认（已检索 X/Y/Z）」。不要猜，每条带绝对路径:行号。
+Your parent agent id is "session-9c303005-d739-418c-8d48-49641e4c08ff". Before you finish, send your result to that agent with send_message({ agent_id: "session-9c303005-d739-418c-8d48-49641e4c08ff", message: "<self-contained result>" }). The parent shares your workspace but does not automatically receive your transcript, tool output, or reasoning. Send earlier messages as well when a finding changes what the parent should do next; sending a message does not end your turn.
+
+assistant: I'll start reconnaissance on the C:\AITOY project. Read-only throughout.
+
+assistant: Found key candidates. Let me search the framework signals and read the ledger documentation.
+
+assistant: 
+Key discovery: `tools\batch-flash.ps1` has ledger logic. Let me search the role/MAC mapping signals and structural markers.
+
+assistant: Critical: MAC `65:38` is in the ledger as `rabbit_r26`, yet prep logs show it flashed as `bear_r33`/`skeleton_r31`. Let me read the detection scripts and the flash orchestrator.
+
+assistant: 
+
+Both detection scripts are complete. Now the flash orchestrator — reading its contract, ledger writer, and gate logic.
+
+assistant: 
+Major lead: plan CSV rows use 固件类型 `产品档santa`/`产品档bear_teddy`, and line 52 says batch-flash.ps1 **rejects** 产品档. Let me confirm the tail of the orchestrator and search 产品档 handling.
+
+assistant: 
+
+Now the flash parameter flow: the profile generator and asset flasher.
+
+assistant: flash-assets.bat is GBK-encoded. Reading it with correct codepage.
+
+assistant: 侦察完成，报告已通过 `send_message` 发回 parent（`session-9c303005-d739-418c-8d48-49641e4c08ff`）。全程只读，未运行任何 build/flash/写操作。
+
+核心结论提要：
+
+1. **台账现状**：权威真源是 [测试板台账.md](C:\AITOY\测试板台账.md)（`:3` 自称「设备信息的集中真源」），字段含 MAC / 角色 slug / 云端 agent / 板载固件 / 唤醒词 / 四触点 / 状态——但全项目 grep 后**没有任何脚本解析它**；机器决策实际走 [批量烧录计划.csv](C:\AITOY\批量烧录计划.csv) 与 [touch-profiles.txt](C:\AITOY\tools\touch-profiles.txt)，而这两张表都不含"哪块板=哪款产品"的映射（后者连 MAC 列都没有）。
+2. **探测链**：端口与 MAC 各有一支唯一实现（[find-com-port.ps1](C:\AITOY\tools\find-com-port.ps1)、[find-board-mac.ps1](C:\AITOY\tools\find-board-mac.ps1)），能一步给出唯一 COM/MAC，且契约严格「不猜」；但**探到的 MAC 只被用来过闸和查计划表，从不反查 role/lang**。
+3. **"昨天换板失败"的机制**：受保护闸只认死 `d0:cf:13:31:64:4c`（[build-test-profile.bat:323](C:\AITOY\build-test-profile.bat) 等 5 处），命中即 `exit /b 5`；而 [prep-group.ps1:426-434](C:\AITOY\tools\loadtest\prep-group.ps1) 识别到闸拦下后**不阻止 [2/4] 继续烧包和改绑定**——今晨那份 `_serial-prep-verify-...230125.log`（通用英文固件 + 10/16 残缺包 + 49 个 `invalid command`）就是这条路径的产物；此外 batch-flash 的固件类型表不含「产品档」，插上四块板跑它必然整表拒绝。
+4. **最小改造**：只在 `find-board-mac.ps1` 追加一个纯读的 `Get-AitoyBoardIdentity -Mac`（解析台账表格），菜单第 15 项先查台账再回落人工选择，`batch-flash.ps1:454` 增加 `产品档<tag>` 分支——三处即可打通"插上就认出"，并附了影响面与验收方法。

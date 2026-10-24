@@ -1,0 +1,93 @@
+user: 你是只读勘察代理（Windows + Git Bash）。在 C:\AITOY（ESP-Spot 玩偶项目）。任务：**摸清"把圣诞老人那块板的 IO3 从 `nose` 改成 `belly`，并更新到所有烧录入口"要改哪些地方**。只读、不改文件。**输出 ≤110 行**，短句 + 文件:行。
+
+## 背景
+- 现在插着的板子是**圣诞老人那块**（MAC 可能是 `d0:cf:13:31:64:48`，云端绑 `ag_santa_r05_zh`）
+- 产品档真源 `C:\AITOY\tools\touch-profiles.txt`（11 列：`product_tag|role_slug|lang|level_tag|io3|io9|io13|io14|remark|bgm|filter`）；`santa` 那一行现在是 `santa|santa|zh|v1b|nose|hat|hand|foot|…`
+- 用户要求：**把 IO3 的 `nose` 换成 `belly`**（即该脚改播 `belly_1..4` 轮播），并"更新到所有烧录的地方"
+
+## 要回答
+1. **真源与生成器**：`tools\touch-profiles.txt` 里 santa 行的原文；`build-test-profile.bat` 里引脚功能的**取值表**（`nose/belly/hand/foot/hat/head/neck/off` 的映射与各自轮播条数）、以及它是否支持 `belly`（应支持）
+2. **对账与校验**：`tools\check-profiles.ps1` 里对 santa 行/引脚功能的检查点（改完要跟着改哪些断言）
+3. **验收脚本**：`tools\touch-test-verify.ps1` 里与 santa 映射相关的判据（A1b 期望串、A3c/A3d 的 `touch: nose_1.ogg` / `nose_long.ogg`、动作表文案）——改成 belly 后这些必须同步成 `touch: belly N` + `play belly_N.ogg`
+4. **菜单**：`ESP-Spot测试菜单.bat` 里第 15/16 项中与 santa 档映射相关的文案（例如印"IO3=鼻子"之类）
+5. **其它引用点**：全项目 grep `santa` 相关的映射/台词卡/文档里，"鼻子/nose"的说明（例如 `tools\doll-identity.ps1` 的体验卡、`135套验收清单.md`、`批量烧录计划.csv`、`批量烧录对账.csv` 的备注、`ESP-Spot开发指南.md` 引脚速查）——列出**必须改**与**可留旧**的两类
+6. **影响面**：IO3 从 nose 变 belly 之后，santa 这个产品就**听不到 `nose_1/nose_long`** 了（那两条音频仍在包里但无引脚）——把"会失去什么/保留什么"讲清楚；并确认**其它产品档（bear_teddy / cookie_r25 / elf）不受影响**
+
+## 汇报
+- 一句话结论
+- 1~6 逐条作答（短句 + 文件:行/原文）
+- 最后：**"把 santa 的 IO3 改成 belly 并更新所有烧录入口"的最小改动清单**（文件:行 逐条，标注"必须改/建议改"）
+
+## 硬约束
+只读；不编造。
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: 一句话结论：功能改动只有 1 行——`C:\AITOY\tools\touch-profiles.txt:100` 的 `nose→belly`（生成器/对账脚本本就支持 belly，无需改代码），但"所有烧录入口"的文案与 2 处软逻辑（菜单 tag 例外、验收脚本默认值）要跟着同步，共约 8 处文件。
+
+## 1. 真源与生成器
+- 真源原文 `C:\AITOY\tools\touch-profiles.txt:100`：`santa|santa|zh|v1b|nose|hat|hand|foot|圣诞老人·中文（定稿，行为与现网 build-test-v1b 一致）`（第 5 列=IO3）
+- 枚举注释在同文件 29-33 行：`hand 2 / foot 2 / belly 4 / head 2 / nose 2 / hat 1 / neck 1 / off 0；nose 的 2 = 短按 nose_1.ogg + 长按 nose_long.ogg`
+- 生成器 `C:\AITOY\build-test-profile.bat`（GBK）取值表 `:pinmap` 651-676 行：`hand=1`(662)、`foot=2`(663)、`belly=3/CNT=4`(664)、`head=4`(665)、`nose=5/CNT=2`(666)、`hat=6`(667)、`neck=7`(668)、`off=8`(669)；**belly 已支持，生成器零改动**
+- 656-659 行的 `default 按引脚折`（IO3 default=nose）是**生产映射**，不动
+- 写入/自检：311 行附近写 `CONFIG_ESP_SPOT_PAD_IO3_FUNC=<N3>`；347 行 `findstr` 自检 sdkconfig.h
+- 固件侧 `esp-spot\example\xiaozhi_wakeword_up\main\boards\esp-spot\config.h:223` `DOLL_PAD_FN_BELLY=3`；250-254 行 belly 前缀 `belly_`/CNT=4 —— 改产品档不碰固件代码
+
+## 2. 对账与校验 `C:\AITOY\tools\check-profiles.ps1`
+- 无 santa 硬编码（仅 11 行注释）；断言全是"真源驱动"，**不用改文件**
+- 改完会被跑的断言：69-73 行枚举表（belly 已有）；132-146 引脚取值合法；254-277 生成器探针 NUM/MAP 对比；295-300 `sdkconfig.console-santa` 里 `PAD_IO3_FUNC=3`；362-394 从 `build-santa\xiaozhi.bin` grep 映射串
+- 前置动作：改真源后必须重跑 `build-test-profile.bat santa`（重生成 sdkconfig + 重编），否则 290/297/363 行会红
+
+## 3. 验收脚本 `C:\AITOY\tools\touch-test-verify.ps1`
+- A1b 期望串自动变：339-345 行按产品档 + config.h 拼 → `touch pads ready (profile): IO3=belly(4) IO9=hat(1) IO13=hand(2) IO14=foot(2)`（无需硬改）
+- A3 顺序 IO13/IO14/IO3/IO9（768-772 行）：A3c(IO3) 自动变成轮播判据——要求 `touch: belly 1/2` + play `belly_1/2.ogg`（780-788 行）；原 A3d（nose 长按）消失，A3 变 4 条
+- 要改的：
+  - 270 行 无 profile 文件时的硬编码回退 `$Pf.Io3 = "nose"` → belly（必须改）
+  - 19-20 行注释"老那两行也认"、42 行"A3a~A3e"、539 行 legacy PASS 文案、907 行 santa-zh 提示、933 行报告文案（建议改）
+  - 346-347 行 `$legacyMapOk`（nose/hat/hand/foot）逻辑本身正确：改后 santa 不再命中老映射回退（这正是期望行为）
+  - 308/310 行 belly/nose 功能表、318 行"肚子/鼻子"标签均正确，不动
+
+## 4. 菜单 `C:\AITOY\ESP-Spot测试菜单.bat`（GBK，行号为原文行号）
+- 425 行：`IO14 脖子点 foot_1/2、IO3 鼻子点 ^(短按 nose_1 / 长按 nose_long^)、IO9 帽子点 hat_1` → 必须改（应写 IO3 肚子点 belly_1..4）
+- 520 行（第 16 项动作表回退）：`santa 档 = IO13 肚子 hand / IO14 脖子 foot / IO3 鼻子 nose / IO9 帽子 hat）` → 必须改；519、521-524 的 santa 文案顺带核一遍
+- 410 行：`回车 = santa（圣诞老人·中文，四个触点 = nose/hat/hand/foot，= 现网定稿档）` → 必须改
+- 504 行：`santa 档另认老测试映射那两行` → 必须改（不再成立）
+- 1273 行：`（老测试映射固件那两行 TOUCH TEST MAPPING 只有 santa 档才等价 ——` → 必须改
+- 839 行 `:level_applyprofile` 里 `if /i "!PVTAG!"=="santa" exit /b 0` → 建议改：santa 不再与老映射等价，此 tag 例外应改成引脚模式判（可复用 853 行写法）或删除，否则选非 v1b 档时固件仍按 v1b 编、`_tmp\touch-level.txt` 却记用户档 → 第 16 项 A1d 会误报
+- 853 行 `:profile_allows_custom`（pin 模式判）改后自动拒绝 santa 用 4 号自定义阈值——行为正确，仅 835-837/850 行注释要顺
+- :pincnt 761 行 `belly=4`、763 行 `nose=2` 已齐，不动
+
+## 5. 其它引用点
+必须改（跟着上面 3、4 走）：
+- `tools\touch-test-verify.ps1:270`（软默认值）
+- `ESP-Spot测试菜单.bat:410/425/504/520/1273`
+建议改：
+- `ESP-Spot测试菜单.bat:839`（tag 例外逻辑）、783/835/988/1205 行注释
+- `C:\AITOY\批量烧录计划.csv:42`：`d0:cf:13:31:64:48,santa,zh,测试触摸,首块新板`——"测试触摸"= 老映射固件（IO3=nose），batch-flash 的 FwMap（`tools\batch-flash.ps1:76-145`、454 行类型清单）没有"产品档"类型，烧不进 belly 映射；要么改备注指向 `build-test-profile.bat santa flash`，要么接受这条入口烧成 nose
+- `C:\AITOY\135套验收清单.md` santa 三节（179 zh / 225 en / 271 es，鼻子行如 189-192、237-238）+ 生成器 `C:\AITOY\doll-voice\make-checklist.ps1:52-58`、70-71（标签写死"摸鼻子 IO3"）——建议加注：santa 的 nose 两条将无引脚可触发
+可留旧（历史/老映射语境，不改不误导）：
+- `批量烧录对账.csv:2`（历史记录）、`硬件选型_音频清单_20260928.csv:4`（45 套交付音频按老映射命名）
+- `ESP-Spot开发指南.md:71,170`、`ESP-Spot玩偶_交接文档_20260926.md:48,185`、`doll-product\AI玩偶_云对话搭配方案_20260929.md:40-41`、`触摸灵敏度调试.md:134,346,468`（都是"生产/老测试映射"描述）
+- `doll-voice\README.md:67-68`、`doll-voice\verify-packs.ps1:57-58`（描述包内容，16 clips 不变）
+- `app/data/products.json` 的"鼻子"只是外观文案，无引脚映射
+
+## 6. 影响面
+- santa 的 IO3 从 nose(短按 nose_1 + 长按 nose_long) 变为 belly(轮播 belly_1..4)——**两个触点都播同一组肚子词**（IO3 与 IO13 都是 belly_1..4）
+- `nose_1.ogg / nose_long.ogg` 仍在 santa 包里（zh/en/es 都有，`doll-voice\santa\zh\ogg\` 16 个文件、`lines.json` 含 belly/nose），但**无任何引脚能触发** → A1a 的 `16/16 clips` 计数不变、无需重打资源包；失去的是"摸鼻子出声"这条行为与 135 清单里 santa 的鼻子核对项
+- 老测试固件（build-test.bat / build-test-sens.bat）的 IO3 仍是 nose（不动它们）；改后 santa 产品档固件与它们不再逐字相同，A1b 的老映射回退对 santa 失效（正确）
+- 其它产品档不受影响：真源里只有 santa 用 nose（101 bear_teddy / 102 cookie_r25 / 103 elf / 108 cookie_r25_bgm 全是 belly 开头）；生产默认映射（config.h:229-234、生成器 656-659、check-profiles 72-73、菜单 761-763）一个字都不动
+
+## 最小改动清单（"santa IO3 改 belly 并更新所有烧录入口"）
+必须改：
+1. `tools\touch-profiles.txt:100` — `nose`→`belly`（唯一功能真源）
+2. 重跑 `build-test-profile.bat santa`（重生成 `sdkconfig.console-santa` + `build-santa\xiaozhi.bin`）；再跑 `tools\check-profiles.ps1` 确认 0 FAIL（脚本本身不改）
+3. `tools\touch-test-verify.ps1:270` — 回退默认 nose→belly；顺改文案 19-20、42、539、907、933
+4. `ESP-Spot测试菜单.bat:410、425、504、520、1273` — santa 档文案（IO3=肚子 belly_1..4；"santa 另认老映射"删除）
+建议改：
+5. `ESP-Spot测试菜单.bat:839` — santa tag 例外改引脚模式判或删（防 A1d 误报）；顺改 783/835/850/988/1205 注释
+6. `批量烧录计划.csv:42` — santa 行备注/固件类型（batch-flash 不支持产品档固件，指到 build-test-profile 路径）
+7. `135套验收清单.md` santa 三节 + `doll-voice\make-checklist.ps1:52-58,70-71` — 加注 nose 两条无引脚；`触摸灵敏度调试.md:346,468`、`ESP-Spot开发指南.md:71,170`、交接文档 48/185 可加一句"以上为老/生产映射，santa 产品档 IO3 已改 belly"

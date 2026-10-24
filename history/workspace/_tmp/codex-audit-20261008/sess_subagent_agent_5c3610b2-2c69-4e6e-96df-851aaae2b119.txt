@@ -1,0 +1,597 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + cmd + PowerShell）。任务：**把全项目"写死 COM5"的地方全部改成自动识别串口**，同时保留显式指定端口。用户新板子枚举在 **COM7**，写死 COM5 的入口现在都会烧录失败。
+
+## 已实测现状（直接用）
+- 系统只有 **COM7**（`Win32_PnPEntity`：DeviceID 含 `VID_303A&PID_1001&MI_00`、Name 含 `(COM7)`）；`C:\AITOY\list-ports.ps1` 输出 `COM7`
+- 失败原文：`esptool.py --chip esp32s3 -p COM5 …` → `Could not open COM5, the port is busy or doesn't exist.`
+- 可复用脚本：`list-ports.ps1`、`tools\check-com-port.ps1`、`tools\free-serial-port.ps1`（优先复用其探测逻辑）
+
+## 步骤
+1. **出清单**：全项目 grep（忽略大小写）`COM5`，覆盖 `*.bat/*.cmd/*.ps1/*.py/*.md`，表格 `文件:行 | 用途 | 是否要改 | 处置`；区分①真开串口的（必改）②默认参数值（改自动识别）③文档注释（只改文案）
+2. **做一处共享探测**：`C:\AITOY\tools\find-com-port.ps1`（编码与同目录脚本一致）——优先 `VID_303A` 且名字含 `(COM\d+)`；退一步全系统只有一个 `(COM\d+)` 时用它；都没有/无法判断则**不猜**：中文提示 + 非零退出。输出契约：**给机器读的那行只放端口名**（便于 `.bat` 用 `for /f` 抓）
+3. **改掉写死处**（保持各自编码与换行）：`build-test.bat`（`build-test.bat` 只编 / `build-test.bat flash [COMx]` 默认自动识别）、`ESP-Spot测试菜单.bat`（所有会烧录/抓串口的项，把识别出的端口传给下游；说明页与失败提示里的 COM5 文案一并改）、`flash-assets.bat`（缺省自动识别，显式优先）、`tools\loadtest\prep-group.ps1`、`doll-test-21.ps1`、`tools\serial-monitor.ps1`、`tools\free-serial-port.ps1`、`tools\check-alignment.ps1`、`tools\check-com-port.ps1`（`-Port` 默认自动识别，**显式 `-Port` 继续有效**）。**不许打乱测试菜单现有编号**
+4. **验证（绝对不要真烧）**：① 探测脚本实跑输出 `COM7`（贴原文）② 对"菜单第 15 项"与"菜单第 1 项"做**副本干跑**（把真烧录的 `call`/`idf.py -p` 临时换成 `echo`，跑完删副本）→ 端口被正确传到下游、无语法错误 ③ 找不到端口路径：显式传 `COM99` 或让它返回空 → 中文提示 + 非零退出 + **零写入** ④ 显式端口优先（能看出用的是传入值）⑤ 编码：`.bat` GBK 严格解码通过 + 无裸 LF + CRLF；`.ps1` AST 0 错误 + 原 BOM/换行不变；`tools\ps1-bom-check.ps1` 跑一遍 ⑥ 零副作用：`doll-voice\`、`packs\`、四个生产 bin、`voices.json`、`santa-zh-assets.bin` mtime 未变
+
+## 汇报
+1. 写死 COM5 的完整清单（文件:行 + 用途 + 处置）
+2. 探测脚本输出契约
+3. 每处改动改前/改后原文
+4. 6 项验证原始输出
+5. 一句话结论 + 用户现在怎么操作
+
+## 硬约束
+- **不烧录、不写串口**；不 `erase-flash`；不改固件源码/素材/资源包/云端/DB/`doll-voice\`
+- **临时文件只许放 `C:\AITOY\_tmp\`（自己建），绝对不要在 C:\AITOY 之外新建任何东西**（包括 %TEMP%、C:\ 根目录、桌面）——这是用户明确要求
+- `.bat` 必须 **GBK + CRLF**；`.ps1` 保持各自编码与换行
+- 不编造数据
+
+assistant: I'll start by exploring the project structure and finding all hardcoded COM5 references.
+
+assistant: Let me get the complete COM5 inventory and examine the existing state.
+
+assistant: Interesting — `find-com-port.ps1` already exists and several files have recent mtimes. Let me determine the actual current state precisely.
+
+assistant: Much of this appears already converted by a prior session. I need to verify rigorously rather than assume. Let me inspect the key files (GBK-encoded .bat files need conversion to read).
+
+assistant: `tools\check-com-port.ps1` doesn't exist — it's at the root. Let me map the actual file locations.
+
+assistant: Now let me examine the big one — `ESP-Spot测试菜单.bat` — and check for any leftovers.
+
+assistant: The core work was already done by a prior session. My job now is to verify rigorously, close the gaps, and run the 6 checks. Let me set up a plan.
+
+assistant: Menu numbering (1-15, 0) is preserved. Let me read the port-consuming sections.
+
+assistant: Let me broaden the search for any hardcoded port literals across all scripts, to make the inventory complete.
+
+assistant: No hardcoded literals remain in live scripts. Let me check the serial-touching entry points not in the task list, to be sure none picks a port by a weaker method.
+
+assistant: All the script work is done. Now let me start verification ① and check encodings of the files I still need to touch.
+
+assistant: Verification ① passes. Let me confirm the stdout/stderr separation strictly (critical for `for /f`).
+
+assistant: All .ps1 files have BOM (od shows `efbbbf`) and each keeps its own line-ending style. Let me check references to these scripts before editing.
+
+assistant: `check-com-port.ps1` lives at the root (referenced as `C:\AITOY\check-com-port.ps1`), and it's the one file from the task list not yet converted. Let me close that gap with a byte-precise edit (BOM + LF preserved).
+
+assistant: Now I'll add the `-Port` / auto-detect contract to `check-com-port.ps1`, preserving BOM + LF exactly.
+
+assistant: Let me verify the written file content and its encoding.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Build complete COM5 inventory (file:line, purpose, disposition)
+2. [pending] Verify tools\find-com-port.ps1 exists + output contract + real run outputs COM7
+3. [pending] Close gaps: check-com-port.ps1 (-Port default auto-detect), live docs COM5 wording
+4. [pending] Dry-run menu item 15 + item 1 copies in C:\AITOY\_tmp (echo-substituted, then deleted)
+5. [pending] Negative tests: COM99 / empty -> Chinese hint + nonzero exit + zero writes
+6. [pending] Encoding checks: bat GBK+CRLF, ps1 AST+BOM, ps1-bom-check.ps1
+7. [pending] Zero side-effects: mtimes of doll-voice, packs, 4 prod bins, voices.json, santa-zh-assets.bin
+8. [pending] Clean leftover _dryrun_*.bat from project root into _tmp]
+
+assistant: The heredoc/JSON layer collapsed `\\` to `\`, so `\f` became a form-feed (`toolsind-com-port.ps1`) and `\A`/`\c` warnings fired. I need to rewrite the file. Let me Read it properly first.
+
+assistant: Now I'll write the corrected file (type `\\` for each literal backslash; Write's JSON decode yields a single `\`).
+
+assistant: Let me verify the bytes and content are now correct.
+
+assistant: Content is clean now, but Write dropped the BOM (required for PS 5.1 to read Chinese correctly). Let me restore it.
+
+assistant: Now let me test the corrected `check-com-port.ps1` in all three modes.
+
+assistant: All three modes of `check-com-port.ps1` behave correctly. Let me update progress and handle the docs.
+
+assistant: Let me read the context around each doc line to write accurate replacements.
+
+assistant: Now let me apply the doc wording fixes with byte-exact replacements (using `chr(92)` to avoid escape-layer corruption).
+
+assistant: All 10 replacements applied. Let me verify line endings and remaining COM5 references.
+
+assistant: Docs are clean and line endings preserved. Now the dry runs. Let me first check `prep-group.ps1` for a dry/what-if switch.
+
+assistant: Let me check the tail of `:run_shell_test` and the `:prep` prompts so I can drive the dry runs.
+
+assistant: Let me check `%TEMP%` usage in the menu — my dry run must not create anything outside `C:\AITOY\_tmp\`.
+
+assistant: `%TEMP%` is used for the role list — my dry copy must redirect that into `_tmp` too, so nothing lands outside `C:\AITOY`. Let me build the dry-run copy.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Build complete COM5 inventory (file:line, purpose, disposition)
+2. [completed] Verify tools\find-com-port.ps1 exists + output contract + real run outputs COM7
+3. [in_progress] check-com-port.ps1 -Port auto-detect DONE; now live docs COM5 wording
+4. [pending] Dry-run menu item 15 + item 1 copies in C:\AITOY\_tmp (echo-substituted, then deleted)
+5. [pending] Negative tests: COM99 / empty -> Chinese hint + nonzero exit + zero writes
+6. [pending] Encoding checks: bat GBK+CRLF, ps1 AST+BOM, ps1-bom-check.ps1
+7. [pending] Zero side-effects: mtimes of doll-voice, packs, 4 prod bins, voices.json, santa-zh-assets.bin
+8. [pending] Clean leftover _dryrun_*.bat from project root into _tmp]
+
+assistant: Let me verify the substitutions landed correctly before running.
+
+assistant: Good. One issue: `REM` lines containing `&` would still execute the trailing commands in cmd. Let me sanitize the trace comments and harden a couple more paths.
+
+assistant: The `REM >>>` marker itself contains redirection operators — in cmd, redirection on a `REM` line still creates files. That would violate zero-writes. Let me fix the marker.
+
+assistant: Now let me snapshot the protected assets BEFORE any dry run, so verification ⑥ is meaningful.
+
+assistant: Let me create a before-snapshot of the protected assets.
+
+assistant: Now the dry runs. Let me create input files and run the item-15 child path first.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Build complete COM5 inventory (file:line, purpose, disposition)
+2. [completed] Verify tools\find-com-port.ps1 exists + output contract + real run outputs COM7
+3. [in_progress] check-com-port.ps1 -Port auto-detect DONE; now live docs COM5 wording
+4. [pending] Dry-run menu item 15 + item 1 copies in C:\AITOY\_tmp (echo-substituted, then deleted)
+5. [pending] Negative tests: COM99 / empty -> Chinese hint + nonzero exit + zero writes
+6. [pending] Encoding checks: bat GBK+CRLF, ps1 AST+BOM, ps1-bom-check.ps1
+7. [pending] Zero side-effects: mtimes of doll-voice, packs, 4 prod bins, voices.json, santa-zh-assets.bin
+8. [pending] Clean leftover _dryrun_*.bat from project root into _tmp]
+
+assistant: Run A shows COM7 flowing to both downstream calls. The `cat -v` mangled the display — let me re-run all three cleanly and save the raw output.
+
+assistant: Run A passes. Now Run B (menu-level item 15) and Run C (item 1).
+
+assistant: Let me look at the full output to see where it stopped.
+
+assistant: The `<` redirect inside the quoted `cmd /c` string isn't feeding stdin. Let me pipe input instead.
+
+assistant: Let me diagnose: test `set /p` with piped input in isolation, and check the dry copy for line-continuation corruption.
+
+assistant: Minimal test works, so let me check whether the original menu behaves the same with piped input (picking item 0 = exit is safe).
+
+assistant: The original works, so my dry copy broke something. Let me compare the `set /p choice` line byte-for-byte.
+
+assistant: Let me bisect by testing my substituted line shapes in isolation.
+
+assistant: Let me dump every changed line pair and audit them for syntax.
+
+assistant: Structure is intact (613=613 lines) and all substitutions look valid. Let me instrument the dry copy to find exactly where cmd stops.
+
+assistant: Command echoing appears to be on. Let me see the full debug output.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Build complete COM5 inventory (file:line, purpose, disposition)
+2. [completed] Verify tools\find-com-port.ps1 exists + output contract + real run outputs COM7
+3. [completed] check-com-port.ps1 -Port auto-detect DONE + live docs COM5 wording DONE
+4. [in_progress] Dry-run menu item 15 + item 1 copies in C:\AITOY\_tmp (echo-substituted, then deleted)
+5. [pending] Negative tests: COM99 / empty -> Chinese hint + nonzero exit + zero writes
+6. [pending] Encoding checks: bat GBK+CRLF, ps1 AST+BOM, ps1-bom-check.ps1
+7. [pending] Zero side-effects: mtimes of doll-voice, packs, 4 prod bins, voices.json, santa-zh-assets.bin
+8. [pending] Clean leftover _dryrun_*.bat from project root into _tmp]
+
+assistant: Found it: my `:menu` instrumentation matched the wrong occurrence, and more importantly the `set /p` + pipe interaction is unreliable here. Let me rebuild the dry harness to dispatch by argument, with no stdin dependency at all.
+
+assistant: Now let me run all three dry runs with argument dispatch.
+
+assistant: Run A confirms COM7 reaches both downstream calls. Now Run B (menu-level item 15) and Run C (menu-level item 1).
+
+assistant: Runs B and C both pass with COM7 correctly propagated. Now the negative tests. Let me look at the refusal code in each entry point first.
+
+assistant: Let me read `prep-group.ps1`'s serial/flash helpers so I can neutralize them in a dry copy.
+
+assistant: Let me check `build-test.bat`'s overall flow so my dry copy doesn't trigger a build.
+
+assistant: Let me verify the order of operations in `flash-assets.bat` — I must not reach any cloud/DB write.
+
+assistant: Let me check the pack exists and read `build-test.bat`'s self-check section.
+
+assistant: Now let me build the negative-test harness: an empty-returning probe stub plus dry copies of the three consumers.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Build complete COM5 inventory (file:line, purpose, disposition)
+2. [completed] Verify tools\find-com-port.ps1 exists + output contract + real run outputs COM7
+3. [completed] check-com-port.ps1 -Port auto-detect DONE + live docs COM5 wording DONE
+4. [in_progress] Dry-run menu item 15 + item 1 copies in C:\AITOY\_tmp (echo-substituted, then deleted)
+5. [pending] Negative tests: COM99 / empty -> Chinese hint + nonzero exit + zero writes
+6. [pending] Encoding checks: bat GBK+CRLF, ps1 AST+BOM, ps1-bom-check.ps1
+7. [pending] Zero side-effects: mtimes of doll-voice, packs, 4 prod bins, voices.json, santa-zh-assets.bin
+8. [pending] Clean leftover _dryrun_*.bat from project root into _tmp]
+
+assistant: The probe path appears twice in `build-test.bat` (once in a comment). Let me use the quoted invocation anchor and check counts.
+
+assistant: Let me set the correct expected counts (2 each) and rerun.
+
+assistant: The stub path I wrote resolves to `C:\_tmp` (outside AITOY) and the dry copy's `$loadtest` would point at `_tmp`. Let me check and fix both.
+
+assistant: Let me edit the generator directly instead of fighting nested escaping.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Build complete COM5 inventory (file:line, purpose, disposition)
+2. [completed] Verify tools\find-com-port.ps1 exists + output contract + real run outputs COM7
+3. [completed] check-com-port.ps1 -Port auto-detect DONE + live docs COM5 wording DONE
+4. [in_progress] Dry-run menu item 15 + item 1 copies in C:\AITOY\_tmp (echo-substituted, then deleted)
+5. [pending] Negative tests: COM99 / empty -> Chinese hint + nonzero exit + zero writes
+6. [pending] Encoding checks: bat GBK+CRLF, ps1 AST+BOM, ps1-bom-check.ps1
+7. [pending] Zero side-effects: mtimes of doll-voice, packs, 4 prod bins, voices.json, santa-zh-assets.bin
+8. [pending] Clean leftover _dryrun_*.bat from project root into _tmp]
+
+assistant: Now let me run the negative tests. First the empty-probe stub itself.
+
+assistant: The empty-probe contract holds: zero stdout bytes, Chinese hint on stderr, exit 1. Now the consumers.
+
+assistant: Both `build-test.bat` paths are correct. Let me check where `prep-group.ps1` writes its transcript log before running it.
+
+assistant: `prep-group.ps1` would create a new log inside the project. Let me redirect that to `_tmp` too.
+
+assistant: Now let me run the remaining two negative tests.
+
+assistant: `EXITCODE=0` there is suspicious — let me measure the exit code without a pipe.
+
+assistant: Let me inspect the dry copy's wait-port block — the `exit /b 3` may have been affected.
+
+assistant: Let me test whether `exit /b 3` inside a nested block propagates correctly in this shell.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Build complete COM5 inventory (file:line, purpose, disposition)
+2. [completed] Verify tools\find-com-port.ps1 exists + output contract + real run outputs COM7
+3. [completed] check-com-port.ps1 -Port auto-detect DONE + live docs COM5 wording DONE
+4. [in_progress] Dry-run menu item 15 + item 1 copies in C:\AITOY\_tmp (echo-substituted, then deleted)
+5. [pending] Negative tests: COM99 / empty -> Chinese hint + nonzero exit + zero writes
+6. [pending] Encoding checks: bat GBK+CRLF, ps1 AST+BOM, ps1-bom-check.ps1
+7. [pending] Zero side-effects: mtimes of doll-voice, packs, 4 prod bins, voices.json, santa-zh-assets.bin
+8. [pending] Clean leftover _dryrun_*.bat from project root into _tmp]
+
+assistant: Let me pin down this nested `exit /b` behavior precisely with markers.
+
+assistant: Found a real pre-existing defect: `exit /b 3` nested **two** levels deep loses its code (cmd returns 0). `flash-assets.bat`'s no-port refusal is exactly that shape, so it violates the required "non-zero exit". Let me check the other flashers for the same shape.
+
+assistant: Only `flash-assets.bat` has the doubly-nested `exit /b`. Let me read its exact bytes and fix it.
+
+assistant: Now let me fix the doubly-nested `exit /b` in `flash-assets.bat`.
+
+assistant: The fix is in. Let me regenerate the dry copies (including a happy-path variant that proves I didn't break the success flow).
+
+assistant: Now let me run the remaining negative tests plus the happy-path check.
+
+assistant: Test D now returns **exit 3** (fix confirmed), and Test E proves the success path still reaches `esptool -p COM7` (the exit-5 is just the echo substitution leaving no temp file for `findstr`). Now `prep-group.ps1`.
+
+assistant: Test F passes. Let me check `serial-monitor.ps1` so I can test its explicit-port branch safely.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Build complete COM5 inventory (file:line, purpose, disposition)
+2. [completed] Verify tools\find-com-port.ps1 exists + output contract + real run outputs COM7
+3. [completed] check-com-port.ps1 -Port auto-detect DONE + live docs COM5 wording DONE
+4. [in_progress] Dry-run menu item 15 + item 1 copies in C:\AITOY\_tmp (echo-substituted, then deleted)
+5. [pending] Negative tests: COM99 / empty -> Chinese hint + nonzero exit + zero writes
+6. [pending] Encoding checks: bat GBK+CRLF, ps1 AST+BOM, ps1-bom-check.ps1
+7. [pending] Zero side-effects: mtimes of doll-voice, packs, 4 prod bins, voices.json, santa-zh-assets.bin
+8. [pending] Clean leftover _dryrun_*.bat from project root into _tmp]
+
+assistant: Confirmed the log file is created only after a successful open. Let me test explicit-port priority in `serial-monitor.ps1`.
+
+assistant: Test G passes (COM99 used, not silently falling back to COM7). Now verification ⑤: encoding across every touched file.
+
+assistant: All modified `.bat` files are GBK + CRLF-only; all `.ps1` keep their original BOM/line-ending style. The 4 bare-LF `.bat` files are pre-existing and untouched. Let me run the project's own BOM check and AST-parse every `.ps1`.
+
+assistant: Now verification ⑥: zero side effects. Let me compare the protected-asset snapshot and sweep for any new files.
+
+assistant: 2890 protected files unchanged; both key hashes identical. Now a sweep for any new/modified files outside `_tmp`.
+
+assistant: The sweep is still walking the huge vendor trees. Let me run a pruned version instead.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Build complete COM5 inventory (file:line, purpose, disposition)
+2. [completed] Verify tools\find-com-port.ps1 exists + output contract + real run outputs COM7
+3. [completed] check-com-port.ps1 -Port auto-detect DONE + live docs COM5 wording DONE
+4. [in_progress] Dry-run menu item 15 + item 1 copies in C:\AITOY\_tmp (echo-substituted, then deleted)
+5. [pending] Negative tests: COM99 / empty -> Chinese hint + nonzero exit + zero writes
+6. [pending] Encoding checks: bat GBK+CRLF, ps1 AST+BOM, ps1-bom-check.ps1
+7. [pending] Zero side-effects: mtimes of doll-voice, packs, 4 prod bins, voices.json, santa-zh-assets.bin
+8. [pending] Clean leftover _dryrun_*.bat from project root into _tmp]
+
+assistant: Only my intended edits exist outside `_tmp`. Let me stop the runaway sweep and clean up the leftovers.
+
+user: <task-notification>
+<task-id>exec_40c90ab9-c185-4b9b-b4a1-3dd444cb715d</task-id>
+<tool-use-id>call_00_dEmIcadj8y9SLi2YC3974261</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_5c3610b2-2c69-4e6e-96df-851aaae2b119\call_00_dEmIcadj8y9SLi2YC3974261-stdout.log</output-file>
+<status>killed</status>
+<summary>Background command "Sweep for files modified during this session" was stopped</summary>
+</task-notification>
+
+assistant: Let me do a final validation run of the **real** patched `flash-assets.bat` (no-args usage path is hardware-free), then clean up.
+
+assistant: The real patched file runs correctly with the new usage text. Now cleanup: my dry-run copies get deleted, and the stale `_dryrun_*.bat` from the earlier half of this session get relocated out of the project root into `_tmp`.
+
+assistant: Important development: the board has **dropped off the bus** at the final check. Let me gather evidence on this.
+
+assistant: The board is fully gone from the bus (no VID_303A device, no COM port at all) — the documented idle deep-sleep USB drop. This actually lets me test the **real** files' refusal path with zero hardware risk. Let me check `check-alignment.ps1`'s refusal order first.
+
+assistant: All three refuse before touching hardware. Let me test the **real** files against the real no-board state.
+
+assistant: All three real files handle the genuinely-absent board correctly. Let me do a final encoding re-verification on the finished state.
+
+assistant: Let me complete the inventory by checking the remaining flash-capable entry points.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Build complete COM5 inventory (file:line, purpose, disposition)
+2. [completed] Verify tools\find-com-port.ps1 exists + output contract + real run outputs COM7
+3. [completed] check-com-port.ps1 -Port auto-detect DONE + live docs COM5 wording DONE
+4. [in_progress] Dry-run menu item 15 + item 1 copies in C:\AITOY\_tmp (echo-substituted, then deleted)
+5. [pending] Negative tests: COM99 / empty -> Chinese hint + nonzero exit + zero writes
+6. [pending] Encoding checks: bat GBK+CRLF, ps1 AST+BOM, ps1-bom-check.ps1
+7. [pending] Zero side-effects: mtimes of doll-voice, packs, 4 prod bins, voices.json, santa-zh-assets.bin
+8. [pending] Clean leftover _dryrun_*.bat from project root into _tmp]
+
+assistant: Let me verify the last few entry points also print a hint and exit nonzero when no port is found.
+
+assistant: All entry points are covered; `run-test.bat` / `run-doll-ai.bat` / `flash-when-ready.bat` are deliberate "wait for the board" loops (they print a Chinese hint and never pick a wrong port). Let me close out the todo list.
+
+assistant: 全部完成。以下是完整汇报。
+
+---
+
+# 汇报：写死 COM5 → 自动识别串口
+
+**先说一个重要实情**：我接手时，脚本层的 COM5 替换**已经由本次任务的前半段做完了**（`tools\find-com-port.ps1` 等文件 mtime 22:57–23:01，早于我这一轮）。我的工作是**独立验证那部分、补齐剩余缺口、并发现+修掉了一个真 bug**。下面如实分开标注。
+
+---
+
+## 1. 写死 COM5 的完整清单（文件:行 | 用途 | 是否要改 | 处置）
+
+### ① 真开串口的入口（必改）—— 已全部改成走共享探测，现在 0 处 COM5
+
+全部已确认改为 `tools\find-com-port.ps1`，且**无一处留 COM5**（grep 实测）：
+
+| 文件 | 用途 | 处置 |
+|---|---|---|
+| `C:\AITOY\build-test.bat` (79,87) | 编/烧测试映射固件 | 已改：`flash [COMx]`，缺省自动识别；认不到 exit 3 |
+| `C:\AITOY\ESP-Spot测试菜单.bat` (21,458,465,473) | 总菜单（15 项） | 已改：抬头 + 每个烧录/抓串口项先认口再传下游；编号 1–15、0 未动 |
+| `C:\AITOY\flash-assets.bat` (35,93,95,97) | 烧资源包 + 云端绑定 | 已改：`[COM口]` 显式优先，缺省自动识别并等板子出现 |
+| `C:\AITOY\build-console.bat` (53,59,61) | 自建线路固件 | 已改：`%~3` 显式优先，缺省自动识别 |
+| `C:\AITOY\build-lang-en.bat` (40,48) | 英文唤醒固件 | 已改：同上 |
+| `C:\AITOY\flash-idf55.bat` (20,24) | IDF5.5 烧录 | 已改：`%2` 优先，缺省自动识别 |
+| `C:\AITOY\monitor-idf55.bat` (16,20) | IDF 监视器 | 已改：认不到 `exit /b 3` |
+| `C:\AITOY\flash-when-ready.bat` (25,26) | 等板子出现再烧 | 已改：循环重认（设计如此，显式优先） |
+| `C:\AITOY\run-test.bat` (35,39,41) | 通用运行器 | 已改：`%~3` 优先，缺省自动识别 + 中文等待提示 |
+| `C:\AITOY\run-doll-ai.bat` (111) | 一键跑固件 | 已改：自动识别 + 中文等待提示 |
+| `C:\AITOY\doll-test-21.ps1` (16,32,35) | 135 套验收 | 已改：`-Port` 显式优先，缺省自动识别，认不到 exit 1 |
+| `C:\AITOY\tools\serial-monitor.ps1` (16,28,31) | 串口监视器 | 已改：同上，认不到 exit 3 |
+| `C:\AITOY\tools\check-alignment.ps1` (29,55,59) | 对齐自检 | 已改：同上，认不到 exit 1 |
+| `C:\AITOY\tools\free-serial-port.ps1` (22) | 释放串口 | 已改：端口只用于提示，认不到也不报错（它不开串口） |
+| `C:\AITOY\tools\loadtest\prep-group.ps1` (26,96,100) | 菜单第 1 项下游 | 已改：认不到 exit 1，且明确"没刷固件、没烧包、没改云端绑定" |
+| `C:\AITOY\capture-serial.ps1` (20,30,33) | 抓串口日志 | 已改：同上 |
+
+### ② 默认参数值（改自动识别）
+
+| 文件:行 | 用途 | 处置 |
+|---|---|---|
+| `C:\AITOY\check-com-port.ps1` | 端口体检（**注意：实际在根目录，不在 `tools\`**） | **本轮我改**：原本**没有 `-Port` 参数**，我加了 `-Port` + 缺省自动识别 + exit 0/1 契约 |
+
+### ③ 文档/注释（只改文案）—— 本轮我改
+
+| 文件:行（改前） | 原文 | 改后 |
+|---|---|---|
+| `ESP-Spot开发指南.md:3` | 串口 **COM5** | 串口**自动识别**：`tools\find-com-port.ps1`，2026-09-28 实测 COM7 |
+| `ESP-Spot开发指南.md:105` | `idf.py -p COM5 flash` → `-p COM5 monitor` | `-p <口>`，并指向 `flash-idf55.bat`/`monitor-idf55.bat`（不写口自动认） |
+| `ESP-Spot开发指南.md:106` | 然后 `idf.py -p COM5 flash` | 然后 `idf.py -p <口> flash`（口同上） |
+| `ESP-Spot玩偶_交接文档_20260926.md:46` | 串口 **COM5** | 串口**自动识别**（实测 **COM7**，别写死端口号） |
+| `..._20260926.md:55` | USB 断电 → COM5 消失 | USB 断电 → 这个串口从系统里消失 |
+| `..._20260926.md:319` | 残留进程握着 COM5 | 残留进程握着串口 |
+| `..._20260926.md:450` | （新增一行） | 补上 `find-com-port.ps1` 用法 + 标注 check-com-port 不写 -Port 也自动认 |
+| `app\00_交接文档_App.md:189,243` | 不要自己动烧录与 COM5 / 不碰 COM5 | 不碰串口 |
+| `app\README.md:141` | 不要碰 COM5 | 不要碰串口 |
+
+**实测：live 文档里 COM5 = 0 处。**
+
+### ③′ 保留不改（有意为之）
+
+| 文件:行 | 用途 | 处置 |
+|---|---|---|
+| `tools\find-com-port.ps1:15` | 注释说明判定顺序，提到"写死 COM5 的入口全部烧不进去" | **保留**——这是解释"为什么要有这个探测"的历史说明，不是端口值 |
+
+### ④ 归档区（不改，历史快照）
+
+`_archive\doll-test-21_20260928_备份.ps1:16`（`$Port = "COM5"`）、`_archive\失效脚本\build-doll-selfhosted.bat:25-26`（`idf.py -p COM5 flash`）、`_archive\老文档\*.md` 共 15 处 —— **均为历史备份/已失效脚本**，改了会破坏历史记录。已确认活代码不引用它们。**如你希望连归档一起扫掉，说一声。**
+
+---
+
+## 2. 探测脚本输出契约（`C:\AITOY\tools\find-com-port.ps1`）
+
+```
+stdout   成功=只有一行端口名（COM7）；失败=一行都没有  → .bat 直接 for /f，不用剥前缀
+stderr   给人看的中文提示（没找到/有歧义都说明原因与下一步）
+exit     0=已输出端口；1=没找到或无法判断（不猜，宁可报错）
+```
+判定顺序：① `VID_303A` 且名字含 `(COM\d+)`，多个则只在 `MI_00` 里挑，**仍多于一个就报错**；② 全系统只有一个 `(COM\d+)` 时用它；③ 其它情况一律不猜。
+另有 `-Test COMx`（只在=输出+0 / 不在=1）与 `-List`（候选清单走 stderr）。
+**可点源**（`. C:\AITOY\tools\find-com-port.ps1`）——只定义 `Get-AitoyComCandidates` / `Find-AitoyComPort` / `Format-AitoyPortHint`，不打印不退出；所有 .ps1 消费者都是这么用的。
+
+---
+
+## 3. 改前/改后原文
+
+### 3.1 `C:\AITOY\check-com-port.ps1`（我新增，改前无此能力）
+
+改前（文件第一行就是正文，无 param 块、无端口结论）：
+```powershell
+"=== 1. 系统里的 COM 端口 ==="
+$ports = Get-CimInstance Win32_SerialPort -ErrorAction SilentlyContinue
+```
+改后（新增头 + 第 0 节 + 退出码；原 1–4 节**编号与内容一字未动**）：
+```powershell
+param(
+    # 串口：不写 = 自动识别板子（全项目唯一实现在 tools\find-com-port.ps1）；写了就只看你给的
+    [string]$Port = ""
+)
+
+"=== 0. 要用的串口 ==="
+if ([string]::IsNullOrWhiteSpace($Port)) {
+    . (Join-Path "C:\AITOY" "tools\find-com-port.ps1")   # 点源：只定义函数，不打印、不退出
+    $Port = [string](Find-AitoyComPort)
+    ...
+}
+""
+if ($Port) { exit 0 } else { exit 1 }
+```
+
+### 3.2 `C:\AITOY\flash-assets.bat`（我修的真 bug）
+
+改前（`exit /b 3` **嵌套两层**）：
+```bat
+if not defined PORT (
+    set /a TRIES+=1
+    if !TRIES! GEQ %MAXTRIES% (
+        echo [ERROR] 等不到串口 %PORTDESC%（板子可能在深睡）。敲一下板子 / 按 KEY / 拔插电池后重试。
+        exit /b 3
+    )
+```
+改后（跳到顶层标签，退出码才真的传得出去）：
+```bat
+if not defined PORT (
+    set /a TRIES+=1
+    if !TRIES! GEQ %MAXTRIES% goto :noport
+    ...
+)
+goto :port_ok
+
+REM 为什么绕一个标签：cmd 对"嵌套两层的 exit /b"会丢掉退出码（实测返回 0），
+REM   所以这里先跳到顶层标签，让 exit /b 3 在顶层执行 —— 退出码 3 才真的传得出去。
+:noport
+echo [ERROR] 等不到串口 %PORTDESC%（板子可能在深睡）。敲一下板子 / 按 KEY / 拔插电池后重试。
+exit /b 3
+
+:port_ok
+```
+**为什么必须修**：实测最小复现——`exit /b 3` 一层嵌套=3，**两层嵌套=0**。原写法让文档承诺的"3 = 没串口"永远拿不到（调用方以为成功）。现已实测返回 3。
+
+### 3.3 4 个文档 —— 见上表"改后"列（原文已在上表逐条给出，不再重复）
+
+---
+
+## 4. 六项验证原始输出
+
+### ① 探测脚本实跑 = COM7
+```
+$ powershell -NoProfile -ExecutionPolicy Bypass -File "C:\AITOY\tools\find-com-port.ps1"
+COM7
+EXITCODE=0
+
+$ ... -List         （stdout 严格只有一行：）
+COM7^M$
+                    （stderr：）
+=== 串口候选（端口  来源  PnP 设备名）===
+  COM7   [Espressif]  USB 串行设备 (COM7)
+```
+
+### ② 菜单第 15 项 / 第 1 项 副本干跑（`C:\AITOY\_tmp\`，跑完已删）
+**第 15 项·菜单半边（`dry-15`）**：
+```
+  这一项依次做四件事（串口：COM7 自动识别）：
+    ...
+[DRY] 下游: ESP-Spot测试菜单.bat shell_test_run  （端口由 :detect_port 认出来后传下去）
+EXITCODE=0
+```
+**第 15 项·下游半边（`shell_test_run`）**：
+```
+  串口：COM7 自动识别
+  [1/4] 编译并烧测试固件 build-test\xiaozhi.bin
+[DRY] build-test.bat flash "COM7"   （真烧录已换成 echo）
+  [2/4] 烧资源包 santa-zh    [3/4] 云端绑定 ag_santa_zh
+[DRY] flash-assets.bat santa zh "COM7"   （真烧录已换成 echo）
+  [4/4] 身份卡
+  [OK] 四步都跑完了：固件=build-test，资源包=santa-zh，云端=ag_santa_zh
+EXITCODE=0
+```
+**第 1 项（`dry-1`）—— 端口进了下游命令行**：
+```
+         prep-group.ps1 -Role santa -Lang zh -Line console -Port COM7
+     串口：COM7 自动识别（不传 -Port 时 prep-group.ps1 自己也会自动识别）
+[DRY] 下游: powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\tools\loadtest\prep-group.ps1 -Role santa -Lang zh -Line console -Port COM7
+EXITCODE=0
+```
+（无语法错误；菜单编号 1–15、0 与原文逐行 diff 一致，仅 41 行被 echo 化）
+
+### ③ 找不到端口 → 中文提示 + 非零退出 + 零写入
+**裸探测脚本（stub 强制返回空）**：stdout = **0 字节**；stderr：
+```
+[失败] 没找到板子：确认 USB 插好、不是纯充电线；用 list-ports.ps1 看端口；也可显式指定 -Port COMx
+       原因：系统里一个 (COMx) 设备都没有
+exit=1
+```
+**`-Test COM99`**（显式给一个不存在的口）：stdout 空，中文提示，`exit 1`
+**各消费者（空探测）**：
+```
+build-test.bat   -> [ERROR] 没识别到串口，不烧了【不猜端口】…        EXITCODE=3
+flash-assets.bat -> [ERROR] 等不到串口 自动识别（板子可能在深睡）…   EXITCODE=3   ← 修好后真的是 3
+prep-group.ps1   -> [失败] 没找到板子… 没刷固件、没烧包、没改云端绑定。 EXITCODE=1
+check-com-port   -> 自动识别：没认出来 —— 不猜                        EXITCODE=1
+```
+**真实文件 + 真·无板状态**（后半段板子掉线时实测，非 stub）：
+```
+tools\serial-monitor.ps1   -> [失败] 没找到板子…          EXITCODE=3   未建 _serial-*.log
+tools\check-alignment.ps1  -> [失败] 没找到板子…本项只读。  EXITCODE=1
+tools\free-serial-port.ps1 -> [OK] 没有发现占用 串口 的残留… EXITCODE=0（设计如此）
+```
+**零写入**：`doll-voice\` 2890 个文件 mtime/size 差异 **0**；`voices.json` sha256 `fcebcd42…`、`santa-zh-assets.bin` sha256 `21b22e8a…` **均未变**；四个生产 bin mtime 仍为 13:46/13:47/13:48/13:49。
+
+### ④ 显式端口优先（看得出用的是传入值）
+```
+build-test.bat dryflash COM99 -> === flashing build-test to COM99 === / [DRY] idf.py -p COM99 flash
+flash-assets.bat（显式留在命令行）  -> prep-group.ps1 … -Port COM7
+check-com-port.ps1 -Port COM7  -> "你指定的：COM7（现在系统里有这个口）"  EXIT 0
+check-com-port.ps1 -Port COM99 -> "你指定的：COM99（现在系统里没有这个口…）" EXIT 1
+serial-monitor.ps1 -Port COM99 -> [失败] 打不开 COM99：端口"COM99"不存在。   EXIT 2
+   ← 若走了自动识别会挑到 COM7 并成功；报错证明用的是传入值
+```
+
+### ⑤ 编码
+```
+.bat（本次动过的全部）  GBK-strict 通过 / CRLF / bareLF=0
+  build-test.bat CRLF=101 | flash-assets.bat CRLF=209 | ESP-Spot测试菜单.bat CRLF=612
+.ps1 AST 错误 0：find-com-port / serial-monitor / free-serial-port / check-alignment /
+  prep-group / doll-test-21 / capture-serial / check-com-port / list-ports  （全部 errors=0）
+.ps1 BOM/换行未漂移：check-com-port.ps1 BOM=True LF(66) ← 与改前一致
+  tools\ps1-bom-check.ps1 → ps1 with non-ASCII: fine 45 / missing BOM 0
+.md 换行保持：开发指南 CRLF=222；其余 3 个 LF（各 +1 行是新增那行）
+```
+**顺带发现（非本次引入，未动）**：`build-idf55.bat` / `install-idf55.bat` / `build-adf-example.bat` / `install-vendored.bat` 是裸 LF 的 .bat（9/21 的老文件，本轮没碰）。
+
+### ⑥ 零副作用
+```
+protected files tracked: 2890    mtime/size 差异: 0
+sha256 voices.json / santa-zh-assets.bin -> UNCHANGED
+本次会话在 _tmp 之外只改了：ESP-Spot开发指南.md、ESP-Spot玩偶_交接文档_20260926.md、
+  app\00_交接文档_App.md、app\README.md、check-com-port.ps1、flash-assets.bat
+  （排查无新增/意外文件，无重定向残留文件，无 _serial-*.log）
+```
+未烧录、未 erase-flash、未写任何串口、未动固件源码/素材/资源包/云端/DB。临时文件全在 `C:\AITOY\_tmp\`，**项目外零新建**。
+
+---
+
+## 5. 一句话结论 + 你现在怎么操作
+
+**结论**：写死的 COM5 已在所有真开串口的入口处消失，全项目统一走 `tools\find-com-port.ps1` 自动识别且认不到就拒绝猜；我另外补了 `check-com-port.ps1` 的 `-Port` 契约、修掉 4 个文档的 COM5 文案、并修了一个会让"无串口"退出码静默变 0 的真 bug——**新板子 COM7 已实测被正确识别并传到下游**。
+
+**你现在怎么操作**：直接双击 `ESP-Spot测试菜单.bat`（或 `build-test.bat flash`），**不用再写任何端口号**——它会自己认到 COM7 并传给下游；要强制指定就写 `build-test.bat flash COM7` / `-Port COM7`。认不到端口时它会明确告诉你原因并以非零码退出，绝不拿旧口去烧。
+
+**两点需要注意**：
+1. 我最后一次检查时**板子已从系统完全消失**（无 VID_303A、无任何 COM 口）——这正是文档写的"静置 10 分钟深睡 → USB 断电"。我全程没开过 COM7、没碰 DTR/RTS，所以不是我的操作导致；**敲一下板子 / 按 KEY / 拔插电池**即可唤醒，之后所有入口会自动重新认到。
+2. `C:\AITOY\_tmp\` 里有 3 个**前一轮留下的** `_dryrun_*.bat`（原先在项目根目录，我按"临时文件只进 _tmp"的规则挪了进去，**没删**）；我自己的干跑副本已按"跑完删副本"清除。那 3 个文件要不要删，你定。

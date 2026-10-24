@@ -1,0 +1,138 @@
+# R24：窗口「go」之前一道只读字节闸门 —— 暂存面 37 行逐行核对 + 负例自证 + 生产只读状态
+
+时间：2026-10-16 02:34:16 → 02:35:13 CST（宿主本地时间）。主机 `ecs-user@8.138.210.26`（hostname `iZ7xv11mdnfom15jxy272gZ`），容器 `xiaozhi-esp32-server`，宿主 uptime 5 天 1 小时 48 分。
+性质：**只读**——不改 `/opt/xiaozhi/**`、不动容器、不重启；宿主侧写入仅三枚辅助脚本与运行期临时文件 `/tmp/.sv-*`（末尾已删）。
+面外证据：**不入** `SHA256SUMS-B9B7.txt`、**不上传** `/tmp/final-deploy/`。
+
+## §0 结论（六条）
+
+1. **暂存面 33 条载荷行逐行相等**：`STAGE_VERIFY_SUMMARY rows=37 payload_ok=33 bad=0 refs_not_staged=4` + `STAGE_VERIFY_OK`、rc=0（逐字见 §2）。三件部署载荷 = `5bb3f075…` / `338cca5f…` / `a4d907e3…`（路由在暂存面名为 `patches/aitoy_music_route.py`，与清单 `music-batch/code/aitoy_music_route.B7-PAUSE.py` 同 sha/字节）。
+2. **核对基准就是被审查过的清单**：宿主 `/tmp/final-deploy/SHA256SUMS-B9B7.txt` = `9c080f6f…` / 9,031 B，与本地 `music-batch/SHA256SUMS-B9B7.txt` 同 sha 同字节。
+3. **核对器不是橡皮图章（负例自证）**：把清单副本第 1 行 sha 改成全 0 再跑 ⇒ `ROW 1 MISMATCH …`、`payload_ok=32 bad=1`、`STAGE_VERIFY_FAIL`、**rc=3**（逐字见 §3）。01:43 那次 sweep 没有这一项。
+4. **「第一次 go」的前提条件已核对**：`STAGE_VERIFY_STATE absent`、`PS_STATE_FILE absent`、`PS_BACKUPS 0` ⇒ 生产上**从未 apply 过**，`go` 是第一次（第 20 轮 R2 那条「第二次 apply 会把回滚基线重置成已部署态」的陷阱因此不适用）。compose 下已有 3 个历史备份 `.bak.20261016-003422(11781B)` / `-003506(11982B)` / `-003530(12759B)`，是 B9 上传时代的产物，与本次无关。
+5. **生产处于动作前状态**（02:35:13 只读）：`status=running health=healthy restarts=0`（StartedAt `2026-10-15T16:34:28Z` = 00:34:28 CST）；宿主三件 == 容器三件 == `[5bb3f075…, 338cca5f…, 96ddf454…]` ⇒ **核心 B9 已上、路由仍是上游**（B7 未上）；compose `00102cfc…` / 12,792 B、`n16=1 n17=0`；容器 `AITOY_MUSIC_MAX_SECONDS` = `UNSET`、宿主 `.env` 里 0 行 ⇒ 走默认 **300 s**；`/tmp` 与 `/opt` 同一挂载、55 G 可用（备份空间充裕）；容器日志末行仍是 00:34:33 启动横幅 ⇒ 此后无会话。
+6. **窗口流程多一道闸，交付面零改动**：`go` 之前跑 `sudo -n bash /tmp/stage-verify.sh`，期待 `STAGE_VERIFY_OK`（一行结论）。清单仍 37 行 / `9c080f6f…`（逐行复核 37/37 通过），`tasks/*.sh`、`code/*.py` 一字未改。
+
+## §1 方法（全部只读）
+
+- 辅助脚本（本机 `C:\AITOY\_tmp\gate\`，不入交付面；上传宿主 `/tmp` 后 `sha256sum` 复核与本地同值）：
+  - `stage-verify.sh` 3,438 B / `28a89e0468bf13e25ef0b0eb98f83cfb655dd02cd8ac77ec2d102655186b6c8c`
+  - `stage-verify-neg.sh` 574 B / `3dcdaf1ff3a6e7aa48d46e1a694a1e8d907bb21f9438fc0c3f5fe556d6b5d3fb`
+  - `prod-state-readonly.sh` 2,256 B / `5699a7af625a024ec9f5332ba90f20d991a3bb83c757d0f9847efe0881330f9e`
+- 核对逻辑：`grep -E '^[0-9a-f]{64} ' "$MAN"` 取清单数据行 → 按 `staged-manifest-sweep-0143.txt` §B 的「标签 → 暂存路径」映射逐个 `sha256sum` + `wc -c` 对比 → 另列清单未列文件（`LC_ALL=C comm -23`，修掉首版因 locale 不同导致 `comm: file 2 is not in sorted order` 的假 EXTRA 列表）→ 检查 `last-apply.env` 是否存在。
+- 执行链（宿主本地时间 02:34:48 / 02:35:13）：
+  ```bash
+  scp -i C:/Users/26922/.ssh/aitoy-expo-key.pem -o StrictHostKeyChecking=no C:/AITOY/_tmp/gate/stage-verify.sh ecs-user@8.138.210.26:/tmp/stage-verify.sh
+  ssh -i C:/Users/26922/.ssh/aitoy-expo-key.pem ecs-user@8.138.210.26 'sudo -n bash /tmp/stage-verify.sh 2>&1; echo SV_RC=$?'
+  ssh -i C:/Users/26922/.ssh/aitoy-expo-key.pem ecs-user@8.138.210.26 'sudo -n bash /tmp/stage-verify-neg.sh 2>&1; echo SVNEG_RC=$?'
+  ssh -i C:/Users/26922/.ssh/aitoy-expo-key.pem ecs-user@8.138.210.26 'sudo -n bash /tmp/prod-state-readonly.sh 2>&1; echo PSR_RC=$?'
+  ```
+- 清理：`rm -f /tmp/stage-verify-r24.sh /tmp/stage-verify-r24-neg.sh`（首版命名）；保留 `/tmp/stage-verify.sh`、`/tmp/stage-verify-neg.sh`、`/tmp/prod-state-readonly.sh` 供窗口复用。
+
+## §2 暂存面核对（逐字输出，rc=0）
+
+```
+STAGE_VERIFY_TS 2026-10-16 02:34:48 CST
+STAGE_VERIFY_MAN 9c080f6feaaf44e4686ca7f31464b807de540a9d32cd6e76f8df2962fb86d284 9031
+ROW 1 OK patches/sendAudioHandle.py 14585 mtime=2026-10-16 00:46:05
+ROW 2 OK patches/audioRateController.py 8748 mtime=2026-10-16 00:46:06
+ROW 3 OK patches/aitoy_music_route.py 271171 mtime=2026-10-16 00:46:07
+ROW 4 OK _host_final_deploy.sh 17986 mtime=2026-10-16 01:42:50
+ROW 5 OK _host_post_deploy_check.sh 8446 mtime=2026-10-16 01:13:24
+ROW 6 OK _host_window_run.sh 4808 mtime=2026-10-16 01:24:55
+ROW 7 OK _host_listen_evidence.sh 8279 mtime=2026-10-16 01:08:06
+ROW 8 OK tests/test_b9_shared.py 17303 mtime=2026-10-16 00:47:28
+ROW 9 OK tests/test_b9_cancel.py 10167 mtime=2026-10-16 00:53:10
+ROW 10 OK tests/b7/test_b7_offline.py 42070 mtime=2026-10-16 01:11:58
+ROW 11 OK tests/b7/test_b7_tags.py 15397 mtime=2026-10-16 01:11:58
+ROW 12 OK tests/b7/test_b7_close.py 10523 mtime=2026-10-16 01:11:58
+ROW 13 OK tests/b7/test_b7_media.py 41274 mtime=2026-10-16 01:11:58
+ROW 14 OK tests/b7/test_b7_commands.py 27968 mtime=2026-10-16 01:11:58
+ROW 15 OK LISTEN-KIT-B9B7.md 11215 mtime=2026-10-16 01:08:06
+ROW 16 OK DEPLOY-B9B7.md 31218 mtime=2026-10-16 01:45:08
+ROW 17 OK RECORD-LISTEN-B9B7.md 4343 mtime=2026-10-16 01:08:06
+ROW 18 OK evidence/final-deploy/deploy-script-selftest.txt 5077 mtime=2026-10-16 01:16:05
+ROW 19 OK evidence/final-deploy/shared-suite-container.txt 4220 mtime=2026-10-16 01:16:05
+ROW 20 OK evidence/final-deploy/final-plan-server.txt 2868 mtime=2026-10-16 01:16:05
+ROW 21 OK evidence/final-deploy/compose-dryrun-real.txt 2898 mtime=2026-10-16 01:16:05
+ROW 22 OK evidence/final-deploy/postdeploy-before.txt 1001 mtime=2026-10-16 01:16:05
+ROW 23 OK evidence/final-deploy/postdeploy-expect-notdeployed.txt 1011 mtime=2026-10-16 01:16:05
+ROW 24 OK evidence/final-deploy/postdeploy-b7-rehearsal.txt 5382 mtime=2026-10-16 01:16:05
+ROW 25 OK evidence/final-deploy/window-runner-selftest.txt 6229 mtime=2026-10-16 01:42:50
+ROW 26 OK evidence/final-deploy/window-runner-dry-server.txt 4409 mtime=2026-10-16 01:25:53
+ROW 27 OK evidence/final-deploy/deploy-rollback-hardening.txt 40830 mtime=2026-10-16 01:42:50
+ROW 28 OK evidence/final-deploy/listen-kit-selftest.txt 2883 mtime=2026-10-16 01:16:05
+ROW 29 OK evidence/final-deploy/staged-view-server.txt 2330 mtime=2026-10-16 01:16:05
+ROW 30 OK evidence/final-deploy/staged-view-server-0105.txt 3739 mtime=2026-10-16 01:16:05
+ROW 31 OK evidence/final-deploy/staged-view-server-0116.txt 5758 mtime=2026-10-16 01:17:14
+ROW 32 OK evidence/final-deploy/production-b9-live-log.txt 2280 mtime=2026-10-16 01:18:30
+ROW 33 OK evidence/final-deploy/staged-manifest-sweep-0143.txt 8591 mtime=2026-10-16 01:45:08
+ROW 34 REF-not-staged music-batch/CHANGES-B9.md
+ROW 35 REF-not-staged music-batch/CHANGES-B7.md
+ROW 36 REF-not-staged music-batch/DESIGN-S5-INTRO-LATENCY.md
+ROW 37 REF-not-staged music-batch/OPERATE-B6.md
+STAGE_VERIFY_SUMMARY rows=37 payload_ok=33 bad=0 refs_not_staged=4
+STAGE_VERIFY_STATE absent（尚未在真机上 apply 过，go 才是第一次）
+--- extra files（清单未列的暂存面文件：清单自身、运行产物等）---
+EXTRA SHA256SUMS-B9B7.txt 9031 B mtime=2026-10-16 01:45:41
+EXTRA listen-marks/boot.stamp 31 B mtime=2026-10-16 01:05:06
+EXTRA listen-marks/t0.stamp 11 B mtime=2026-10-16 01:01:44
+EXTRA listen-marks/t1.stamp 11 B mtime=2026-10-16 01:02:23
+EXTRA listen-marks/t2.stamp 31 B mtime=2026-10-16 01:05:06
+EXTRA production-b9-live-log.txt 2280 B mtime=2026-10-16 01:18:30
+EXTRA window-20261016-012527.log 2960 B mtime=2026-10-16 01:25:28
+EXTRA window-steps/plan.out 2463 B mtime=2026-10-16 01:25:28
+STAGE_VERIFY_FILES total=41
+STAGE_VERIFY_OK
+SV_RC=0
+```
+
+## §3 负例（清单副本第 1 行 sha 改全 0；逐字输出，期望失败）
+
+```
+NEG_MAN_SHA 0e700eccab900edde21fa04c7fb5c6dd77671462105a942655e25e25c83ada46 9031
+ROW 1 MISMATCH patches/sendAudioHandle.py got=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3/14585 want=00000000f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3/14585 mtime=2026-10-16 00:46:05
+STAGE_VERIFY_SUMMARY rows=37 payload_ok=32 bad=1 refs_not_staged=4
+STAGE_VERIFY_FAIL
+NEG_VERIFIER_RC=3（期望 3 = STAGE_VERIFY_FAIL）
+SVNEG_RC=0
+```
+
+## §4 生产只读状态（逐字输出，rc=0）
+
+```
+5699a7af625a024ec9f5332ba90f20d991a3bb83c757d0f9847efe0881330f9e  /tmp/prod-state-readonly.sh
+PS_TS 2026-10-16 02:35:13 CST
+PS_UPTIME up 5 days, 1 hour, 48 minutes load=0.09,0.03,0.01
+PS_HEALTH status=running health=healthy restarts=0 started=2026-10-15T16:34:28.072462193Z
+PS_UPSTREAM_IMG ghcr.nju.edu.cn/xinnan-tech/xiaozhi-esp32-server:server_latest
+PS_HOST_SHA 5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+PS_CONT_SHA 5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df,
+PS_COMPOSE 00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58 12792 B
+PS_COMPOSE_MARKS n16=1 n17=0
+PS_CENV_MAX UNSET
+PS_HOSTENV_MAX 0
+PS_COMPOSE_BAK_LIST /opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-003422(11781B) /opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-003506(11982B) /opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-003530(12759B) 
+PS_DF_TMP /dev/nvme0n1p3 79G 21G 55G 28% /
+PS_DF_OPT /dev/nvme0n1p3 79G 21G 55G 28% /
+PS_STAGED_FILES 41
+PS_STATE_FILE absent
+PS_BACKUPS 0
+PS_COMPOSE_BAK 3
+PS_CONTAINER_LOG_TAIL 2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - =============================================================||
+PS_DONE
+PSR_RC=0
+```
+
+## §5 与 01:43/01:45 那次 sweep 的关系
+
+- 01:43 的 sweep 用「宿主只读列目录 + 本机 Node 程序比对」，当时清单是 `12e40f4e…`（8,284 B / 36 数据行 = 32 载荷 + 4 参照）；01:45 覆盖上传后按新清单复核为 **33/33**。本轮（02:34）把那套比对**搬成宿主上的一条命令**，并补了 01:43 没有的四样：每行 **mtime**、`last-apply.env` 存在性、暂存面总文件数（41）、以及**负例自证**。
+- 结论一致且更强：33/33 相等，且三条关键行的 mtime 仍是 `00:46:05 / 00:46:06 / 00:46:07` ⇒ **自 01:45 那次覆盖上传之后，暂存面没有被改写过**；R20–R23 那四轮的读写活动（全部落在 `/tmp/r21-tier`、`/tmp/.sv-*` 等别处）没有碰到暂存件。
+- 差异清单（清单未列、按设计不入清单）：`SHA256SUMS-B9B7.txt`（清单自身）、`listen-marks/{boot,t0,t1,t2}.stamp`（取证脚本 `mark` 的产物）、`production-b9-live-log.txt`（根目录原始落点，与 evidence 副本同 sha）、`window-20261016-012527.log` 与 `window-steps/plan.out`（01:25 dry 实跑日志）——共 8 件，与 01:43 记录的 §D 归类逐条对应。
+
+## §6 边界
+
+- 本核对只证明「**宿主暂存件 == 被审查过的清单**」，不证明暂存件本身正确（那是 18/27 项机检、回滚演练与试听预演已覆盖的内容）；真机写入、健康时序与 import 探针仍由窗口内 `apply` + `_host_post_deploy_check.sh --expect-deployed` 覆盖。
+- 闸门是**一次性快照**：它证明 02:34:48 时刻的状态。窗口内若在 `go` 之前又动了暂存面，需重跑同一条命令。
+- `_host_window_run.sh` 自身在 `go` 里**不做**这类逐行核对（只判 `-f`）；但它调用的 `_host_final_deploy.sh` 在 `preflight()`（`:308-323`）里用硬编码常量 `T_SEND/T_RATE/T_ROUTE`（`:53-55`）对**三件部署载荷**做 sha 校验，不符即 `SRC_SHA_MISMATCH` → `SRC_SHA_FAILED` → plan/apply 都退 4 且**不写任何东西** ⇒ 真正会被写进生产的三件在窗口内仍有第二道守卫；本轮这道闸门额外盖住「会被执行的脚本与套件」（`tasks/*.sh`、`tests/**`）与清单里其余 30 行。
+- 生产侧无任何写入，因此不存在需要回滚的东西；辅助脚本留在 `/tmp` 属只读工具，删掉不影响交付面。

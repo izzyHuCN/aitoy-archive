@@ -1,0 +1,404 @@
+user: 在 Windows 上探索目录 C:\AITOY\tools\loadtest\（只读，不要修改任何文件）。这是 ESP32 AI 玩偶项目的"云端验收与压测"工具链。背景：自建栈（语音 8000 / 智控台 8002 / MySQL+Redis）现在跑在本机 Docker 里，地址 192.168.0.104；接下来要把它整体迁到一台公网云服务器（换 IP），然后跑 21 套云端验收（要求 21/21 PASS）。
+
+请给我精确的"事实清单"，供我写执行计划。需要回答：
+
+1. 目录文件清单（名字/大小/修改时间），标注哪些是脚本、哪些是日志/报表。
+
+2. `sweep_variants.ps1`：完整报告
+   - 全部参数（名字/类型/默认值/是否必需），特别是 -Variants、-Clip，以及**是否有 -Host / -Server / -BaseUrl 之类的目标地址参数**；
+   - 它怎么确定要连的服务器地址（硬编码？从 192.168.0.104 读？从数据库读？从 .config 读？）——请给出具体行号与那几行代码；
+   - 它怎么模拟设备（调用 device_sim.py？还是自己实现 webSocket 客户端？）；
+   - PASS/FAIL 的判定逻辑（怎么判"云端音色 == 期望音色"、怎么判语言、怎么判成功），期望值从哪来（voices.json？数据库？）；
+   - 报表写到哪个路径、CSV 有哪些列（尤其是是否含 TTS 延迟/"首字延迟"字段）；
+   - 结论：**要让它对准公网 IP 跑，需要改哪些文件哪些行**（列清单）。如果它有参数能覆盖，请明确写"不用改代码，用 -Xxx 参数即可"。
+
+3. `device_sim.py`：参数（--host/--port/--mac/--device-id/...）、它连接哪些端点（OTA / WebSocket，URL 怎么拼）、怎么播放/取音频、有没有打印或记录 TTS 首字延迟（字段名）、依赖哪些 Python 包。它是**只读脚本还是有副作用**（会不会向数据库写设备记录/绑定）？
+
+4. `run_load.py`：参数（--devices/--turns/...）、它压测的目标地址怎么给、输出什么指标（并发/延迟/失败率）、结论输出格式（P50/P95/尾部？）。
+
+5. `prep-group.ps1`：参数（-Role/-Lang/-Line）、它按顺序做哪些步骤（刷固件？烧资源包？改云端绑定？生成验收卡？）、**门禁**逻辑在哪（哪一步失败会中止、不写状态文件）、状态文件路径是什么、它怎么确认"云端绑定生效"（ROW_COUNT 校验在哪一行）。它对"本机 IP vs 云端地址"有没有假设？
+
+6. `apply-voice-matrix.ps1`：参数（是否支持 -WhatIf、是否支持指定服务器/远端数据库、能否 -Server）、它怎么读写数据库（docker exec？直连？）、它比较哪些字段（注意：有交接文档说它漏检 tts_pitch，请确认现状——给出字段列表与行号）、它清哪些 Redis key、重启哪些容器、自检怎么做。结论：要让它对准云服务器批量改 21 个智能体的音色，需要改什么。
+
+7. `set-es-asr.ps1`：作用、参数、是否也硬编码本机地址。
+
+8. 全目录搜索硬编码地址（192.168.0.103 / 192.168.0.104 / localhost / 127.0.0.1 / 8000 / 8002 / 8003）与数据库/Redis 密码字面量，列 文件:行号 + 用途（密码只给前 4 位 + 省略号，不要写完整值）。
+
+9. `logs\` 里最近的文件（名字/时间/大小），以及 `C:\AITOY\christmas-assets\cloud-sweep-*.csv` 最近一份的内容摘要（列名 + 一两行样例行，判断 PASS 长什么样；如果文件很大只看前几行）。
+
+输出按编号组织，中文，事实优先。引用写成 文件:行号。
+
+assistant: I'll explore the directory systematically. Let me start with the file listing and key scripts.
+
+assistant: Now let me read the core scripts in parallel.
+
+assistant: Now the Python scripts and remaining PowerShell files.
+
+assistant: Now let me grep for hardcoded addresses/passwords and check the assets CSV + logs.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: 已完成只读探索。以下为事实清单（全部基于文件原文，行号即当前文件行号）。
+
+---
+
+# 1. 目录文件清单
+
+`C:\AITOY\tools\loadtest\`（顶层 12 项，含 1 个子目录）
+
+| 文件 | 大小 | 修改时间 | 类型 |
+|---|---|---|---|
+| `sweep_variants.ps1` | 8105 B | 2026-09-26 15:08 | 脚本（云端逐套验收扫描） |
+| `prep-group.ps1` | 9521 B | 2026-09-26 15:07 | 脚本（一组准备 + 门禁） |
+| `apply-voice-matrix.ps1` | 9708 B | 2026-09-26 14:09 | 脚本（音色矩阵同步） |
+| `README.md` | 4427 B | 2026-09-26 13:34 | 文档 |
+| `set-es-asr.ps1` | 4681 B | 2026-09-23 13:34 | 脚本（西语 ASR provider） |
+| `setup-vosk-es.ps1` | 4785 B | 2026-09-23 13:11 | 脚本（离线 Vosk 备选） |
+| `device_sim.py` | 10018 B | 2026-09-23 11:17 | 脚本（模拟设备） |
+| `enable-groq-asr.ps1` | 3742 B | 2026-09-23 11:13 | 脚本（Groq ASR 备用） |
+| `ogg_opus.py` | 3185 B | 2026-09-22 21:42 | 脚本（纯标准库 OGG/Opus 解析库） |
+| `run_load.py` | 5036 B | 2026-09-22 21:46 | 脚本（压测） |
+| `load-4.csv` | 400 B | 2026-09-22 21:47 | **报表样本**（压测 CSV 输出） |
+| `logs\` | — | 2026-09-26 15:59 | 日志目录（见第 9 条） |
+| `.mimosa\` | — | — | 工具元数据（reports / history / hook-state / finding-ledger），非项目产物 |
+
+结论：9 个脚本 + 1 个文档 + 1 个报表样本 + `logs\`。目录内**没有任何配置文件**（无 `.config.yaml`、无 secrets 文件）。
+
+---
+
+# 2. `sweep_variants.ps1` 完整报告
+
+## 2.1 全部参数（`sweep_variants.ps1:20-28`）
+
+| 参数 | 类型 | 默认值 | 必需 |
+|---|---|---|---|
+| `-Variants` | `[string[]]` | `@("en","es")` | 否（`:21`） |
+| `-DeviceId` | `[string]` | `"d0:cf:13:31:64:4c"` | 否（`:22`） |
+| `-Clip` | `[string]` | `"nose_1.ogg"` | 否（`:23`） |
+| `-RestoreAgent` | `[string]` | `"ag_bear_zh"` | 否（`:24`） |
+| `-Container` | `[string]` | `"xiaozhi-esp32-server"` | 否（`:25`） |
+| `-OutDir` | `[string]` | `"C:\AITOY\christmas-assets"` | 否（`:26`） |
+| `-Turns` | `[int]` | `1` | 否（`:27`） |
+
+**没有任何 `-Host` / `-Server` / `-BaseUrl` / `-Port` / `-Ip` 参数**（`:20-28` 全量可见，grep 也确认无此名）。`-Variants` 有个 `-File` 传参坑的补丁：`":36-39"` 把 `"en,es"` 单字符串按逗号拆开。
+
+## 2.2 它怎么确定服务器地址 —— **它不确定，全程 loopback 隐式假设**
+
+三处网络/远端访问，全部没有地址参数：
+
+1. **模拟设备连的地址：`sweep_variants.ps1:101-102`（关键）**
+```powershell
+$simOut = (& python (Join-Path $loadtest "device_sim.py") --role $role --lang $lang --clip $Clip `
+            --device-id $DeviceId --turns $Turns 2>&1) -join "`n"
+```
+只传 `--role/--lang/--clip/--device-id/--turns`，**不传 `--host`/`--port`** → 落到 `device_sim.py:42`（`host="127.0.0.1"`）、`device_sim.py:191-192`（`--host 127.0.0.1`、`--port 8000`）→ `device_sim.py:121` `ws://127.0.0.1:8000/xiaozhi/v1/`。
+
+2. **改云端绑定：`:46-50`（尤其 `:48`）** —— 走**本机 docker daemon**
+```powershell
+& docker exec xiaozhi-esp32-server-db mysql -uroot -pREDACTED -e $sql 2>$null | Out-Null
+```
+
+3. **读云端实际音色：`:52-57`（尤其 `:53`）** —— 也是本机 docker
+```powershell
+$log = ($(docker logs --since 90s $Container 2>&1) -join "`n")
+$m = [regex]::Matches($log, '"private_voice":\s*"([^"]+)"')
+```
+
+**没有任何地方读 192.168.0.104、没有读数据库里的 server 地址、没有读 `.config`。** 期望值只从本地文件读：`sweep_variants.ps1:43-44` → `C:\AITOY\doll-voice\voices.json`。角色列表硬编码在 `:41`（7 个角色）。
+
+## 2.3 怎么模拟设备
+
+**子进程调用 `device_sim.py`**（`:101`），不是自己实现 WebSocket。音频包来自本地语音包 OGG（经 `ogg_opus.py`）。全流程：`Set-Binding`（`:99`）→ `device_sim.py` 说一轮 → `Get-CloudVoice`（`:112`）取日志 → 判定 → 写 CSV。
+
+## 2.4 PASS/FAIL 判定逻辑
+
+解析子进程 stdout 的正则（`:105-110`）：
+
+| 变量 | 正则 | 来源 |
+|---|---|---|
+| `$ok` | `result\s*:\s*OK` | `device_sim.py:218` 打印的 `result : OK` |
+| `$asr` | `ASR\s*:\s*(.+)` | `device_sim.py:212` |
+| `$reply` | `REPLY\s*:\s*(.+)` | `device_sim.py:215` |
+| `$firstMs` | `first_tts=(\S+?)\s` | `device_sim.py:210`（值带 `ms` 单位） |
+| `$bytes` | `tts=(\d+) bytes` | `device_sim.py:211` |
+
+- **期望音色来源**：`voices.json`，`:96` `$expectedVoice = [string]$cfg.voice`；`$cfg = $voices.$role.$lang`（`:93`）；Agent 名格式 `ag_{role}_{lang}`（`:95`）。
+- **云端音色来源**：`docker logs --since 90s` 里**最后一个** `"private_voice": "..."`（`:52-57`）。
+- **音色判定**：`:113` `$voiceOk = ($cloudVoice -ne "" -and $cloudVoice -eq $expectedVoice)` —— **字符串全等**，不是"听感"，也不是比对 `tts_pitch`/`rate`。
+- **语言判定**：`:114-118`，按 `$lang` 分派到 `Test-Spanish`（`:59-65`）/`Test-Chinese`（`:77-84`）/默认 `Test-English`（`:67-75`），输入都是**回复文本 `$reply`**（不是 ASR 文本）。均为启发式：西语看 `¿¡ñáéíóú` 或常见虚词；中文看 CJK 字数 ≥4 且 ≥拉丁字母数；英文看拉丁字母 ≥6 且无西语字符。
+- **成功判定**：`:119` `PASS` 仅当 `$ok -and $voiceOk -and $langOk` 三者全真。
+- **退出码**：`:167-168` 有任一 FAIL → `exit 1`，否则 `exit 0`。
+
+## 2.5 报表路径与 CSV 列
+
+- 路径：`Join-Path $OutDir ("cloud-sweep-{0}.csv" -f (Get-Date -Format "yyyyMMdd"))`（`:145-146`），默认 `C:\AITOY\christmas-assets\cloud-sweep-<yyyyMMdd>.csv`。
+- **同名文件存在时追加而不是覆盖**（`:148-150`），所以 en/es/zh 分次跑会落在同一份报表里。
+- 表头（`:147`，13 列，UTF-8 BOM 写入 `:156`）：
+`时间,变体,Agent,ASR,回复原文,首字ms,TTS字节,云端音色,期望音色,音色一致,语言判定,结果,备注`
+- **含首字延迟字段**：`首字ms`（来自 `device_sim.py` 的 `first_tts_ms`，值形如 `1737ms`）。**但判定不校验延迟**，只写进报表。
+- 注意：不是标准 CSV 转义，字段里的半角逗号被替换成全角 `，`（`:153-154`）。
+
+## 2.6 结论：要让它对准公网 IP 跑，需要改哪些
+
+**它没有任何参数能覆盖目标地址**，必须改代码。清单：
+
+| # | 文件:行号 | 现状 | 要改 |
+|---|---|---|---|
+| 1 | `sweep_variants.ps1:20-28` | 无 host 参数 | 加 `[string]$Host`（建议 `$Port`） |
+| 2 | `sweep_variants.ps1:101-102` | 不传 `--host/--port` | 加 `--host $Host --port $Port` |
+| 3 | `sweep_variants.ps1:48` | 本机 `docker exec` 改库 | 需指向云（远程 docker context / SSH） |
+| 4 | `sweep_variants.ps1:53` | 本机 `docker logs` | 同上 |
+
+**不用改代码的两条路（可选）**：
+- **A. SSH 隧道 + docker context**：`ssh -N -L 8000:127.0.0.1:8000 -L 8002:127.0.0.1:8002 -L 8003:127.0.0.1:8003 user@公网IP`，则 `device_sim.py` 的 `127.0.0.1:8000` 默认值直接打到云端，`:101-102` 无需改；再 `docker context create cloud --docker "host=ssh://user@IP"` + `docker context use cloud`，则 `:48`/`:53` 的 `docker exec`/`docker logs` 原样可用（`docker exec`/`logs`/`restart` 都走远程 daemon）。
+- **B. 把工具搬到服务器上跑**：不行得太顺 —— `ogg_opus.py:55` 硬编码 `root=r"C:\AITOY\doll-voice"`，且 `device_sim.py:68` 调 `load_pack` 时**不传 root**，Linux 上取不到语音包；另外 `device_sim.py:33` 的 `__file__.rsplit("\\",1)[0]` 是 Windows 路径写法，Linux 下不会把脚本目录加入 `sys.path`（`import ogg_opus` 会失败，除非在 `tools/loadtest` 目录内运行）。所以要走 B 就得改 `ogg_opus.py:55`。
+
+**重要提醒（验收口径）**：`sweep_variants.ps1` **完全不触碰 8002/OTA**，它只走 `ws://<host>:8000/xiaozhi/v1/`。所以"21/21 PASS"只证明 **8000 语音链路 + 智控台下发的 agent 配置**正确，**不证明娃娃能连上云**。娃娃能否连上取决于固件 `sdkconfig` 里的 OTA 地址与智控台 `sys_params` 106/107 —— 按交接文档这两处当前烧的是 `192.168.0.104`（`ESP-Spot玩偶_交接文档_20260926.md:93-97`），迁移时必须换。
+
+---
+
+# 3. `device_sim.py`
+
+## 3.1 参数（`device_sim.py:189-200`）
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `--host` | `127.0.0.1` | `:191` |
+| `--port` | `8000` | `:192` |
+| `--role` | `santa` | `:193` |
+| `--lang` | `zh`，`choices=[zh,en,es]` | `:194` |
+| `--clip` | `nose_1.ogg` | `:195` |
+| `--turns` | `1` | `:196` |
+| `--device-id` | `""`（空则随机 MAC） | `:197`、`:63-65`、`:50` |
+| `--no-pace` | switch | `:198`（默认按实时 60ms/包发送） |
+| `--reply-timeout` | `30.0` | `:199` |
+
+**没有 `--mac`**（MAC 就是 `--device-id`）；`SimDevice.__init__` 的 `host/port` 默认值同时也在 `:42` 硬编码。
+
+## 3.2 端点与 URL 拼法
+
+- **只连一个端点**：`:121` `url = "ws://%s:%d/xiaozhi/v1/" % (self.host, self.port)`。
+- 头：`:122` `{"device-id": self.device_id, "client-id": str(uuid.uuid4())}`。
+- 协议帧：`hello`（`:137-142`，声明 opus/16000/单声道/frame_duration 60）→ `{"type":"listen","state":"start","mode":"auto"}`（`:151`）→ 裸 Opus 二进制包（`:153-160`，按时钟节拍）→ `{"type":"listen","state":"stop"}`（`:162`）。
+- **不涉及 OTA**：不请求 8003/8002，不取地址、不签到。OTA 不在模拟器覆盖范围内。
+- 兼容性处理：`websockets` <14 用 `extra_headers`、≥14 用 `additional_headers`（`:128-133`），并且**若支持 `proxy` 参数则强制 `proxy=None`**（`:133-134`）——注释说明 ≥15 会读代理环境变量，loopback 场景不要走代理。迁移到别的网络环境时这条要注意。
+
+## 3.3 怎么播放/取音频
+
+- **取音频**：`load_audio()`（`:67-70`）→ `ogg_opus.load_pack(role, lang, clip=...)`，读 `C:\AITOY\doll-voice\<role>\<lang>\ogg\<clip>`（`ogg_opus.py:55-67`，纯标准库，含路径逃逸校验）。
+- **没有真正的"播放"**：不写音频文件、不解码；只是把 Opus 包当二进制帧发出去（`:153-160`）。收侧只统计字节数与首个音频到达时刻（`:97-100`）。
+
+## 3.4 TTS 首字延迟与字段名
+
+- 字段名 **`first_tts_ms`**：`:169` `"first_tts_ms": (round((first_audio - speak_done) * 1000) if first_audio else None)`，基准是"发完最后一包"的 `speak_done`（`:161`）。
+- 控制台打印：`:210` `turn %d   : speak=%ss  first_tts=%sms  total=%sms  tts=%d bytes`。
+- 同 turn 还记录：`speak_s`（`:168`）、`total_ms`（`:171`）、`tts_bytes`（`:172`）、`stt`（`:173`）、`llm`（限 120 字，`:174`）、`reply`（限 300 字，`:175`）。
+- turn 成功 = `tts_bytes > 0`；整体 `ok` = 所有 turn 都有音频（`:183`）；有无音频错误写入 `errors`（`:179`、`:184-185`）。
+
+## 3.5 依赖
+
+标准库（`argparse/asyncio/inspect/json/sys/time/uuid`）+ **`websockets`**（`:31`）+ 本地 `ogg_opus`（`:34`）。README 说明 `pip install websockets`（`README.md:4`）。
+
+## 3.6 有副作用吗
+
+**无副作用（只读）**。全文件 grep 无 `mysql` / `redis` / `docker` / `UPDATE` / `INSERT`：它只打开一条 WebSocket（`:135`）。**不会写设备记录、不会写绑定、不会改任何库**。
+唯一的"隐式依赖"：`hello` 里带的 `device-id` 必须已在 `ai_device` 表且已被绑到目标 agent（绑定由调用方 `sweep_variants.ps1:46-50` 或 `prep-group.ps1:112` 提前写好）；若传空 `--device-id`，会随机 MAC（`:63-65`）→ 无绑定 → 拿到默认/错误的 agent。
+
+---
+
+# 4. `run_load.py`
+
+- **参数**（`run_load.py:58-67`）：`--host`（默认 `127.0.0.1`，`:59`）、`--port`（默认 `8000`，`:60`）、`--devices`（默认 `4`，`:61`）、`--turns`（默认 `1`，`:62`）、`--clip`（默认 `nose_1.ogg`，`:63`）、`--ramp`（默认 `0.0`，设备启动铺开秒数，`:64`）、`--reply-timeout`（`30.0`，`:65`）、`--out`（默认空，`:66`）。
+- **目标地址怎么给**：`--host/--port` → `ws://%s:%d/xiaozhi/v1/`（`:69-70`）。**这个脚本有 `--host`，可以直接对准公网 IP**（例：`python run_load.py --host <公网IP> --port 8000 --devices 8 --turns 2`）。
+- **压测负载**：9 个硬编码变体循环分配（`VARIANTS`，`:32-36`；分配逻辑 `:48`），每个设备一个 `SimDevice`（`:49-52`）。
+- **输出指标**（`:93-109`）：
+  - `devices / turns/device / wall clock`（`:95-96`）
+  - `successful devs : ok / N`（`:97`）
+  - `first TTS : P50 / P95 / max (n)`（`:98-100`）
+  - `turn total : P50 / P95 (n)`（`:101-103`）
+  - `errors` 直方图，按错误串 `:` 前 48 字符归类（`:88-91`、`:104-107`）
+  - 百分位实现是最近秩法 `pct()`（`:39-44`），**没有 P99/尾部指标**。
+- **退出码**：`:129` `return 0 if ok == args.devices else 1`（**全部设备成功**才算 0）。
+- **CSV 列**（`:115-116`，UTF-8-sig）：`label,device_id,ok,hello_ms,turn,speak_s,first_tts_ms,total_ms,tts_bytes,stt,errors`（11 列）。
+- 无 docker/DB 访问；README 建议另开窗口 `docker stats xiaozhi-esp32-server`（`README.md:45-46`）。
+- 现存样本 `load-4.csv`：`--devices 4` → 2 成功 2 失败，失败原因 `turn 1: no tts audio`（与 README §4 的"免费档 2 并发是第一个墙"一致）。
+
+---
+
+# 5. `prep-group.ps1`
+
+## 5.1 参数（`prep-group.ps1:19-26`）
+
+| 参数 | 类型/取值 | 默认 | 必需 |
+|---|---|---|---|
+| `-Role` | ValidateSet 7 角色 | — | **是**（`:20`） |
+| `-Lang` | `zh\|en\|es` | — | **是**（`:21`） |
+| `-Line` | `console\|official` | `console` | 否（`:22`） |
+| `-DeviceId` | string | `d0:cf:13:31:64:4c` | 否（`:23`） |
+| `-Port` | string | `COM5` | 否（`:24`） |
+| `-SkipPack` | switch | — | 否（`:25`） |
+
+**无任何服务器/主机参数。**
+
+## 5.2 按顺序做的 4 步
+
+1. **烧固件**（`:53-84`）：目标 `$need` 由 `-Line`+`-Lang` 推出 `console-cn / console-en / official-cn / official-en`（`:48-49`）；与状态文件 `C:\AITOY\.flashed-firmware.txt`（`:31`，读取 `:50`）比较，**相同则跳过不重刷**（`:82-84`）。烧录命令 `:66-71`（`build-console.bat cn|en flash`、`flash-idf55.bat`、`build-lang-en.bat flash`）。
+2. **烧资源包**（`:88-99`）：`flash-assets.bat $Role $Lang $Port`（`:90`）。
+3. **改云端绑定**（`:105-136`）：`-Line console` 时 `:112` 一条 `UPDATE ai_device SET agent_id=... WHERE mac_address=...` + `SELECT ROW_COUNT();`，成功后清 Redis（`:119-125`）。`-Line official` 时只打印网页换绑指引（`:134-135`），不动库。
+4. **生成验收卡**（`:140-158`）：读 `voices.json` + `doll-voice\<Role>\<Lang>\lines.json`，打印唤醒词/麦克风外 8 个触摸点话术 + 3 句云端对话（`:149-155`），并打印判据（`:157-158`）。
+
+## 5.3 门禁逻辑（哪一步失败会中止/不写状态文件）
+
+- 失败收集器：`:38` `$failed = New-Object System.Collections.ArrayList`。
+- **固件失败** → `:78` `$failed.Add("固件烧录")`；**且不写状态文件** —— 状态文件只在成功分支写（`:75` `Set-Content -Path $state -Value $need`），成功条件是 `:73` `exit 0` **且**输出匹配 `\[OK\]|Hash of data verified|Leaving`（`:72-76`）。这是"以前失败也照样写已刷记录"的修复（见 `:16-17` 注释）。
+- **资源包失败** → `:96` `$failed.Add("资源包烧录")`，成功条件 `:94`：`exit 0` 且匹配 `\[OK\]\s*资源包已写入`。
+- **绑定步骤的唯一硬门禁**：`:106-109` —— `if ($failed.Count -gt 0)` 则**整步跳过**（保持云端仍是上一组，避免设备/云端错配），并打印手工 SQL。只有前面全成功才动云端（`:110-131`）。**Redis 清理也在成功分支内**（`:117-126`），失败时不清缓存。
+- 结尾横幅：`:160-170`，`[OK] 全部完成` 或 `[失败] 有步骤没成功：<列表>`。
+- **注意**：脚本**没有设置退出码**（无 `exit` 语句，且 `:28` `$ErrorActionPreference="Continue"`），调用方必须解析日志/横幅，不能只看 `$LASTEXITCODE`。
+
+## 5.4 状态文件路径
+
+`C:\AITOY\.flashed-firmware.txt`（`:31`）。当前内容为 `console-en`（本机实测读取），即"上次刷的是自建侧英文固件"。
+
+## 5.5 怎么确认"云端绑定生效"（ROW_COUNT 校验行号）
+
+- 查询在 **`prep-group.ps1:112`**（`... SELECT ROW_COUNT();`）。
+- 解析与判定在 **`:114-117`**：取输出中匹配 `^\d+$` 的最后一行（`:115`）、`[int]` 转换（`:116`）、门禁 `if ($bindCode -eq 0 -and $rows -eq 1)`（`:117`）。
+- 失败提示 `:127-131`（"绑定没生效（exit X，影响 Y 行）"，并提示检查 MAC 是否在 `ai_device` 表里）。
+- **风险（事实性观察，值得写进计划）**：MySQL 的 `ROW_COUNT()` 统计的是**被改变的行数**，不是匹配行数。若该 MAC 的绑定**本来就是** `ag_<role>_<lang>`，`ROW_COUNT()` 会返回 0 → 脚本会误报 `[失败] 绑定没生效`。也就是说**同一组重复跑第二遍会假失败**（避免方式：先改成别的 agent 再跑，或人工确认绑定值）。
+
+## 5.6 它对"本机 IP vs 云端地址"的假设
+
+- **硬编码容器名 + 本机 docker**：`:112`（`xiaozhi-esp32-server-db`）、`:119/:121/:123`（`xiaozhi-esp32-server-redis`）⇒ 必须在能访问 docker daemon 的那台机器上跑；上云后要么改成远程 context/SSH，要么在云主机上跑。
+- 串口 `COM5`（`:24`）是 Windows 本机串口 —— 烧固件/烧资源包**天然只能在本机**（板子插在你的电脑上），这部分不用改。
+- **文件里没有出现 `192.168.0.104`**；IP 不在本脚本的任何地方。OTA 地址一致性只有人工判据（`:157` "开机日志 OTA server in use 与本线路一致"），脚本不自动校验 8002。
+
+---
+
+# 6. `apply-voice-matrix.ps1`
+
+## 6.1 参数
+
+只有两个开关（`:20-23`）：
+- `-WhatIf`（`:21`）：只打印差异，不动库（`:149` `exit 0`）。
+- `-NoRestart`（`:22`）：不重启容器。
+**没有 `-Server` / `-DbHost` / `-Role` / `-Lang` 参数**（不能指定远端、不能只改某几套；固定遍历 `voices.json` 全部角色 × `zh/en/es`，`:37-38`、`:79-83`）。
+
+## 6.2 怎么读写数据库
+
+**全部经本机 docker exec，不直连**：
+- 读取现有音色行：`:41-57`（`docker exec $DB mysql -uroot -pREDACTED -N ...`，`:42`）。
+- 逐 agent 读当前值：`:113`。
+- 写库：先把 SQL 写临时文件 `:152`（`Join-Path $env:TEMP "aitoy-voice-matrix.sql"`，`:30`），再用 `cmd /c 'docker exec -i <db> mysql ... < "<file>"'` 导入（`:153-155`），失败即 `throw`（`:158`）。
+- 自检：`:177`。
+容器名：`$DB/$WEB/$SRV/$REDIS`（`:31-34`）。
+
+## 6.3 它比较哪些字段（**tts_pitch 漏检确认**）
+
+- **读取的字段只有 3 个**：`:113`
+  `SELECT tts_voice_id, tts_rate, agent_name FROM ai_agent WHERE id='<agentId>';`
+- **差异标记只比较这 3 个**：`:122`
+  `if ($curVoice -eq $rowId -and $curRate -eq "$rate" -and $curName -eq $name) { "=" } else { "*" }`
+- **`tts_pitch` 既没被 SELECT，也没参与比较** ⇒ 交接文档说的"漏检 tts_pitch"**属实**，且是两重含义：
+  1. 差异表里看不到 pitch 差异（库里有错值也显示 `=`"已一致"）；
+  2. 但 `:126` 的 UPDATE **无条件**写 `tts_pitch=0`（`"tts_voice_id='{0}', tts_rate={1}, tts_pitch=0, agent_name='{2}'"`），所以它会**静默把 pitch 归零**（"每次都修但每次都不报"）。
+- 设计意图见 `:16-18` 注释：变调不进 DB，由 `xiaozhi-server\patches\voice_fx.json` + `edge_tts_postprocess.py` 在云端跑同一条 ffmpeg 链。实测确认：`voice_fx.json` 的 `recipes` 是 **10 条**，正好覆盖 pitch≠1.0 的 10 个变体（child/en 0.88、child/es 1.18、duck/en+es 1.28、pumpkin_monster 三语 0.68、pumpkin_pillow 三语 0.82/0.9/0.9，其中 pumpkin_pillow 还带 `aecho`）。**结论：`tts_pitch=0` 是设计，不是 bug；但 pitch 一致性完全依赖 `patches/voice_fx.json` 随栈一起迁移，而 `sweep_variants.ps1` 只比音色名、永远不会发现 pitch 漂了（`:113`）。**
+- 其他写入：`ai_tts_voice` 缺行时 INSERT（`:97-109`，id 从 `TTS_EdgeTTS9114` 起，`:69-71`）；`ai_agent` 的 `tts_voice_id/tts_rate/tts_pitch/agent_name`（`:126`）；仅 `pumpkin_pillow` 额外写 `system_prompt`（`:129-137`，源 `doll-voice\pumpkin_pillow\<lang>\persona.txt`）。
+- 写库前校验：角色名正则 `:82`、音色名正则 `:91`、rate 范围 `:94`（防止任意字符串进 SQL）。
+
+## 6.4 清哪些 Redis key、重启哪些容器
+
+- 清缓存（`:162-164`）：`DEL server:config sys:params`，以及 `KEYS model:data:*` 后逐个 `DEL`。
+- **注意与 `prep-group.ps1:119-123` 的差异**：apply-voice-matrix **没有**清 `timbre:details:*`（prep-group 会清）。
+- 重启（`:168-173`）：`docker restart xiaozhi-esp32-server-web` → 再 `docker restart xiaozhi-esp32-server`（注释：语音服务必须重启才会重新加载音色配置）。
+
+## 6.5 自检怎么做
+
+`:176-183`：`SELECT a.id FROM ai_agent a LEFT JOIN ai_tts_voice v ON a.tts_voice_id = v.id WHERE v.id IS NULL;`，过滤 `^ag_`，有悬空引用则 `Write-Warning`，否则打印 `自检通过：21 个智能体的音色行都存在`。
+
+## 6.6 结论：要让它对准云服务器批量改 21 个音色，需要改什么
+
+脚本内**没有任何地址/连接参数**，远端可达性全压在 `docker exec` 上：
+
+| 文件:行号 | 现状 | 迁移要处理 |
+|---|---|---|
+| `apply-voice-matrix.ps1:31-34` | 容器名常量 | 名字可保留（远程 daemon 下同名即可） |
+| `:42`、`:153`、`:162-164` | `docker exec`（mysql / redis-cli） | 需把 docker 指向云端（`docker context use` 或 `DOCKER_HOST=ssh://...`） |
+| `:168-173` | `docker restart` ×2 | 同上（`docker restart` 支持远程 context） |
+| `:29`、`:36` | 本地路径 `C:\AITOY\doll-voice` | 若在云主机上跑才需改（本地跑不用改） |
+| `:30`、`:152` | `$env:TEMP` 临时 SQL 文件 | 本地跑不用改；`:153` 用 stdin 重定向，远程 context 下依然成立 |
+
+**最省事的路径**：保持脚本在本机跑，只把 docker CLI 切到云端 context（`DOCKER_HOST` / `docker context`），则**零代码改动**即可改云端库与清云端 Redis。若坚持在云端跑该脚本，至少要改 `:29`（`$DOLL`）——但那时 `voices.json` 也得一起上传。另需注意：**迁移后 ASR 的 key 在 `ai_model_config` 里**（由 `set-es-asr.ps1` 写入），走 MySQL volume 迁移则会自带；否则西语验收会挂。
+
+---
+
+# 7. `set-es-asr.ps1`
+
+- **作用**（`:1-19`）：只给 **7 个西语 agent**（`id LIKE '%_es'`）切 ASR provider，中文/英文不动。provider 映射 `:34-39`（qwen→`ASR_Qwen3Flash`、vosk→`ASR_VoskASR`、groq→`ASR_GroqASR`、doubao→`ASR_DoubaoStreamASRApiKey`）。
+- **参数**（`:20-26`）：`-Provider`（**必需**，ValidateSet qwen/vosk/groq/doubao）、`-ApiKey`（默认空，qwen/groq 必需，`:48-49`，缺则 `exit 2`）、`-DeviceId`（默认 `d0:cf:13:31:64:4c`）、`-Compose`（默认 `C:\AITOY\xiaozhi-server\docker-compose.full.yml`）、`-SkipVerify`。
+- **动作**：写 `ai_model_config.config_json`（`:51-55`，qwen 用 dashscope `qwen3-asr-flash` 且 `language:"es"`；groq 用 `whisper-large-v3-turbo`）→ `UPDATE ai_agent SET asr_model_id=... WHERE id LIKE '%_es'`（`:62`）→ 清 Redis `server:config`、`sys:params`、`model:data:$row`（`:67-69`）→ `docker compose -f $Compose restart $SRV`（`:70`）+ `Start-Sleep 18`（`:71`）→ 验证（`:75-84`）：把设备绑到 `ag_santa_es`，跑 `device_sim.py --role santa --lang es --clip neck_1.ogg --device-id ...`（**不传 `--host`/`--port`**，`:78`），抓 `ASR:` 与 `tts=(\d+) bytes`，最后恢复绑定 `ag_bear_zh`（`:82`）。
+- **是否硬编码本机地址**：没有字面 IP，但**两处隐式本机化** —— `:42/:63/:68` 的 `docker exec`（本机 daemon）、`:70` 的 `docker compose -f <本机 Windows 路径>`、以及 `:78` 走 `device_sim.py` 的 `127.0.0.1:8000` 默认值。**上云后 `:70` 是唯一"远程 docker context 也救不了"的点**（compose 文件路径是本机 Windows 路径），建议改成 `docker restart xiaozhi-esp32-server`。
+
+---
+
+# 8. 硬编码地址与密码字面量
+
+## 8.1 地址（`tools\loadtest\` 内全量命中）
+
+| 文件:行号 | 值 | 用途 |
+|---|---|---|
+| `device_sim.py:42` | `host="127.0.0.1"` | `SimDevice` 构造函数默认值 |
+| `device_sim.py:121` | `ws://%s:%d/xiaozhi/v1/` | WebSocket URL 拼装（唯一的设备端点） |
+| `device_sim.py:191` | `--host` 默认 `127.0.0.1` | CLI |
+| `device_sim.py:192` | `--port` 默认 `8000` | CLI |
+| `run_load.py:59` | `--host` 默认 `127.0.0.1` | CLI（**可覆盖**） |
+| `run_load.py:60` | `--port` 默认 `8000` | CLI（**可覆盖**） |
+| `run_load.py:69` | `ws://%s:%d/xiaozhi/v1/` | 打印与目标拼装 |
+| `setup-vosk-es.ps1:5` | `http://127.0.0.1:7897` | 注释里的下载代理示例 |
+
+**`tools\loadtest\` 内没有 `192.168.0.103`、没有 `192.168.0.104`、没有 `8002`、没有 `8003`**（grep 全目录零命中）。
+仓库其他位置（供计划参考，非本目录）：`ESP-Spot玩偶_交接文档_20260926.md:93-97`（本机 IP `.104`、固件烤的 OTA `http://192.168.0.104:8002/xiaozhi/ota/`、智控台 `sys_params` 106/107 = `ws://192.168.0.104:8000/...` 与 `http://192.168.0.104:8002/...`）、`21套验收_完整测试流程.md:49,70`（旧 `.103`）、`ESP-Spot玩偶_自建侧完整版说明.md:20`、`xiaozhi-server\docker-compose.full.yml:24-25,59`（`8000:8000` / `8003:8003` / `8002:8002` 端口映射）。
+
+## 8.2 密码字面量（只给前 4 位）
+
+- **MySQL 口令 `xiaozh...`**（`-uroot -p`）：
+  `sweep_variants.ps1:48` ｜ `apply-voice-matrix.ps1:42`、`:153` ｜ `prep-group.ps1:112` ｜ `set-es-asr.ps1:42`、`:63` ｜ `setup-vosk-es.ps1:63`、`:77`、`:83` ｜ `enable-groq-asr.ps1:28`、`:61`
+- **Redis 口令 `xiaozh...`**（`-a ... --no-auth-warning`）：
+  `apply-voice-matrix.ps1:162`、`:163`、`:164` ｜ `prep-group.ps1:119`、`:121`、`:123` ｜ `set-es-asr.ps1:68` ｜ `setup-vosk-es.ps1:68` ｜ `enable-groq-asr.ps1:33`、`:35`、`:36`、`:37`
+- 同一份口令也出现在 `xiaozhi-server\docker-compose.full.yml:52`（`SPRING_DATASOURCE_DRUID_PASSWORD`）、`:72`（`MYSQL_ROOT_PASSWORD`）、`:55`（`SPRING_DATA_REDIS_PASSWORD`）、`:84`（`redis-server --requirepass`）。
+- 全部为明文硬编码；MySQL 会打印 `[Warning] Using a password on the command line` 噪声，脚本已有应对（`apply-voice-matrix.ps1:155` 过滤、`:112` 注释；`set-es-asr.ps1`/`setup-vosk-es.ps1`/`enable-groq-asr.ps1` 用 `2>$null` 吞掉）。
+
+---
+
+# 9. `logs\` 与最近一份 cloud-sweep CSV
+
+## 9.1 `C:\AITOY\tools\loadtest\logs\`
+
+**只有一个文件**：`prep-pumpkin_monster-en-20260926-155810.log`（2804 B，2026-09-26 15:58）。内容摘要（PowerShell transcript，`prep-group.ps1:36` 产出）：
+- 命令行：`prep-group.ps1 -Role pumpkin_monster -Lang en -Line console`
+- `[1/4] 固件已是 console-en，跳过（不必重刷）`（与 `.flashed-firmware.txt` 内容一致）
+- `[2/4]` 资源包 `pumpkin_monster/en` 烧录 → `[OK] 资源包已写入 ...`
+- `[3/4]` 绑定 `ag_pumpkin_monster_en` → `[OK] 已切换（影响 1 行；缓存已清；唤醒一次即生效）`（说明 ROW_COUNT 判据这次是 1）
+- `[4/4]` 验收卡 + 判据，结束 `[OK] 全部完成`
+⇒ **最后一次成功准备的是 pumpkin_monster / en，板子当前固件 = console-en。**
+
+## 9.2 `C:\AITOY\christmas-assets\cloud-sweep-*.csv`
+
+最新：`cloud-sweep-20260926.csv`（5660 B，2026-09-26 12:54）；上一份 `cloud-sweep-20260923.csv`（3749 B，2026-09-23 13:41）。
+
+- **22 行 = 1 表头 + 21 数据行；`PASS` 命中 21 次，`FAIL` 命中 0 次 ⇒ 现状 21/21 PASS。**
+- 列名（同 `sweep_variants.ps1:147`）：`时间,变体,Agent,ASR,回复原文,首字ms,TTS字节,云端音色,期望音色,音色一致,语言判定,结果,备注`
+- 样例行（第 2 行，英文）：
+  `12:43:26,santa/en,ag_santa_en,Hong Ho， Ho， Ho,Ho ho ho Santa? Here in this room?...,1737ms,29501,en-GB-RyanNeural,en-GB-RyanNeural,是,OK,PASS,`
+- 样例行（末行，中文）：
+  `12:54:51,pumpkin_monster/zh,ag_pumpkin_monster_zh,嘿嘿嘿,嘿嘿嘿 不咬人？...,1ms,23627,zh-CN-YunjianNeural,zh-CN-YunjianNeural,是,OK,PASS,`
+- **PASS 长什么样**：`音色一致=是` 且 `语言判定=OK` 且 `结果=PASS` 且 `备注` 为空（备注非空即含"无音频/会话失败"、"音色不一致(云端 X)"、"回复语言不符"三者之一）。
+- 已知测量瑕疵：末行 `首字ms=1ms` —— `first_tts_ms` 是"首帧音频到达时刻 − 发完最后一包时刻"，音频可能在你仍在发包时就到了，故出现 1ms；**判定逻辑不设延迟阈值**，不影响 PASS。
+
+---
+
+# 附：与迁移直接相关的三个跨文件事实（不在 loadtest 内，但会决定 21/21 能否复现）
+
+1. **音色一致性的云端一半在 `xiaozhi-server\patches\`**：`voice_fx.json`（10 条 recipe，含 pitch/aecho）+ `edge_tts_postprocess.py`，二者由 `docker-compose.full.yml:38-39` 挂载进容器。迁移漏拷 → 10 个变体的变调/回声丢失，而 `sweep_variants.ps1:113` 只比音色名，**扫不出来**。
+2. **8002 是娃娃真正要访问的端口**（OTA/签到，`docker-compose.full.yml:56-59`，且注释 `:58` 明确"上云时前面要加 nginx+TLS+鉴权"）；`sweep_variants.ps1` 完全不测它。
+3. **`sweep_variants.ps1` 依赖"容器日志里有 `private_voice`"**（`:53-54`）。云端若改日志级别或加 nginx 前置，`Get-CloudVoice` 会返回空 → `:$voiceOk` 恒为 false → 21/21 变 0/21。迁移后先手工验一次 `docker logs --since 90s xiaozhi-esp32-server | grep private_voice`。

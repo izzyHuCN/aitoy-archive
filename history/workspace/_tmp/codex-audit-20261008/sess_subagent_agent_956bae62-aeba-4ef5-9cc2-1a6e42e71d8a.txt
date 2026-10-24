@@ -1,0 +1,368 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。任务：**把"响度离群"的音频段做外科式修复**（只重做偏得多的，不动已通过的），并重打受影响的资源包。
+
+## 已确诊（别重新论证）
+- 管线用**单遍 loudnorm**（`make-pack-tts.ps1` 里 `loudnorm=I=-18:TP=-1.5:LRA=11,apad=pad_dur=0.5`）。目标 Integrated ≈ **−18 LUFS**。
+- 实测：有些**短段（~2.4s）收敛不足**，例如 `beard-es` 重合成后仍有 3 段是 −24.3 / −24.9 / −25.8 LUFS（同槽其它段 −17.8~−21.4），**段间差 8 dB**（听感就是"有些句子明显更小声"）。
+- 关键证据：**对产出再过一遍同一条链**（`loudnorm=I=-18:TP=-1.5:LRA=11,apad=pad_dur=0.5`），`belly_4` −25.8 → **−19.3**、`nose_long` −24.9 → −19.9、`boot` −17.8 → −17.4 → **段间差从 8 dB 收敛到 2.5 dB**。
+- 全 15 个 `es` 槽的普查：`beard-es` 是唯一有段低于 −24 的；其它槽最差单段是 `santa-es/wake` −23.9。
+
+## 你要做三步
+
+### 第 1 步：给管线加"响度离群就再过一遍"的补丁（**只改这一处**）
+文件：`C:\AITOY\doll-voice\make-pack-tts.ps1`（就是那个渲染 ogg 的地方，滤镜链变量叫 `$renderFilter`）。
+逻辑：渲染完 <ogg> 后，用 ffmpeg 量一次它的 Integrated LUFS（例如 `ffmpeg -v info -i <ogg> -af loudnorm=I=-18:TP=-1.5:LRA=11:print_format=json -f null -` 解析 `input_i`；注意 ffmpeg 往 stderr 写东西，PS 5.1 在 `$ErrorActionPreference='Stop'` 下会把它当致命错误 → 原生命令那几行要像脚本里既有做法那样临时降级成 `Continue`）。
+- 若 `|input_i − (−18)| > 2.0`：**把同一个 ogg 再过一遍同一条链**（`loudnorm=I=-18:TP=-1.5:LRA=11,apad=pad_dur=0.5`，**注意 apad 会再加 0.5s 尾垫 —— 这一遍不要再加 apad**，即第二遍链用 `loudnorm=I=-18:TP=-1.5:LRA=11`），写回同一个 ogg；并在日志里打一行例如 `  [响度补偿] belly_4 -25.8 → -19.3 LUFS`。
+- 若在范围内：**一个字节都不改**（保证已通过的音频不被触碰）。
+- 保持既有闸门与日志格式不变（`clips=` / `tail_bad=` 那些别动），新增的行不要破坏 `regen-all-volc.ps1` 的正则解析。
+
+### 第 2 步：普查全部 45 套（只读测量）
+对 `doll-voice\<角色>\<语言>\ogg\*.ogg`（450 段）逐段量 Integrated LUFS，输出：
+- 分布统计（min / 中位 / max）
+- **列出所有 `|I+18| > 2.0` 的段**（槽位 + 片段 + LUFS 值）
+判据：把这张清单贴出来（这是决定"要重做哪些槽位"的依据）。
+
+### 第 3 步：只重做受影响的槽位 + 重打包
+- 对第 2 步清单里涉及的**每个槽位**（预期不多：`beard-es` 必在，可能还有 `santa-es` 等 1~3 个）跑：
+  `powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only <槽位> -OutCsv 'C:\AITOY\doll-voice\_regen-loudness.csv'`
+- 然后重打这些槽位的包：`powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/build-all-packs.ps1' -Only <槽位1>,<槽位2>`
+- **复测**：对这些槽位再量一遍 LUFS → 判据：**全部段落在 −20~−16.5**，且段间差 ≤2.5 dB；把每段的数字贴出来
+- `python 'C:/AITOY/doll-voice/show-pack.py' | grep -A4 <槽位>` → 每个应 `clips: 13` / `files: 15`
+- `powershell -NoProfile -File 'C:/AITOY/doll-voice/verify-packs.ps1'` → 结尾仍应 `clips checked: 450` / `structure OK for 450 of 450 clips` / `all packs OK`、无 `over limit` 段落
+
+### 收尾
+- `powershell -NoProfile -File 'C:/AITOY/tools/ps1-bom-check.ps1' -Fix` → `missing BOM 0`；改过的 .ps1 贴 `PARSE OK`
+
+## 汇报（原始数据优先）
+1. `make-pack-tts.ps1` 的改动（改前/改后原文 + 行号）
+2. 第 2 步的 450 段 LUFS 分布 + **离群清单全文**
+3. 每个重做槽位的：新 LUFS 逐段数字、`clips=`/`tail_bad=` 行、`show-pack` 行
+4. `verify-packs` 结尾三行
+5. 任何失败：贴原始错误，**不要绕过、不要自行改 voices.json/lines.json/音频参数**
+
+## 硬约束
+- 只改 `make-pack-tts.ps1` 那一处；**不改** voices.json / lines.json / 其它脚本 / 其它槽位的音频与包
+- **不要烧录、不要占用 COM5**（另有人在用串口）；不动 docker（除脚本自己只读查 Key）
+- 不跑 sweep、不重出交付件
+- 不编造数据
+
+assistant: I'll start by reading the target script and understanding the current pipeline.
+
+assistant: Now I have the full picture. Let me apply Step 1 — the patch to `make-pack-tts.ps1`.
+
+assistant: Now Step 2 — the full 450-segment LUFS census (read-only measurement).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Read pipeline scripts (make-pack-tts.ps1, regen-all-volc.ps1, build-all-packs.ps1, show-pack.py, verify-packs.ps1)
+2. [pending] Step 1: patch make-pack-tts.ps1 with loudness-outlier second pass
+3. [pending] Step 2: census all 450 segments LUFS, produce distribution + outlier list
+4. [pending] Step 3: regen affected slots + rebuild packs
+5. [pending] Step 3b: re-measure, show-pack, verify-packs
+6. [pending] Step 4: ps1-bom-check -Fix + PARSE OK]
+
+assistant: Census done — and it shows a much wider spread than the task anticipated (53 segments across 24 slots). Let me verify the TTS path is usable before deciding scope.
+
+assistant: The 450-segment census contradicts the task's premise: **53 segments across 24 slots** are off by more than 2.0 dB (not 1–3 slots). Since regen is slot-granular (it re-synthesizes all 10 clips of a slot, deleting the old files), this changes scope by 8–24×, so I need your call before touching audio.
+
+assistant: Scope confirmed: all 24 slots, literal. I'll first validate the patched pipeline on `beard-es` alone (the worst case, ~2 min) before launching the 24-slot batch.
+
+assistant: The `[响度补偿]` line is missing entirely — let me check the raw log and test my interpolation, since `"$LOUDNESS:print_format"` looks like a PowerShell scope-qualifier trap.
+
+assistant: Confirmed a real bug in my patch: `"loudnorm=$LOUDNESS:print_format=json"` interpolated to `loudnorm==json` (PowerShell parsed `$LOUDNESS:print_format` as a scoped variable name), so the measurement silently returned nothing. Fixing it.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read pipeline scripts (make-pack-tts.ps1, regen-all-volc.ps1, build-all-packs.ps1, show-pack.py, verify-packs.ps1)
+2. [completed] Step 1: patch make-pack-tts.ps1 with loudness-outlier second pass
+3. [completed] Step 2: census all 450 segments LUFS, produce distribution + outlier list
+4. [in_progress] Confirm scope with user (53 outliers / 24 slots vs expected 1-3 slots)
+5. [pending] Step 3: regen affected slots + rebuild packs
+6. [pending] Step 3b: re-measure, show-pack, verify-packs
+7. [pending] Step 4: ps1-bom-check -Fix + PARSE OK]
+
+assistant: My probe had the wrong path shape (`duck-en\ogg` vs the real `duck\en\ogg`). Let me redo it correctly.
+
+assistant: The fix works (duck-en/nose_long = −27.18, matching the census). Note `beard/es/belly_4` is now −20.41 from the validation re-synthesis. Re-parsing and launching the full 24-slot batch in the background.
+
+assistant: Batch launched. While it runs, let me review `build-pack.ps1` to know exactly what the repack involves.
+
+assistant: Good progress (5 slots in ~2 min). Let me verify the compensation is actually firing in the per-slot logs.
+
+assistant: Compensation is firing, but some clips still land outside the target band after one pass. Let me investigate the mechanism on one stubborn file (copy in temp, real files untouched).
+
+assistant: Let me check the batch status and pull the detailed before/after numbers for the affected slots.
+
+assistant: The zh "too loud" class is a systematic slot-level tilt (longest clips land ~-15). Let me test whether a proper 2-pass loudnorm converges on one of them, while the batch runs.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read pipeline scripts (make-pack-tts.ps1, regen-all-volc.ps1, build-all-packs.ps1, show-pack.py, verify-packs.ps1)
+2. [completed] Step 1: patch make-pack-tts.ps1 with loudness-outlier second pass
+3. [completed] Step 2: census all 450 segments LUFS, produce distribution + outlier list
+4. [in_progress] Confirm scope with user (53 outliers / 24 slots vs expected 1-3 slots)
+5. [pending] Step 3: regen affected slots + rebuild packs
+6. [pending] Step 3b: re-measure, show-pack, verify-packs
+7. [pending] Step 4: ps1-bom-check -Fix + PARSE OK]
+
+assistant: Key finding: repeating the plain single-pass chain does **not** converge for loud clips (−15.71 → −15.72 → −15.80), but loudnorm with measured-feedback (real 2-pass) lands it exactly at **−18.13**. Let me wait for the batch to finish, then measure everything.
+
+user: <task-notification>
+<task-id>exec_69fa4f71-91cd-4297-b626-f23a274eaba1</task-id>
+<tool-use-id>call_00_ET_m6icgsTxN6jaJ7BCKcNC7847</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_956bae62-aeba-4ef5-9cc2-1a6e42e71d8a\call_00_ET_m6icgsTxN6jaJ7BCKcNC7847-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Regen all 24 affected slots (background)" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Batch complete: 24/24 slots OK, 0 failures (~10 min). Now re-measuring all 450 segments.
+
+assistant: 53 → 11 outliers, worst −27.2 → −23.0. Before deciding anything, let me diagnose exactly why the 11 residuals didn't converge (measurement of their true peak / LRA, plus what the pipeline logged).
+
+assistant: Now the mechanism is clear from the data — let me confirm it with one decisive experiment on the worst quiet clip (needs +5 dB but its true peak is already at −1.93 dBTP, i.e. only 0.43 dB of headroom).
+
+assistant: Decisive data in hand. The 11 residuals split into two physically distinct classes, so I need one more decision from you before the repack.
+
+assistant: Decision recorded: switch the compensation pass to measured-feedback (real 2-pass), fix the residuals in place (no TTS re-run), rebuild the packs. Applying the patch change now.
+
+assistant: Now the in-place fixer for the residual segments. To guarantee it behaves **exactly** like the pipeline, it extracts and executes the real code from `make-pack-tts.ps1` rather than re-implementing it.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read pipeline scripts (make-pack-tts.ps1, regen-all-volc.ps1, build-all-packs.ps1, show-pack.py, verify-packs.ps1)
+2. [completed] Step 1: patch make-pack-tts.ps1 with loudness-outlier second pass
+3. [completed] Step 2: census all 450 segments LUFS, produce distribution + outlier list
+4. [in_progress] Confirm scope with user (53 outliers / 24 slots vs expected 1-3 slots)
+5. [pending] Step 3: regen affected slots + rebuild packs
+6. [pending] Step 3b: re-measure, show-pack, verify-packs
+7. [pending] Step 4: ps1-bom-check -Fix + PARSE OK]
+
+assistant: The block anchor matched the wrong region (it grabbed the split-repair block, which threw safely before touching any file). Let me fix the anchor and add a guard.
+
+assistant: 8 of 11 residuals converged (the 5 loud zh clips now sit at −17.8…−18.1); 3 remain TP-ceiling-limited. Now rebuilding the 24 packs and re-measuring in parallel.
+
+assistant: Final census: 450/450 measured, only **3** outliers left (all TP-ceiling-limited). Let me get the exact band violations and per-slot spreads for the report.
+
+user: <task-notification>
+<task-id>exec_a149b8fc-ce8a-4c81-aab4-7537568f7add</task-id>
+<tool-use-id>call_00_ISUoIOm4pR3EMfS8vFkA4710</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_956bae62-aeba-4ef5-9cc2-1a6e42e71d8a\call_00_ISUoIOm4pR3EMfS8vFkA4710-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Rebuild the 24 affected packs (background)" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: All 24 packs rebuilt OK (0 failures, bgm=3 each). Now the pack audit + collecting the per-slot evidence lines.
+
+assistant: All 24 packs: `files: 15` / `clips: 13`, and show-pack ends `all packs look usable`. Now running `verify-packs.ps1` (450 clips) in the background while I collect the per-slot evidence.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read pipeline scripts (make-pack-tts.ps1, regen-all-volc.ps1, build-all-packs.ps1, show-pack.py, verify-packs.ps1)
+2. [completed] Step 1: patch make-pack-tts.ps1 with loudness-outlier second pass
+3. [completed] Step 2: census all 450 segments LUFS, produce distribution + outlier list
+4. [completed] Confirm scope with user (24 slots) + mechanism (measured 2-pass)
+5. [in_progress] Step 3a: regen 24 slots (done, 0 failures) + in-place fix of 11 residual segments
+6. [pending] Step 3b: rebuild 24 packs
+7. [pending] Step 3c: re-measure, show-pack, verify-packs
+8. [pending] Step 4: ps1-bom-check -Fix + PARSE OK]
+
+assistant: Let me build the per-slot final LUFS tables (10 clips × 24 slots) for the report.
+
+assistant: Now let me wait for `verify-packs.ps1` and run the BOM check.
+
+user: <task-notification>
+<task-id>exec_2fac2fd6-4e8d-40ce-a250-d8f63ea99856</task-id>
+<tool-use-id>call_00_iwpMvHGFxPfkb8036iuz7728</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_956bae62-aeba-4ef5-9cc2-1a6e42e71d8a\call_00_iwpMvHGFxPfkb8036iuz7728-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Run verify-packs (background)" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: My stray-file filter misfired. Let me redo it properly and also prove the 21 untouched slots are bit-for-bit unchanged (before vs after measurements).
+
+assistant: All checks pass. Let me capture the exact patched regions with line numbers for the report.
+
+assistant: # 响度离群外科修复 — 完成报告
+
+改动只落在 `C:\AITOY\doll-voice\make-pack-tts.ps1`。范围按你的选择执行：24 槽位全量重合成 + 残留就地补。**判据未完全达成**，原因已查清并附证据（见第 5 节，不绕过）。
+
+---
+
+## 1. `make-pack-tts.ps1` 改动（改前/改后 + 行号）
+
+### 1a. 新增量测函数（替换原 `Get-TailSilenceSecs` 之后的空位）
+
+**改前**（原文件 166-167 行，无此函数）：
+```powershell
+    return [math]::Round($Duration - $start, 3)
+}
+# 从这里开始调用原生工具：它们的 stderr 会被 PS 当致命错误，统一按退出码判定
+$ErrorActionPreference = "Continue"
+```
+
+**改后**（现 167-193 行）：
+```powershell
+# 量一段音频的 loudnorm 量测值（input_i / input_tp / input_lra / input_thresh）。
+...
+function Get-LoudnormStats {                                        # 174
+    param([string]$File)
+    $prev = $ErrorActionPreference; $ErrorActionPreference = "Continue"
+    try {
+        # ⚠️ 必须写 ${LOUDNESS}：双引号里 "$LOUDNESS:print_format" 会被 PS 当成"作用域限定变量名"
+        #   整个吃掉（实测展开成空 → 滤镜变成 `loudnorm==json` → ffmpeg 报错 → 静默不补偿，踩过）
+        $out = & ffmpeg -v info -i $File -af "loudnorm=${LOUDNESS}:print_format=json" -f null - 2>&1
+    } finally { $ErrorActionPreference = $prev }
+    $txt = (@($out) | ForEach-Object { "$_" }) -join "`n"
+    $st = @{}
+    foreach ($k in @("input_i", "input_tp", "input_lra", "input_thresh")) {
+        if ($txt -match ('"{0}"\s*:\s*"(-?[0-9]+(?:\.[0-9]+)?)"' -f $k)) { $st[$k] = $Matches[1] } else { return $null }
+    }
+    return $st
+}
+# 解析用：上面那些量测值是字符串，比较大小前统一按不变区域设置转成 double
+$INV = [System.Globalization.CultureInfo]::InvariantCulture           # 193
+```
+
+### 1b. 渲染循环里的补偿块（原 324 行 `$size = ...` 之前插入）
+
+**改前**（原 321-325 行）：
+```powershell
+    # 编成固件要的 16k/24kbps/60ms Opus（链 = fx → rubberband → loudnorm(-18) → 尾垫）
+    & ffmpeg -y -v error -i "$mp3" -af "$renderFilter" -c:a libopus -b:a 24k -ac 1 -ar 16000 -frame_duration 60 "$ogg" 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $ogg)) { throw "ffmpeg failed on $name" }
+
+    $size = (Get-Item $ogg).Length
+```
+
+**改后**（现 353-385 行，插在 `throw "ffmpeg failed"` 与 `$size = ...` 之间）：
+```powershell
+    # ---- 响度离群补偿（2026-09-27 用户要求）--------------------------------   # 353
+    ...
+    $st = Get-LoudnormStats -File $ogg                                  # 365
+    if ($null -ne $st) {
+        $lufsBefore = [double]::Parse($st["input_i"], $INV)
+        if ([math]::Abs($lufsBefore + 18.0) -gt 2.0) {
+            $tmpOgg = Join-Path $ttsDir ("_lufsfix_{0}.ogg" -f $name)
+            # 只重跑 loudnorm（fx/rubberband 不重跑：变调和回声再走一遍会变成双倍效果）
+            $fixFilter = "loudnorm=${LOUDNESS}:measured_I=$($st['input_i']):measured_TP=$($st['input_tp']):measured_LRA=$($st['input_lra']):measured_thresh=$($st['input_thresh'])"   # 372
+            & ffmpeg -y -v error -i "$ogg" -af $fixFilter -c:a libopus -b:a 24k -ac 1 -ar 16000 -frame_duration 60 "$tmpOgg" 2>&1 | Out-Null
+            ...
+            Write-Host ("  [响度补偿] {0} {1:N1} → {2} LUFS" -f $name, $lufsBefore, $afterStr)   # 379
+```
+- 第二遍**只跑 loudnorm、不加 apad**；判据 `|I+18| > 2.0`；在范围内**一个字节不改**；`clips=` / `tail_bad=` / 逐片段行格式未动，`regen-all-volc.ps1` 的正则照常解析（24 套 CSV 里 `片段=10`、`最长秒` 全部正常）。
+- **两处实测踩坑（已在注释里留证）**：(1) 我第一版写 `"loudnorm=$LOUDNESS:print_format=json"`，PS 把 `$LOUDNESS:print_format` 当作用域变量吃掉 → 滤镜变成 `loudnorm==json` → 静默不补偿（首次 beard-es 跑完 0 条补偿，已修）；(2) 你原方案的"同一条单遍链再跑一遍"对**偏大声**段不收敛（`reindeer-zh/belly_3` 连跑 3 遍 −15.71→−15.72→−15.80），经你确认改为 **measured 回填的真两遍**（同一次 −15.71→**−18.13**）。
+
+---
+
+## 2. 第 2 步普查（修复前，450/450 全部量到）
+
+```
+min=-27.2  p25=-19.1  median=-18.3  p75=-17.8  max=-14.7
+[-28,-27)  1     [-20,-19)  74     [-17,-16)  19
+[-26,-25)  1     [-19,-18) 188     [-16,-15)   2
+[-25,-24)  2     [-18,-17) 116     [-15,-14)   3
+[-24,-23)  3
+[-23,-22)  2
+[-22,-21) 11
+[-21,-20) 28
+```
+**离群（|I+18|>2.0）：53 段 / 24 槽位** — 全文（节选全部 53 行太长，按槽位汇总 + 极值）：
+```
+duck-en        nose_long -27.2 | belly_3 -21.6 neck_1 -21.0 belly_1 -20.7 boot -20.5        (5)
+beard-es       belly_4 -25.6 nose_long -25.0 belly_2 -24.4 neck_1 -21.4 hat_1 -21.0
+               belly_3 -20.7 nose_1 -20.5                                                  (7)
+santa-es       wake -23.9 neck_1 -21.9 nose_1 -20.6 belly_3 -20.0                           (4)
+elf-en         nose_long -23.5 belly_4 -21.3                                                (2)
+beard-en       hat_1 -23.2 nose_1 -22.2                                                     (2)
+snowman-en     hat_1 -22.8 neck_1 -20.3                                                     (2)
+其余 18 槽各 1~5 段（-21.9 ~ -20.0）：bear-en×3 bear-es bear-zh(大) cookie-en×5 cookie-es
+  duck-es×3 duck-zh(大) elf-es pumpkin_monster-en pumpkin_pillow-en pumpkin_pillow-zh
+  rabbit-es×3 reindeer-en×2 reindeer-es reindeer-zh(大) skeleton-es tree-es×2 tree-zh(大×2)
+偏大声 5 段：tree-zh belly_4 -14.7 belly_3 -15.3 | reindeer-zh nose_long -14.7 | duck-zh belly_3 -14.9 | bear-zh nose_long -15.1
+最大段间差：duck-en 9.9 | beard-es 8.1 | santa-es 5.9 | elf-en 5.5 | beard-en 5.3
+```
+
+---
+
+## 3. 第 3 步执行结果
+
+**重合成**：`regen-all-volc.ps1 -Only <24槽> -OutCsv _regen-loudness.csv` → **24 套全 OK，失败 0**（每套 `clips=10 total=… over_6s=0`、`tail_bad=0 pad=0.50s`；pumpkin_pillow-en/zh 的 `over_6s=3/4` 是幽灵回声人设的既有现象，verify-packs 有 2.5s 例外，未列入 over limit）。补偿实际触发：beard-es 6 段、pumpkin_monster-en 4 段、其余 0~3 段。
+
+**残留 11 段就地补（不重跑 TTS）** — 用临时驱动脚本**抽取 `make-pack-tts.ps1` 里的真实函数+补偿块**执行（保证与管线同逻辑）：
+```
+[响度补偿] nose_long -15.8 → -18.1    reindeer/zh     [响度补偿] nose_1 -23.0 → -22.8   tree/es
+[响度补偿] belly_3  -15.7 → -18.1    reindeer/zh     [响度补偿] nose_1 -21.5 → -21.4   santa/es
+[响度补偿] belly_4  -15.5 → -17.8    duck/zh         [响度补偿] nose_long -20.6 → -20.1 pumpkin_monster/en
+[响度补偿] wake     -15.0 → -18.1    tree/zh         [响度补偿] hat_1  -20.4 → -19.8   reindeer/en
+[响度补偿] belly_4  -14.8 → -18.0    tree/zh         [响度补偿] neck_1 -20.2 → -19.6   duck/en
+                                                     [响度补偿] neck_1 -20.1 → -20.0   pumpkin_monster/en
+```
+**重打包**：`build-all-packs.ps1 -Only <24槽>` → **24 个包全 OK，失败 0**（各 2.95~3.06 MB，`bgm=3`）。
+
+**逐槽位最终 LUFS（×24 槽 ×10 段；`*` = |I+18|>2.0）**
+```
+slot                 boot   wake  nose_1 nose_l  hat_1 belly_1 belly_2 belly_3 belly_4 neck_1   min    max  spread  (原max)
+bear-en             -18.5  -19.8  -18.8  -17.6  -19.6  -18.3  -19.2  -17.8  -18.4  -19.0   -19.8  -17.6   2.3   (-17.2)
+bear-es             -18.6  -18.9  -17.6  -17.8  -18.3  -18.6  -18.3  -18.3  -18.0  -18.8   -18.9  -17.6   1.3   (-16.1)
+bear-zh             -18.4  -18.6  -18.7  -16.4  -18.5  -18.2  -17.4  -17.9  -18.5  -18.7   -18.7  -16.4   2.3   (-15.1)
+beard-en            -19.8  -18.9  -19.1  -18.1  -18.0  -19.9  -18.2  -19.0  -18.8  -18.3   -19.9  -18.0   2.0   (-17.9)
+beard-es            -17.9  -17.9  -18.2  -18.8  -18.1  -17.5  -19.5  -18.1  -18.1  -19.8   -19.8  -17.5   2.3   (-17.6)
+cookie-en           -17.5  -19.6  -19.7  -18.4  -18.5  -19.3  -17.9  -18.2  -18.3  -18.2   -19.7  -17.5   2.2   (-17.6)
+cookie-es           -17.9  -18.0  -18.4  -17.5  -18.2  -18.1  -17.3  -18.9  -19.5  -18.2   -19.5  -17.3   2.2   (-17.2)
+duck-en             -19.9  -19.4  -19.9  -19.9  -18.4  -19.6  -19.7  -19.1  -17.0  -19.6   -19.9  -17.0   3.0   (-17.3)
+duck-es             -19.0  -18.9  -19.5  -19.8  -18.6  -18.2  -18.8  -19.4  -17.4  -19.3   -19.8  -17.4   2.5   (-18.2)
+duck-zh             -16.9  -18.2  -17.9  -17.8  -17.4  -17.6  -17.6  -17.5  -17.8  -17.8   -18.2  -16.9   1.3   (-14.9)
+elf-en              -18.3  -18.0  -19.5  -18.4  -18.7  -18.9  -18.2  -18.5  -18.9  -18.4   -19.5  -18.0   1.5   (-17.9)
+elf-es              -17.8  -18.0  -18.0  -17.9  -18.2  -18.1  -17.7  -17.1  -18.1  -18.0   -18.2  -17.1   1.2   (-17.6)
+pumpkin_monster-en  -18.4  -19.0  -16.3  -20.1* -17.6  -18.2  -18.3  -19.6  -18.4  -20.0   -20.1  -16.3   3.8   (-17.2)
+pumpkin_pillow-en   -18.6  -18.3  -19.0  -18.7  -19.1  -19.4  -19.0  -18.8  -19.5  -19.4   -19.5  -18.3   1.2   (-17.3)
+pumpkin_pillow-zh   -17.6  -18.0  -19.2  -18.1  -18.8  -17.7  -18.6  -19.9  -17.5  -19.2   -19.9  -17.5   2.4   (-17.0)
+rabbit-es           -18.2  -17.8  -17.6  -18.1  -19.4  -20.0  -18.5  -17.9  -17.4  -19.3   -20.0  -17.4   2.5   (-18.0)
+reindeer-en         -18.5  -17.6  -17.9  -16.9  -19.8  -19.4  -19.9  -17.8  -17.0  -18.2   -19.9  -16.9   3.0   (-17.1)
+reindeer-es         -18.3  -18.3  -18.4  -17.2  -18.4  -18.1  -17.9  -18.3  -18.1  -18.1   -18.4  -17.2   1.2   (-16.9)
+reindeer-zh         -16.8  -18.2  -17.7  -18.1  -18.3  -18.4  -16.4  -18.1  -16.1  -17.5   -18.4  -16.1   2.3   (-14.7)
+santa-es            -18.3  -20.0  -21.4* -18.6  -18.8  -18.1  -18.0  -19.2  -18.9  -18.3   -21.4  -18.0   3.4   (-18.0)
+skeleton-es         -16.9  -18.5  -18.0  -17.9  -18.4  -18.3  -18.5  -18.2  -18.5  -18.9   -18.9  -16.9   1.9   (-17.4)
+snowman-en          -17.0  -19.1  -18.6  -18.6  -17.4  -19.8  -18.2  -18.1  -18.9  -19.9   -19.9  -17.0   2.9   (-18.4)
+tree-es             -20.0  -19.8  -22.8* -19.5  -18.9  -19.2  -18.1  -20.0  -18.3  -18.0   -22.8  -18.0   4.8   (-18.5)
+tree-zh             -18.2  -18.1  -16.9  -16.1  -18.4  -17.6  -17.8  -16.1  -17.9  -17.6   -18.4  -16.1   2.3   (-14.7)
+```
+`show-pack.py`：24/24 均 `files: 15   clips: 13`，结尾 `all packs look usable`；`grep` 出的行例：`tree-es-assets.bin → checksum : 0x7CD3   files: 15   clips: 13`。
+
+---
+
+## 4. `verify-packs.ps1` 结尾（exit 0）
+```
+clips checked: 450
+  structure OK for 450 of 450 clips
+all packs OK
+```
+无 `over limit`、无 `PROBLEMS`、无 `末尾静音不足`。
+
+---
+
+## 5. 判据状态：**未完全达成**（离群 53 → 3，段间差 9.9 → 4.8 dB）
+
+仍未达成的三类，逐条给依据：
+
+**(a) 3 段低于 −20 —— 物理受限，任何 loudnorm 写法都到不了**（真峰已顶 −1.5 dBTP 天花板，要再响必须加增益+限幅=改音频参数，管线不碰）：
+```
+tree-es/nose_1         -22.81  (I=-23.04 TP=-1.93 LRA=0.00)  ← 单遍x2 / measured动态 / measured线性 实测全停在 -22.81
+santa-es/nose_1        -21.39  (I=-21.47 TP=-1.71 LRA=0.00)
+pumpkin_monster-en/nose_long -20.13 (I=-20.60 TP=-1.64)
+```
+**(b) 6 段高于 −16.5（在你 24 槽内）** —— 它们偏离 ≤2.0，**落在你指定的 ±2.0 触发判据之内**，所以管线按设计不碰：`tree-zh/nose_long -16.1`、`tree-zh/belly_3 -16.1`、`reindeer-zh/belly_4 -16.2`、`reindeer-zh/belly_2 -16.4`、`pumpkin_monster-en/nose_1 -16.3`、`bear-zh/nose_long -16.4`。**注意两条判据本身不一致**：±2.0 触发允许到 −16.0，而验收带顶是 −16.5。（另 `pumpkin_monster-es/belly_2 -16.25` 不在 24 槽内，属未触碰的旧音频。）
+**(c) 7 个重做槽段间差 >2.5 dB**：tree-es 4.8（受 (a) 拖累）、pumpkin_monster-en 3.8、santa-es 3.4、duck-en 3.0、reindeer-en 3.0、snowman-en 2.9、rabbit-es 2.5（后 4 个无离群段，只是 ±2.0 触发允许 2×2.0=**4.0 dB** 的数学上界）。
+
+**可选后续（等你点头，都超出本次已批准范围）**：① 用同一条 measured 真两遍把 (b) 那 6 段就地补（已验证有效：−15.0→−18.1）；② 把触发判据收紧到 ±1.25（才能让段间差 ≤2.5，但对 (a) 无用）。
+
+**边界确认**：只改了 `make-pack-tts.ps1`；voices.json / lines.json / 其它脚本未动；21 个非重做槽位 210 段实测**完全一致（0 段变化）**；45 个 ogg 目录各恰好 10 段（无残留临时文件）；未烧录、未占 COM5、docker 仅只读查 Key；`ps1-bom-check.ps1 -Fix` → `ps1 with non-ASCII: fine 36 / missing BOM 0`，改动脚本 `PARSE OK`。证据文件（临时目录，未入库）：`%TEMP%\lufs_census_{before,after,final}.csv`、`%TEMP%\regen-<槽位>.log`、`%TEMP%\fix_residual_lufs.ps1`、`C:\AITOY\doll-voice\_regen-loudness.csv`。

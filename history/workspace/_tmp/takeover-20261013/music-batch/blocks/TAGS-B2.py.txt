@@ -1,0 +1,139 @@
+GENRE_TAGS: Dict[str, Dict[str, Any]] = {
+    "放克": {"tags": ["funk"], "verified": True,
+             "aliases": ["funk", "放克音乐"],
+             "evidence": "round4h tags=funk ns=[50,0,50] allowed_union=5 and_ok=100/and_bad=0"},
+    "爵士": {"tags": ["jazz"], "verified": True,
+             "aliases": ["jazz", "爵士乐", "爵士音乐"],
+             "evidence": "round4h tags=jazz ns=[50,50,50] allowed_union=4 and_ok=150/and_bad=0"},
+    "摇滚": {"tags": ["rock"], "verified": True,
+             "aliases": ["rock", "摇滚乐", "摇滚曲"],
+             "evidence": "round4h tags=rock ns=[0,50,50] allowed_union=15 and_ok=100/and_bad=0"},
+    "电子": {"tags": ["electronic"], "verified": True,
+             "aliases": ["electronic", "edm", "电音", "电子乐"],
+             "evidence": "round4h tags=electronic ns=[50,50,0] allowed_union=17 and_ok=100/and_bad=0"},
+    "钢琴": {"tags": ["piano"], "verified": True,
+             "aliases": ["piano", "钢琴曲", "钢琴乐"],
+             "evidence": "round4h tags=piano ns=[0,50,50] allowed_union=14 and_ok=100/and_bad=0"},
+    "民谣": {"tags": ["folk"], "verified": True,
+             "aliases": ["folk", "民歌", "民谣风"],
+             "evidence": "round4g tags=folk ns=[50,50,0] allowed_union=12 and_ok=100/and_bad=0"},
+    "国风": {"tags": ["guzheng"], "verified": True,
+             "aliases": ["中国风", "古风", "民乐", "民族风", "国乐", "古筝", "国风古韵"],
+             "evidence": "round4g tags=guzheng ns=[24,0,0] allowed_union=18 and_ok=24/and_bad=0（池约 24）；"
+                         "候选对照 chinese allowed_union=17 / traditional=7；旧值 [chinese,traditional] 是 "
+                         "**AND** 语义（两条标签都命中才算）=> 实测必空，本轮改单标签 guzheng"},
+    "圣诞": {"tags": ["christmas"], "verified": True,
+             "aliases": ["christmas", "圣诞歌", "圣诞音乐", "圣诞歌曲"],
+             "evidence": "round4g tags=christmas ns=[50,0,50] allowed_union=4 and_ok=100/and_bad=0"},
+    # ---- B2 新增（2026-10-15 round4g 真 key 实测；一律单标签，避免 AND 组合灭空）----
+    "嘻哈": {"tags": ["hiphop"], "verified": True,
+             "aliases": ["hiphop", "hip-hop", "说唱", "rap", "嘻哈乐"],
+             "evidence": "round4g tags=hiphop ns=[50,50,50] allowed_union=15 and_ok=144/and_bad=6；"
+                         "对照 tags=rap 同页 and_ok=45/and_bad=105（上游对 rap 大量回退到非 rap 曲目）"
+                         "=> 说唱/rap 的说法统一走 hiphop 标签"},
+    "乡村": {"tags": ["country"], "verified": True,
+             "aliases": ["country", "乡村音乐", "乡村风"],
+             "evidence": "round4g tags=country ns=[50,50,0] allowed_union=15 and_ok=100/and_bad=0"},
+    "流行": {"tags": ["pop"], "verified": True,
+             "aliases": ["pop", "流行音乐", "流行歌", "流行曲"],
+             "evidence": "round4g tags=pop ns=[0,50,50] allowed_union=17 and_ok=100/and_bad=0"},
+    "蓝调": {"tags": ["blues"], "verified": True,
+             "aliases": ["blues", "布鲁斯", "蓝调音乐"],
+             "evidence": "round4g tags=blues ns=[50,0,0] allowed_union=4 and_ok=50/and_bad=0"},
+    "雷鬼": {"tags": ["reggae"], "verified": True,
+             "aliases": ["reggae", "雷鬼乐"],
+             "evidence": "round4g tags=reggae ns=[50,0,0] allowed_union=4 and_ok=50/and_bad=0"},
+    "儿歌": {"tags": ["children"], "verified": True,
+             "aliases": ["children", "童谣", "儿童", "儿歌音乐"],
+             "evidence": "round4g tags=children ns=[0,50,0] allowed_union=3 and_ok=50/and_bad=0（忠实但空页多）；"
+                         "对照 tags=kids ns=[46,46,0] allowed_union=3 and_ok=44/and_bad=48（一半非儿歌）=> 用 children"},
+}
+
+# 情绪（mood）-> Jamendo tag（同样带 verified 与依据）。
+MOOD_TAGS: Dict[str, Dict[str, Any]] = {
+    "轻快": {"tags": ["happy"], "verified": True,
+             "aliases": ["开心", "快乐", "高兴", "愉悦", "明快", "happy"],
+             "evidence": "round4h tags=happy ns=[0,50,50] allowed_union=11 and_ok=100/and_bad=0"},
+    "欢快": {"tags": ["happy"], "verified": True,
+             "aliases": ["喜庆", "欢庆", "节庆"],
+             "evidence": "同「轻快」：round4h tags=happy allowed_union=11 and_ok=100/and_bad=0"},
+    "安静": {"tags": ["chillout"], "verified": True,
+             "aliases": ["平静", "静静的", "静一点", "清净", "别太吵", "不要太吵"],
+             "evidence": "round4h tags=chillout ns=[50,50,0] allowed_union=4 and_ok=100/and_bad=0；"
+                         "round3 tags=chillout 亦非空（26737 Breathe/Tryad CC BY-SA 2.5）"},
+    "轻松": {"tags": ["chillout"], "verified": True,
+             "aliases": ["放松", "放松点", "轻松点", "惬意", "悠闲", "慵懒"],
+             "evidence": "同「安静」：round4h tags=chillout allowed_union=4 and_ok=100/and_bad=0"},
+    "舒缓": {"tags": ["chillout"], "verified": True,
+             "aliases": ["温柔", "暖心", "治愈", "解压", "减压", "柔和"],
+             "evidence": "同「安静」：round4h tags=chillout allowed_union=4 and_ok=100/and_bad=0"},
+    "专注": {"tags": ["instrumental"], "verified": True,
+             "aliases": ["纯音乐", "轻音乐", "器乐", "无人声", "背景音乐",
+                         "学习听", "看书听", "工作时听", "写作业听"],
+             "evidence": "round4g tags=instrumental ns=[0,0,50] allowed_union=8 and_ok=50/and_bad=0"},
+    "助眠": {"tags": ["ambient"], "verified": True,
+             "aliases": ["睡前", "睡觉", "睡觉听", "入睡", "哄睡", "催眠", "安眠", "睡眠"],
+             "evidence": "round4g tags=ambient ns=[50,0,0] allowed_union=6 and_ok=50/and_bad=0"},
+    "派对": {"tags": ["dance"], "verified": True,
+             "aliases": ["蹦迪", "嗨起来", "摇起来", "嗨曲", "热闹", "party"],
+             "evidence": "round4g tags=dance ns=[50,50,50] allowed_union=18 and_ok=150/and_bad=0"},
+    "伤感": {"tags": ["sad"], "verified": True,
+             "aliases": ["难过", "伤心", "失恋", "想哭", "忧伤", "悲伤", "心碎", "落寞", "sad"],
+             "evidence": "round4g tags=sad ns=[0,50,50] allowed_union=14 and_ok=100/and_bad=0"},
+    "浪漫": {"tags": ["romantic"], "verified": True,
+             "aliases": ["甜蜜", "情人节", "恋爱", "心动", "romantic"],
+             "evidence": "round4g tags=romantic ns=[50,50,0] allowed_union=4 and_ok=96/and_bad=4"
+                         "（48 条样本里 4 条未带 romantic 标签：上游少量回退，已如实记录）"},
+    "愤怒": {"tags": ["aggressive"], "verified": True,
+             "aliases": ["生气", "暴躁", "发泄", "火大", "angry"],
+             "approximate": True,
+             "evidence": "round4h tags=aggressive ns=[50,0,50] allowed_union=7 and_ok=100/and_bad=0；"
+                         "对照 round2 fuzzytags=angry 实测 0 条 => 不使用 angry 标签",
+             "note": "近似映射、非官方分类：aggressive 是实测非空的最近似标签"},
+    "chill": {"tags": ["chillout"], "verified": True,
+              "aliases": ["chillout", "chill out"],
+              "evidence": "round4h tags=chill ns=[0,50,0] and_ok=0/and_bad=50（返回 50 条但无一条带 chill 标签，"
+                          "上游整体回退）=> 同名 chill 标签不可用；英文 chill 说法改走已验证的 chillout"
+                          "（round4h ns=[50,50,0] allowed_union=4 and_ok=100/and_bad=0）"},
+}
+
+MOOD_KEYS = tuple(MOOD_TAGS.keys())
+GENRE_KEYS = tuple(GENRE_TAGS.keys())
+
+
+# --------------------------------------------------------------------------
+# B2：自然说法 -> 规范键（别名表）
+#
+# 为什么要有别名：用户不会说词表里的规范词（「放点轻音乐」= 专注、「想听难过一点的」= 伤感、
+# 「来首说唱的」= 嘻哈）。别名只在**规范键没命中**时兜底，并且仍然要过 parse_request 的点播
+# 判句（明确句式 + 明确对象）——「我在看学习资料」不会因为含「学习」就放歌。
+# --------------------------------------------------------------------------
+def _alias_index(table: Dict[str, Dict[str, Any]]) -> Dict[str, str]:
+    """把各条目的 aliases 摊平成 {别名: 规范键}；同别名指向两个键即报错（不静默）。"""
+    index: Dict[str, str] = {}
+    for key, spec in table.items():
+        for alias in (spec.get("aliases") or []):
+            name = str(alias).strip()
+            if not name:
+                continue
+            owner = index.get(name)
+            if owner is not None and owner != key:
+                raise ValueError("alias %r 同时指向 %s 与 %s" % (name, owner, key))
+            index[name] = key
+    return index
+
+
+_MOOD_ALIAS: Dict[str, str] = _alias_index(MOOD_TAGS)
+_GENRE_ALIAS: Dict[str, str] = _alias_index(GENRE_TAGS)
+# 最长优先（与 _pick 同规则）：保证「睡觉听」不会被更短的「睡觉」抢走
+_ALIAS_MOOD_KEYS = tuple(sorted(_MOOD_ALIAS.keys(), key=len, reverse=True))
+_ALIAS_GENRE_KEYS = tuple(sorted(_GENRE_ALIAS.keys(), key=len, reverse=True))
+
+
+def _pick_alias(fragment: str, alias_index: Dict[str, str],
+                keys: Sequence[str]) -> Optional[str]:
+    """别名回退：命中别名则返回其规范键（只在规范键未命中时调用）。"""
+    hit = _pick(fragment, keys)
+    if not hit:
+        return None
+    return alias_index.get(hit)

@@ -1,0 +1,45 @@
+diff --git "a/C:\\AITOY\\_tmp\\touch-tune-20261008\\audio_service.h.before" "b/C:\\AITOY\\esp-spot\\example\\xiaozhi_wakeword_up\\main\\audio\\audio_service.h"
+index 15b27f2..2dfa6bf 100644
+--- "a/C:\\AITOY\\_tmp\\touch-tune-20261008\\audio_service.h.before"
++++ "b/C:\\AITOY\\esp-spot\\example\\xiaozhi_wakeword_up\\main\\audio\\audio_service.h"
+@@ -1,8 +1,9 @@
+ #ifndef AUDIO_SERVICE_H
+ #define AUDIO_SERVICE_H
+ 
+ #include <memory>
++#include <atomic>
+ #include <deque>
+ #include <condition_variable>
+ #include <chrono>
+ #include <mutex>
+@@ -129,16 +130,19 @@ public:
+ 
+     bool PushPacketToDecodeQueue(std::unique_ptr<AudioStreamPacket> packet, bool wait = false);
+     std::unique_ptr<AudioStreamPacket> PopPacketFromSendQueue();
+     void PlaySound(const std::string_view& sound);
++    void PlaySound(const std::string_view& sound, uint32_t generation);
++    uint32_t LocalAudioGeneration() const { return local_audio_gen_.load(std::memory_order_acquire); }
+     // 让"正在入队的那条本地音频"立刻停下（PlaySound 是逐包阻塞入队的，
+     // 长音频会把调用任务卡住几十秒；换播新音频时用它打断上一条）。
+     void CancelLocalAudio();
+     bool ReadAudioData(std::vector<int16_t>& data, int sample_rate, int samples);
+     void ResetDecoder();
+     void SetModelsList(srmodel_list_t* models_list);
+ 
+ private:
++    bool PushLocalPacketToDecodeQueue(std::unique_ptr<AudioStreamPacket> packet, uint32_t generation);
+     AudioCodec* codec_ = nullptr;
+     AudioServiceCallbacks callbacks_;
+     std::unique_ptr<AudioProcessor> audio_processor_;
+     std::unique_ptr<WakeWord> wake_word_;
+@@ -173,9 +177,9 @@ private:
+     bool service_stopped_ = true;
+     bool audio_input_need_warmup_ = false;
+     // 本地音频的"代次"：每次 CancelLocalAudio() 自增，正在逐包入队的 PlaySound
+     // 会在下一包前发现代次变了并立刻退出（见 PlaySound 里的检查）
+-    volatile uint32_t local_audio_gen_ = 0;
++    std::atomic<uint32_t> local_audio_gen_{0};
+ 
+     esp_timer_handle_t audio_power_timer_ = nullptr;
+     std::chrono::steady_clock::time_point last_input_time_;
+     std::chrono::steady_clock::time_point last_output_time_;

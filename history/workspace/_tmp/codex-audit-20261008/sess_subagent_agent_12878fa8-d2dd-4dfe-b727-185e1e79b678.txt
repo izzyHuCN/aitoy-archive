@@ -1,0 +1,275 @@
+user: You are inventorying C:\AITOY (a Windows repo for an ESP32 AI plush-toy project) to plan a CLEANUP. Read-only: do not modify anything.
+
+GOAL: The owner wants to (a) delete or archive everything obsolete/useless — especially a pile of stale .md docs — while keeping what the current workflow still needs, and (b) start hardware testing soon, so nothing needed for testing may be removed.
+
+For EVERY file you report, give: full path, size, last-modified date, one line on what it is, and a verdict: KEEP / ARCHIVE (move to an _archive folder) / DELETE / UNCERTAIN — with a one-line reason.
+
+Please cover:
+
+1. **All root-level .md files** (there are ~14: 21套验收_完整测试流程.md, 21套验收清单.md, ESP-Spot交接文档.md, ESP-Spot圣诞个性化说明.md, ESP-Spot开发指南.md, ESP-Spot玩偶_云端服务器选型与迁移方案.md, ESP-Spot玩偶_云端迁移执行方案.md, ESP-Spot玩偶_交接文档_20260923.md, ESP-Spot玩偶_十万台架构设计.md, ESP-Spot玩偶_自建侧完整版说明.md, ESP-Spot玩偶_采购与上云步骤.md, ESP-Spot玩偶项目交接文档.md). For each: read its header (first ~15 lines) and report its purpose; determine if it is SUPERSEDED by a newer doc (name which one) or still current. Important: identify which docs duplicate each other (e.g. older vs newer 交接文档, 云端迁移方案 vs 云端服务器选型方案, 采购与上云步骤 vs 迁移执行方案).
+
+2. **Root-level non-md clutter**: temp logs, backups, one-off scripts, generated binaries. Check specifically: any *.log at root or in doll-voice/tools; *_rebuild-*.log; tools/loadtest/_sweep-*.log; xiaozhi-server/seed_agents.backup-*.sql (how many, dates); build-doll-selfhosted.bat (does its target still exist?); build-adf-example.bat, install-vendored.bat, fetch-idf55-submodules.sh, i2c_probe/, bmi220_test/, bmi220_demo/, bmi270_110/, bmi220.h, bmi220fw.h, bmi220_fw.bin, bmi270_base.bin, libpatch/, libpatch55/ (report what they are and whether current scripts reference them).
+
+3. **Audio-related stale sources** (critical: the owner must NOT hear old voices when testing). Find and report: any `ogg-sapi` directories (old Windows-SAPI generated clips) and their sizes; doll-voice/roles.json + make-pack.ps1 (legacy SAPI path — still referenced by anything?); christmas-assets/ subfolders containing audio (wav/, ogg/, optional-voice/, original/, captures/), and what apply-voice.bat / run-christmas.bat switch between; any leftover *.mp3/*.wav in christmas-assets; whether apply-voice.bat's "santa voice" option uses old SAPI audio that would play on the device's UI prompts.
+
+4. **Which files the CURRENT workflow depends on** (must keep): enumerate what these entry points reference — C:\AITOY\ESP-Spot测试菜单.bat, run-test.bat, run-doll-ai.bat, run-christmas.bat, doll-test-21.bat, flash-assets.bat, tools\selfcheck.py. Report any referenced file that is MISSING (broken reference), and any file that exists but is no longer referenced by anything.
+
+5. **Subdirectory docs worth keeping vs not**: doll-product/*.md, deploy/*.md, doll-voice/README.md, tools/loadtest/README.md, christmas-assets/*.md (esp. 小智控制台_21智能体操作单.md), esp-spot/example/xiaozhi_wakeword_up/README.md. One line each: still current?
+
+6. **The audition/scratch folders** at root: 音色试听/, 音色试听2/, 音色试听3/ (candidate audio already decided on) and 交付素材_方案一_*.zip + folders — sizes, and whether anything still references them.
+
+Output as a single structured report grouped by the 6 sections, with the path/date/size/verdict table for each. Be exhaustive and precise; the owner will approve deletions from your list.
+
+assistant: I'll start by getting a broad inventory of the repository structure.
+
+assistant: Let me read the root .md file headers in parallel.
+
+assistant: Now let me check cross-references and explore the subdirectories.
+
+assistant: Now let me read the current workflow entry points.
+
+assistant: Now let me investigate the audio-related stale sources.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Found it — the shell's `grep` is a ugrep wrapper. Let me redo the reference scan with the real grep.
+
+assistant: Let me use Python for a reliable broken-reference scan.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: <task-notification>
+<task-id>exec_e4c6ab07-fb3e-489d-b551-1dec1fe99919</task-id>
+<tool-use-id>call_00_2pGXq1OVtjuk9em1ybGr4016</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_12878fa8-d2dd-4dfe-b727-185e1e79b678\call_00_2pGXq1OVtjuk9em1ybGr4016-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Get targeted directory sizes" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: I have everything needed. Here is the full inventory.
+
+---
+
+# C:\AITOY Cleanup Inventory (read-only survey, 2026-09-26)
+
+Notes on method: sizes/dates are from the filesystem (`mtime`). Reference analysis was done by extracting every `C:\AITOY\...` literal from all `.bat/.ps1/.py/.md/.json/.sh/.csv` (excluding `esp-idf-5.5`, `esp-adf`, `xiaozhi-server` internals) and testing existence. Caveat: the shell's `grep` is a ugrep wrapper that silently skipped some files, so I re-ran all key searches with the real binary and confirmed findings.
+
+---
+
+## 1. Root-level .md files (12 files)
+
+| Path | Size | mtime | What it is | Verdict / reason |
+|---|---|---|---|---|
+| `C:\AITOY\ESP-Spot玩偶_交接文档_20260923.md` | 21,587 | 2026-09-26 12:24 | **Current master handover** ("2026-09-23 版", updated 09-26 with the voice/character reselection). Two lines, 5 firmware variants, all secrets, 30 pitfalls, danger list, progress + TODO. | **KEEP** — referenced by `ESP-Spot开发指南.md`, `tools/selfcheck.py`, `ESP-Spot玩偶_云端迁移执行方案.md`; explicitly the "先读这份" doc. |
+| `C:\AITOY\ESP-Spot开发指南.md` | 12,080 | 2026-09-26 12:24 | **Current operations manual**: test-menu walkthrough, build/flash command table, 5 firmware variants, troubleshooting, §七 next steps. | **KEEP** — every other current doc and `selfcheck.py` points here. |
+| `C:\AITOY\21套验收清单.md` | 37,751 | 2026-09-26 12:45 | Per-variant acceptance cards (wake word, all 10 lines, 3 dialogue prompts) for 21 sets. Auto-generated. | **KEEP** — required by the acceptance workflow; regenerate via `doll-voice\make-checklist.ps1` after any line edit. |
+| `C:\AITOY\21套验收_完整测试流程.md` | 8,535 | 2026-09-23 20:33 | The sampling process (2 roles × 3 langs × 2 lines = 12 runs) + firmware/wake-language table + per-line steps. | **KEEP** — referenced by 开发指南, 迁移执行方案, 交接文档_0923, selfcheck. Minor staleness: its §3 小智侧 flow predates the 21-agent operation sheet. |
+| `C:\AITOY\ESP-Spot玩偶_自建侧完整版说明.md` | 12,044 | 2026-09-26 12:58 | Self-hosted console (智控台) deployment + one-doll-one-persona mechanism; still the reference for `ai_device`/`ai_agent` binding and the 火山 resource-authorization pit. | **KEEP** — prereq reading of 迁移执行方案; referenced by 采购与上云步骤. |
+| `C:\AITOY\ESP-Spot玩偶_云端迁移执行方案.md` | 10,538 | 2026-09-23 21:22 | **Current cloud-migration execution plan** for the next session (租 1 台 → migrate → verify), pointing at `deploy\`. | **KEEP** — selfcheck asset; named as "下一步（上云）" in 开发指南. |
+| `C:\AITOY\ESP-Spot玩偶_采购与上云步骤.md` | 8,510 | 2026-09-22 22:51 | Step-by-step purchase→cloud→loadtest checklist; §6 **corrects** the older migration doc (`server.ota` is not a valid key in the Python `.config.yaml`; must be set in 智控台). | **KEEP** — declared 前置阅读 by 迁移执行方案; still the only doc with the corrected OTA-key facts. |
+| `C:\AITOY\ESP-Spot玩偶_十万台架构设计.md` | 14,470 | 2026-09-22 21:48 | Capacity model for ≤100k devices (upstream quota / bandwidth / single-process model), sticky-routing topology, cost structure, cloud language-channel measurements. | **KEEP** — referenced by 迁移执行方案, `christmas-assets\小智控制台_21智能体操作单.md`, `tools\loadtest\README.md`. |
+| `C:\AITOY\ESP-Spot玩偶项目交接文档.md` | 24,392 | 2026-09-26 12:46 | **Superseded handover (2026-09-22)**. Its §6 file index and §7 command cheat-sheet were useful, but it describes `build-selfhosted/` (now deleted), the old 21-set roster (南瓜抱枕, not 万圣幽灵), and old pricing. | **ARCHIVE** — superseded by `ESP-Spot玩偶_交接文档_20260923.md`, which itself already labels this generation "前几轮的历史文档". Keep only if you want the 09-22 snapshot. |
+| `C:\AITOY\ESP-Spot交接文档.md` | 23,577 | 2026-09-21 20:26 | First-generation handover: hardware truth (IMU is really BMI220, not BMI270), pin map, BMI220 patch procedure, ~13 pitfalls, test-menu explanation, §9 enclosure notes. | **ARCHIVE** — same content is condensed in `_20260923.md` §2/§3. Its unique value is the BMI220 patch narrative + enclosure §9; consider keeping a copy if you ever need to re-derive the patch. Referenced by `doll-product\README.md` and the 09-22 handover only. |
+| `C:\AITOY\ESP-Spot圣诞个性化说明.md` | 18,494 | 2026-09-21 20:26 | Result/acceptance sheet for the *设备端* Christmas work: 《铃儿响叮当》chime, santa text, optional spoken pack, plus the script table for `christmas-assets\` (make_christmas_sounds.py / make-ogg.bat / tts_santa.ps1 / verify scripts). | **ARCHIVE** — the voice side is superseded by the `doll-voice\` edge-tts pipeline; the only still-useful part is the christmas-assets script documentation (copy that table into `christmas-assets\README.md` first, which is currently **missing**). |
+| `C:\AITOY\ESP-Spot玩偶_云端服务器选型与迁移方案.md` | 9,772 | 2026-09-22 18:43 | Original selection + 13-step migration, cloud pricing survey. Contains the error later corrected by 采购与上云步骤. | **ARCHIVE** — superseded twice: price/selection by `采购与上云步骤.md`, execution by `云端迁移执行方案.md`. Nothing points here except the 09-22 handover and 十万台 (§191). |
+
+### Duplication map (which doc wins)
+
+```
+Handover generation:  ESP-Spot交接文档.md (09-21, hardware)
+                      ESP-Spot玩偶项目交接文档.md (09-22)
+                  ->  ESP-Spot玩偶_交接文档_20260923.md (09-23, updated 09-26)   <== CURRENT
+Cloud:                ESP-Spot玩偶_云端服务器选型与迁移方案.md (09-22)
+                  ->  ESP-Spot玩偶_采购与上云步骤.md (09-22, corrects it)  +  ESP-Spot玩偶_云端迁移执行方案.md (09-23)   <== CURRENT
+Christmas voice:      ESP-Spot圣诞个性化说明.md (09-21)
+                  ->  doll-voice\README.md + 21套验收*  (voice production + acceptance)   <== CURRENT
+```
+
+---
+
+## 2. Root-level non-md clutter
+
+### Logs (no `*.log` at root; all logs live in subfolders)
+
+| Path | Size | mtime | What it is | Verdict |
+|---|---|---|---|---|
+| `C:\AITOY\doll-voice\_rebuild-voices.log` | 10,707 | 2026-09-26 12:29 | Orphan stdout of a one-off `make-pack-tts.ps1` batch run (no script in the repo writes it; grep confirms zero writers). | **DELETE** — console transcript, fully reproducible. |
+| `C:\AITOY\doll-voice\_rebuild-packs.log` | 7,274 | 2026-09-26 12:41 | Same, for the 21-pack `build-pack.ps1` batch. Confirms all 21 packs built. | **DELETE** — reproducible; `verify-packs.ps1`/`show-pack.py` are the real QA. |
+| `C:\AITOY\tools\loadtest\_sweep-21.log` | 6,003 | 2026-09-26 12:54 | Console transcript of the 21-variant cloud sweep (source data already captured in `christmas-assets\cloud-sweep-20260926.csv`). | **DELETE** — the CSV is the artifact; this is the raw transcript. |
+| `C:\AITOY\christmas-assets\monitor-doll-1.log` | 15,011 | 2026-09-21 13:40→22:40 | Ad-hoc serial monitor dump from 09-21 bring-up. | **DELETE** — pre-dates the whole current pipeline. |
+| `C:\AITOY\christmas-assets\monitor-selfhosted.log` | 57,937 | 2026-09-22 21:31 | Ad-hoc monitor dump of the self-hosted line's first bring-up. | **DELETE** (or ARCHIVE if you want bring-up archaeology). |
+| `C:\AITOY\christmas-assets\captures\` (30 files) | 435 KB dir | 2026-09-22 → 2026-09-23 | Per-variant acceptance evidence: `*-card.txt`, `*-*.log`, `flash-*.txt`, `fix-verify.log`. Nothing references them; `doll-test-21.ps1` will *append* new files here. | **ARCHIVE** — pre-voice-reselection evidence; delete only if you don't want to compare against the new voices. Keep the folder itself (the runner writes into it). |
+
+### Backups / caches
+
+| Path | Size | mtime | What it is | Verdict |
+|---|---|---|---|---|
+| `C:\AITOY\xiaozhi-server\seed_agents.backup-20260926.sql` | 117,590 | 2026-09-26 12:21 | **2 backups only** (both stamped 2026-09-26); this is the *pre-reselection* 21-agent seed (12:21). | **ARCHIVE** one of the two; *see next row*. |
+| `C:\AITOY\xiaozhi-server\seed_agents.backup-20260926-1222.sql` | 155,511 | 2026-09-26 12:21 | Second backup, same day/12:22 — byte-size matches the live seed (155,494), i.e. the post-update copy. | **DELETE** — redundant with `seed_agents.sql`; keep the 117,590 one as the only pre-change snapshot. |
+| `C:\AITOY\xiaozhi-server\seed_agents.sql` | 155,494 | 2026-09-26 12:22 | Live 21-agent seed, regenerated by `make-seed-sql.ps1`. Referenced by `tools/selfcheck.py`. | **KEEP**. |
+| `C:\AITOY\.mimosa\` (root) | **169 MB** | 2026-09-26 13:00 | Agent-tool state: `finding-ledger`, `history`, `hook-state`, `hook-status`, `reports`. Plus **40** `.mimosa\` dirs scattered across the tree (~500 KB total besides root). | **UNCERTAIN** — tool state, not project data. The 169 MB root one is the only real space win; safe to purge only if you accept losing the tool's ledger/history. |
+| `C:\AITOY\.zcode\plans\` (3 files) | 24 KB | 2026-09-26 11:36 | Session plan files (incl. the plan for this cleanup). | **KEEP** — small, and they document intent. |
+| `C:\AITOY\tools\loadtest\__pycache__\` | small | 2026-09-23 | Python bytecode cache. | **DELETE** — regenerated automatically. |
+| `C:\AITOY\.flashed-firmware.txt` | 12 | 2026-09-23 20:54 | Contains `console-cn` — the variant last flashed. **Read by `tools\loadtest\prep-group.ps1`** (line 28). | **KEEP** — live state file for the workflow. |
+| `C:\AITOY\.zcodeignore` | 1,054 | 2026-09-23 21:33 | Search-exclusion rules (keeps `deploy/keys`, `deploy/out` out of context). | **KEEP**. |
+
+### One-off / possibly-dead scripts and build folders
+
+| Path | Size | mtime | What it is | Verdict |
+|---|---|---|---|---|
+| `C:\AITOY\build-doll-selfhosted.bat` | 1,418 | 2026-09-22 18:23 | Builds the **自建线路** firmware into `build-selfhosted\`. **Target dir `esp-spot\example\xiaozhi_wakeword_up\build-selfhosted\` does not exist** — deleted, superseded by `build-console\` (OTA via 智控台 :8002). | **DELETE** — `ESP-Spot玩偶_交接文档_20260923.md` §69 marks `build-selfhosted/` as 已删除,被 build-console 取代; this script is its only remaining trace and would silently rebuild an obsolete 8003-pointing firmware. Referenced only by the two old handovers. |
+| `C:\AITOY\build-adf-example.bat` | 779 | 2026-09-21 01:23 | Builds an ESP-ADF example against IDF 5.5; still the documented way to build `esp-spot\example\adf\touch_play_mp3` (**menu item 4**). | **KEEP** — test-menu item 4 depends on that ADF project; this is its documented builder. Referenced by 开发指南 §72 and 09-21 handover. |
+| `C:\AITOY\install-vendored.bat` | 1,544 | 2026-09-21 09:09 | Installs (a) micro-ecc sources into IDF 5.5, (b) ESP-Spot `audio_board`+`tone_stream.c` into ESP-ADF. **`C:\AITOY\micro-ecc-tmp` is MISSING** → the script's first half is broken. | **UNCERTAIN** — the second half is still a valid recovery procedure (ADF already patched); the micro-ecc source dir is gone. Keep as documentation or archive with the note. |
+| `C:\AITOY\fetch-idf55-submodules.sh` | 1,412 | 2026-09-21 01:20 | Bootstrap: rewrite IDF 5.5 gitee submodule URLs to GitHub and init them. Run-once, already satisfied. | **ARCHIVE** — only needed if IDF 5.5 is ever re-cloned; harmless to keep. |
+| `C:\AITOY\install-idf55.bat` | 543 | 2026-09-21 00:43 | Reinstall the IDF 5.5 toolchain/python env. | **UNCERTAIN** — bootstrap-only; referenced only by the 09-21 handover. |
+| `C:\AITOY\i2c_probe\` | 55 KB | 2026-09-20 | Minimal I2C scanner project (chip-ID proof). Referenced only by the 09-21 handover §68. | **UNCERTAIN** — tiny; it is the first-line diagnostic if the IMU ever misbehaves. Archive rather than delete. |
+| `C:\AITOY\bmi220_test\` | **62 MB** | 2026-09-20 → 09-21 | "Feature probe" project that determined which BMI220 hardware features work (kept `components/ managed_components/ build-less sdkconfig`). Not referenced by any script or current doc. | **UNCERTAIN** — 62 MB of mostly generated artifacts; the *source* is small. Candidate: archive source, delete generated. |
+| `C:\AITOY\bmi220_demo\` | **134 MB** | 2026-09-20 → 09-21 | Gesture demo + the `motion_detect` component. **Referenced by test menu item 2** (`run-test.bat 61 C:\AITOY\bmi220_demo`) and by 开发指南 §121. | **KEEP** (project). Its `build\` subdir is regenerable — deleting just `bmi220_demo\build\` reclaims the bulk without touching the menu. |
+| `C:\AITOY\bmi270_110\` | 62 KB | 2026-09-20 | Old source-bearing bmi270 component, kept as a fallback reference. | **UNCERTAIN** — tiny; documented as 备胎方案资料. Keep. |
+| `C:\AITOY\bmi220.h` | 16,786 | 2026-09-20 | SlimeVR reference driver header. | **KEEP** — part of the BMI220 patch story; all three handovers list it as a critical asset. |
+| `C:\AITOY\bmi220fw.h` | 51,694 | 2026-09-20 | BMI220 firmware blob as a C header (8192 B payload) used for injection. | **KEEP** — needed to rebuild the patch. |
+| `C:\AITOY\bmi220_fw.bin` | 8,192 | 2026-09-20 | Extracted BMI220 firmware binary. | **KEEP** — same reason. |
+| `C:\AITOY\bmi270_base.bin` | 8,192 | 2026-09-20 | Extracted BMI270 base firmware (patch reference). | **KEEP** — same reason. |
+| `C:\AITOY\libpatch\` | 1.4 MB | 2026-09-20 23:33 | **IDF 6.1 BMI220 patch library**: `*.obj` + `patched_libbmi270_sensor.a` (+ `.bak_idpatch`). | **KEEP — hard constraint.** Every handover says "只读备份，勿删"; rebuilding requires re-disassembly + firmware injection. |
+| `C:\AITOY\libpatch55\` | 1.4 MB | 2026-09-21 01:23 | Same for IDF 5.5 (`libbmi270_sensor.a` + objects). | **KEEP — hard constraint.** |
+| `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\bak\` | 129 KB | 2026-09-21 22:28 | `dependencies.lock.20260921-221931`, `idf_component.yml.20260921-221931`, `sdkconfig.20260921-222830`. | **DELETE** — timestamped one-off backups of files that now live in `main/` and the project root. |
+| `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\sdkconfig.bak-christmas` | 100,904 | 2026-09-21 16:25 | Pre-Christmas sdkconfig snapshot. | **UNCERTAIN** — `sdkconfig.console`/`.console-en`/`.en`/`.selfhosted` are the live variants; this one is historical. |
+
+---
+
+## 3. Audio-related stale sources (the "must not hear old voices" section)
+
+### Old Windows-SAPI assets
+
+| Path | Size | mtime | What it is | Verdict |
+|---|---|---|---|---|
+| `C:\AITOY\doll-voice\santa\zh\ogg-sapi\` (**only ogg-sapi dir in the tree**) | 168 KB, 10 files | 2026-09-22 19:04 | Old SAPI(Huihui)-generated santa/zh touch clips (`boot, wake, nose_1, nose_long, hat_1, belly_1..4, neck_1`). | **DELETE (or ARCHIVE)** — **not in any build path**: `build-pack.ps1` packs `santa/zh/ogg/` (the new edge-tts set, rebuilt 2026-09-26 12:58). It is a rollback convenience only, and it is exactly the "old voice" you must not ship. |
+| `C:\AITOY\doll-voice\roles.json` | 1,491 | 2026-09-26 11:45 | Legacy SAPI role params (`Microsoft Huihui Desktop` / `Zira Desktop`, rate+pitch per role). Read **only** by `make-pack.ps1`. | **ARCHIVE** — keep only while `make-pack.ps1` stays; the live truth is `voices.json`. |
+| `C:\AITOY\doll-voice\make-pack.ps1` | 4,977 | 2026-09-21 22:36 | Legacy SAPI synthesis path (zh/en only — no Spanish possible locally). | **ARCHIVE** — superseded by `make-pack-tts.ps1`; its own README line calls it "旧 SAPI 流程（离线兜底）". **Not called by any .bat**; only `doll-voice\README.md` §42 and the 09-22 handover mention it. Note it *also copies clips into `main\doll_voice_pack\`* — running it by accident would install old voices into the firmware. |
+| `C:\AITOY\christmas-assets\optional-voice\` | 36 KB (`popup.ogg` 2,894 / `success.ogg` 8,850 / `wificonfig.ogg` 19,056) | 2026-09-21 17:59 | The "spoken Chinese Christmas voice" set, produced by `tts_santa.ps1` (**Windows SAPI Huihui**) → `make-ogg.bat`. | **DELETE (or ARCHIVE)** — this is the old SAPI voice that `apply-voice.bat santa` installs into the device's UI prompts. See risk note below. |
+| `C:\AITOY\christmas-assets\ogg\` | 12 KB (`popup.ogg` 1,612 / `success.ogg` 4,419) | 2026-09-21 17:59 | Chime set (procedurally synthesised by `make_christmas_sounds.py`, not speech). | **KEEP** — this is the *currently applied* set (see proof below) and contains no speech. |
+| `C:\AITOY\christmas-assets\original\` | 12 KB (3 oggs) | 2026-09-20 22:22 | Stock firmware prompt sounds (restore target for `apply-voice.bat stock`). | **KEEP** — reference/restore baseline. |
+| `C:\AITOY\christmas-assets\text\` | 3 KB (`popup.txt`, `success.txt`, `wificonfig.txt`) | 2026-09-21 17:58 | Chinese source sentences for `tts_santa.ps1`. | **ARCHIVE** with `tts_santa.ps1`/`optional-voice`. |
+| `C:\AITOY\christmas-assets\tts_santa.ps1` | 2,196 | 2026-09-21 17:58 | Windows-SAPI TTS driver (the generator of the old voice). | **ARCHIVE** — only referenced by `ESP-Spot圣诞个性化说明.md`. |
+| `C:\AITOY\christmas-assets\make-ogg.bat` | 2,617 | 2026-09-21 17:59 | wav → Opus/OGG converter; also emits `optional-voice\*.ogg` from `wav\*_santa.wav`. | **ARCHIVE** — `wav\` no longer exists; superseded by the doll-voice pipeline. |
+| `C:\AITOY\christmas-assets\make_christmas_sounds.py` | 7,431 | 2026-09-21 17:57 | Procedural chime synthesiser (stdlib only). | **ARCHIVE** — only needed to regenerate the chime set, which is already committed. |
+| `C:\AITOY\christmas-assets\verify_christmas_sounds.py` | 4,782 | 2026-09-21 17:57 | Goertzel melody verifier for the chime wavs. | **ARCHIVE** — its inputs (`wav\`) are gone. |
+| `C:\AITOY\christmas-assets\check_ogg_structure.py` | 3,447 | 2026-09-21 17:57 | OggS/OpusHead/60 ms frame validator. | **KEEP — live dependency**: `doll-voice\verify-packs.ps1` line 82 calls it by absolute path. |
+| `C:\AITOY\christmas-assets\captures\` | 435 KB | 2026-09-23 | Acceptance logs (see §2). Contains the old-voice-era runs. | **ARCHIVE** (see §2). |
+
+**Leftover `*.mp3` / `*.wav` in `christmas-assets`: none.** There is no `christmas-assets\wav\` (the docs list it as "可重建"), and no mp3 anywhere under that folder. The only mp3/wav files in the repo are the intentional audition MP3s (§6) and the delivery-package `mp3\` listening copies.
+
+### What `apply-voice.bat` / `run-christmas.bat` actually switch, and the santa-voice risk
+
+`C:\AITOY\christmas-assets\apply-voice.bat` (3,049 B, 2026-09-21 17:59) copies **three device UI prompt sounds** into `esp-spot\example\xiaozhi_wakeword_up\main\assets\`:
+
+| Mode | Sources | Destinations | Voice origin |
+|---|---|---|---|
+| `chime` | `ogg\popup.ogg`, `ogg\success.ogg`, `original\wificonfig.ogg` | `assets\common\popup.ogg`, `assets\common\success.ogg`, `assets\locales\zh-CN\wificonfig.ogg` | chimes + stock (no speech) |
+| **`santa`** | **`optional-voice\*.ogg`** | same three | **old Windows SAPI (Huihui) Chinese speech** |
+| `stock` | `original\*.ogg` | same three | factory |
+
+**Current on-disk state = `chime` is applied** (proof: `assets\common\popup.ogg` = 1,612 B and `success.ogg` = 4,419 B, byte-identical to `christmas-assets\ogg\`).
+
+**Risk, and it is real:** `ESP-Spot测试菜单.bat` item **9 → `run-christmas.bat`** offers "2 = santa 三处都用中文圣诞人声（离线合成，稍偏电子味）". Choosing it copies **old SAPI audio** over `popup.ogg` / `success.ogg` / `wificonfig.ogg` — i.e. it *is* audible on device UI prompts (配网提示 "要联网啦…", 开机就绪音, popup). Because these are embedded at build time, the sound persists until you re-run `apply-voice.bat chime` **and rebuild**. For the hardware test session: do not press 9→2, or delete `optional-voice\`+`tts_santa.ps1` first so the option can only fail loudly (`:need` aborts with "missing …").
+
+Everything the **21-set acceptance flow** plays (`boot/wake/nose/hat/belly/neck`) comes from `main\doll_voice_pack\` ← `doll-voice\<role>\<lang>\ogg\` (edge-tts, rebuilt 2026-09-26 12:57–12:58) — verified consistent with `交付素材_方案一_中文音频\圣诞老人\` (identical file sizes), so **the new voices are already the ones on the flash path.**
+
+---
+
+## 4. Files the CURRENT workflow depends on
+
+### Entry-point reference chains (all resolved except as noted)
+
+| Entry point | References | Status |
+|---|---|---|
+| `C:\AITOY\ESP-Spot测试菜单.bat` (2,291, 09-22 21:30) | `run-test.bat`, `list-ports.ps1`, `run-doll-ai.bat`, `run-christmas.bat`, `doll-test-21.bat`; projects `any_wake_deepsleep`, `bmi220_demo`, `simple_touch`, `adf\touch_play_mp3`, `espnow_ctrl_demo\...\rotate_ctrl`, `xiaozhi_wakeword_up` | all present |
+| `C:\AITOY\run-test.bat` (1,704, 09-21 16:43) | `esp-idf-5.5\export.bat`, `C:\Espressif\frameworks\esp-idf-v6.1\export.bat`, `list-ports.ps1`, `%2` project dir | present |
+| `C:\AITOY\run-doll-ai.bat` (4,962, 09-22 18:12) | `list-ports.ps1`, `esp-idf-5.5`, `xiaozhi_wakeword_up\build\` + `\sdkconfig.selfhosted` (route 2 → `build-selfhosted\`) | route 1 OK; route 2's `build-selfhosted\` **missing** (will do a cold full build — slow but not fatal) |
+| `C:\AITOY\run-christmas.bat` (2,453, 09-21 20:24) | `christmas-assets\apply-voice.bat`, `run-test.bat` | present (but see §3 santa risk) |
+| `C:\AITOY\doll-test-21.bat` (260) → `doll-test-21.ps1` (13,992, 09-26 11:46) | `flash-assets.bat`, `capture-serial.ps1`, `doll-voice\packs\*-assets.bin`, `doll-voice\voices.json`, `doll-voice\<role>\<lang>\lines.json`, `christmas-assets\captures\`, `christmas-assets\test-results-YYYYMMDD.csv` | all present (CSV/folder created on demand) |
+| `C:\AITOY\flash-assets.bat` (3,516, 09-22 21:31) | `list-ports.ps1`, `esp-idf-5.5\export.bat`, `doll-voice\packs\<role>-<lang>-assets.bin`, `esptool` @ `0x800000` | all 21 packs present (56 MB total) |
+| `C:\AITOY\tools\selfcheck.py` (1,724, 09-23 21:25) | menu scripts, `build-console.bat`, `build-lang-en.bat`, `tools\loadtest\prep-group.ps1`, `deploy\{export-local,sync-to-cloud}.ps1`+`backup.sh`, `xiaozhi-server\{docker-compose.full.yml,seed_agents.sql}`, `doll-voice\{packs\santa-zh-assets.bin,voices.json,README.md}`, `21套验收清单.md`, `21套验收_完整测试流程.md`, `ESP-Spot玩偶_交接文档_20260923.md`, `ESP-Spot玩偶_云端迁移执行方案.md`, `build-console-en\xiaozhi.bin` | **all present** |
+
+Also implicitly required and present: `C:\AITOY\capture-serial.ps1` (2,230), `C:\AITOY\list-ports.ps1` (104), `C:\AITOY\check-com-port.ps1` (1,259), `C:\AITOY\build-console.bat` (2,477), `C:\AITOY\build-lang-en.bat` (2,057), `C:\AITOY\flash-idf55.bat` (1,314), `C:\AITOY\monitor-idf55.bat` (656), `C:\AITOY\rebuild-idf55.bat` (858), `C:\AITOY\esp-idf-cmd.bat` (1,072), `C:\AITOY\flash-when-ready.bat` (1,641), `C:\AITOY\esp-idf-5.5\`, `C:\AITOY\esp-adf\`, `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\{sdkconfig, sdkconfig.en, sdkconfig.console, sdkconfig.console-en, sdkconfig.selfhosted, sdkconfig.defaults*}`, `build-console\`, `build-console-en\`, `build\`, `build-en\`.
+
+### Broken / dangling references found
+
+1. `run-doll-ai.bat` route 2 and `build-doll-selfhosted.bat` → `...\xiaozhi_wakeword_up\build-selfhosted\` — **MISSING** (deliberately deleted; superseded by `build-console\`).
+2. `install-vendored.bat` → `C:\AITOY\micro-ecc-tmp` — **MISSING** (its xcopy half cannot run).
+3. `apply-voice.bat` failure text says "see README in this folder" — **`christmas-assets\README.md` does not exist**. (Recommend creating one if you archive christmas-assets scripts.)
+4. `christmas-assets\wav\` — referenced by docs as "可重建" and by `verify_christmas_sounds.py` usage examples; not present (by design).
+
+### Present but no longer referenced by anything (safe-ish to remove)
+
+- `build-doll-selfhosted.bat` (target gone; only old handovers mention it)
+- `doll-voice\make-pack.ps1` + `doll-voice\roles.json` (README lists it as legacy fallback; no .bat calls it)
+- `christmas-assets\{make_christmas_sounds.py, make-ogg.bat, verify_christmas_sounds.py, tts_santa.ps1, text\, optional-voice\}` (only the 09-21 doc references them)
+- `bmi220_test\`, `i2c_probe\`, `bmi270_110\` (only `ESP-Spot交接文档.md` references them)
+- `install-idf55.bat`, `fetch-idf55-submodules.sh` (bootstrap-only; only the 09-21 handover)
+- `音色试听*\` (only the generator script + `doll-voice\README.md` §114 mention them)
+- `交付素材_方案一_*.zip` (created by hand; the generator writes only the folders)
+- `doll-voice\_rebuild-*.log`, `tools\loadtest\_sweep-21.log` (no writers in repo)
+
+---
+
+## 5. Subdirectory docs
+
+| Path | Size | mtime | Still current? | Verdict |
+|---|---|---|---|---|
+| `C:\AITOY\doll-voice\README.md` | 21,504 | 2026-09-26 12:26 | **Yes** — the voice/persona production line master doc, refreshed for the 09-26 reselection (§4 new voice matrix, §6.1 ffmpeg post-processing chain). | **KEEP** |
+| `C:\AITOY\deploy\README.md` | 4,666 | 2026-09-24 19:03 | **Yes** — "local edit → push → restart" three-step for the cloud stack. | **KEEP** |
+| `C:\AITOY\deploy\上云第一步_买服务器.md` | 6,509 | 2026-09-24 19:05 | **Yes** — what to buy and what to send back; matches the current plan. | **KEEP** |
+| `C:\AITOY\christmas-assets\小智控制台_21智能体操作单.md` | 8,506 | 2026-09-26 12:23 | **Yes** — updated for the ghost/南瓜怪 rename; the operative 小智-side checklist. | **KEEP** (reference it from `21套验收_完整测试流程.md` §3) |
+| `C:\AITOY\christmas-assets\小智控制台配置步骤.md` | 7,957 | 2026-09-21 20:25 | **No** — single-agent (santa) era, describes only the official line, no ghost/multi-language content. | **ARCHIVE** — superseded by `小智控制台_21智能体操作单.md`. |
+| `C:\AITOY\christmas-assets\圣诞知识库.md` | 11,669 | 2026-09-21 18:03 | **No** — santa-only knowledge base; the 21 personas in `doll-voice\` now carry their own. | **ARCHIVE** |
+| `C:\AITOY\christmas-assets\圣诞老人人设提示词.md` | 4,680 | 2026-09-21 18:02 | **No** — santa-only persona prompt. | **ARCHIVE** |
+| `C:\AITOY\christmas-assets\圣诞人设+知识_合一版(直接粘贴).txt` | 4,619 | 2026-09-21 20:25 | **No** — 1692-char combined santa blob for the console. | **ARCHIVE** |
+| `C:\AITOY\christmas-assets\圣诞人设+知识_英文版(English).txt` | 4,586 | 2026-09-21 21:26 | **No** — English equivalent, same era. | **ARCHIVE** |
+| `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\README.md` | 1,049 | 2026-09-20 22:22 | **No** — upstream xiaozhi README (describes the C5/wake-word/motion patches); every project-specific fact lives in the root docs. | **ARCHIVE** (or leave — 1 KB, harmless) |
+| `C:\AITOY\tools\loadtest\README.md` | 3,192 | 2026-09-22 21:48 | **Partly** — describes `device_sim.py`/`run_load.py`/capacity curve, but **omits** the newer `prep-group.ps1`, `sweep_variants.ps1`, `apply-voice-matrix.ps1`, `set-es-asr.ps1`, `setup-vosk-es.ps1`; its §51 language-capability line predates the 百炼 Spanish ASR fix. | **KEEP but update** — still the tool-folder entry doc; refreshing it is cheaper than deleting. |
+| `C:\AITOY\doll-product\README.md` | 2,364 | 2026-09-22 19:41 | **Partly** — good index of the 4 product docs, but its "研发相关文档在上一层" list names only the 09-21-era docs (`ESP-Spot交接文档.md`, `开发指南`, `圣诞个性化说明`), i.e. it points at archives after cleanup. | **KEEP + fix the two doc names** |
+| `C:\AITOY\doll-product\AI玩偶_配置方案(客户版).md` | 3,593 | 2026-09-26 12:24 | **Yes** — client-facing config sheet, no prices. | **KEEP** |
+| `C:\AITOY\doll-product\ESP-Spot玩偶_详细功能说明(内部参考).md` | 15,633 | 2026-09-26 12:24 | **Yes** — internal feature/FAQ doc. | **KEEP** |
+| `C:\AITOY\doll-product\技术选型与成本对比_内部.md` | 10,979 | 2026-09-22 13:36 | **Yes-ish** — route comparison + 火山/DeepSeek cost model (≈41 元/月/台). | **KEEP** |
+| `C:\AITOY\doll-product\内部报价与成本表.md` | 7,565 | 2026-09-22 13:36 | **Yes-ish** — quoting sheet with hardware columns intentionally blank. | **KEEP** |
+
+---
+
+## 6. Audition / scratch folders at root
+
+| Path | Size | mtime | What it is | Verdict |
+|---|---|---|---|---|
+| `C:\AITOY\音色试听\` | 1.5 MB (21 mp3, `候选对照.csv` 10,384, `README.md` 1,545) | 2026-09-26 11:39–11:42 | Round 1: 21 slots × 2–3 candidates, plus "现状" comparison clips. Decision already recorded in `voices.json`. | **DELETE** — pure scratch; regenerable with `doll-voice\make-voice-audition.ps1`. Nothing references it except that generator + `doll-voice\README.md` §114. |
+| `C:\AITOY\音色试听2\` | 536 KB (4 mp3, `候选对照.csv` 3,217, `README.md`) | 2026-09-26 12:01 | Round 2: the 4 conflicting slots (child-es, pumpkin_pillow zh/en/es). | **DELETE** — same reasoning. |
+| `C:\AITOY\音色试听3\` | 108 KB (1 mp3, `候选对照.csv` 741, `README.md`) | 2026-09-26 12:06 | Round 3: the last tie-breaker (`pumpkin_pillow-zh`). | **DELETE** — same reasoning. |
+| `C:\AITOY\交付素材_方案一_中文音频\` | 2.6 MB (7 role folders × 10 ogg + `mp3\` listening copies + `音频清单.csv` 11,229 + README) | 2026-09-26 12:59 | **The deliverable** produced by `make-delivery-audio.ps1 -Lang zh -Mp3`. | **KEEP** — this is the customer artifact; content verified identical to the flash path (`main\doll_voice_pack\`). |
+| `C:\AITOY\交付素材_方案一_中文音频.zip` | 2,241,458 | 2026-09-26 13:00 | Zip of the above. | **UNCERTAIN** — the script does **not** create zips (no `Compress-Archive` anywhere), so this was hand-made and will silently go stale after any line edit. Keep only if already sent to the customer. |
+| `C:\AITOY\交付素材_方案一_英文音频\` | 2.4 MB + `音频清单.csv` 10,847 | 2026-09-26 12:59 | Deliverable, EN. | **KEEP** |
+| `C:\AITOY\交付素材_方案一_英文音频.zip` | 2,042,310 | 2026-09-26 13:00 | Hand-made duplicate. | **UNCERTAIN** (same as zh zip) |
+| `C:\AITOY\交付素材_方案一_西语音频\` | 2.6 MB + `音频清单.csv` 11,114 | 2026-09-26 13:00 | Deliverable, ES. | **KEEP** |
+| `C:\AITOY\交付素材_方案一_西语音频.zip` | 2,199,617 | 2026-09-26 13:00 | Hand-made duplicate. | **UNCERTAIN** (same as zh zip) |
+
+Also note `C:\AITOY\doll-voice\_archive\pumpkin_pillow_南瓜抱枕\` (26 KB, 2026-09-26 11:43) — the deliberately archived pre-ghost copy for the `pumpkin_pillow` machine id. **KEEP** (it is the rename's audit trail).
+
+---
+
+## Space summary and the pre-test shortlist
+
+| Item | Space | Verdict |
+|---|---|---|
+| `C:\AITOY\.mimosa\` | 169 MB | biggest single reclaim if you accept losing tool state |
+| `C:\AITOY\bmi220_demo\build\` (subdir only) | bulk of 134 MB | regenerable; the project itself must stay (menu item 2) |
+| `C:\AITOY\bmi220_test\` | 62 MB | mostly generated; source is tiny |
+| `C:\AITOY\deploy\out\` | 47 MB | regenerable staging (`.zcodeignore`'d, holds `db.sql`+models+patches) |
+| Root handovers + christmas santa docs to archive | ~80 KB | negligible |
+
+**Absolute do-not-delete before hardware testing:** `libpatch\`, `libpatch55\`, `bmi220.h`, `bmi220fw.h`, `bmi220_fw.bin`, `bmi270_base.bin`, `bmi220_demo\` (project), `doll-voice\packs\` (21 × ~2.8 MB), `doll-voice\<role>\<lang>\ogg\`, `esp-spot\example\xiaozhi_wakeword_up\main\doll_voice_pack\` + `assets\`, all four `build*/` dirs, `esp-idf-5.5\`, `esp-adf\`, `xiaozhi-server\`, and every `.bat`/`.ps1` listed in §4.
+
+**Highest-value quick wins that cannot hurt the test session:** `doll-voice\_rebuild-*.log`, `tools\loadtest\_sweep-21.log`, `christmas-assets\monitor-*.log`, `seed_agents.backup-20260926-1222.sql`, `tools\loadtest\__pycache__\`, `esp-spot\example\xiaozhi_wakeword_up\bak\`, the three `音色试听*\` folders, and `doll-voice\santa\zh\ogg-sapi\`.
+
+**One thing to fix rather than delete:** `christmas-assets\optional-voice\` (old SAPI santa voice) is still reachable from the test menu (item 9 → 2) and would put old voices on the device's UI prompts. Removing it or the `santa` branch of `apply-voice.bat` is the safest single change before you start listening to the new voices on hardware.

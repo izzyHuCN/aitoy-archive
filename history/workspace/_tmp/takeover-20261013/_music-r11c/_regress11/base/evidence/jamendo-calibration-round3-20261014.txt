@@ -1,0 +1,39 @@
+# Jamendo 第三轮校准（安静 / chillout）—— 独立预算 2 次，已用满
+
+- 执行者：主 agent（Lead）。时间：2026-10-14 01:12（Asia/Shanghai）。
+- 方式：**本机直连** api.jamendo.com/v3.0/tracks/；凭据只从工作区外私密文件读进内存（仅 client_id，8 字符），**未落盘、未写日志、未上传云端**；URL 中 client_id 一律脱敏为 ***；audio 直链里的 from= 时效令牌不在证据里复现。
+- 预算依据：用户/Codex 批准「补充安静类别校准，最多 2 次免费 GET、limit<=2」；此前 5 次预算已结束。**本轮 2 次已用满，不再追加。**
+- 公共参数：format=json、limit=2、include=licenses+musicinfo、audioformat=mp31、order=popularity_total。两次均 HTTP 200 且 headers.status=success / code=0（鉴权有效）。
+- 口径声明：本轮只用于**核对标签是否可用与许可**；**播放一律仍走在线随机抽样（有界 offset + 过滤后随机选一首）**，绝不把下面任何样本固定成播放曲目。
+
+## ① fuzzytags=chill+ambient → 0 条（不使用该组合）
+
+- 实测：HTTP 200 / code=0 / **headers.REDACTED** / 875 ms。
+- 结论（只下能被证据支持的判断）：该组合在本账户 + popularity_total 排序下查不出歌，**不适合**作为「安静」的查询实现。
+- **不宣称**其 0 结果的原因（round2 B 组已证 fuzzytags 多词是 OR，因此不能解释成「AND 无交集」；而 round1 的 fuzzytags=instrumental+chill 又是非空的，机制未进一步区分）。
+
+## ② tags=chillout → 2 条（可用）
+
+- 实测：HTTP 200 / code=0 / results_count=2 / 457 ms。
+- 曲目 1（宽松许可）：
+  - id=26737  name=Breathe  artist=Tryad  album=Listen  duration=384 s  releasedate=2006-12-21
+  - license_ccurl=http://creativecommons.org/licenses/by-sa/2.5/  audiodownload_allowed=true  shareurl=https://www.jamendo.com/track/26737
+  - musicinfo 标签（round1 同曲记录）：chillout, piano, strings
+- 曲目 2（NC-ND，只能作非商用原样流播证据）：
+  - id=15655  name=Invisible Walls  artist=Revolution Void  album=Increase the Dosage  duration=420 s  releasedate=2006-06-20
+  - license_ccurl=http://creativecommons.org/licenses/by-nc-nd/3.0/  audiodownload_allowed=true  shareurl=https://www.jamendo.com/track/15655
+
+## 结论与落库建议
+
+1. 「安静 / 轻松 / 舒缓」类别使用 **tags=chillout**（本轮实测非空）；**不要**使用 `fuzzytags=chill+ambient`（本轮实测 0）。
+2. 到本轮为止，两个槽位都有**宽松许可**的真实曲目可作演示与许可核对：
+   - 轻快 → id=1204669 What Is Love / Melanie Ungar（pop,country,rock；**CC BY 3.0**，round2 实测）
+   - 安静 → id=26737 Breathe / Tryad（chillout,piano,strings；**CC BY-SA 2.5**，本轮实测）
+   注意：这两条是**查询/许可核对样本**，不是播放白名单；每次点播都在线随机抽样（见 patches/aitoy_music_route.py 的 probe_play / _pick_by_seed）。
+3. 仍未校准：助眠（ambient）等其它类别；未校准的类别不声称支持。
+4. 许可解释口径（不得放宽）：
+   - `audiodownload_allowed=true` **不等于**许可允许再分发；
+   - NC 只能作非商用原样流播证据；ND 与「转码成 ≤30 s 再下发」存在解释风险；
+   - BY-SA 的 share-alike 对「私域临时播放缓冲」是否构成分发**属未决解释**，不要写成已合规；
+   - 模块的署名 + 许可链接 + 台账是必要条件，不是法律结论。
+5. 仍未验收（不得声称已通过）：真实板端出声、30 秒收住、聆听态恢复、与现役 play_music 的 Intent 双抢答、多设备并发节流、容器内 ffmpeg 真转码。

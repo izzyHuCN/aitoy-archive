@@ -1,0 +1,49 @@
+# R35 档位落地路线「单一化」校订：CAP-POLICY-B4.md §6.1 的 .env 路线作废（面外证据，不入交付面）
+# 生成：2026-10-16 03:4x CST（第 35 轮）｜手段：工作区只读审计 + 面外文档校订｜**生产零写入、真机零动作、交付面零改动**
+
+## §0 结论
+
+* 第 31 轮实现、第 33 轮写进执行单的档位落地口径是「**只写 compose 行**」；但 `CAP-POLICY-B4.md` §6.1 旧文本仍并列给出第二条路线「往 `/opt/xiaozhi/.env` 写一行 `AITOY_MUSIC_MAX_SECONDS=180`」。两者冲突，且旧第二条会**破坏本批的回滚纪律**、并制造「档位记录 ≠ 生效值」而所有 SHA 仍然全对。
+* 本轮把 §6.1 校订为**单一 compose 路线**（旧第二条明确作废并写明两条原因），另修两处顺带受影响的措辞。`CAP-POLICY-B4.md`：19,537 B / `fa30d4f2c27a3eb8e8c94e0b2c774cfc8b03dcdb8dd2fe20e2fbb9829eb915a0` → **20,593 B / `e1a6b456e02c22b806beb7aad746afedc35e8dc959706b9b1cd7d7482fb82948` / 174 行 / 纯 LF**。
+* 交付面 `SHA256SUMS-B9B7.txt` **37/37 未动**（`CAP-POLICY-B4.md` 是面外策略文件，其 §7 自述「不上传 `/tmp/final-deploy/`、不入交付面」）⇒ 本次改动**不需要重算 37 项、不需要重新暂存**。
+
+## §1 冲突现场（校订前的逐字文本）
+
+* `CAP-POLICY-B4.md:114-118`（旧）：
+
+```
+落地方式（两行；改 env 必须 `--force-recreate` 才生效……）：
+1. `/opt/xiaozhi/docker-compose.cloud.yml` 的 env 块……在 `:71` 之后加一行 `      - AITOY_MUSIC_MAX_SECONDS=${AITOY_MUSIC_MAX_SECONDS:-300}`；
+2. 想压到 180/240 就在 `/opt/xiaozhi/.env`（587 B……）加一行 `AITOY_MUSIC_MAX_SECONDS=180`。
+```
+
+* `CAP-POLICY-B4.md:129`（旧）：「要压到 180/240 就必须把**那两行**纳入计划」；
+* `CAP-POLICY-B4.md:144`（旧）：「档位 env 只在宿主 compose/`.env`，不在 `SHA256SUMS-B9B7.txt` 的 37 项里」。
+* 与之冲突的执行侧口径（第 33 轮写进执行单，未改）：`LISTEN-RUNSHEET-B9B7.md` §2「**`/opt/xiaozhi/.env` 不在 `rollback` 的还原范围里**……⇒ 档位**只写在 compose 行上**」；第 31 轮工具 `/tmp/final-deploy/tier-apply.py`（11,902 B / `b8068342…`，宿主实测 `check` / `set <180|240|300>` / `revert`）。
+
+## §2 两条依据（都能在工作区里当场复核）
+
+1. **`.env` 不在回滚面**：`tasks/_host_final_deploy.sh:212-246 backup_all()` 只备份 compose（`:216 cp -a "$COMPOSE" "$BAK"`）与三件宿主补丁（`:219-224`，落 `$BAKROOT/backup-$TS/`）；`:248-262 restore_all()` 只还原这两类。全文**没有任何** `.env` 路径 ⇒ 写进 `.env` 的档位在 `rollback` 之后仍留在生产上。
+2. **`.env` 压过 compose 默认值**：compose 行是 `${AITOY_MUSIC_MAX_SECONDS:-300}`；`.env` 一旦提供同名键，插值取 `.env` 的值——这不是推断，本文件 `CAP-POLICY-B4.md:124` 的 R21 实测就写着：`.env` 未设时 `config` 渲染 `"300"`、`.env` 副本加 `=180` 后渲染 `"180"`。⇒ 若两处同时存在，`tier-apply` 改 compose 默认值**看不出效果**，而 apply 前后的 compose 字节/SHA（12,856 → 13,334；`94153ebf…` / `d4a328dc…` / `ceddf221…`）**照样逐条对上**：档位记录与生效值会静默不一致，试听时会把「被降档截断」误记成缺陷。
+
+## §3 本次改动（仅 `CAP-POLICY-B4.md` 三处）
+
+| # | 位置 | 旧 → 新 |
+| --- | --- | --- |
+| 1 | `:114-118` | 「落地方式（两行…）」→「落地方式（**只有一条路线：compose 行**…）」；第 1 条补「加最后一条 ```AITOY_MUSIC_*``` 行之后 / **64 B** / 压档只改行尾默认值」与第 31 轮工具指针；**第 2 条删除**，改为引用块「校订（第 35 轮）——旧第 2 条作废，不要用」+ 上述两条原因 + 执行单 §2 指针 |
+| 2 | `:129` | 「必须把**那两行**纳入计划」→「必须把**那一行 compose** 纳入计划」 |
+| 3 | `:144` | 「档位 env 只在宿主 compose/`.env`」→「档位 env 写在宿主 compose 行上（`.env` 路线已作废，见 §6.1 校订）」 |
+
+* 校订段保留了旧口径的**原文引用**（引用块内逐字），不抹历史；`CHANGES-B4/B5`、`DESIGN-PAUSE-RESUME-FULLPLAY` 里的 `AITOY_MUSIC_MAX_SECONDS=30` 提法属**历史变更记录/回退旋钮**，不改。
+
+## §4 未动的（可复核的零影响）
+
+* 交付面：`SHA256SUMS-B9B7.txt` 9,031 B / `9c080f6feaaf44e4686ca7f31464b807de540a9d32cd6e76f8df2962fb86d284`，**37/37 逐行相符、异常 0**（清单里本来就没有 `CAP-POLICY-B4.md`）。
+* 执行单：`LISTEN-RUNSHEET-B9B7.md` 36,707 B / `a65fc488…`（§2 的两条口径本来就正确，只多一行 ` 12 证据指针）。
+* 真机：本轮**零动作**（无 ssh/scp/远程命令）⇒ 暂存面 `/tmp/final-deploy`、compose 12,792 B / `00102cfc…`、容器 `running/healthy restarts=0` 全部保持第 34 轮快照，无需复算。
+* 代码/脚本/compose/测试：一行未改。
+
+## §5 边界与遗留
+
+* `.env` 仍有一处**正当**用法：应急关功能 `AITOY_MUSIC=0`（`evidence/deploy-b7/PRE-DEPLOY-AUDIT-B7.md:75`）——那里「跨回滚仍生效」正是意图，与本轮作废的「用 `.env` 调档位」不是一回事。
+* 遗留（口子已封，不再列为本批动作）：台账/注释里的「30 秒硬上限」陈旧文案（`CAP-POLICY-B4.md` §4 第 6 条；候选 `:4741` / `:4752-`:4753`）——字节冻结，下一批次处理。

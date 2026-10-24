@@ -1,0 +1,6 @@
+PAIRS [11] marker=r12final->b6 diff len=409
+   HEAD: 'eq(sha(PREV), SHA_B5, "prev/ 里放的是 B5 候选（B6 的上一版，逐字节相同）")\neq(sha(B5), SHA_B5, "B5 候选本体逐字节未动（旧版可查）")\neq(sha(DIFF_B5), SHA_'
+   TAIL: ', 114294, "r12final->b6 diff 114294 字节")\ncheck(sha(FINAL).startswith("96ddf454"), "生产基线 R12-FINAL 仍是 96ddf454…（没被顺手改掉）")'
+PAIRS [20] marker=r12final->b6 diff len=2289
+   HEAD: 'check(len(HUNKS) > 0, "F hunk 头解析命中（正则写错时这里必须失败，防止空转）")\neq(len(HUNKS), 6, "F b5->b6 恰好 6 个 hunk（口令层局部重写，zh 段与判定函数整块保留）")'
+   TAIL: ' if not (BLOCK_START <= _ln <= BLOCK_END) and _owner(_ln) != "<module>"))\neq(OUTSIDE, [], "F 口令块之外没有新增函数体代码行（B6 只改口令层）")'

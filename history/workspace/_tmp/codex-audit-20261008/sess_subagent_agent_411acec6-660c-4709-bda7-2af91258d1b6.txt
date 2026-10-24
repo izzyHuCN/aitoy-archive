@@ -1,0 +1,122 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。用现成脚本重新生成下列 5 个槽位的语音音频。
+
+**绝对不要修改任何文件**（不改脚本、不改 voices.json / lines.json / 任何配置），只运行脚本。
+
+## 你负责的槽位（只跑这些；**不要动任何 zh 槽位**）
+skeleton-en, skeleton-es, tree-en, tree-es, beard-en
+
+## 怎么跑（每个槽位一条命令，避免单次命令超时）
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only <槽位名> -OutCsv 'C:\AITOY\doll-voice\_regen-S6.csv'
+```
+单个槽位约 2~6 分钟，5 个约 15~30 分钟。某槽位输出含 `FAIL` 就等 60 秒对那个槽位再跑一次（最多 2 轮）。
+
+## 汇报（每条都要给原始数据）
+1. 5 个槽位各自的成果行原文
+2. **每个槽位的 `[拆段修复]` 行数**（"有没有拼接接缝"的客观判据，**目标 0**）。日志是 UTF-16LE，用：
+   `iconv -f UTF-16LE -t UTF-8 "$LOCALAPPDATA/Temp/regen-tree-en.log" | grep -c "拆段修复"`
+   逐个槽位给数字；若 >0，把那几行原文也贴出来。
+3. 每个槽位的 10 段时长（同一条命令把 `grep -c "拆段修复"` 换成 `grep -a "bytes"` 再看输出）
+
+不要跑 verify-packs、不要烧录、不要动 docker、不要改任何文件。
+
+assistant: I'll start by exploring the project structure to understand the scripts and log locations.
+
+assistant: Script and slots confirmed. Now running the first slot (skeleton-en).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: skeleton-es OK. Capturing its row and log before the CSV is overwritten by the next slot.
+
+assistant: beard-en OK. Capturing its data.
+
+assistant: All 5 slots have run their allowed rounds. Now gathering diagnostics on the 3 failures.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] skeleton-en 重跑（2 轮）
+2. [in_progress] skeleton-es 重跑（最多 2 轮）
+3. [pending] tree-en 重跑（最多 2 轮）
+4. [pending] tree-es 重跑（最多 2 轮）
+5. [pending] beard-en 重跑（最多 2 轮）
+6. [pending] 汇总：成果行 + 拆段修复行数 + 10 段时长]
+
+assistant: Now checking the on-disk pack state for the 3 failing slots (partial-write evidence).
+
+assistant: 5 个槽位已按规则跑完（每条一条命令；FAIL 的槽位等 60 秒重跑，最多 2 轮，未超轮）。**没有改任何文件**（只运行脚本；唯一新建的东西是临时等待脚本 `C:\Users\26922\AppData\Local\Temp\zz_sleep60.ps1`，在仓库外）。
+
+## 1. 成果行原文（每槽位各自那次运行写出的 CSV 行）
+
+注意 `_regen-S6.csv` 每次运行都被覆盖，**文件当前只剩最后一条 beard-en 的行**；以下每行取自它自己那次运行结束时的文件内容。
+
+| 槽位 | 轮次 | CSV 行原文 |
+|---|---|---|
+| skeleton-en | 1 | `"skeleton-en","0","0","5.74","0","FAIL","+ FullyQualifiedErrorId : TTS failed on wake (engine=volc)"` |
+| skeleton-en | 2 | `"skeleton-en","0","0","6.40","0","FAIL","+ FullyQualifiedErrorId : TTS failed on nose_1 (engine=volc)"` |
+| skeleton-es | 1 | `"skeleton-es","10","121182","4.74","0","OK",""` |
+| tree-en | 1 | `"tree-en","0","0","0.00","0","FAIL","+ FullyQualifiedErrorId : TTS failed on boot (engine=volc)"` |
+| tree-en | 2 | `"tree-en","0","0","0.00","0","FAIL","+ FullyQualifiedErrorId : TTS failed on boot (engine=volc)"` |
+| tree-es | 1 | `"tree-es","0","0","4.89","0","FAIL","+ FullyQualifiedErrorId : TTS failed on wake (engine=volc)"` |
+| tree-es | 2 | `"tree-es","0","0","3.02","0","FAIL","+ FullyQualifiedErrorId : TTS failed on wake (engine=volc)"` |
+| beard-en | 1 | `"beard-en","10","123277","4.79","0","OK",""` |
+
+结论：**skeleton-es、beard-en 两套 OK（各 10 段）；skeleton-en、tree-en、tree-es 三套 FAIL（片段数 0）**。
+
+## 2. `[拆段修复]` 行数（目标 0，全部达标）
+
+用 `iconv -f UTF-16LE -t UTF-8 $LOCALAPPDATA/Temp/regen-<槽位>.log | grep -c "拆段修复"`：
+
+| 槽位 | [拆段修复] 行数 | 备注 |
+|---|---|---|
+| skeleton-en | **0** | 第 1、2 轮日志均无该行 |
+| skeleton-es | **0** | |
+| tree-en | **0** | 第 1、2 轮均无 |
+| tree-es | **0** | 第 1、2 轮均无 |
+| beard-en | **0** | |
+
+没有任何槽位出现拼接接缝（日志里出现的 `retry N on <片段>` 是"异常偏长"重合成，不是拆段拼接）。
+
+## 3. 每槽位 10 段时长
+
+**skeleton-es（OK）**
+```
+boot 4.49s / wake 3.83s / nose_1 3.99s / nose_long 3.74s / hat_1 4.74s
+belly_1 4.62s / belly_2 3.83s / belly_3 2.64s / belly_4 3.03s / neck_1 2.87s
+clips=10  total=121182 bytes  over_6s=0
+```
+**beard-en（OK）**
+```
+boot 4.57s / wake 4.79s / nose_1 4.02s / nose_long 4.50s / hat_1 3.75s
+belly_1 3.38s / belly_2 3.93s / belly_3 3.31s / belly_4 4.28s / neck_1 4.31s
+clips=10  total=123277 bytes  over_6s=0
+```
+**skeleton-en（FAIL，无 10 段）**：只产出 2 段 —— `boot 6.40s`（日志带 ` <-- too long (有效语音)`）、`wake 5.42s`；卡在 nose_1，3 次重试 5.53 / 5.74 / 5.74s（闸门上限 5.12s）。
+**tree-en（FAIL，无 10 段，一段都没有）**：卡在 boot，两轮共 6 次重试全部超闸门 —— 第 1 轮 5.89 / 6.10 / 5.43s，第 2 轮 6.10 / 6.85 / 5.89s（闸门上限 4.67s）。
+**tree-es（FAIL，无 10 段）**：只产出 `boot 3.02s`；卡在 wake —— 第 1 轮 6.30 / 6.82 / 10.69s，第 2 轮 6.03 / 5.82 / 6.56s（闸门上限 4.04s）。
+
+## 关键发现（供你决定下一步，我没有改任何文件）
+
+失败**不是**接缝、不是拆段、也不是限流，而是 `make-pack-tts.ps1:187` 的"异常偏长"上界闸门 `上限 = max(4.0, 2×字数×0.062/(1+speech_rate/100))` 把这些慢速音色卡死了。实测每字符秒数 vs 闸门预算（0.062 常数 ÷ 速率）：
+
+- skeleton-en `en_male_david_uranus_bigtts @ -20`：实测 0.1455 s/char，闸门预算 0.155 s/char → 余量仅 6%，所以 boot/wake 勉强过、nose_1（5.5～5.7s vs 上限 5.12s）过不去。
+- tree-en `en_male_ronald_uranus_bigtts @ -15`：闸门预算 0.1459 s/char，boot（32 字符）实测 5.4～6.9s = **1.26～1.47 倍越界，两轮 6 次重试 6 次全越界**（系统性，不是偶发）。
+- tree-es `es_male_guillem_uranus_bigtts @ -14, pitch 0.85`：wake（28 字符）实测 5.8～10.7s = **1.4～2.6 倍越界**，6 次全越界。
+- 对照通过的两套：skeleton-es 实测 0.065～0.117 s/char、beard-en 0.100～0.129 s/char，都在闸门内 —— 说明闸门对"慢音色"只有 ~10% 余量。
+- 另一个可疑共性（假设，未验证）：**所有失败片段都以拟声词+省略号开头**（`Click...`、`Shhh.`），火山很可能把拉长的气声/停顿算进时长。这些片的 boot/wake 恰好都中招。
+
+因此**再跑第 3 轮大概率无效**（同一片段 6/6 全越界是系统性的）；真正要动的是 `voices.json` 里这三个槽位的 `speech_rate`（调快）或 `make-pack-tts.ps1` 的 0.062 常数/2 倍上界——这都需要你授权改文件，我没动。
+
+## 副作用提醒（脚本自己写的，非我手改）
+
+因为 `make-pack-tts.ps1` 会**先删掉该片段的 ogg 再合成**，遇错抛异常中止，所以三次 FAIL 把包留在**新老混合且缺文件的半成品状态**：
+
+- `C:\AITOY\doll-voice\skeleton\en\ogg`：9/10，**缺 nose_1.ogg**；boot.ogg/wake.ogg 是新的（20:39/20:41），其余 7 个是旧的（17:26~17:28）。
+- `C:\AITOY\doll-voice\tree\en\ogg`：9/10，**缺 boot.ogg**；其余 9 个是旧的（17:40~17:42）。
+- `C:\AITOY\doll-voice\tree\es\ogg`：9/10，**缺 wake.ogg**；boot.ogg 是新的（20:53），其余 8 个是旧的（17:44~17:46）。
+- `C:\AITOY\doll-voice\skeleton\es\ogg`、`C:\AITOY\doll-voice\beard\en\ogg`：10/10 且全部是本次新产物（20:42~20:45 / 20:55~20:59），可用。
+
+未跑 verify-packs、未烧录、未动 docker、未改 voices.json / lines.json / 脚本。
+
+失败槽位的原始日志（UTF-16LE）：`C:\Users\26922\AppData\Local\Temp\regen-skeleton-en.log`、`...\regen-tree-en.log`、`...\regen-tree-es.log`（这三个是第 2 轮、即最后一轮的内容）。

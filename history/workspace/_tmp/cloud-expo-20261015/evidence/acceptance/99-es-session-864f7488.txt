@@ -1,0 +1,38 @@
+===== 0) 先全量落盘容器日志（防后续重建丢证据）=====
+-rw-rw-r-- 1 ecs-user ecs-user 37970 Oct 12 22:23 /opt/xiaozhi/logs/container-log-before-probe-20261012-222321.log
+sha256=4005a7bdd3b972ad…
+===== 1) session 864f7488 时间范围 =====
+93:261012 22:21:48[0.9.6-SiQwDeHunonoCh][core.handle.textMessageProcessor]-INFO-收到listen消息：{"session_id":"864f
+97:261012 22:21:48[0.9.6-SiQwDeHunonoCh][core.handle.textMessageProcessor]-INFO-收到listen消息：{"session_id":"864f
+98:261012 22:21:48[0.9.6-SiQwDeHunonoCh][core.handle.textMessageProcessor]-INFO-收到mcp消息：{"session_id":"864f748
+135:261012 22:22:28[0.9.6-SiQwDeHunonoCh][core.handle.textMessageProcessor]-INFO-收到listen消息：{"session_id":"864
+143:261012 22:22:53[0.9.6-SiQwDeHunonoCh][core.handle.textMessageProcessor]-INFO-收到listen消息：{"session_id":"864
+===== 2) [aitoy lighting] confirmed（该 session 段内全部）=====
+261012 22:22:08[0.9.6-SiQwDeHunonoCh][patches.aitoy_lighting]-INFO-[aitoy lighting] device confirmed {'action': 'static', 'color': 'red'}
+261012 22:22:11[0.9.6-SiQwDeHunonoCh][patches.aitoy_lighting]-INFO-[aitoy lighting] device confirmed {'action': 'static', 'color': 'green'}
+261012 22:22:15[0.9.6-SiQwDeHunonoCh][patches.aitoy_lighting]-INFO-[aitoy lighting] device confirmed {'action': 'off'}
+===== 3) MCP 回执（light_ring，末 12 条）=====
+客户端mcp工具调用 self.light_ring.set 成功，原始结果: {'content': [{'type': 'text', 'text': '{"supported":true,"mode":"static","color":"red","color2":"","brightness":50,"interval_ms":250,"repeat":0,"enabled":true,"rg
+客户端mcp工具调用 self.light_ring.set 成功，原始结果: {'content': [{'type': 'text', 'text': '{"supported":true,"mode":"static","color":"green","color2":"","brightness":50,"interval_ms":250,"repeat":0,"enabled":true,"
+客户端mcp工具调用 self.light_ring.set 成功，原始结果: {'content': [{'type': 'text', 'text': '{"supported":true,"mode":"off","color":"none","color2":"","brightness":50,"interval_ms":250,"repeat":0,"enabled":false,"rgb
+===== 4) 该段合成句（逐句长度 + 末字符）=====
+261012 22:16:16[0.9 | [104 字]  😌 Pues yo huelo la nieve y el arnés recién engrasado, y las dos cosas
+261012 22:16:32[0.9 | [100 字]  😆 Tú hueles heno y yo huelo camino, así que vamos juntos. ¿Tiramos de
+261012 22:16:48[0.9 | [151 字]  🙂 Suena a establo calentito, de los que huelen a paja y a descanso. Y
+261012 22:21:50[0.9 | [59 字]  😌 Aquí estoy, con mi bastón. La puerta está bien guardada.
+261012 22:22:00[0.9 | [53 字]  😶 Vaya, no te he entendido, ¿lo dices de otra forma?
+261012 22:22:20[0.9 | [94 字]  😆 Ah, ocho. Pues con ocho pasos desde la puerta hasta tu cama, ya me 
+261012 22:22:46[0.9 | [64 字]  😄 Guau, sí. Y a la octava pisada, siempre cruje la misma tabla.
+===== 5) 该段识别文本（末 20 条）=====
+261012 22:16:14[0.9.6-00000000000000][core.providers.asr.base]-INFO-识别文本: Mi nariz huele el 
+261012 22:16:31[0.9.6-00000000000000][core.providers.asr.base]-INFO-识别文本: Mi nariz huele el 
+261012 22:16:47[0.9.6-00000000000000][core.providers.asr.base]-INFO-识别文本: Mi nariz huele el 
+261012 22:21:58[0.9.6-00000000000000][core.providers.asr.base]-INFO-识别文本: No, no, no.
+261012 22:22:08[0.9.6-00000000000000][core.providers.asr.base]-INFO-识别文本: Red light.
+261012 22:22:11[0.9.6-00000000000000][core.providers.asr.base]-INFO-识别文本: Green light.
+261012 22:22:15[0.9.6-00000000000000][core.providers.asr.base]-INFO-识别文本: Lights off.
+261012 22:22:19[0.9.6-00000000000000][core.providers.asr.base]-INFO-识别文本: ¡Ocho! Es más f�
+261012 22:22:45[0.9.6-00000000000000][core.providers.asr.base]-INFO-识别文本: ¡Guau!
+===== 6) 护栏拒绝 / 语音识别失败计数（全窗口）=====
+  上限拦截=0
+  语音识别失败=0

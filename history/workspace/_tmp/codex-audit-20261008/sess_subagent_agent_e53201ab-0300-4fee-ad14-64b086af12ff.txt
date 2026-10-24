@@ -1,0 +1,327 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + Git Bash）。**现在没有任何别的路在跑，日志是干净的**，你要产出全项目唯一一份可信的 45 套云端回复验收报表。
+
+## 背景（已由前序工作确诊，别重新论证）
+- 用户验收口径："确定所有人设都有云端回复才能通过，不然我测试又会失败" → **45 套（15 角色 × zh/en/es）每一套都必须有：本槽自己的会话 + 期望音色 + 目标语言回复非空 + TTS 音频字节 > 0**。
+- 前序四路并发验证的结论：45/45 都拿到了云端回复；但其中 **en 的 reindeer、skeleton 两套拿不到脚本自判的 PASS**，原因已坐实是**脚本判定缺陷**，不是人设问题：
+  - `C:\AITOY\tools\loadtest\sweep_variants.ps1` 的 `Get-CloudVoice` 用 `docker logs --since <本槽窗口>` 取窗口内**最后一条** `"private_voice"` 行；
+  - 本机容器日志是共享的、`ai_device` 里只有一个设备（MAC `d0:cf:13:31:64:4c`），并发时别的 lane 的会话行会盖掉本槽的 → 判「音色不一致」假 FAIL；
+  - 更糟的还有真实串台（模拟会话被绑到别的语言 agent，拿回西语回复）。
+  - 证据：`异步获取差异化配置成功: {..., "private_voice": "...", "prompt": "You are the Christmas Reindeer who liv..."}` 这类行**同时含 private_voice 与 prompt**，别路那条的语言字段是 `zh-CN`/西语，而本槽那条是 `en-US`。
+
+## 任务 A · 修 `tools\loadtest\sweep_variants.ps1` 的音色归属判定（核心）
+把"取窗口内最后一条 private_voice"改成**按本槽自己的会话归属**：
+1. 优先用**本槽人设签名**归属：从 `doll-voice\<角色>\<语言>\persona*.txt`（或 DB `ai_agent.system_prompt`，用 agent_code=`ag_<角色>_<语言>`）取该角色人设的**开头一段特征串**（例如英文 "You are the Christmas Reindeer"、中文人设首句），在窗口内的 `异步获取差异化配置成功` 行里匹配 `prompt` 字段 → 命中那一行才是本槽的会话，从**同一行**取 `private_voice` 和 `language`。
+2. 匹配要用**该角色独有的签名**（不能是全角色共有的模板句），确保 45 套互不误配；中文/英文/西语三语分别取各自人设文件。
+3. **若窗口内找不到本槽会话行** → 判定为 `音色=无法归属（窗口内无本槽会话）`，**不要**判成"音色不一致"，也**不要**算 PASS；同时把"是否有非空回复 + 音频字节"照常记录。
+4. 保留原来的失败路径与输出字段名（不要把报表列改得让用户看不懂）；可增加一列说明归属依据。
+5. **不要放宽**判定标准：只有"本槽会话 + 音色与期望一致 + 语言=OK + 后期=已应用 + 回复非空 + 字节>0"才算 PASS。
+
+## 任务 B · 串行全量 45 套（唯一一份可信报表）
+用修好的脚本**串行**跑 **zh、en、es 三语 × 15 角色**（不要并发，不要 -Server，走本机 Docker，脚本用设备模拟器不占串口）：
+- 建议：`-Variants zh,en,es`（若脚本不支持一次多语，就分三次跑，中间串行）
+- 输出到**一个新文件名**，例如 `C:\AITOY\christmas-assets\cloud-sweep-45-final-20260928.csv`
+- 任何一套没 PASS → 单独重跑该套（最多 3 次，间隔 5 秒），记录"第几次通过"
+- 跑完统计：`docker logs --since 60m xiaozhi-esp32-server 2>&1 | grep -c "HTTP 403"`，并确认补丁的重试日志有没有被触发（`grep "\[aitoy\] 火山 TTS 握手"`）
+
+## 汇报格式（原始证据优先，不许编造）
+1. **任务 A**：改动的函数/行 + 改前/改后代码原文 + 你用的"角色签名"是怎么取的（举 3 个角色的例子：一个 zh、一个 en、一个 es）
+2. **45 行总表**：`角色 | 语言 | PASS/FAIL | 第几次通过 | 归属音色 | 期望音色 | 回复前 40 字 | 音频字节`
+   （文件很长，可以分语种给三张表，但**必须 45 行齐全**）
+3. **结论一句话**：45/45 全 PASS，还是哪几套没 PASS（列名 + 原始报错）
+4. 403 计数 + 重试是否触发
+5. 你使用的确切命令行
+
+## 硬约束
+- 允许改的只有 `C:\AITOY\tools\loadtest\sweep_variants.ps1`
+- **不动** `doll-voice\` 下任何东西（voices.json / 音频 / 资源包 / 人设文件）、固件、测试菜单、云端 patch、DB 数据
+- 不烧录、**不碰 COM5**（用户可能正在真机测试）、不 `erase-flash`、不 `docker compose down -v`、不 `docker restart`
+- 跑 sweep 期间**不要**额外发别的火山合成请求（试听/重生成）
+- 密钥不外发、不打印完整值
+- 不编造数据；跑不动就说跑不动
+
+assistant: I'll start by understanding the current state of the script and the project structure.
+
+assistant: Let me explore the key directories and supporting files.
+
+assistant: Now let me examine persona files and understand the log format.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me dump all 45 DB prompts for signature analysis.
+
+assistant: The `splitlines()` call split on my 0x1e sentinel. Let me redo it correctly.
+
+assistant: All 45 DB prompts are byte-identical to `persona.txt`. Now let me design the per-slot signatures.
+
+assistant: The heredoc mangles backslashes. Let me use a scratch script file.
+
+assistant: Signatures need a smarter design. Let me analyze real log lines against persona files.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Recon: log format, DB prompt vs persona files, signature design
+2. [pending] Task A: rewrite Get-CloudVoice with per-slot attribution in sweep_variants.ps1
+3. [pending] Verify signature uniqueness across all 45 variants
+4. [pending] Task B: serial 45-variant sweep zh,en,es -> cloud-sweep-45-final-20260928.csv
+5. [pending] Retry non-PASS slots up to 3x, record which attempt passed
+6. [pending] 403 count + TTS retry log check]
+
+assistant: Attribution works 325/325. Let me check the `language` field and voice per slot from the log.
+
+assistant: One historical mismatch found (elf/zh). Let me check the current DB config.
+
+assistant: Let me pre-check the fx (postprocess) marker presence per voice.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Recon: log format, DB prompt vs persona files, signature design
+2. [pending] Task A: rewrite Get-CloudVoice with per-slot attribution in sweep_variants.ps1
+3. [pending] Verify signature uniqueness across all 45 variants
+4. [pending] Task B: serial 45-variant sweep zh,en,es -> cloud-sweep-45-final-20260928.csv
+5. [pending] Retry non-PASS slots up to 3x, record which attempt passed
+6. [pending] 403 count + TTS retry log check]
+
+assistant: Recon complete. Let me check whether anything parses the sweep CSV by column index.
+
+assistant: Recon is complete. Now let me implement Task A — the attribution rewrite.
+
+assistant: Now the core function replacement:
+
+assistant: Now the main sweep loop:
+
+assistant: Now the CSV writer and summary:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Recon: log format, DB prompt vs persona files, signature design
+2. [pending] Task A: rewrite Get-CloudVoice with per-slot attribution in sweep_variants.ps1
+3. [pending] Verify signature uniqueness across all 45 variants
+4. [pending] Task B: serial 45-variant sweep zh,en,es -> cloud-sweep-45-final-20260928.csv
+5. [pending] Retry non-PASS slots up to 3x, record which attempt passed
+6. [pending] 403 count + TTS retry log check]
+
+assistant: Now let me syntax-check the patched script.
+
+assistant: Now let me unit-test the new attribution functions against real log data.
+
+assistant: The fix works: 45/45 attribute to their own session. Let me correct the expected-language map (TTS field is `es-MX`).
+
+assistant: All four paths behave as specified. Let me check timing estimates and the current device binding.
+
+assistant: Let me review the full patched script before the live smoke test.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: log format, DB prompt vs persona files, signature design
+2. [in_progress] Task A: rewrite Get-CloudVoice with per-slot attribution in sweep_variants.ps1
+3. [completed] Verify signature uniqueness across all 45 variants
+4. [pending] Syntax-check + smoke-test the patched script on 1 slot
+5. [pending] Task B: serial 45-variant sweep zh,en,es -> cloud-sweep-45-final-20260928.csv
+6. [pending] 403 count + TTS retry log check]
+
+assistant: Code looks right. Now a live single-slot smoke test on `skeleton/en` (one of the previously false-FAILing slots).
+
+assistant: Smoke test PASSES (this slot was a false FAIL before). Let me verify the CSV output.
+
+assistant: CSV is correct (18 columns, UTF-8 BOM). Now launching the full serial 45-slot sweep in the background.
+
+assistant: Sweep is running in the background. Let me monitor progress.
+
+assistant: All PASS so far (6/45). Let me prepare the report renderer while waiting.
+
+assistant: 21/45 done, zero FAILs. Continuing to wait.
+
+assistant: 40/45 done, still zero FAILs. Almost there.
+
+user: <task-notification>
+<task-id>exec_efb65469-3ebb-4a1f-8324-9f8f5f738921</task-id>
+<tool-use-id>call_00_ET_T6t0ihXrHEHKPrWtipew6747</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_e53201ab-0300-4fee-ad14-64b086af12ff\call_00_ET_T6t0ihXrHEHKPrWtipew6747-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Run full serial 45-slot sweep in background" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Sweep complete: 45/45 PASS, exit 0. Let me render and verify the report.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: log format, DB prompt vs persona files, signature design
+2. [in_progress] Task A: rewrite Get-CloudVoice with per-slot attribution in sweep_variants.ps1
+3. [completed] Verify signature uniqueness across all 45 variants
+4. [pending] Syntax-check + smoke-test the patched script on 1 slot
+5. [pending] Task B: serial 45-variant sweep zh,en,es -> cloud-sweep-45-final-20260928.csv
+6. [pending] 403 count + TTS retry log check]
+
+assistant: 45/45 PASS. Now the 403 count and retry-marker checks.
+
+assistant: Let me investigate the 10 lines mentioning "403" in the last 60 minutes.
+
+assistant: The bare "403" hits are false positives (UUID/base64 substrings). Let me verify precisely.
+
+assistant: Let me run one final targeted test reproducing the exact false-FAIL scenario (this slot's line followed by another lane's line).
+
+assistant: Definitive before/after proof. Let me capture the exact signature strings used, for the report.
+
+assistant: Now let me clean up the scratch files.
+
+assistant: Final integrity checks: confirm nothing protected was modified and the binding is restored.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: log format, DB prompt vs persona files, signature design
+2. [in_progress] Task A: rewrite Get-CloudVoice with per-slot attribution in sweep_variants.ps1
+3. [completed] Verify signature uniqueness across all 45 variants
+4. [pending] Syntax-check + smoke-test the patched script on 1 slot
+5. [pending] Task B: serial 45-variant sweep zh,en,es -> cloud-sweep-45-final-20260928.csv
+6. [pending] 403 count + TTS retry log check]
+
+assistant: All tasks complete. Final report:
+
+---
+
+# 45 套云端回复验收报表（唯一可信版）
+
+## 1. 任务 A：`tools\loadtest\sweep_variants.ps1` 音色归属判定修复
+
+**改动的函数**（`C:\AITOY\tools\loadtest\sweep_variants.ps1`，共 4 处新增/改写）：
+
+| 位置 | 函数 | 作用 |
+|---|---|---|
+| L135-144 | `Get-SlotSignature`（新增） | 取本槽人设首行当签名 |
+| L146-169 | `Get-ConfigLineFields`（新增） | 从配置行取 prompt/private_voice/language（含 JSON 反转义） |
+| L175-242 | `Get-CloudVoice`（**改写**，原 L116-143） | 由"窗口内最后一条 private_voice"→"按本槽人设签名归属" |
+| L319-361, L372-392 | 判定与报表 | PASS 闸门收紧 + 新增 `归属依据`/`第几次通过` 两列 |
+
+**改前（原文，L116-121 + L142）：**
+```powershell
+function Get-CloudVoice {
+    param([string]$Since = "90s")
+    $log = Get-AitoyLogs $T $Container $Since
+    $m = [regex]::Matches($log, '"private_voice":\s*"([^"]+)"')
+    $voice = ""
+    if ($m.Count -gt 0) { $voice = $m[$m.Count - 1].Groups[1].Value }
+    ...
+    return [pscustomobject]@{ Voice = $voice; FxState = $fxState; FxChain = $fxChain }
+}
+# 判定：
+$voiceOk = ($cloudVoice -ne "" -and $cloudVoice -eq $expectedVoice)
+$verdict = if ($ok -and $voiceOk -and $langOk) { "PASS" } else { "FAIL" }
+```
+
+**改后（原文，核心归属段 L189-213）：**
+```powershell
+$cfgLines = @([regex]::Matches($log, "[^\r\n]*异步获取差异化配置成功[^\r\n]*") | ForEach-Object { $_.Value })
+$other = @()
+foreach ($ln in $cfgLines) {
+    $f = Get-ConfigLineFields $ln
+    if ($f.Prompt -ne "" -and $f.Prompt.Contains($Signature)) {
+        # 命中本槽签名：这一行就是本槽自己的会话（可能多条 → 取最后一条）
+        $voice = $f.Voice; $lang = $f.Lang; $attributed = $true
+    } elseif ($f.Voice -ne "" -or $f.Lang -ne "") { $other += ("voice=" + $f.Voice + "/lang=" + $f.Lang) }
+}
+if ($attributed) { $attribution = "本槽人设签名命中(首行" + $Signature.Length + "字)" }
+else {
+    $voice = "无法归属（窗口内无本槽会话）"      # ← 不再写成"音色不一致"
+    if ($cfgLines.Count -eq 0) { $attribution = "窗口内无配置行" }
+    else { $attribution = ("窗口内 " + $cfgLines.Count + " 条配置行均非本槽（看到 " + ... + "）") }
+}
+```
+判定改为（L319-331）：
+```powershell
+$voiceOk    = ($cv.Attributed -and $cloudVoice -ne "" -and $cloudVoice -eq $expectedVoice)
+$lineLangOk = ($cv.Attributed -and $cv.Lang -ne "" -and $cv.Lang.StartsWith($lang))   # 会话语言字段，防真实串台
+$replyOk    = -not [string]::IsNullOrWhiteSpace($reply)
+$bytesOk    = ($bytes -ne "" -and [int]$bytes -gt 0)
+$fxOk       = ($cv.FxState -eq "已应用")
+$verdict = if ($simOk -and $voiceOk -and $langOk -and $lineLangOk -and $replyOk -and $bytesOk -and $fxOk) { "PASS" } else { "FAIL" }
+```
+`归属失败` → `音色一致=无法归属` + `结果=FAIL`（不算 PASS）。报表新增 2 列 `归属依据`、`第几次通过`，**原有 16 列名字一个没动**（`结果`/`备注` 仍在最后）。后期处理改为只在 `voice=<本槽音色>` 的 `[aitoy]` 行里判，防同窗口污染。
+
+**签名怎么取的（举 3 例）**：取 `doll-voice\<角色>\<语言>\persona.txt` 的**首行**（只读，未改任何文件）。关键实测前提：**45/45 套的 DB `ai_agent.system_prompt` 与 persona.txt 逐字节一致**，且 45 个首行互不子串（最短 53 字），所以签名命中的那一行必然是本槽会话。
+
+- **zh（bear）**：`你是住在这个毛绒玩偶里的"圣诞小熊"，圣诞老人工坊里负责烤饼干和包装礼物的老伙计。你最擅长的事是慢慢来、把人抱暖和。`（58 字）
+- **en（reindeer）**：`You are the Christmas Reindeer who lives inside this plush doll, the youngest one on Santa's sleigh team. …`（228 字）
+- **es（beard）**：`Eres la "Barba de Navidad" que vive dentro de este peluche, la barba blanca y espesa de Papá Noel. …`（270 字）
+
+**关键实现细节**：日志里 prompt 是 `json.dumps` 转义过的（换行=`\n`、引号=`\"`），必须先反转义再比对——否则 skeleton/en 这种首行带引号的（`You are the "Skeleton" …`）永远匹配不上。另外配置里有**两个** `"language"`（ASR 一个、TTS 一个），代码从 `private_voice` 之后取，否则拿到 ASR 语言、串台判断失效。
+
+**修复有效性对照（真实日志重放）**：窗口内 [reindeer/en 会话行 → 之后一条 es 行]
+- 旧逻辑：取最后一条 = `es_male_dani_uranus_bigtts` → **判"音色不一致"（假 FAIL）**
+- 新逻辑：归属到 reindeer/en → `en_female_rachel_p1_uranus_bigtts`、lang=`en-US` → **一致（正确）**
+
+## 2. 45 行总表（报表：`C:\AITOY\christmas-assets\cloud-sweep-45-final-20260928.csv`，11:30:48–11:51:58）
+
+### zh（15/15 PASS）
+| 角色 | 语言 | PASS/FAIL | 第几次通过 | 归属音色 | 期望音色 | 回复前 40 字 | 音频字节 |
+|---|---|---|---|---|---|---|---|
+| santa | zh | PASS | 1 | zh_male_yizhipiannan_uranus_bigtts | 同左 | 我哪有挠你鼻子呀，我这小短手还挂在玩偶上呢，肯定是你自己蹭到棉花啦。咋回事，是不 | 35309 |
+| child | zh | PASS | 1 | zh_male_naiqimengwa_uranus_bigtts | 同左 | 哎呀，被发现了，我这不是想看看你是不是真人嘛。 雪堆里？那你头发上肯定还挂着雪 | 52679 |
+| bear | zh | PASS | 1 | zh_male_wennuanahu_uranus_bigtts | 同左 | 嗯，好，我挪开一点，不碰你的鼻子。 蜂蜜饼干的味道最黏人，闻一下就赖在鼻尖不肯 | 17657 |
+| reindeer | zh | PASS | 1 | zh_female_liuchangnv_uranus_bigtts | 同左 | 好，不碰，我的红鼻子就乖乖待着。咋啦，是它太亮晃眼睛了吗？ 对，认路是我的活儿 | 25448 |
+| duck | zh | PASS | 1 | zh_female_yingtaowanzi_uranus_bigtts | 同左 | 嘎？我没碰鼻子啊，我连手都没有，就一双翅膀。你说的是谁碰鼻子啦？ 热水澡最舒服 | 32801 |
+| pumpkin_pillow | zh | PASS | 1 | zh_male_xuanyijieshuo_uranus_bigtts | 同左 | 呼——半透明的鼻子，跟我的差不多嘛。 | 21805 |
+| pumpkin_monster | zh | PASS | 1 | zh_male_zhubajie_uranus_bigtts | 同左 | 嘿嘿嘿，那可太浪费了——南瓜子烤一烤多香啊。不过你放心，我这鼻子是布的，喷出来顶 | 37209 |
+| elf | zh | PASS | 1 | saturn_zh_female_keainvsheng_tob | 同左 | 哎呀，被你逮到了——我刚想偷偷戳一下，看看是不是软软的。不抽不抽，鼻子留着，那可 | 19466 |
+| hat | zh | PASS | 1 | zh_female_jitangnv_uranus_bigtts | 同左 | 歪一点才有味道嘛，帽子正正齐齐太没劲啦。你想啊，帽尖往哪边歪，风就往哪边先摸到你 | 29862 |
+| snowman | zh | PASS | 1 | zh_male_taocheng_uranus_bigtts | 同左 | 呼——好，不碰就不碰。我这鼻子是胡萝卜做的，一碰就歪。 对，橙色的，尖尖的。冬 | 22453 |
+| rabbit | zh | PASS | 1 | zh_female_tianmeixiaoyuan_uranus_bigtts | 同左 | 那是它在认你呢——兔子的鼻子一抖一抖，是在把空气里的味道一层层拆开闻。它闻到饼干 | 40896 |
+| cookie | zh | PASS | 1 | zh_female_tianmeitaozi_uranus_bigtts | 同左 | 哎呀，谁在戳我？我这块饼干一戳就掉渣，怪吓人的。说吧，找我啥事，还是就想戳着玩？ | 33849 |
+| skeleton | zh | PASS | 1 | zh_male_baqiqingshu_uranus_bigtts | 同左 | 哦……对不起，我不戳了。我这一身骨头，轻轻一碰就咔哒响，是不是把你吓一跳了？ | 36595 |
+| tree | zh | PASS | 1 | zh_male_tangseng_uranus_bigtts | 同左 | 沙沙……好，不碰。 沙沙……松针呀，摸起来有点扎手，是吧。轻轻碰一下就好，别扎着 | 43852 |
+| beard | zh | PASS | 1 | zh_male_baqiqingshu_uranus_bigtts | 同左 | 呼噜呼噜……不挠不挠，我爪子收起来。我就在这儿待着，暖乎乎的，你想靠就靠。 呵 | 24133 |
+
+### en（15/15 PASS）
+| 角色 | 语言 | PASS/FAIL | 第几次通过 | 归属音色 | 期望音色 | 回复前 40 字 | 音频字节 |
+|---|---|---|---|---|---|---|---|
+| santa | en | PASS | 1 | en_male_father-christmas_uranus_bigtts | 同左 | Oops， sorry about that! My little felt h | 27150 |
+| child | en | PASS | 1 | zh_female_peiqi_uranus_bigtts | 同左 | Oh! Sorry， I didn't mean to — my little | 21971 |
+| bear | en | PASS | 1 | en_male_simba_p1_uranus_bigtts | 同左 | Mm， careful it is. I am listening， take | 39482 |
+| **reindeer** | en | **PASS** | 1 | en_female_rachel_p1_uranus_bigtts | 同左 | Careful is my middle name — well， after | 26737 |
+| duck | en | PASS | 1 | en_male_gollum_uranus_bigtts | 同左 | Ah， a hot bath! That is my favourite thi | 35751 |
+| pumpkin_pillow | en | PASS | 1 | en_male_gollum_uranus_bigtts | 同左 | I will， quietly. Whoo， I'll drift over n | 43978 |
+| pumpkin_monster | en | PASS | 1 | en_male_gollum_uranus_bigtts | 同左 | He he he， bless you! Though I think your | 21903 |
+| elf | en | PASS | 1 | en_female_allison_uranus_bigtts | 同左 | Poke — jingle， jingle! Careful， that's m | 15208 |
+| hat | en | PASS | 1 | en_female_dacey_uranus_bigtts | 同左 | That pump on top will wobble， true — a C | 20355 |
+| snowman | en | PASS | 1 | en_male_josh_uranus_bigtts | 同左 | Puff... careful it is， then. One bump an | 37194 |
+| rabbit | en | PASS | 1 | en_female_allison_uranus_bigtts | 同左 | Hop hop! Someone sniffed biscuits and go | 32830 |
+| cookie | en | PASS | 1 | en_female_stokie_uranus_bigtts | 同左 | Crunch! Careful then， I am a cookie afte | 33457 |
+| **skeleton** | en | **PASS** | 1 | en_male_david_uranus_bigtts | 同左 | Click... no nose left. That is alright. | 32212 |
+| tree | en | PASS | 1 | en_male_ronald_uranus_bigtts | 同左 | Shhh... I'm here. Take your time. Nothin | 49946 |
+| beard | en | PASS | 1 | en_male_cowboy-bob_uranus_bigtts | 同左 | Purr purr... then let's not scratch. Com | 16298 |
+
+### es（15/15 PASS）
+| 角色 | 语言 | PASS/FAIL | 第几次通过 | 归属音色 | 期望音色 | 回复前 40 字 | 音频字节 |
+|---|---|---|---|---|---|---|---|
+| santa | es | PASS | 1 | es_male_dani_uranus_bigtts | 同左 | ¡Jo jo jo， qué nariz tan fina tienes! Hu | 42251 |
+| child | es | PASS | 1 | mx_female_leslie_uranus_bigtts | 同左 | ¡Uy， perdón， perdón! Es que se te veía u | 19311 |
+| bear | es | PASS | 1 | es_male_guillem_uranus_bigtts | 同左 | Mmm， qué bien huele， ¿verdad? Esa es la | 39837 |
+| reindeer | es | PASS | 1 | mx_female_leslie_uranus_bigtts | 同左 | Uy， esa nariz es de los que saben volver | 23051 |
+| duck | es | PASS | 1 | es_female_ht_mx_f6_uranus_bigtts | 同左 | Cuac， ni te la toco. Recién bañadito y o | 12703 |
+| pumpkin_pillow | es | PASS | 1 | mx_female_bv065_uranus_bigtts | 同左 | Uuu， tranquilo， las narices transparente | 42349 |
+| pumpkin_monster | es | PASS | 1 | mx_male_bv165narrator_uranus_bigtts | 同左 | ¡Achís! Uy， perdón， casi te lanzo una pi | 29502 |
+| elf | es | PASS | 1 | mx_female_bv166emotion_uranus_bigtts | 同左 | ¡Uy! Entonces no te toco la nariz， que s | 16059 |
+| hat | es | PASS | 1 | en_female_allison_uranus_bigtts | 同左 | ¡Tilín! Es que el pompón no para quieto， | 30615 |
+| snowman | es | PASS | 1 | es_male_guillem_uranus_bigtts | 同左 | Uf... ¿tu nariz también es una zanahoria | 39150 |
+| rabbit | es | PASS | 1 | es_female_bv084_uranus_bigtts | 同左 | ¡Boing! ¿Olfatear galletas? Yo encantado | 24026 |
+| cookie | es | PASS | 1 | mx_female_bv166emotion_uranus_bigtts | 同左 | ¡Crac， aguanta ese glaseado! Si se cae， | 19250 |
+| skeleton | es | PASS | 1 | es_male_dani_uranus_bigtts | 同左 | Clic... tranquilo， no te toco. Si ya no | 26905 |
+| tree | es | PASS | 1 | es_male_guillem_uranus_bigtts | 同左 | Shhh... sí， agujas de pino， finas y con | 31628 |
+| beard | es | PASS | 1 | es_male_dani_uranus_bigtts | 同左 | Je je， perdón， me quedo quietecita enton | 22264 |
+
+（三张表的 `期望音色` 均与 `归属音色` 逐字符相同；`归属依据` 45/45 = `本槽人设签名命中(首行NN字)`）
+
+## 3. 结论一句话
+
+**45/45 全 PASS，零 FAIL、零重试、零串台**（45 套均已确认：本槽会话归属 + 音色与 `voices.json` 一致 + 会话语言字段 z

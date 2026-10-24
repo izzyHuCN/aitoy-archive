@@ -1,0 +1,213 @@
+user: Read-only audit in C:\AITOY (Windows, ESP32 doll project). Do NOT modify anything. Be exhaustive and skeptical: I wrote several of these scripts today and need every remaining bug found.
+
+Files to audit (read them fully):
+- C:\AITOY\ESP-Spot测试菜单.bat  (the main test menu, GBK+CRLF encoded, 18 items + sub-menus :prep :pack :ports)
+- C:\AITOY\tools\loadtest\prep-group.ps1  (one-click group prep: firmware + voice pack + cloud binding + acceptance card)
+- C:\AITOY\flash-assets.bat (flashes the per-role assets pack)
+- C:\AITOY\start-server.bat (starts Docker stack + health check)
+- C:\AITOY\make-delivery-all.bat (delivery packaging)
+- C:\AITOY\run-doll-ai.bat (line 1 = xiaozhi official, line 2 = self-hosted console)
+- C:\AITOY\build-console.bat, C:\AITOY\run-test.bat, C:\AITOY\doll-test-21.bat
+- C:\AITOY\tools\loadtest\apply-voice-matrix.ps1, C:\AITOY\tools\loadtest\sweep_variants.ps1
+
+Report every concrete defect or risk with file:line and whether it is BLOCKING or cosmetic. Pay special attention to:
+
+1. **cmd.exe syntax traps in the .bat files**: command separators (`;` is NOT a separator in cmd — it must be `&`), quoting inside `start "title" cmd /c "..."`, `%VAR%` vs `!VAR!` with setlocal enabledelayedexpansion, `if errorlevel` semantics, labels/goto targets that don't exist, lines that would be executed as a command by mistake (e.g. a continuation line missing `echo`), and any place where a failure would be silent.
+
+2. **Encoding rules of this repo**: .bat must be GBK + CRLF, .ps1 with non-ASCII must be UTF-8 with BOM. Verify each file's actual encoding/line endings by reading raw bytes (e.g. `python -c` with open(...,'rb') or `file`). Flag any file that violates this (these cause mojibake or parse failures).
+
+3. **Logical correctness of the flash flow**: does prep-group.ps1 pick the right firmware for (line, lang) — cn for zh, en for en/es (self-hosted) — and the right agent id `ag_<role>_<lang>`? Does it verify success of each step (exit code AND output marker) before writing the state file C:\AITOY\.flashed-firmware.txt? Does the acceptance card content match doll-voice\voices.json + doll-voice\<role>\<lang>\lines.json (wake word, wake reply, 8 touch lines)? Compare against the actual JSON files for 2-3 roles and report mismatches.
+
+4. **Error/exit-code handling**: list every place a native command (cmd /c, docker, esptool, idf.py, ffmpeg, edge-tts) is invoked and whether its failure is detected correctly ($LASTEXITCODE after pipelines! note that PowerShell may report 0 after a pipeline — flag places where the reported exit code is misleading), and whether messages tell the truth (no "已成功" on failure).
+
+5. **State-changing risk**: any step that could leave the board or the cloud in an inconsistent state (e.g. cloud binding updated AFTER a failed flash, as happened in practice: binding switched to santa/en while the device still had the ghost pack). Report the exact line ordering and recommend the safe order.
+
+6. **The menu's item list vs what the scripts actually do**: verify each of the 18 menu items maps to the right script+arguments, that every referenced path exists, and that item numbers/handlers agree (look for copy-paste errors like two items doing the same thing or an item pointing at the wrong script).
+
+Output a numbered defect list sorted by severity (BLOCKING first), each with file:line, what breaks, and the minimal fix. Then a short "what is actually correct and verified" section so I know what NOT to touch.
+
+assistant: I'll start by verifying encodings and file existence, then read everything.
+
+assistant: Encoding check done. Now reading all files in full.
+
+assistant: Now reading the remaining scripts.
+
+assistant: Now the two PowerShell scripts, plus a first pass on referenced paths.
+
+assistant: Now let me verify the JSON card data, referenced paths, and the helper scripts prep-group depends on.
+
+assistant: Found a possible line-ending defect. Let me verify raw bytes and scan the whole repo for encoding/line-ending violations.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Significant lead on wake-word/IP config. Let me dig into the firmware configs and the app's wake-word source.
+
+assistant: Let me settle the wake-word source question and cross-check the whole checklist against the JSON data.
+
+assistant: Now the decisive empirical test of the PowerShell→cmd quoting patterns used in these scripts.
+
+assistant: Bash quoting interfered. Retrying with a simpler quoting strategy, one probe per call.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Excellent — I found the actual failure logs. Let me verify the exit-code plumbing with a safe real-script test.
+
+assistant: One last verification: which IDF each of the four firmware build dirs was configured with.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Two final read-only DB/cache verifications.
+
+assistant: Audit complete. Here is the full report.
+
+---
+
+# Audit report — C:\AITOY flash/menu toolchain (read-only)
+
+Method note: I modified nothing and ran only read-only commands (byte-level encoding scans, `redis KEYS`/`GET`, one `mysql SELECT`, `list-ports.ps1`, `where.exe` probes). Two commands touched live infra but are provably non-mutating: `apply-voice-matrix.ps1 -WhatIf` (exits at line 149, before any write) and `flash-assets.bat zzz zh COM99` (exits at line 31-35 with code 2, before the IDF/hardware code). Everything else was file reads plus PowerShell/cmd quoting probes.
+
+Severity: `[BLOCKING]` = wrong result or wrong state in normal use; `[SIG]` = significant (lie, silent failure, latent break); `[cosmetic]` = wording/robustness only.
+
+---
+
+## Part 1 — Defects, BLOCKING first
+
+### 1. [BLOCKING] Menu item 4 (音频播放测试) can never build — `ADF_PATH` is never set
+- `C:\AITOY\ESP-Spot测试菜单.bat:60` → `run-test.bat 55 ...\esp-spot\example\adf\touch_play_mp3`
+- `C:\AITOY\run-test.bat:5-18` sets `MSYSTEM`, `IDF_PATH`, `PATH`, calls `export.bat`, but **never sets `ADF_PATH`**
+- `C:\AITOY\esp-spot\example\adf\touch_play_mp3\CMakeLists.txt:5` → `include($ENV{ADF_PATH}/CMakeLists.txt)` (unguarded)
+- Proof it is required: `C:\AITOY\build-adf-example.bat:10` sets `ADF_PATH=C:\AITOY\esp-adf` for the very same project.
+- Effect: CMake configure fails, `idf.py flash` (`run-test.bat:45`) fails, `if errorlevel 1` sends it to `:wp` (`run-test.bat:46-50`) which loops "等待串口" forever — so the operator sees an endless deep-sleep banner over a config error.
+- Minimal fix: in `run-test.bat`, add `set ADF_PATH=C:\AITOY\esp-adf` next to `set IDF_PATH=...` (before `call export.bat`), or make item 4 call a `build-adf-example.bat`-style script that also flashes and monitors.
+
+### 2. [BLOCKING] `prep-group.ps1` switches the cloud binding even when the firmware and pack steps failed — this is the incident you had
+- `C:\AITOY\tools\loadtest\prep-group.ps1:104-112` (step 3) runs unconditionally; `$failed` is only used for the final banner (`:140-150`), never as a gate.
+- Evidence from your own run: `C:\AITOY\tools\loadtest\logs\prep-santa-en-20260926-144629.log` (14:46) shows
+  - `[1/4]` → `FAILED: CMakeFiles/flash ... ninja failed with exit code 1` + `[ERROR] flash failed`
+  - `[2/4]` → `A serial exception error occurred: Write timeout` + `[ERROR] 写入失败` `（exit 4）`
+  - `[3/4]` → `[OK] 已切换（服务器缓存已清；唤醒一次即生效）` → **binding = `ag_santa_en` while the board still had the old (ghost) pack.** Confirmed in the live DB history: the row now reads `ag_santa_zh` only because a later santa/zh run moved it back.
+- Ordering verdict: the *sequence* (firmware → pack → binding) is the correct safe order — binding is a one-SQL-statement revert, so it must go last. The bug is the missing gate, not the order.
+- Minimal fix: wrap step 3 in `if ($failed.Count -eq 0) { ... } else { Say "[跳过] 绑定未执行（固件/资源包没成功），云端仍是上一组；恢复命令: UPDATE ai_device SET agent_id='<旧>' WHERE mac_address='<mac>';" }`. Also gate step 3 when `-SkipPack` is used (`:88,:97`) or at least print "[提示] -SkipPack：包与绑定可能不是同一组".
+
+### 3. [BLOCKING] The binding "success" test cannot detect "0 rows updated"
+- `C:\AITOY\tools\loadtest\prep-group.ps1:106-109` — success is inferred only from `docker exec ... mysql`'s exit code; MySQL exits 0 when the `WHERE mac_address=...` matches nothing, and `2>&1 | Out-Null` swallows the output.
+- Today it happens to work: `ai_device` contains exactly one row `d0:cf:13:31:64:4c → ag_santa_zh`, and the 21 `ag_<role>_<lang>` ids exist (verified via `seed_agents.sql` and a live `SELECT`). With a second board or a replaced board the script will print `[OK] 已切换` while nothing changed — the same silent-failure class as the incident.
+- Minimal fix: run `UPDATE ...; SELECT ROW_COUNT();` and require `1`; or `SELECT COUNT(*) FROM ai_device WHERE mac_address='...'` first and fail loudly if 0.
+
+### 4. [BLOCKING] `.flashed-firmware.txt` is written by exactly one script and invalidated by nobody
+- Writer: `C:\AITOY\tools\loadtest\prep-group.ps1:75` (`Set-Content ... ASCII`, only after exit code **and** marker check — that part is correct).
+- Non-writers that change the firmware anyway: `C:\AITOY\run-doll-ai.bat:120,129` (menu items 8/9 — official `build` or `build-console`), `C:\AITOY\run-test.bat:45`, `C:\AITOY\flash-idf55.bat:29`, `C:\AITOY\build-console.bat:45,50`, `C:\AITOY\build-lang-en.bat:32,37`, `C:\AITOY\doll-test-21.ps1`.
+- Current file content is `console-cn`, i.e. it records a run, not the truth on the board. A later `prep-group -Role X -Lang zh -Line console` will hit `$have -eq $need` and print `[1/4] 固件已是 console-cn，跳过（不必重刷）` (`:82-84`) while the board runs official-en/en — precisely the "wake word registered but never fires" failure the script's own header (`:12-14`) warns about.
+- Minimal fix (pick one): (a) have each flasher write/invalidate the file (`run-doll-ai.bat` knows route 1 = official-cn, route 2 = console-cn; `build-console.bat`/`build-lang-en.bat`/`flash-idf55.bat` each know their variant), or (b) stop trusting a text file and read the truth (boot log `OTA server in use`, or NVS `settings`).
+
+### 5. [BLOCKING] Menu item 11 prints `[OK] 跑完了` unconditionally, and the sweep always exits 0
+- `C:\AITOY\ESP-Spot测试菜单.bat:69` — `... sweep_variants.ps1 ... & echo. & echo [OK] 跑完了，报表在 ...` runs regardless of the PowerShell exit code.
+- `C:\AITOY\tools\loadtest\sweep_variants.ps1:166` — `exit 0` even when variants are FAIL (the FAIL summary at `:162-163` is on screen but exits 0).
+- Effect: the cloud-consistency acceptance gate can be fully red and the menu still says OK.
+- Minimal fix: `... & if errorlevel 1 (echo [失败] 有变体没通过，看报表) else (echo [OK] 跑完了 ...)`, and `exit 1` in `sweep_variants.ps1` when `$pass -lt $rows.Count`.
+
+### 6. [BLOCKING] `flash-idf55.bat` always returns exit code 0
+- `C:\AITOY\flash-idf55.bat:29-31`: `idf.py -p %PORT% flash` then `echo === exit code %errorlevel% ===`, and **no `exit /b`**. cmd returns the errorlevel of the last command, and the trailing `echo` resets it to 0 — verified experimentally (`cmd /c "cmd /c exit 5 & echo done"` → 0).
+- `prep-group.ps1:72` reads `$fwCode = $LASTEXITCODE` for the `official-cn` path and therefore always sees 0. The failure is caught only by the marker regex (`:73`), which works today because esptool 4.12 prints `Hash of data verified.`/`Leaving...` only on the success path (`esptool/cmds.py:755,759`) — but the number the script *reports* is a lie (your 14:46 log even shows `固件烧录没成功（exit 0）` next to `[ERROR] flash failed`).
+- Minimal fix: end `flash-idf55.bat` with `exit /b %errorlevel%`, and in `prep-group.ps1:79` don't print an exit code you didn't verify.
+- Related, same class: `start-server.bat:35` (`docker desktop start` unchecked), `make-delivery-all.bat:29,32`, `apply-voice-matrix.ps1:162-164`, `sweep_variants.ps1:48` — see items 9-12.
+
+### 7. [BLOCKING] `flash-assets.bat` ignores the COM-port argument it documents and prints
+- Declared/documented: `C:\AITOY\flash-assets.bat:5-7,21-22`; printed in the banner `:40`; **passed by prep-group** (`prep-group.ps1:90` → `... $Role $Lang $Port`).
+- Actually used: `:63` + `:76` take the port from `list-ports.ps1`, which returns **all** serial ports comma-joined (`C:\AITOY\list-ports.ps1:2`: `$p.DeviceID -join ','`). With two or more ports (USB-serial dongle, Bluetooth COM, another board) esptool receives `COM3,COM5` and fails; the banner still claims `串口 COM5`. Today only `COM5` exists, so it works — pure latent, but the operator has no way to force a port.
+- Same pattern (no explicit port arg, so lower risk): `run-test.bat:36,45`, `run-doll-ai.bat:111,120`.
+- Minimal fix: in `flash-assets.bat`, prefer the argument — `if not "%PORT%"=="" set PORTS=%PORT%` before/inside the wait loop (and keep the enumeration only when no port was given); in the other two, fail loudly if the enumerated list contains a comma.
+
+---
+
+## Part 2 — Significant (lies, silent failures, stale state)
+
+### 8. [SIG] Acceptance card is generated without validation, and step 4 can't fail
+- `prep-group.ps1:121-128`: `ConvertFrom-Json` on `voices.json` / `<role>\<lang>\lines.json`, then `$cfg.wake`, `$lines.wake`, and 8 fixed touch keys. Failure handling is absent: with `$ErrorActionPreference = "Continue"` (`:28`) a missing/malformed file prints an error, `$cfg`/`$lines` come back `$null`, the card prints **blank** lines, and the banner still says `[OK] 全部完成` (`:142`) because step 4 never adds to `$failed`.
+- Minimal fix: after loading, assert `$cfg.wake`, `$lines.wake` and all 8 keys are non-empty; on failure `[void]$failed.Add("验收卡")`.
+- The 8 keys themselves are **correct** (verified against all 21 `lines.json`: every file has exactly `boot, wake, nose_1, nose_long, hat_1, belly_1..4, neck_1`), and every printed value matches `21套验收清单.md` for 21/21 variants (I diffed wake, display name, model/lang_code and all 21 wake replies programmatically — zero mismatches). This is a robustness defect, not a data defect.
+
+### 9. [SIG] Redis "cache cleared" claims delete keys that don't exist
+- `prep-group.ps1:108` and `apply-voice-matrix.ps1:162` run `DEL server:config sys:params`; both messages (`prep-group.ps1:109`, `apply-voice-matrix.ps1:166`) assert the cache is cleared. `prep-group.ps1:108` also never checks `$LASTEXITCODE`.
+- Live Redis right now: `EXISTS server:config sys:params` → `0`, and `KEYS server*` → empty. The real key set is `model:data:*` (9), `timbre:details:TTS_EdgeTTS*` (14), `sys:version`, `device:address_book:all`, `agent:device:lastConnected:*`.
+- `timbre:details:TTS_EdgeTTS9114` is a serialized `TimbreDetailsVO` for exactly the voice rows `apply-voice-matrix.ps1` inserts (`$nextId` from 9114, `:70,:102`) — i.e. the console caches voice details under a key this script never clears. It only survives because the script restarts `-web`/`-server` (`:168-174`); with the documented `-NoRestart` the script still prints 完成 while the cloud can keep serving the old voice, and then the sweep reads that stale voice.
+- Minimal fix: check `$LASTEXITCODE` on the DELs, delete `timbre:details:*` (and `model:data:*`) or drop the assertion, and make `-NoRestart` print `[提示] 未重启：音色/设备缓存可能仍是旧的`.
+
+### 10. [SIG] `sweep_variants.ps1` can grade the wrong agent and the wrong voice
+- `:46-50` `Set-Binding` never checks `$LASTEXITCODE` and never verifies rows affected → a failed switch means the loop silently tests the previously bound agent and reports PASS/FAIL for the wrong variant.
+- `:53` `Get-CloudVoice` scrapes `docker logs --since 90s` and takes the **last** `"private_voice"` match. The 21 variants run back-to-back in far less than 90 s, so a variant whose turn produced no private_voice line inherits an **earlier variant's** voice → the core assertion `cloud voice == expected voice` (`:113,:119`) can flip to PASS/FAIL on stale output.
+- Minimal fix: verify the UPDATE (`SELECT ROW_COUNT()`); timestamp-bracket the log window per variant (capture the time after `Set-Binding` and pass `--since <that>`), or clear/seed the log position per variant.
+
+### 11. [SIG] `make-delivery-all.bat` reports success after failures
+- `:21-26` detects each language's failure (`if errorlevel 1 echo [ERROR] %%L 打包失败`) but keeps going, and `:32` prints `完成。交付件在 C:\AITOY\交付素材_方案一_*（目录 + zip）` unconditionally.
+- `:29` the zip step has no exit-code check at all, and `(Get-Item $zip).Length` on a zip that `Compress-Archive` failed to create yields `0` → the operator sees a plausible-looking `... .zip 0 MB` line. `Compress-Archive` errors are non-terminating, so the loop continues silently.
+- Minimal fix: accumulate a failure flag, print `[失败] 有语言没打成` + `exit /b 1` at the end; and after `Compress-Archive` add `if (-not (Test-Path $zip)) { Write-Host '[ERROR] zip 没生成' }` instead of measuring it.
+
+### 12. [SIG] `run-doll-ai.bat` hardcodes a stale server IP that contradicts the firmware and start-server.bat
+- `C:\AITOY\run-doll-ai.bat:30` (comment) and `:68` (pre-flight check) use `192.168.0.103:8002`.
+- The machine's current WLAN address is `192.168.0.104`, and the firmware's baked URL is `CONFIG_OTA_URL="http://192.168.0.104:8002/xiaozhi/ota/"` (`esp-spot\example\xiaozhi_wakeword_up\sdkconfig.console:605`, identical in `sdkconfig.console-en:605`).
+- Effect: for menu item 8 the demo window always prints `[警告] 连不上 192.168.0.103:8002 —— 请先启动 Docker Desktop ...` while the stack is perfectly healthy, and the notification text teaches the wrong address.
+- Minimal fix: derive it the way `start-server.bat:24` does (`Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -like '192.168.*' }`), or hardcode `192.168.0.104` to match the firmware.
+- Related trap: `esp-spot\example\xiaozhi_wakeword_up\sdkconfig.defaults.selfhosted:11` still points at `192.168.0.104:8003` (a different port, Python-server OTA) — harmless today (unused) but a landmine if anyone builds with it.
+
+### 13. [SIG] `start-server.bat` health checks can report falsely and silently
+- `:35` `docker desktop start` — exit code unchecked; on a Docker Desktop build without that subcommand the error scrolls past and the script later blames a generic timeout (`:42`).
+- `:73` the console check treats any `Invoke-WebRequest` failure as "连不上 8002"; a 404/400 from `/xiaozhi/ota/` (no query string) throws too, so a healthy console can be reported unreachable.
+- `:75` the MySQL summary line sends stderr to `nul` and never checks errorlevel → if the DB isn't up the "智能体 N 个 / 设备绑定 M 台" line simply doesn't appear (nothing says why).
+- `:79-80` correctly tells the operator the firmware address must match `!LANIP!`, but nothing verifies it automatically — today `.104` matches by luck, and `start-server.bat` itself documents that the router reassigns the address (`:10-11`). Worth adding an automatic comparison of `!LANIP!` against `CONFIG_OTA_URL` in `sdkconfig.console`.
+- Correct here: `docker info >nul 2>&1` + `if errorlevel 1` (`:33-34`), the `^|`-escaped `for /f` PowerShell call (`:24`), the container names/credentials (`-db/-web/-redis/-server`, `REDACTED`, `REDACTED`, DB `xiaozhi_esp32_server`) all match `xiaozhi-server\docker-compose.full.yml:52-84`, and `docker-compose.full.yml` exists.
+
+### 14. [SIG] `apply-voice-matrix.ps1` ignores the DB query exit code
+- `:41-53` `Invoke-MySql` never inspects `$LASTEXITCODE` (it even restores `$ErrorActionPreference` first). A dead Docker/MySQL returns empty string arrays, which the script reads as "库里现有 EdgeTTS 音色行：0 条" and then marks all 21 agents `*` "需要改" (`:122-124`) instead of erroring — a plausible-looking diff report from a dead database. (The healthy path is verified: I ran `-WhatIf` and got `21 条`, all 21 rows `=`, correct ids and correctly decoded `Papá Noel`/`Niño`.)
+- `:122` the equality test compares `tts_voice_id`, `tts_rate`, `agent_name` but not `tts_pitch`, while the UPDATE at `:126` writes `tts_pitch=0` → a pitch drift shows as `=` ("已一致") and is silently rewritten. Add `tts_pitch` to the comparison or drop it from the diff claim.
+- Verified correct: the `cmd /c ... < "file"` import + `$LASTEXITCODE` + `throw` (`:152-158`), the SQL-injection guards (`:82,:91,:94`), the dangling-reference self-check (`:177-183`), the UTF-8 console encoding hack (`:26-28`), and `-WhatIf` being a plain switch (no `CmdletBinding`) so `ESP-Spot测试菜单.bat:70` works. `$args` shadowing at `:42` is harmless (verified assignment to `$args` works in PS 5.1).
+
+---
+
+## Part 3 — Cosmetic / housekeeping
+
+### 15. [cosmetic] Encoding and line-ending audit (raw bytes)
+Rule-checked every `.bat`/`.ps1`/`.cmd` under the tree (42 files):
+- All three audited `.ps1` with non-ASCII carry a UTF-8 BOM (`prep-group.ps1`, `apply-voice-matrix.ps1`, `sweep_variants.ps1`, and 12 others) — compliant with your rule and with your own checker `tools\ps1-bom-check.ps1:22-28`. No violations.
+- All audited `.bat` files are GBK-decodable and CRLF — **except** `C:\AITOY\doll-voice\build-all-packs.bat`, which is **LF-only** (0 CRLF / 31 LF), i.e. menu item 15's target violates the repo rule. It is pure ASCII, has no `goto`/labels, and its nested `for` + `if errorlevel` blocks do happen to be the constructs cmd parses least reliably with LF endings, so it may run today and break later. Fix: re-save as CRLF. Pre-existing LF-only `.bat` files (not menu-reachable): `build-adf-example.bat`, `build-idf55.bat`, `install-idf55.bat`, `install-vendored.bat`.
+- `C:\AITOY\christmas-assets\apply-voice.bat` is **not GBK** (231 non-ASCII bytes, valid UTF-8 only) → guaranteed mojibake if cmd runs it. Out of the menu, but it is a delivery-side script.
+- `C:\AITOY\xiaozhi-server\docker-compose.full.yml` has GBK Chinese comments (read as mojibake, e.g. line ~59 `鏅烘帶鍙`); YAML is nominally UTF-8. Low risk today, cheap to fix.
+- All `.ps1` are LF-only; that is not covered by your rule (PowerShell accepts LF) — no action needed.
+
+### 16. [cosmetic] Menu item 10's label promises an automatic run; the script opens a menu
+- `ESP-Spot测试菜单.bat:68` label: `21 套交付验收（逐套烧包+抓日志+自动核对，约 30 分钟）`; `doll-test-21.bat:5` forwards `%*` with no args, and `doll-test-21.ps1:4` documents `doll-test-21.bat interactive menu`. The tool is right, the label oversells. Also `doll-test-21.bat` never propagates the exit code (`exit /b %errorlevel%` missing).
+
+### 17. [cosmetic] Two wording/data nits in the card
+- `prep-group.ps1:95` says the pack contains `唤醒词与 10 段触摸语音`; the pack is 10 clips total = `boot` + `wake` + **8** touch clips (authoritative list: `esp-spot\example\xiaozhi_wakeword_up\main\doll_voice.cc:20-31`; the app logs `voice pack: 10/10`, which matches your 清单). Say `8 段触摸 + 唤醒 + 开机 = 10 段`.
+- `prep-group.ps1:124` prints `$cfg.wake` as `唤醒词（说这个）`; for zh that is the pinyin `sheng dan lao ren`, which is what the log must show, not what a human says. Print both: `说 圣诞老人（日志应为 Command: sheng dan lao ren）`. Same for the doc's column header.
+- `doll-test-21.ps1:38` labels pumpkin_monster/zh `万圣南瓜怪`, while `voices.json`/`21套验收清单.md`/the console DB (`名字: 南瓜怪·中文`) all say `南瓜怪`.
+
+### 18. [cosmetic] Smaller items
+- `prep-group.ps1:33-36`: `New-Item -Force | Out-Null` and `try { Start-Transcript } catch {}` — if the log can't be created, `:44` still announces `日志：<path>` and `:147` tells the operator to read it. Print `[警告] 日志没写成` on failure.
+- `ESP-Spot测试菜单.bat:69-71,74-76`: `%HERE%` is used unquoted in the `-File %HERE%tools\...` arguments while other lines quote it. Works only because `C:\AITOY` has no spaces; a move to `C:\Program Files\...` breaks items 11-17 silently.
+- `run-test.bat:27` `cd /d %2` unquoted, and the return value is unchecked — a project path with a space would `cd` into the wrong directory and the next `idf.py flash` would flash that directory's build. Quote it and check errorlevel.
+- `run-doll-ai.bat:44` `set SDKCONFIG_DEFAULTS=` is dead code (never used; the real arg is `:106`). Route 2 always selects the CN wake firmware (`build-console`), so en/es cannot be demoed from menu item 8 — by design, but undocumented in the menu.
+- `flash-assets.bat:56`: killing every `python.exe` whose command line matches `idf_monitor` will also kill a monitor the operator deliberately started elsewhere. Intended, worth a one-line note in the banner.
+
+---
+
+## Part 4 — What is actually correct and verified (do not touch)
+
+1. **`(line, lang) → firmware` mapping in `prep-group.ps1:48-49,66-71` is right.** `console-cn → build-console.bat cn flash` (`build-console` + `sdkconfig.console`), `console-en → build-console.bat en flash` (`build-console-en` + `sdkconfig.console-en`), `official-cn → flash-idf55.bat` (`build` + main `sdkconfig` = `api.tenclass.net`), `official-en → build-lang-en.bat flash` (`build-en` + `sdkconfig.en` = `api.tenclass.net`). All four sdkconfigs exist, and all four build dirs were configured with **IDF 5.5** (`CMakeCache.txt` in `build`, `build-en`, `build-console`, `build-console-en`) — no CMake version clash.
+2. **The console firmware's IP is correct.** `sdkconfig.console:605` / `sdkconfig.console-en:605` bake `http://192.168.0.104:8002/xiaozhi/ota/`, and this machine's WLAN is `192.168.0.104` (voice WS on 8000, console on 8002 per `docker-compose.full.yml`).
+3. **The wake word comes from the pack, not the firmware, so the stale `CONFIG_CUSTOM_WAKE_WORD="sheng dan lao ren"` in `sdkconfig.en`/`sdkconfig.console-en` is not a live bug.** `main\audio\wake_words\custom_wake_word.cc:40-84` reads `index.json` from the assets partition (command/text/action + `multinet_model.language`), and the sdkconfig string is used only in the no-pack fallback at `:91-97`. Packs are built with the matching phonemiser (`doll-voice\build-pack.ps1:49-64` picks `MN_CN`/`MN_EN` from `voices.json.lang_code`), and `voices.json` correctly sets `lang_code: "en"` for every es variant — which is exactly the assumption behind `es → console-en`.
+4. **Agent identity is verified end-to-end.** Live DB: all 21 `ag_<role>_<lang>` agents exist with the right voice/rate/name (`apply-voice-matrix -WhatIf`: `需要改的智能体 0 个（共 21 个）`, `新增音色行 0 条`); `ai_device` has `d0:cf:13:31:64:4c → ag_santa_zh`, so `prep-group.ps1:23,106`'s MAC default is valid today; ids match `xiaozhi-server\seed_agents.sql`.
+5. **The acceptance card's data source is exact.** All 21 `lines.json` have the same 10 keys (`boot, wake, nose_1, nose_long, hat_1, belly_1..4, neck_1`), and the card's wake reply + wake word + display name match `21套验收清单.md` for 21/21 variants. `21/21` wake replies I diffed were byte-identical.
+6. **cmd/PowerShell quoting is sound.** Probe results: `& cmd /c '"C:\Windows\System32\where.exe" cmd'` → runs correctly; a path with spaces is preserved as one token; `2>&1` inside the `cmd /c "..."` string is honoured (proved with the real `flash-assets.bat zzz zh COM99` → `CODE: 2` through prep-group's exact quoting pattern). The menu's `start "title" cmd /c "script args"` form is correct (quote-stripping rule 2), and all `&`-separated one-liners at `:69-71` work.
+7. **`$LASTEXITCODE` survives pipelines here.** Verified: `& cmd /c 'exit 7' 2>&1 | ForEach-Object {...}` → 7; `| Out-Null` → 9. So `prep-group.ps1:72,91,107` and `apply-voice-matrix.ps1:156` read the correct code (the only problem is that `flash-idf55.bat` returns a meaningless one — item 6).
+8. **`flash-assets.bat` exit codes and success marker are honest**: `0` written / `2` no pack / `3` no port / `4` esptool failed (`:34,52,68,79,85`), and `[OK] 资源包已写入` (`:83`) is only printed after the errorlevel check — which is why `prep-group.ps1:94`'s marker+code check is a good pattern. The write offset `0x800000` matches `partitions\v2\16m.csv:8` (`assets, data, spiffs, 0x800000, 8M`) and all 21 packs exist (~2.8 MB each, fits).
+9. **Menu numbering vs scripts/args is otherwise correct**, and every referenced path exists: items 1-5 `run-test.bat {61,61,55,55,61}` with IDF versions matching `ESP-Spot开发指南.md:129-132` (and `bmi220_demo`/`rotate_ctrl` build dirs confirm 6.1); 6→`:prep` (1→`console`, 2→`official`, matching the script's `-Line` values); 7→`:pack`→`flash-assets.bat`; 8/9→`run-doll-ai.bat 2/1` (matching `:37-46`); 10→`doll-test-21.bat`; 11→`sweep_variants.ps1 -Variants en,es,zh -Clip boot.ogg` (21 variants; `boot.ogg` present for all 21 role/lang combos; `device_sim.py:191-199` accepts exactly those flags); 12/13→`apply-voice-matrix.ps1 [-WhatIf]`; 14→`start-server.bat`; 15→`build-all-packs.bat` (packs) and 16→`make-all-packs.bat` (edge-tts clips) — **not swapped**; 17→`make-delivery-all.bat`; 18→`:ports` (1 `check-com-port.ps1`, 2 `list-ports.ps1`, 3 `monitor-idf55.bat`); 0 exits. No two items do the same thing, no item points at the wrong script.
+10. **`apply-voice-matrix.ps1 -WhatIf` is genuinely read-only** (`:149`), and its SQL/quoting/encoding paths (BOM-less UTF-8 SQL file, `cmd /c` redirect, per-language persona for `pumpkin_pillow`) are correct.
+
+---
+
+## Part 5 — Not verified (honest limits)
+- No hardware operations were performed, so firmware/pack behaviour on the board rests on config + artifacts + your own logs, not a live flash.
+- `prep-group.ps1:73`'s success marker set (`[OK]|Hash of data verified|Leaving`) is *probably* failure-safe for `official-cn` because esptool prints `Leaving...` at the end of the success path only — I confirmed the source locations but did not induce a failing flash to prove it. If you want certainty, add a positive post-flash check (read back the sdkconfig hash or the boot log's `OTA server in use`).
+- I could not reproduce the `（exit 0）` you printed for the console-en build failure (that message no longer exists in `prep-group.ps1:79`; the log predates your 14:47 edit). The mechanism is real for `flash-idf55.bat` (item 6) and the fix is the same: don't report a code you didn't verify.
+- `docker restart`'s exact effect on the `timbre:details:*` / `agent:*` caches is inferred from the key layout, not measured.

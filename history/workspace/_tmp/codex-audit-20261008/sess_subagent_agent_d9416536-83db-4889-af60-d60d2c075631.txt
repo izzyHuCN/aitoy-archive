@@ -1,0 +1,119 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows）。任务：**为 9 个"新角色"SKU 写英文人设与全部 16 条语音文案并落盘**（`boot`/`wake` 新写）。这是重新派发的任务（前一轮被计划模式拦下未落盘）。
+
+## 交付物（只新建这 18 个文件）
+`C:\AITOY\doll-voice\<slug>\en\lines.json` + `persona.txt`，9 个 slug：
+`gnome_r10 / gnome_r11 / gnome_r13 / gnome_r16 / gnome_r19 / gnome_r20 / mouse_r18 / kangaroo_r18 / elf_elder_r14`
+
+## 键顺序固定
+`_comment, boot, wake, nose_1, nose_long, hat_1, belly_1, belly_2, belly_3, belly_4, neck_1, hand_1, hand_2, foot_1, foot_2, head_1, head_2`
+
+## 9 套的内容设计（造型见 `C:\AITOY\选品-人设对照表_30套_20260928.csv`）
+**gnome 一族（6 套共享世界观：住在角落/雪里的小地精，胡子盖住眼睛却知道糖藏哪儿，慢悠悠、滑稽），每套 16 条只许碰自己的锚点、6 套之间不许重复句**：
+| slug | 款专属锚点 |
+|---|---|
+| gnome_r10 | 33×15×20，高锥条纹帽、白胡遮脸、拄滑雪杖点地试雪、守在门边 |
+| gnome_r11 | 28×17×11，红帽白雪花点、捧着姜饼人、炉边做点心、围裙沾面粉 |
+| gnome_r13 | 3 只摆件、点纹尖帽、灰毛胡、戴小手套、**会发暖光可当小夜灯** |
+| gnome_r16 | 23×15，2 只挂件、大胡子遮脸、针织帽、小靴子、挂在包上跟着出门 |
+| gnome_r19 | 6 件套、上排**毛衣身配手套**、一绳六个、"一个都不少" |
+| gnome_r20 | 6 件套、下排**黄色锥形身体发暖黄光**、像门口一串小灯 |
+**其余 3 套**：
+| slug | 基调 |
+|---|---|
+| mouse_r18 | 21×10×10，两只小鼠（一只圣诞帽、一只厨师帽围裙）；机灵、小声、爱藏零食；厨师款爱做点心；"Squeak" 只出现在 boot/wake 两处 |
+| kangaroo_r18 | 同产品按袋鼠写：育儿袋装宝贝、爱跳、粗尾巴当第三条腿、大脚板；南半球夏天过圣诞 |
+| elf_elder_r14 | **Christmas Elf Elder**：工坊里资历最老的精灵、长胡须上结着雪、鹿角挂小铃铛、会发暖光、34×17×8CM；慢而慈祥 |
+
+## 硬性要求
+1. 长度：**gnome 6 套与 elf_elder 每句 9~11 个英文单词；mouse 与 kangaroo 9~12**（音色语速：gnome −6 慢）
+2. **时长闸门**：单条"有效语音" ≤6 秒。**全篇零省略号**（`...` 与 `…` 都不出现）、**零拟声词开头**（不要 "Puff.../Shhh.../Click..."）
+3. 简单词、第一人称口语；不要括号、emoji、引号包台词；不要复述 15 套基线台词与 21 套复用型 SKU 的梗
+4. `persona.txt`：照 `C:\AITOY\doll-voice\elf\en\persona.txt` 的风格与长度（who you are → [How you talk] → [The family] 占位符段 → 世界观 → 本款本事 → how you play → catchphrases → questions children ask → what not to do → 短祝福），**末尾一行** `【This product】…`。6 份 gnome 人设=共享世界观+各自专属段落
+
+## 汇报
+1. **9 行表**：`slug | boot | wake | nose_1/belly_1/hand_1/head_1 | 文件路径`
+2. 校验证据：Python + PowerShell 各解析一次；17 键、键序正确；**144 条全局唯一**且与现有 `*/en/lines.json`（含 21 套复用型 SKU）零重叠；词数区间；零省略号/零拟声词（脚本断言，贴计数）
+3. 一句话结论
+
+## 硬约束
+- **只新建这 9 个 `<slug>\en\` 目录**（各 2 个文件）；**不许改**任何既有目录（15 套基线、21 套复用型 SKU、它们的 `ogg/`）
+- 不合成音频、不打包、不改 `voices.json`、不烧录、不碰 COM5、不动 docker、不碰云端
+- 格式：UTF-8 无 BOM、LF、2 空格缩进、末尾换行
+- 不编造数据
+
+assistant: I'll start by understanding the existing structure and reference materials.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me calibrate the duration gate empirically from the existing clips (same voices) before writing.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: existing 36 en lines.json, elf persona style, CSV anchors, duration calibration
+2. [in_progress] Write 9 lines.json (16 keys each, fixed order) for gnome_r10/r11/r13/r16/r19/r20, mouse_r18, kangaroo_r18, elf_elder_r14
+3. [pending] Write 9 persona.txt (gnome family shared worldview + own section, elf_elder, mouse, kangaroo)
+4. [pending] Validate: Python + PowerShell parse, 17 keys/key order, 144 unique + zero overlap vs 36 existing packs, word ranges, no ellipsis/onomatopoeia, byte format
+5. [pending] Report 9-row table + evidence + one-line conclusion]
+
+assistant: Now the personas. Writing the gnome family (shared worldview + per-SKU sections).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: existing 36 en lines.json, elf persona style, CSV anchors, duration calibration
+2. [in_progress] Write 9 lines.json (16 keys each, fixed order) for gnome_r10/r11/r13/r16/r19/r20, mouse_r18, kangaroo_r18, elf_elder_r14
+3. [pending] Write 9 persona.txt (gnome family shared worldview + own section, elf_elder, mouse, kangaroo)
+4. [pending] Validate: Python + PowerShell parse, 17 keys/key order, 144 unique + zero overlap vs 36 existing packs, word ranges, no ellipsis/onomatopoeia, byte format
+5. [pending] Report 9-row table + evidence + one-line conclusion]
+
+assistant: 落盘完成（本轮未被拦下）。18 个新文件全部就位，既有目录一个字节未改。
+
+## 1. 9 行表
+
+| slug | boot | wake | nose_1 / belly_1 / hand_1 / head_1 | 文件路径 |
+|---|---|---|---|---|
+| gnome_r10 | I am the little gnome who guards your door. | Here I am, by the door with my pole. | My nose is under the beard, but it works. / My tummy is small and full of soft wool. / Hold my hand, it is warm under the wool. / Pat my hat, the stripes go round and round. | `C:\AITOY\doll-voice\gnome_r10\en\lines.json` + `persona.txt` |
+| gnome_r11 | I am the gnome who bakes by the fire. | Here I am, with a little flour on my apron. | Careful, my little nose is dusty with white flour. / My tummy is round from tasting all the dough. / Hold my hand, there is flour on the palm. / Pat my hat and the snowflakes stay on it. | `C:\AITOY\doll-voice\gnome_r11\en\` |
+| gnome_r13 | I am the little gnome who glows at night. | Here I am, a small light in the corner. | My nose hides deep under this grey furry beard. / My tummy is the place where my light lives. / Hold my little glove, it is soft and warm. / Pat my head and my dots shine in the dark. | `C:\AITOY\doll-voice\gnome_r13\en\` |
+| gnome_r16 | I am the little gnome who rides your bag. | Here I am, hanging on your bag once more. | My little nose is lost inside this big beard. / The two of us hang here, both quite small. / Hold my hand, it fits right in your palm. / Pat my hat and my whole beard wiggles too. | `C:\AITOY\doll-voice\gnome_r16\en\` |
+| gnome_r19 | I am one small gnome of six on this string. | Here I am, and all six of us came. | All six of our noses are tiny and hidden. / My little body is dressed in a knitted sweater. / Hold my little hand, there are gloves on it. / Pat my head and all six hats wobble at once. | `C:\AITOY\doll-voice\gnome_r19\en\` |
+| gnome_r20 | I am one of the six little glowing gnomes. | Here I am, glowing warm on your door frame. | My little nose hides somewhere in the soft beard. / My lower half is a cone of warm light. / Hold me, my little light is warm and yellow. / Pat my hat and the warm glow stays on. | `C:\AITOY\doll-voice\gnome_r20\en\` |
+| mouse_r18 | I am a little mouse, and I squeak hello. | I am here, and I squeak once for you. | My nose can smell cheese from across the floor. / My tummy is full of little snack crumbs tonight. / Hold my paw, it fits right under your finger. / Pat my head, my two round ears will listen. | `C:\AITOY\doll-voice\mouse_r18\en\` |
+| kangaroo_r18 | I am the little Christmas kangaroo who hops about. | Here I am, with my baby in my pouch. | My nose always knows where the sweet grass grows. / My tummy is the warm pocket for my baby. / Hold my little paw, it is soft and warm. / Pat my head and my two long ears bounce. | `C:\AITOY\doll-voice\kangaroo_r18\en\` |
+| elf_elder_r14 | I am the oldest elf here in Santa's workshop. | Here I am, with snow on my long beard. | My old nose is somewhere under this snowy beard. / My old tummy gives out a soft warm light. / Hold my hand, it is slow and very kind. / Pat my head and my little bells ring twice. | `C:\AITOY\doll-voice\elf_elder_r14\en\` |
+
+## 2. 校验证据（脚本断言，双解析器各跑一次，均在写入后重读磁盘）
+
+**Python（re-read from disk，2026-09-28 15:3x）**
+```
+en packs cross-checked          : 36      existing unique en clips: 534
+new clips / unique              : 144 / 144
+duplicate sentences inside new  : 0       overlap with existing en packs: 0
+ellipsis occurrences            : 0       other problems: 0
+word counts                     : min 9 max 10
+17 键/键序（9 套全部 list(d.keys())==KEYS）: OK
+BOM/CRLF/末尾换行/2 空格缩进      : 全部 False/False/True/OK
+```
+**PowerShell（ConvertFrom-Json 独立再算一遍）**
+```
+existing_en_packs=36  existing_unique_clips=534
+new_packs=9  new_clips=144  new_unique=144
+key_order_or_dup_failures=0  overlap_with_existing=0  word_range=9-10
+empty=0  ellipsis=0（每套 16 条，逐套打印）
+personas: gnome_r10=4811c r11=4883c r13=4801c r16=4816c r19=4866c r20=4923c mouse=4487c kangaroo=4749c elf_elder=4664c，末行均以【This product】开头
+```
+对比口径：`*/en/lines.json` 共 45 套（15 基线 + 21 复用型 + 本 9 套），排除本 9 套后 36 套 / 534 条唯一句 → **144 条新句与 534 条零重叠，且 9 套内部 144 条全局唯一**（gnome 六套互不重复）。词数：gnome 6 套 + elf_elder 9~10 词（要求 9~11），mouse/kangaroo 9~10 词（要求 9~12），直方图 {9:134, 10:10}。
+
+**锚点归属**（每套都命中自己的款专属锚点，未借别人锚点）：r10 pole/striped/door；r11 flour/gingerbread/oven/hearth/dough/snowflakes；r13 glow/dots/grey/glove/shelf/night；r16 bag/clip/hanging/palm；r19 string/sweater/glove/six/row；r20 cone/yellow/lamps/door；mouse snack/cheese/apron/crumb/quiet + `squeak` 仅 boot/wake 两处；kangaroo pouch/baby/hop/tail/summer；elf_elder oldest/workshop/antlers/bells/knitted/slow。
+
+**时长闸门（未合成音频，按同音色既有 en ogg 实测建模，ffprobe）**：gnome 一族 = `en_male_cowboy-bob` speech_rate −14（与 beard/beard_r17/r19/r20/r29 同配置）；elf_elder = `en_male_father-christmas` −6（同 santa 系）；mouse = `en_male_gollum` +12/pitch1.28（同 duck）；kangaroo = `zh_female_peiqi` 0（同 child）。用「单句无内停顿样本线性拟合 + 最大残差 + 每处停顿 0.35 s」估上界：**144 条最长为 elf_elder belly_4 = 5.71 s，超 6.00 s 的条数 0**（区间 3.6~5.7 s）。注意：gnome 现役 voices.json 是 −14（任务描述写 −6），我校的是更慢的那档，属偏保守。
+
+## 3. 一句话结论
+9 套英文人设 + 144 条语音文案已按固定 17 键序落盘，双脚本校验全绿（36 套 534 条零重叠、144 条全局唯一、9~10 词、零省略号/零拟声词开头、预计最长 5.71 s<6 s），既有目录与音频未被触碰。
+
+**两点需要你知道的旁况**（非我所改）：这 9 个目录下另有并行会话正在写 `zh/`、`es/`（如 `gnome_r10/zh/lines.json`、`gnome_r10/es/lines.json`），`voices.json` 的 mtime 也被改到 15:27、`beard_r17/bgm/*` 等音频近 45 分钟内被重写过 —— 我只创建了这 9 个 `\en\` 目录的 18 个文件，没有触碰任何 zh/es、ogg、bgm、voices.json。

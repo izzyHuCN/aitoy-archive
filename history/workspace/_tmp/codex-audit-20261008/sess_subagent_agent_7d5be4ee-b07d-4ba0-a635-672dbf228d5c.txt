@@ -1,0 +1,94 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。用现成脚本重新生成下列 7 个槽位的语音音频。
+
+**绝对不要修改任何文件**（不改脚本、不改 voices.json / lines.json / 任何配置），只运行脚本。
+
+## 你负责的槽位（只跑这些）
+pumpkin_pillow-zh, pumpkin_pillow-en, pumpkin_pillow-es, pumpkin_monster-zh, pumpkin_monster-en, pumpkin_monster-es, elf-zh
+
+## 怎么跑（每个槽位一条命令，避免单次命令超时）
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only <槽位名> -OutCsv 'C:\AITOY\doll-voice\_regen-Q3.csv'
+```
+单个槽位约 2~6 分钟。7 个约 20~40 分钟，**必须一个槽位一条命令**。
+
+- 某槽位输出含 `FAIL`：等 60 秒对**那个槽位**再跑一次，最多 2 轮。
+- 每跑完一个用 `tail -3` 看输出行。
+
+## 汇报
+1. 7 个槽位各自的成果行原文
+2. 哪些 FAIL 过、重试后是否成功
+3. 每个槽位跑完后额外读一次它的逐段日志，把 10 行的「时长」列汇总成一行给我，命令示例：
+   `grep -a "bytes" "$LOCALAPPDATA/Temp/regen-pumpkin_pillow-zh.log" | sed 's/  */ /g'`
+
+不要跑 verify-packs、不要烧录、不要动 docker、不要改任何文件。
+
+assistant: I'll start by verifying the script and environment, then run each slot one at a time.
+
+assistant: Encoding probe works (GBK, renders correctly). Now running slot 1 of 7.
+
+assistant: Slot 1 OK. Extracting its per-clip durations and starting slot 2.
+
+assistant: Slot 2 OK. Extracting slot 2 durations and starting slot 3.
+
+assistant: Slot 3 OK. Extracting slot 3 durations and starting slot 4.
+
+assistant: Slot 4 OK. Extracting slot 4 durations and starting slot 5.
+
+assistant: Slot 5 OK. Extracting slot 5 durations and starting slot 6.
+
+assistant: Slot 6 OK. Extracting slot 6 durations and starting the final slot.
+
+assistant: All 7 slots OK. Now the final duration extraction and an output verification.
+
+assistant: 7/7 槽位全部一次通过，无 FAIL，未做任何重试。全程只调用了 `C:\AITOY\doll-voice\regen-all-volc.ps1`，未改任何文件、未跑 verify-packs、未烧录、未动 docker。总耗时约 18 分钟（17:23 → 17:41）。
+
+## 1. 各槽位成果行原文
+
+```
+[1] pumpkin_pillow-zh ...  OK  10 段 175.8 KB 最长 7.95s 超6秒 4
+[1] pumpkin_pillow-en ...  OK  10 段 200.3 KB 最长 7.59s 超6秒 8
+[1] pumpkin_pillow-es ...  OK  10 段 188.0 KB 最长 7.05s 超6秒 5
+[1] pumpkin_monster-zh ...  OK  10 段 126.3 KB 最长 4.90s 超6秒 0
+[1] pumpkin_monster-en ...  OK  10 段 154.4 KB 最长 6.01s 超6秒 1
+[1] pumpkin_monster-es ...  OK  10 段 114.9 KB 最长 4.88s 超6秒 0
+[1] elf-zh ...  OK  10 段 82.8 KB 最长 3.47s 超6秒 0
+```
+每次收尾都是 `汇总：1 套，失败 0 套`。
+
+## 2. FAIL 情况
+无。7 个槽位首次运行全部 `OK`（exit 0 且 clips=10），未触发任何 60 秒重试。
+
+## 3. 逐槽位 10 段「时长」汇总
+
+顺序固定为 log 内的片段顺序 `boot, wake, nose_1, nose_long, hat_1, belly_1, belly_2, belly_3, belly_4, neck_1`（已剔除末尾 `clips=` 汇总行）：
+
+| 槽位 | 10 段语音时长 (s) | 最长 / 超6秒 |
+|---|---|---|
+| pumpkin_pillow-zh | 7.95, 7.46, 4.89, 7.09, 4.92, 4.97, 6.20, 4.44, 5.20, 4.78 | 7.95 / 4 |
+| pumpkin_pillow-en | 7.17, 5.90, 6.07, 6.45, 5.72, 7.59, 6.75, 7.55, 6.51, 7.28 | 7.59 / 8 |
+| pumpkin_pillow-es | 7.00, 5.98, 5.81, 6.12, 5.33, 6.06, 7.05, 5.79, 6.84, 5.61 | 7.05 / 5 |
+| pumpkin_monster-zh | 4.47, 3.18, 3.65, 4.90, 4.20, 4.21, 3.48, 4.54, 3.59, 3.48 | 4.90 / 0 |
+| pumpkin_monster-en | 5.46, 4.95, 4.34, 6.01, 5.34, 5.51, 5.13, 5.62, 3.94, 4.49 | 6.01 / 1 |
+| pumpkin_monster-es | 2.80, 2.71, 4.88, 4.87, 4.15, 4.70, 3.83, 4.32, 2.43, 3.42 | 4.88 / 0 |
+| elf-zh | 3.47, 2.71, 2.48, 2.53, 2.79, 2.17, 2.28, 3.31, 3.09, 2.59 | 3.47 / 0 |
+
+日志读法：文件是 UTF-16LE，我用 `iconv -f UTF-16LE -t UTF-8 <log> | grep -a "bytes" | sed 's/  */ /g'` 取的，直接 `grep -a` 会看到夹杂 NUL 的乱码。日志路径：`C:\Users\26922\AppData\Local\Temp\regen-<槽位>.log`。
+
+## 需要注意的两点
+
+1. **`_regen-Q3.csv` 只剩最后一行的行**。因为每次 `-Only` 都只跑一个槽位、又都写同一个 `-OutCsv`，脚本每轮用单行结果覆盖了整张表；现在 `C:\AITOY\doll-voice\_regen-Q3.csv` 里只有 `elf-zh` 那一行。前 6 个槽位的明细在下面，需要的话可以再跑一次（要保留 7 行得一次性传 `-Only a,b,c,...` 或每个槽位换一个 CSV 名）——我没有自行改动任何路径，按你给的命令原样执行的。
+
+   我捕获到的 6 行明细（UTF-8 BOM，列 = 槽位,片段,总字节,最长秒,超6秒,状态,备注）：
+   ```
+   pumpkin_pillow-zh  ...  OK
+   pumpkin_pillow-en  ...  OK
+   pumpkin_pillow-es  ...  OK
+   pumpkin_monster-zh ...  OK
+   pumpkin_monster-en ...  OK
+   pumpkin_monster-es ...  OK
+   ```
+   即与上面表格一致，备注列全空。
+
+2. **三个 pumpkin_pillow 槽位的超 6 秒片段偏多**（zh 4 段、es 5 段、en 8 段，最长 7.95s），log 里脚本自己打了 `<-- too long (有效语音)`。状态仍是 OK（判定只看 exit 0 与 clips=10），但如果下一步要过 verify-packs 的时长门槛，这三个槽位大概率是重点；pumpkin_monster 三语和 elf-zh 基本贴 5 秒以内，风险低。
+
+产物已确认刷新：`pumpkin_pillow/{zh,en,es}/ogg`、`pumpkin_monster/{zh,en,es}/ogg`、`elf/zh/ogg` 各 10 个 .ogg，时间戳落在 17:23–17:39。

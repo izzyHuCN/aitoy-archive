@@ -1,0 +1,669 @@
+# R27：窗口「go」之前的宿主**干扰面**与资源就绪度预检（只读）
+
+时间：2026-10-16 02:47–02:52 CST。主机 `ecs-user@8.138.210.26`（hostname `iZ7xv11mdnfom15jxy272gZ`，uptime 5 天 2 小时，4 vCPU，kernel 5.15.0-191）。
+性质：**只读**——不改 `/opt/xiaozhi/**`、不动容器、不重启、不删 `/tmp/final-deploy/**`；宿主侧写入仅四枚探针脚本与运行期临时件（末尾已清）。
+为什么做：第 27 轮之前所有验证都盯着「文件/字节/判据」，**没看过「谁会在窗口里碰这个容器」**。每分钟一次的 root 定时任务如果会重启容器，就可能在 apply/verify/postcheck 之间插一脚——那正是最贵的一次窗口能白费的地方。
+
+## §0 结论（八条）
+
+1. **宿主只有两个「每分钟」的常驻角色**：systemd timer `aitoy-memguard.timer` 与 `aitoy-watchdog.timer`（都 `OnUnitActiveSec=60s`、`AccuracySec=5s`，实测两者同一秒触发，相位落在 **HH:MM:35**）。**没有 crontab**（`crontab -l`：ecs-user 与 root 都是 `no crontab`），`/etc/cron.d` 只有 `e2scrub_all`/`sysstat`，其余 timer（fwupd/motd/man-db/apt-daily/dpkg/logrotate）与容器无关。
+2. **两者都不碰文件**：memguard 只会 `docker restart` + 写自己的日志/stamp；watchdog 只会 `docker start`/`docker restart` + 写 `watchdog.log`。⇒ **交付三件与 compose 不会被它们改**，回滚面、清单面零干扰。
+3. **memguard 阈值离得很远**：soft=4600 MiB（且 `ss` 统计 8000 端口已建立连接=0 才趁空档重启）/ hard=5300 MiB（无条件），重启防抖 600 s。实测容器内存 **1.263 GiB（1293 MiB）**，宿主机可用 4.6 GB，`ss` 的 :8000 established = **0** ⇒ **不会触发**（余量 3.3 GiB）。历史：`.mem-guard-last-restart` 停在 2026-10-11 00:49（演练那次），`mem-guard-triggers.log` **根本不存在** ⇒ 上线至今**从未真触发**。
+4. **watchdog 的触发条件很窄**：(a) `State.Running != true` ⇒ `docker start`；(b) health=`unhealthy` **连续 2 分钟** ⇒ `docker restart`；`health=starting` 明确豁免（启动宽限期）。`watchdog-state/` 目录**空**（无失败计数在案）。历史动作：2026-10-11 23:51、2026-10-12 19:30 两次 `NOT RUNNING -> docker start`（各成功）+ 4 条 `starting` 记录 ⇒ **从未因 unhealthy 重启过**。
+5. **窗口内唯一可能的擦碰（已评估为无害）**：`docker compose up --force-recreate` 期间容器有几秒 `State.Running=false`；若这恰落在 HH:MM:35，watchdog 会打一行 `NOT RUNNING (running=false) -> docker start` 并执行 `docker start`。这是**幂等**动作（compose 之后照常 create/start；容器若已被删掉，watchdog 记 `MISSING` 跳过），**不改变**任何交付判据。
+6. **判据不含 restarts ⇒ 外部重启不会把窗口判红**：`_host_final_deploy.sh:171` 的 `wait_healthy` 只匹配 `status=running health=healthy*`（`restarts=` 仅在 `:83` 的状态行里打印、不参与判断），`_host_post_deploy_check.sh:60` 同款。⇒ 万一窗口内被外部重启一次，只会让状态行里的 `restarts=` 数字变化——那正好是**干扰指纹**。当前 `RESTARTS 0`、`STARTED 2026-10-15T16:34:28Z`（= 00:34:28 CST，与 R24 记录一致）。
+7. **建议：不动这两个 timer**。它们是展会安全网（无 swap、7.5 GB 内存、进程崩溃兜底），停掉会引入「忘恢复」的新风险，而本轮已证明它们不写文件、不改判据。窗口结束后只读核对两行即可：`tail /opt/xiaozhi/logs/watchdog.log` + `tail /opt/xiaozhi/logs/mem-guard.log`。
+8. **资源就绪度（窗口不需要额外准备）**：`/` 79 G 总 / 21 G 用 / **55 G 可用（28 %）**、inode 6 %；内存 7.5 G，可用 **4.6 G**，**无 swap**；docker **29.1.3** + compose **2.40.3**；镜像齐（`server_latest` 10.6 GB 已在本地 ⇒ apply **不需要 pull**）；`docker compose --env-file /opt/xiaozhi/.env -f /opt/xiaozhi/docker-compose.cloud.yml config -q` = **rc=0**（唯一输出是 `version` 属性过时警告）；python3 3.10.12、coreutils 8.32；`.env` 587 B mode 600、compose 12,792 B mode 644；`/tmp/final-deploy` **无 `last-apply.env`、0 个 `backup-*`** ⇒ 仍是**第一次 go**（与 R24 一致）；`/opt/xiaozhi` 已有 3 个 compose `.bak.*`（11,781 / 11,982 / 12,759 B，最后一个对应 00:35 那次改写）⇒ apply 会再添一个，属预期。
+
+9. **宿主面↔容器面↔暂存面三方对齐（本轮实测，三对 sha）**：宿主 `/opt/xiaozhi/patches/{aitoy_music_route.py,sendAudioHandle.py,audioRateController.py}` 与容器内 `/opt/xiaozhi-esp32-server/{patches/aitoy_music_route.py,core/handle/sendAudioHandle.py,core/utils/audioRateController.py}` **逐对同 sha**（`96ddf454…` / `5bb3f075…` / `338cca5f…`）——因为 compose `:106-108` 就是这三条 `:ro` 绑定（源 `./patches/`、容器 `/opt/xiaozhi-esp32-server/…`）⇒ 宿主一改，容器立刻看见（进程要重启才重载模块，本次 apply 正是 `--force-recreate`）。暂存面 `/tmp/final-deploy/patches/` 三件 = `a4d907e3…`（271,171 B）/ `338cca5f…` / `5bb3f075…` ⇒ **本批实际只需换路由件**；send 与 rate 两份与线上逐字节相同（写回同字节，属幂等）。口径提醒：`/opt/xiaozhi-esp32-server/patches/…` 是**容器内**路径，宿主对应物是 `/opt/xiaozhi/patches/…`（本轮一条宿主探针误用容器路径，得到 `sha256sum: … No such file or directory`，已记录在案）。
+
+## §1 方法（全部只读）
+
+- 探针（本机 `C:\AITOY\_tmp\gate\`，写 .sh → `scp.exe` → `ssh … 'bash /tmp/x.sh'`，跑完 `rm -f`）：`r27-preflight.sh`（资源/工具/compose 校验/暂存面/cron/timer）、`r27b-timers.sh`（unit 正文 + journal）、`r27c-scripts.sh`（两个被调脚本正文 + 日志尾）、`r27d-state.sh`（看门狗状态目录/内存/restarts/compose 备份）。
+- 判据来源（本地逐字核对）：`tasks/_host_final_deploy.sh`（`wait_healthy` `:165-181`、状态行 `:83`）、`tasks/_host_post_deploy_check.sh`（`:58-60`）。
+
+## §2 原始输出（逐字）
+
+### §2.1 资源/环境/干扰面总览（`r27-preflight.sh`）
+
+```
+SCP_RC=True
+050617dbc34b695fb6835f6cbe576064efb11444f65ec79db86578c98e9e1923  /tmp/r27-preflight.sh
+== TS 2026-10-16 02:47:36 CST host=iZ7xv11mdnfom15jxy272gZ
+== UPTIME up 5 days, 2 hours
+== KERNEL 5.15.0-191-generic NPROC 4
+== DF_H
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p3   79G   21G   55G  28% /
+/dev/nvme0n1p3   79G   21G   55G  28% /
+/dev/nvme0n1p3   79G   21G   55G  28% /
+/dev/nvme0n1p3   79G   21G   55G  28% /
+== DF_I
+Filesystem      Inodes  IUsed   IFree IUse% Mounted on
+/dev/nvme0n1p3 5224464 263407 4961057    6% /
+/dev/nvme0n1p3 5224464 263407 4961057    6% /
+/dev/nvme0n1p3 5224464 263407 4961057    6% /
+== FREE_MB
+               total        used        free      shared  buff/cache   available
+Mem:            7522        2583         298           2        4639        4621
+Swap:              0           0           0
+== LOADAVG 0.05 0.03 0.00
+== DOCKER_SPACE
+TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
+Images          9         4         16.12GB   8.936GB (55%)
+Containers      4         4         77.42MB   0B (0%)
+Local Volumes   0         0         0B        0B
+Build Cache     0         0         0B        0B
+== DOCKER_VERSION
+Client:
+ Version:           29.1.3
+ API version:       1.52
+ Go version:        go1.24.4
+ Git commit:        29.1.3-0ubuntu3~22.04.2
+ Built:             Wed Apr 29 22:18:59 2026
+ OS/Arch:           linux/amd64
+ Context:           default
+
+Server:
+ Engine:
+  Version:          29.1.3
+  API version:      1.52 (minimum version 1.44)
+  Go version:       go1.24.4
+== COMPOSE_VERSION
+Docker Compose version 2.40.3+ds1-0ubuntu1~22.04.1
+== IMAGES
+WARNING: This output is designed for human readability. For machine-readable output, please use --format.
+IMAGE                                                                                                                      ID             DISK USAGE   CONTENT SIZE   EXTRA
+gcc:12                                                                                                                     f6ddfc063e12       1.97GB          509MB        
+ghcr.nju.edu.cn/xinnan-tech/xiaozhi-esp32-server:server_latest                                                             93f5d4451fe4       10.6GB         3.46GB   U    
+ghcr.nju.edu.cn/xinnan-tech/xiaozhi-esp32-server:web_latest                                                                4c27b6743ee8        572MB          210MB   U    
+ghcr.nju.edu.cn/xinnan-tech/xiaozhi-esp32-server@sha256:4c27b6743ee8796b80059435733ef0e558a58602a455f81bd1d8624ee3a15204   4c27b6743ee8        572MB          210MB   U    
+== TOOLS
+Python 3.10.12
+sha256sum (GNU coreutils) 8.32
+PATH /opt/xiaozhi/docker-compose.cloud.yml size=12792 mode=644 mtime=2026-10-16 00:35:30.504781854 +0800
+PATH /opt/xiaozhi/.env size=587 mode=600 mtime=2026-10-14 13:36:35.078700788 +0800
+== COMPOSE_CONFIG_Q
+time="2026-10-16T02:47:36+08:00" level=warning msg="/opt/xiaozhi/docker-compose.cloud.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+COMPOSE_CONFIG_RC=0
+== STAGE_DIR
+total 188
+drwxrwxr-x  7 ecs-user ecs-user  4096 Oct 16 01:45 .
+drwxrwxrwt 65 root     root     36864 Oct 16 02:47 ..
+-rw-r--r--  1 root     root     31218 Oct 16 01:45 DEPLOY-B9B7.md
+drwxrwxr-x  3 ecs-user ecs-user  4096 Oct 16 01:08 evidence
+-rw-r--r--  1 root     root     17986 Oct 16 01:42 _host_final_deploy.sh
+-rw-rw-r--  1 ecs-user ecs-user  8279 Oct 16 01:08 _host_listen_evidence.sh
+-rw-r--r--  1 ecs-user ecs-user  8446 Oct 16 01:13 _host_post_deploy_check.sh
+-rw-rw-r--  1 ecs-user ecs-user  4808 Oct 16 01:24 _host_window_run.sh
+-rw-rw-r--  1 ecs-user ecs-user 11215 Oct 16 01:08 LISTEN-KIT-B9B7.md
+drwxr-xr-x  2 root     root      4096 Oct 16 01:04 listen-marks
+drwxrwxr-x  2 ecs-user ecs-user  4096 Oct 16 00:46 patches
+-rw-rw-r--  1 ecs-user ecs-user  2280 Oct 16 01:18 production-b9-live-log.txt
+-rw-rw-r--  1 ecs-user ecs-user  4343 Oct 16 01:08 RECORD-LISTEN-B9B7.md
+-rw-r--r--  1 root     root      9031 Oct 16 01:45 SHA256SUMS-B9B7.txt
+drwxrwxr-x  3 ecs-user ecs-user  4096 Oct 16 01:11 tests
+-rw-r--r--  1 root     root      2960 Oct 16 01:25 window-20261016-012527.log
+drwxr-xr-x  2 root     root      4096 Oct 16 01:25 window-steps
+-- state:
+ls: cannot access '/tmp/final-deploy/last-apply.env': No such file or directory
+-- backup_dirs=0 compose_bak=3
+== CRON_USER
+no crontab for ecs-user
+== CRON_ROOT
+no crontab for root
+== CRON_DIRS
+total 8
+-rw-r--r-- 1 root root 201 Jan  9  2022 e2scrub_all
+-rw-r--r-- 1 root root 396 Feb  3  2021 sysstat
+/etc/cron.daily:
+apport
+apt-compat
+dpkg
+logrotate
+man-db
+sysstat
+
+/etc/cron.hourly:
+== TIMERS
+NEXT                        LEFT              LAST                        PASSED       UNIT                           ACTIVATES
+Fri 2026-10-16 02:48:35 CST 58s left          Fri 2026-10-16 02:47:35 CST 1s ago       aitoy-memguard.timer           aitoy-memguard.service
+Fri 2026-10-16 02:48:35 CST 58s left          Fri 2026-10-16 02:47:35 CST 1s ago       aitoy-watchdog.timer           aitoy-watchdog.service
+Fri 2026-10-16 03:02:58 CST 15min left        Fri 2026-10-16 02:34:28 CST 13min ago    fwupd-refresh.timer            fwupd-refresh.service
+Fri 2026-10-16 05:36:55 CST 2h 49min left     Thu 2026-10-15 15:48:49 CST 10h ago      motd-news.timer                motd-news.service
+Fri 2026-10-16 06:11:42 CST 3h 24min left     Thu 2026-10-15 06:11:39 CST 20h ago      man-db.timer                   man-db.service
+Fri 2026-10-16 06:18:29 CST 3h 30min left     Thu 2026-10-15 06:24:09 CST 20h ago      apt-daily-upgrade.timer        apt-daily-upgrade.service
+Fri 2026-10-16 06:32:18 CST 3h 44min left     Fri 2026-10-16 01:40:28 CST 1h 7min ago  apt-daily.timer                apt-daily.service
+Sat 2026-10-17 00:00:00 CST 21h left          Fri 2026-10-16 00:00:28 CST 2h 47min ago dpkg-db-backup.timer           dpkg-db-backup.service
+Sat 2026-10-17 00:00:00 CST 21h left          Fri 2026-10-16 00:00:28 CST 2h 47min ago logrotate.timer                logrotate.service
+```
+
+- `== TMP_MINE` 段（**已折叠**：`/tmp/*.sh` 共 554 行，皆为 10-10～10-16 历轮遗留探针；该段完整原文见审计包 `preflight-host-output.txt`）。**与窗口无关的垃圾文件，不影响 apply/回滚**；其中需保留的是 `/tmp/stage-verify.sh`（窗口前置闸门，3,438 B / `28a89e04…`）、`/tmp/stage-verify-neg.sh`、`/tmp/prod-state-readonly.sh`。
+
+### §2.2 两个 timer 与它们的 journal（`r27b-timers.sh`）
+
+```
+== TIMERS_AITOY
+NEXT                        LEFT        LAST                        PASSED     UNIT                        ACTIVATES
+Fri 2026-10-16 02:48:35 CST 45s left    Fri 2026-10-16 02:47:35 CST 14s ago    aitoy-memguard.timer        aitoy-memguard.service
+Fri 2026-10-16 02:48:35 CST 45s left    Fri 2026-10-16 02:47:35 CST 14s ago    aitoy-watchdog.timer        aitoy-watchdog.service
+Mon 2026-10-19 09:00:00 CST 3 days left Mon 2026-10-12 09:00:28 CST 3 days ago aitoy-memguard-weekly.timer aitoy-memguard-weekly.service
+
+3 timers listed.
+== CAT_MEMGUARD_TIMER
+# /etc/systemd/system/aitoy-memguard.timer
+[Unit]
+Description=每分钟执行一次内存看门狗（AITOY 展位）
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=60s
+AccuracySec=5s
+Unit=aitoy-memguard.service
+
+[Install]
+WantedBy=timers.target
+== CAT_MEMGUARD_SVC
+# /etc/systemd/system/aitoy-memguard.service
+[Unit]
+Description=AITOY 语音服务内存看门狗（两级：soft 空档重启 / hard 保命重启）
+Documentation=file:/opt/xiaozhi/docs/迁移交接与验收报告_20261010.md
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/xiaozhi/scripts/35-mem-guard.sh --apply
+User=root
+# 失败不影响后续触发；日志由脚本自身写入 /opt/xiaozhi/logs/mem-guard.log
+SuccessExitStatus=0
+== CAT_WATCHDOG_TIMER
+# /etc/systemd/system/aitoy-watchdog.timer
+[Unit]
+Description=Run AITOY expo watchdog every minute
+
+[Timer]
+OnBootSec=120
+OnUnitActiveSec=60
+AccuracySec=5s
+Unit=aitoy-watchdog.service
+
+[Install]
+WantedBy=timers.target
+== CAT_WATCHDOG_SVC
+# /etc/systemd/system/aitoy-watchdog.service
+[Unit]
+Description=AITOY expo container health watchdog
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/xiaozhi/scripts/14-watchdog.sh
+Nice=5
+== STATUS_MEMGUARD
+○ aitoy-memguard.service - AITOY 语音服务内存看门狗（两级：soft 空档重启 / hard 保命重启）
+     Loaded: loaded (/etc/systemd/system/aitoy-memguard.service; static)
+     Active: inactive (dead) since Fri 2026-10-16 02:47:36 CST; 13s ago
+TriggeredBy: ● aitoy-memguard.timer
+    Process: 3634168 ExecStart=/bin/bash /opt/xiaozhi/scripts/35-mem-guard.sh --apply (code=exited, status=0/SUCCESS)
+   Main PID: 3634168 (code=exited, status=0/SUCCESS)
+        CPU: 57ms
+
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ systemd[1]: Starting AITOY 语音服务内存看门狗（两级：soft 空档重启 / hard 保命重启）...
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634172]:     root : PWD=/ ; USER=root ; COMMAND=/usr/bin/docker stats --no-stream --format {{.MemUsage}} xiaozhi-esp32-server
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634172]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ sudo[3634172]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ sudo[3634375]:     root : PWD=/ ; USER=root ; COMMAND=/usr/bin/tee -a /opt/xiaozhi/logs/mem-guard.log
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ sudo[3634375]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ sudo[3634375]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ bash[3634168]: [2026-10-16_02:47:35] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4615MiB → 未超阈值
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ systemd[1]: aitoy-memguard.service: Deactivated successfully.
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ systemd[1]: Finished AITOY 语音服务内存看门狗（两级：soft 空档重启 / hard 保命重启）.
+== STATUS_WATCHDOG
+○ aitoy-watchdog.service - AITOY expo container health watchdog
+     Loaded: loaded (/etc/systemd/system/aitoy-watchdog.service; static)
+     Active: inactive (dead) since Fri 2026-10-16 02:47:35 CST; 14s ago
+TriggeredBy: ● aitoy-watchdog.timer
+    Process: 3634169 ExecStart=/opt/xiaozhi/scripts/14-watchdog.sh (code=exited, status=0/SUCCESS)
+   Main PID: 3634169 (code=exited, status=0/SUCCESS)
+        CPU: 89ms
+
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634201]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634201]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634216]:     root : PWD=/ ; USER=root ; COMMAND=/usr/bin/docker inspect -f {{.State.Running}} xiaozhi-esp32-server
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634216]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634216]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634227]:     root : PWD=/ ; USER=root ; COMMAND=/usr/bin/docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' xiaozhi-esp32-server
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634227]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634227]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ systemd[1]: aitoy-watchdog.service: Deactivated successfully.
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ systemd[1]: Finished AITOY expo container health watchdog.
+== JOURNAL_MEMGUARD
+Oct 16 02:46:34 iZ7xv11mdnfom15jxy272gZ systemd[1]: Starting AITOY 语音服务内存看门狗（两级：soft 空档重启 / hard 保命重启）...
+Oct 16 02:46:34 iZ7xv11mdnfom15jxy272gZ sudo[3633795]:     root : PWD=/ ; USER=root ; COMMAND=/usr/bin/docker stats --no-stream --format {{.MemUsage}} xiaozhi-esp32-server
+Oct 16 02:46:34 iZ7xv11mdnfom15jxy272gZ sudo[3633795]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:46:35 iZ7xv11mdnfom15jxy272gZ sudo[3633795]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:46:35 iZ7xv11mdnfom15jxy272gZ sudo[3633861]:     root : PWD=/ ; USER=root ; COMMAND=/usr/bin/tee -a /opt/xiaozhi/logs/mem-guard.log
+Oct 16 02:46:35 iZ7xv11mdnfom15jxy272gZ sudo[3633861]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:46:35 iZ7xv11mdnfom15jxy272gZ sudo[3633861]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:46:35 iZ7xv11mdnfom15jxy272gZ bash[3633791]: [2026-10-16_02:46:34] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4644MiB → 未超阈值
+Oct 16 02:46:35 iZ7xv11mdnfom15jxy272gZ systemd[1]: aitoy-memguard.service: Deactivated successfully.
+Oct 16 02:46:35 iZ7xv11mdnfom15jxy272gZ systemd[1]: Finished AITOY 语音服务内存看门狗（两级：soft 空档重启 / hard 保命重启）.
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ systemd[1]: Starting AITOY 语音服务内存看门狗（两级：soft 空档重启 / hard 保命重启）...
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634172]:     root : PWD=/ ; USER=root ; COMMAND=/usr/bin/docker stats --no-stream --format {{.MemUsage}} xiaozhi-esp32-server
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634172]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ sudo[3634172]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ sudo[3634375]:     root : PWD=/ ; USER=root ; COMMAND=/usr/bin/tee -a /opt/xiaozhi/logs/mem-guard.log
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ sudo[3634375]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ sudo[3634375]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ bash[3634168]: [2026-10-16_02:47:35] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4615MiB → 未超阈值
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ systemd[1]: aitoy-memguard.service: Deactivated successfully.
+Oct 16 02:47:36 iZ7xv11mdnfom15jxy272gZ systemd[1]: Finished AITOY 语音服务内存看门狗（两级：soft 空档重启 / hard 保命重启）.
+== JOURNAL_WATCHDOG
+Oct 16 02:46:34 iZ7xv11mdnfom15jxy272gZ sudo[3633845]:     root : PWD=/ ; USER=root ; COMMAND=/usr/bin/docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' xiaozhi-esp32-server
+Oct 16 02:46:34 iZ7xv11mdnfom15jxy272gZ sudo[3633845]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:46:34 iZ7xv11mdnfom15jxy272gZ sudo[3633845]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:46:34 iZ7xv11mdnfom15jxy272gZ systemd[1]: aitoy-watchdog.service: Deactivated successfully.
+Oct 16 02:46:34 iZ7xv11mdnfom15jxy272gZ systemd[1]: Finished AITOY expo container health watchdog.
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ systemd[1]: Starting AITOY expo container health watchdog...
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634178]:     root : PWD=/ ; USER=root ; COMMAND=/usr/bin/docker inspect -f {{.State.Running}} xiaozhi-esp32-server-web
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634178]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634178]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634201]:     root : PWD=/ ; USER=root ; COMMAND=/usr/bin/docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' xiaozhi-esp32-server-web
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634201]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634201]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634216]:     root : PWD=/ ; USER=root ; COMMAND=/usr/bin/docker inspect -f {{.State.Running}} xiaozhi-esp32-server
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634216]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634216]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634227]:     root : PWD=/ ; USER=root ; COMMAND=/usr/bin/docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' xiaozhi-esp32-server
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634227]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=0)
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ sudo[3634227]: pam_unix(sudo:session): session closed for user root
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ systemd[1]: aitoy-watchdog.service: Deactivated successfully.
+Oct 16 02:47:35 iZ7xv11mdnfom15jxy272gZ systemd[1]: Finished AITOY expo container health watchdog.
+== UNITS_D
+ls: cannot access '/usr/local/bin/aitoy*': No such file or directory
+ls: cannot access '/opt/aitoy*': No such file or directory
+-rw-r--r-- 1 root root 438 Oct 11 11:52 /etc/systemd/system/aitoy-memguard.service
+-rw-r--r-- 1 root root 195 Oct 11 11:52 /etc/systemd/system/aitoy-memguard.timer
+-rw-r--r-- 1 root root 228 Oct 11 11:52 /etc/systemd/system/aitoy-memguard-weekly.service
+-rw-r--r-- 1 root root 190 Oct 11 11:52 /etc/systemd/system/aitoy-memguard-weekly.timer
+-rw-r--r-- 1 root root 178 Oct 10 19:13 /etc/systemd/system/aitoy-watchdog.service
+-rw-r--r-- 1 root root 175 Oct 10 19:13 /etc/systemd/system/aitoy-watchdog.timer
+== DONE2
+```
+
+### §2.3 被调脚本正文（`r27c-scripts.sh`）——干扰面的全部行为都在这里
+
+```
+== LS_SCRIPTS
+-rwxr-xr-x 1 ecs-user ecs-user 2457 Oct 10 18:44 /opt/xiaozhi/scripts/14-watchdog.sh
+-rwxr-xr-x 1 ecs-user ecs-user 3223 Oct 11 11:52 /opt/xiaozhi/scripts/35-mem-guard.sh
+== SHA
+70684ed9dc854331450291f18f3676ad1b948de5a49e34b49ba91d6f62f6bb30  /opt/xiaozhi/scripts/14-watchdog.sh
+8789ce4d26a188269b5f9d6aa7fb9326364decc4ce96be16a843a38eca1f42a3  /opt/xiaozhi/scripts/35-mem-guard.sh
+== WATCHDOG_BODY
+#!/usr/bin/env bash
+# 14-watchdog.sh — 容器健康看门狗（由 systemd timer 每 60s 调用一次）
+# 目的：满足「Java 运行后崩溃也要能被监测并恢复」。compose 的 restart:always 只在容器退出时生效，
+# 容器 Up 但进程崩溃（或不健康）时它不会动作，所以这里显式做：
+#   - 容器 health=unhealthy 连续 2 次 -> docker restart，并把 health 详情写进日志
+#   - 容器不在运行 -> docker start
+#   - 恢复正常时记一行 recovered
+# 日志：/opt/xiaozhi/logs/watchdog.log（时间线可作验收证据）
+set -uo pipefail
+LOG=/opt/xiaozhi/logs/watchdog.log
+STATE_DIR=/opt/xiaozhi/logs/watchdog-state
+mkdir -p "$(dirname "$LOG")" "$STATE_DIR" 2>/dev/null || true
+say() { echo "[$(date -Is)] $*" | tee -a "$LOG"; }
+
+CHECK_TIMEOUT=20
+DOCKER="sudo -n docker"
+
+health_of() {
+  local c=$1 st
+  st=$($DOCKER inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$c" 2>/dev/null) || { echo "missing"; return; }
+  echo "$st"
+}
+running_of() {
+  local c=$1 st
+  st=$($DOCKER inspect -f '{{.State.Running}}' "$c" 2>/dev/null) || { echo "missing"; return; }
+  echo "$st"
+}
+
+for c in xiaozhi-esp32-server-web xiaozhi-esp32-server; do
+  run=$(running_of "$c")
+  if [ "$run" != "true" ]; then
+    if [ "$run" = "missing" ]; then say "$c MISSING (容器不存在，跳过)"; continue; fi
+    say "$c NOT RUNNING (running=$run) -> docker start"
+    $DOCKER start "$c" >>"$LOG" 2>&1 && say "$c start ok" || say "$c start FAILED"
+    continue
+  fi
+  st=$(health_of "$c")
+  failfile="$STATE_DIR/$c.fail"
+  case "$st" in
+    unhealthy|starting)
+      # starting 只在 start_period 内出现，不计入失败
+      if [ "$st" = "starting" ]; then say "$c health=starting (启动宽限期内)"; continue; fi
+      n=$(( $(cat "$failfile" 2>/dev/null || echo 0) + 1 ))
+      echo "$n" > "$failfile"
+      say "$c health=unhealthy 连续失败=$n"
+      if [ "$n" -ge 2 ]; then
+        say "$c RESTART 触发；最近一次 health 详情："
+        $DOCKER inspect -f '{{json .State.Health}}' "$c" >>"$LOG" 2>&1
+        $DOCKER restart "$c" >>"$LOG" 2>&1
+        say "$c restart rc=$?"
+        rm -f "$failfile"
+      fi
+      ;;
+    healthy)
+      if [ -f "$failfile" ]; then rm -f "$failfile"; say "$c 恢复正常 health=healthy"; fi
+      ;;
+    none)
+      say "$c health=none（该容器未配 healthcheck）"
+      ;;
+    *)
+      say "$c health=$st"
+      ;;
+  esac
+done
+== MEMGUARD_BODY
+#!/usr/bin/env bash
+# 35-mem-guard.sh [--apply] —— 语音服务内存看门狗（两级）
+# 背景：实测 xiaozhi-esp32-server 容器内存随对话回合单调增长（≈0.34-0.43MB/回合；10 路持续对话 ≈0.8-1GB/h），
+#       连接断开不释放、空闲不增长；宿主机 7.5GB 无 swap，逼近上限会被 OOM kill。
+# 两级策略：
+#   SOFT(默认 4600MiB)：超过且当前 8000 端口已建立连接数=0 → 趁空档重启（对展会无感）
+#   HARD(默认 5300MiB)：无条件重启（保命，避免 OOM kill）
+# 防抖：10 分钟内不重复重启。不加 --apply 只报告、不动作。
+set -u
+SOFT=4600; HARD=5300; APPLY=0
+for a in "$@"; do case "$a" in --apply) APPLY=1;; --soft=*) SOFT="${a#*=}";; --hard=*) HARD="${a#*=}";; esac; done
+C=xiaozhi-esp32-server
+TS=$(date +%F_%T)
+LOG=/opt/xiaozhi/logs/mem-guard.log
+STAMP=/opt/xiaozhi/logs/.mem-guard-last-restart
+TRIG=/opt/xiaozhi/logs/mem-guard-triggers.log
+say() { echo "[$TS] $*" | sudo -n tee -a "$LOG" >/dev/null 2>&1 || echo "[$TS] $*"; echo "[$TS] $*"; }
+RAW=$(sudo -n docker stats --no-stream --format '{{.MemUsage}}' "$C" 2>/dev/null | head -1)
+[ -z "${RAW:-}" ] && { say "mem-guard: 容器 $C 未运行，跳过"; exit 0; }
+USED="${RAW%%/*}"
+MIB=$(awk -v x="$USED" 'BEGIN{ if (x ~ /GiB/) printf "%d", (x+0)*1024; else if (x ~ /KiB/) printf "%d", (x+0)/1024; else printf "%d", (x+0) }')
+HOSTAVAIL=$(awk '/MemAvailable/{printf "%d", $2/1024}' /proc/meminfo)
+CONN=$(ss -Htn state established '( sport = :8000 )' 2>/dev/null | wc -l)
+if [ "$MIB" -lt "$SOFT" ]; then say "mem-guard: used=${USED} ${MIB}MiB 阈值soft=${SOFT}/hard=${HARD} 连接=${CONN} 宿主机可用=${HOSTAVAIL}MiB → 未超阈值"; exit 0; fi
+LAST=$(cat "$STAMP" 2>/dev/null || echo 0); NOW=$(date +%s)
+if [ $((NOW - LAST)) -lt 600 ]; then say "mem-guard: 超阈值(${MIB}MiB) 但 $((NOW-LAST))s 前刚重启过，跳过"; exit 0; fi
+REASON=""
+if [ "$MIB" -ge "$HARD" ]; then REASON="hard(>=${HARD}MiB)"; elif [ "$CONN" -eq 0 ]; then REASON="soft 且无在线会话"; fi
+if [ -z "$REASON" ]; then say "mem-guard: used=${USED} ${MIB}MiB 超 soft 但仍有 ${CONN} 条在线会话，暂不重启（等空档；到 hard=${HARD} 会强制重启）"; exit 0; fi
+if [ "$APPLY" != "1" ]; then say "mem-guard: [预览] 命中 ${REASON} → 应重启 $C（未加 --apply）"; exit 0; fi
+say "mem-guard: 命中 ${REASON}，重启 $C（在线会话断开，设备需再次叫名）"
+printf '%s\t%s\tmem=%s\tconn=%s\tsoft=%s\thard=%s\n' "$TS" "$REASON" "${MIB}MiB" "$CONN" "$SOFT" "$HARD" | sudo -n tee -a "$TRIG" >/dev/null
+date +%s | sudo -n tee "$STAMP" >/dev/null
+T0=$(date +%s)
+sudo -n docker restart "$C" >/dev/null 2>&1 && say "mem-guard: 已发出 restart"
+for i in $(seq 1 90); do
+  H=$(sudo -n docker inspect -f '{{.State.Health.Status}}' "$C" 2>/dev/null || echo unknown)
+  [ "$H" = "healthy" ] && break
+  sleep 1
+done
+T1=$(date +%s)
+AFTER=$(sudo -n docker stats --no-stream --format '{{.MemUsage}}' "$C" 2>/dev/null | head -1)
+say "mem-guard: 恢复 state=${H:-?} 用时 $((T1-T0))s，内存 ${AFTER:-?}"
+printf '%s\tRESTART_DONE\tstate=%s\t用时=%ss\tmem_after=%s\n' "$TS" "${H:-?}" "$((T1-T0))" "${AFTER:-?}" | sudo -n tee -a "$TRIG" >/dev/null
+== MEMGUARD_LOG_TAIL
+[2026-10-16_02:35:49] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4639MiB → 未超阈值
+[2026-10-16_02:36:54] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4625MiB → 未超阈值
+[2026-10-16_02:37:59] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4630MiB → 未超阈值
+[2026-10-16_02:38:59] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4625MiB → 未超阈值
+[2026-10-16_02:40:04] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4632MiB → 未超阈值
+[2026-10-16_02:41:09] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4634MiB → 未超阈值
+[2026-10-16_02:42:14] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4636MiB → 未超阈值
+[2026-10-16_02:43:19] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4642MiB → 未超阈值
+[2026-10-16_02:44:24] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4633MiB → 未超阈值
+[2026-10-16_02:45:29] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4643MiB → 未超阈值
+[2026-10-16_02:46:34] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4644MiB → 未超阈值
+[2026-10-16_02:47:35] mem-guard: used=1.263GiB  1293MiB 阈值soft=4600/hard=5300 连接=0 宿主机可用=4615MiB → 未超阈值
+== WATCHDOG_LOG_LS
+total 1876
+drwxr-xr-x  4 ecs-user ecs-user   4096 Oct 13 13:21 .
+drwxr-xr-x 20 ecs-user ecs-user   4096 Oct 16 00:35 ..
+-rw-rw-r--  1 ecs-user ecs-user  10904 Oct 11 12:32 81-finalize-mem.log
+-rw-rw-r--  1 ecs-user ecs-user   6063 Oct 11 12:55 85-malloc-ab-driver-20261011-125425.log
+-rw-rw-r--  1 ecs-user ecs-user   8005 Oct 11 13:53 85-malloc-ab-driver-20261011-125935.log
+-rw-r--r--  1 ecs-user ecs-user    347 Oct 10 19:13 addr-backup-20261010-191300.sql
+-rw-rw-r--  1 ecs-user ecs-user  43082 Oct 12 16:21 clean-wave.log
+-rw-rw-r--  1 ecs-user ecs-user  37970 Oct 12 22:23 container-log-before-probe-20261012-222321.log
+-rw-r--r--  1 root     root      12288 Oct 13 11:38 cost-usage-before-round2-20261013-113901.sqlite3
+-rw-r--r--  1 root     root      12288 Oct 13 11:52 cost-usage-round2-mid-20261013-115238.sqlite3
+-rw-r--r--  1 root     root       1847 Oct 12 13:02 cross-variant.log
+-rw-rw-r--  1 ecs-user ecs-user   1847 Oct 12 13:02 cross-variant-stdout.log
+-rw-r--r--  1 ecs-user ecs-user   7399 Oct 10 19:13 deploy-20261010-191221.log
+-rw-rw-r--  1 ecs-user ecs-user   9403 Oct 11 12:33 deploy-guards-v2-2026-10-11_123308.log
+-rw-rw-r--  1 ecs-user ecs-user  51624 Oct 13 13:21 diagA-window.log
+-rw-rw-r--  1 ecs-user ecs-user  49890 Oct 13 13:21 diagA-window.log.f
+-rw-rw-r--  1 ecs-user ecs-user  52645 Oct 13 13:20 diag-window.log
+-rw-rw-r--  1 ecs-user ecs-user  50089 Oct 13 13:20 diag-window.log.f
+-rw-rw-r--  1 ecs-user ecs-user   1793 Oct 11 00:48 drill-memguard-2026-10-11_004754.log
+== WATCHDOG_LOGS_TAIL
+--- /opt/xiaozhi/logs/watchdog.log
+[2026-10-11T00:49:11+08:00] xiaozhi-esp32-server health=starting (启动宽限期内)
+[2026-10-11T21:47:04+08:00] xiaozhi-esp32-server health=starting (启动宽限期内)
+[2026-10-11T23:51:45+08:00] xiaozhi-esp32-server NOT RUNNING (running=false) -> docker start
+xiaozhi-esp32-server
+[2026-10-11T23:51:45+08:00] xiaozhi-esp32-server start ok
+[2026-10-12T19:30:57+08:00] xiaozhi-esp32-server NOT RUNNING (running=false) -> docker start
+xiaozhi-esp32-server
+[2026-10-12T19:30:57+08:00] xiaozhi-esp32-server start ok
+[2026-10-12T19:36:10+08:00] xiaozhi-esp32-server health=starting (启动宽限期内)
+[2026-10-13T22:17:44+08:00] xiaozhi-esp32-server health=starting (启动宽限期内)
+[2026-10-13T22:36:54+08:00] xiaozhi-esp32-server health=starting (启动宽限期内)
+== DONE3
+```
+
+### §2.4 看门狗状态与实时资源（`r27d-state.sh`）
+
+```
+== WATCHDOG_STATE_DIR
+total 8
+drwxr-xr-x 2 ecs-user ecs-user 4096 Oct 10 19:13 .
+drwxr-xr-x 4 ecs-user ecs-user 4096 Oct 13 13:21 ..
+== SS_PRESENT
+/usr/bin/ss
+ss_established_8000=0
+== CONTAINER_MEM
+MEM 1.263GiB / 7.346GiB CPU 0.00%
+== RUNTIME
+RESTARTS 0 STARTED 2026-10-15T16:34:28.072462193Z STATUS running
+== WATCHDOG_LOG_TAIL3
+[2026-10-12T19:36:10+08:00] xiaozhi-esp32-server health=starting (启动宽限期内)
+[2026-10-13T22:17:44+08:00] xiaozhi-esp32-server health=starting (启动宽限期内)
+[2026-10-13T22:36:54+08:00] xiaozhi-esp32-server health=starting (启动宽限期内)
+== MEMGUARD_TRIGGERS
+tail: cannot open '/opt/xiaozhi/logs/mem-guard-triggers.log' for reading: No such file or directory
+STAMP /opt/xiaozhi/logs/.mem-guard-last-restart 11 2026-10-11 00:49:05.702507807 +0800
+== WATCHDOG_ACTIONS_HISTORY
+2
+3:[2026-10-11T23:51:45+08:00] xiaozhi-esp32-server NOT RUNNING (running=false) -> docker start
+6:[2026-10-12T19:30:57+08:00] xiaozhi-esp32-server NOT RUNNING (running=false) -> docker start
+== COMPOSE_BAKS
+-rw-r--r-- 1 root root 11781 Oct 15 22:13 /opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-003422
+-rw-r--r-- 1 root root 11982 Oct 16 00:34 /opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-003506
+-rw-r--r-- 1 root root 12759 Oct 16 00:35 /opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-003530
+== TMP_FREE
+/dev/nvme0n1p3   79G   21G   55G  28% /
+== DONE4
+```
+
+### §2.5 宿主面 / 容器面 / 暂存面对照（`r27f-hostface.sh`）
+
+```
+== LS_HOSTP
+total 832
+drwxr-xr-x  3 ecs-user ecs-user   4096 Oct 16 00:34 .
+drwxr-xr-x 20 ecs-user ecs-user   4096 Oct 16 00:35 ..
+-rw-r--r--  1 ecs-user ecs-user   8636 Oct 10 17:55 agent-base-prompt.txt
+-rw-r--r--  1 root     root      29412 Oct 13 22:17 aitoy_audio_capture.py
+-rw-r--r--  1 root     root       9944 Oct 13 23:44 aitoy_calc.py
+-rw-r--r--  1 root     root      48694 Oct 14 11:32 aitoy_city_weather.py
+-rw-r--r--  1 ecs-user ecs-user   4220 Oct 11 12:33 aitoy_cost_guard.py
+-rw-r--r--  1 root     root       5134 Oct 13 23:44 aitoy_countdown.py
+-rw-r--r--  1 root     root       2805 Oct 13 23:44 aitoy_datetime.py
+-rw-r--r--  1 root     root      24030 Oct 13 23:12 aitoy_lighting.py
+-rw-r--r--  1 root     root      22944 Oct 14 00:50 aitoy_local_route.py
+-rw-r--r--  1 ecs-user ecs-user  18307 Oct 12 14:41 aitoy_malloc_probe.c
+-rw-r--r--  1 root     root     192341 Oct 15 18:05 aitoy_music_route.py
+-rw-r--r--  1 root     root      49304 Oct 14 11:02 aitoy_news.py
+-rw-r--r--  1 ecs-user ecs-user   3108 Oct 12 19:16 aitoy_reply_limit.py
+-rw-r--r--  1 ecs-user ecs-user   4999 Oct 10 17:55 aitoy_tts_fx.py
+-rw-r--r--  1 ecs-user ecs-user  47446 Oct 13 13:05 aitoy_wake_words.json
+-rw-r--r--  1 root     root       8748 Oct 16 00:34 audioRateController.py
+-rw-r--r--  1 ecs-user ecs-user  80544 Oct 12 21:47 connection.py
+-rw-rw-r--  1 ecs-user ecs-user   1498 Oct 15 22:13 dog_r1_edge731.py
+-rw-r--r--  1 root     root        638 Oct 14 23:24 dog_r1_edge.py
+-rw-r--r--  1 root     root       7613 Oct 13 14:31 REDACTED.py
+-rw-r--r--  1 ecs-user ecs-user   4903 Oct 12 21:47 REDACTED.py.bak-20261013-1135
+-rw-r--r--  1 root     root       5802 Oct 13 11:29 REDACTED.py.bak-20261013-1435
+-rw-r--r--  1 ecs-user ecs-user   7992 Oct 10 17:55 edge_tts_postprocess.py
+-rw-r--r--  1 ecs-user ecs-user    706 Oct 10 18:44 health-java.sh
+-rw-r--r--  1 ecs-user ecs-user    416 Oct 10 18:44 health-python.sh
+-rw-r--r--  1 ecs-user ecs-user  12942 Oct 11 00:51 REDACTED.py
+-rwxrwxr-x  1 ecs-user ecs-user  22832 Oct 12 14:41 libaitoy_malloc_probe.so
+-rw-r--r--  1 ecs-user ecs-user  11831 Oct 10 17:55 listenMessageHandler.py
+-rw-r--r--  1 ecs-user ecs-user  10693 Oct 11 12:33 openai_llm_guarded.py
+drwxrwxr-x  2 ecs-user ecs-user   4096 Oct 12 16:07 __pycache__
+-rw-r--r--  1 root     root       8801 Oct 13 11:29 qwen3_asr_flash_guarded.py
+-rw-r--r--  1 ecs-user ecs-user   7838 Oct 12 19:30 qwen3_asr_flash_guarded.py.bak-20261013-1135
+-rw-r--r--  1 root     root      12545 Oct 14 13:31 receiveAudioHandle.py
+-rw-r--r--  1 root     root      14585 Oct 16 00:34 sendAudioHandle.py
+-rw-r--r--  1 ecs-user ecs-user    961 Oct 10 17:55 SHA256SUMS.txt
+-rw-rw-r--  1 ecs-user ecs-user    223 Oct 11 12:33 SHA256SUMS.v2.txt
+-rw-r--r--  1 root     root      29144 Oct 13 15:37 sitecustomize.py
+-rw-r--r--  1 ecs-user ecs-user  24622 Oct 10 17:55 voice_fx.json
+-rw-r--r--  1 ecs-user ecs-user   1580 Oct 10 18:44 web-start.sh
+== SHA_HOSTP
+96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df  /opt/xiaozhi/patches/aitoy_music_route.py
+5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3  /opt/xiaozhi/patches/sendAudioHandle.py
+338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68  /opt/xiaozhi/patches/audioRateController.py
+== SIZE_HOSTP
+192341 /opt/xiaozhi/patches/aitoy_music_route.py
+ 14585 /opt/xiaozhi/patches/sendAudioHandle.py
+  8748 /opt/xiaozhi/patches/audioRateController.py
+215674 total
+== SHA_CONTAINER
+96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df  /opt/xiaozhi-esp32-server/patches/aitoy_music_route.py
+5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3  /opt/xiaozhi-esp32-server/core/handle/sendAudioHandle.py
+338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68  /opt/xiaozhi-esp32-server/core/utils/audioRateController.py
+== MOUNT_LINES
+13:#   [8] 覆盖镜像 /start.sh 为 patches/web-start.sh，给 Java 加守护循环（崩溃自动重启）
+15:# [11] 成本护栏：patches/aitoy_cost_guard.py（每日 TTS 字符 / ASR 毫秒预留上限 + 失败熔断 + 日志脱敏）。
+27:# [13] 天气候选（2026-10-14 部署）：patches/aitoy_city_weather.py 以 :ro 挂载；
+30:# [14] 新闻候选（2026-10-14 部署）：patches/aitoy_news.py 以 :ro 挂载；
+33:# [15] 音乐点播候选（2026-10-15 准备，**开关默认 0 = 关闭**）：patches/aitoy_music_route.py 以 :ro 挂载；
+36:#      不写进本文件、不打印、不进日志。回滚：还原本文件备份 + patches/receiveAudioHandle.py 备份并只重建 voice。
+38:#      patches/sendAudioHandle.py 覆盖 core/handle/sendAudioHandle.py（上游 9b9dba36… ⇒ 5bb3f075…），
+39:#      patches/audioRateController.py 覆盖 core/utils/audioRateController.py（上游 f0869f1f… ⇒ 338cca5f…）；
+80:      - ./patches/REDACTED.py:/opt/xiaozhi-esp32-server/core/providers/asr/REDACTED.py:ro
+81:      - ./patches/REDACTED.py:/opt/xiaozhi-esp32-server/core/providers/tts/REDACTED.py:ro
+82:      - ./patches/receiveAudioHandle.py:/opt/xiaozhi-esp32-server/core/handle/receiveAudioHandle.py:ro
+83:      - ./patches/connection.py:/opt/xiaozhi-esp32-server/core/connection.py:ro
+84:      - ./patches/aitoy_reply_limit.py:/opt/xiaozhi-esp32-server/patches/aitoy_reply_limit.py:ro
+85:      - ./patches/aitoy_lighting.py:/opt/xiaozhi-esp32-server/patches/aitoy_lighting.py:ro
+86:      - ./patches/aitoy_audio_capture.py:/opt/xiaozhi-esp32-server/patches/aitoy_audio_capture.py:ro
+87:      - ./patches/aitoy_cost_guard.py:/opt/xiaozhi-esp32-server/patches/aitoy_cost_guard.py:ro
+88:      - ./patches/openai_llm_guarded.py:/opt/xiaozhi-esp32-server/core/providers/llm/openai/openai.py:ro
+89:      - ./patches/qwen3_asr_flash_guarded.py:/opt/xiaozhi-esp32-server/core/providers/asr/qwen3_asr_flash.py:ro
+90:      - ./patches/sitecustomize.py:/usr/local/lib/python3.10/site-packages/sitecustomize.py:ro
+91:      - ./patches/aitoy_tts_fx.py:/opt/xiaozhi-esp32-server/core/providers/tts/aitoy_tts_fx.py:ro
+92:      - ./patches/edge_tts_postprocess.py:/opt/xiaozhi-esp32-server/core/providers/tts/edge.py:ro
+93:      - ./patches/dog_r1_edge.py:/opt/xiaozhi-esp32-server/core/providers/tts/dog_r1_edge.py:ro
+94:      - ./patches/dog_r1_edge731.py:/opt/xiaozhi-esp32-server/core/providers/tts/dog_r1_edge731.py:ro
+95:      - ./patches/voice_fx.json:/opt/xiaozhi-esp32-server/patches/voice_fx.json:ro
+96:      - ./patches/listenMessageHandler.py:/opt/xiaozhi-esp32-server/core/handle/textHandler/listenMessageHandler.py:ro
+97:      - ./patches/aitoy_wake_words.json:/opt/xiaozhi-esp32-server/patches/aitoy_wake_words.json:ro
+98:      - ./patches/agent-base-prompt.txt:/opt/xiaozhi-esp32-server/agent-base-prompt.txt:ro
+99:      - ./patches/health-python.sh:/health-python.sh:ro
+100:      - ./patches/aitoy_local_route.py:/opt/xiaozhi-esp32-server/patches/aitoy_local_route.py:ro
+101:      - ./patches/aitoy_calc.py:/opt/xiaozhi-esp32-server/patches/aitoy_calc.py:ro
+102:      - ./patches/aitoy_datetime.py:/opt/xiaozhi-esp32-server/patches/aitoy_datetime.py:ro
+103:      - ./patches/aitoy_countdown.py:/opt/xiaozhi-esp32-server/patches/aitoy_countdown.py:ro
+104:      - ./patches/aitoy_city_weather.py:/opt/xiaozhi-esp32-server/patches/aitoy_city_weather.py:ro
+105:      - ./patches/aitoy_news.py:/opt/xiaozhi-esp32-server/patches/aitoy_news.py:ro
+106:      - ./patches/aitoy_music_route.py:/opt/xiaozhi-esp32-server/patches/aitoy_music_route.py:ro
+107:      - ./patches/sendAudioHandle.py:/opt/xiaozhi-esp32-server/core/handle/sendAudioHandle.py:ro
+108:      - ./patches/audioRateController.py:/opt/xiaozhi-esp32-server/core/utils/audioRateController.py:ro
+146:      - ./patches/web-start.sh:/start.sh:ro
+147:      - ./patches/health-java.sh:/health-java.sh:ro
+== STAGED_PATCHES
+total 304
+drwxrwxr-x 2 ecs-user ecs-user   4096 Oct 16 00:46 .
+drwxrwxr-x 7 ecs-user ecs-user   4096 Oct 16 01:45 ..
+-rw-rw-r-- 1 ecs-user ecs-user 271171 Oct 16 00:46 aitoy_music_route.py
+-rw-rw-r-- 1 ecs-user ecs-user   8748 Oct 16 00:46 audioRateController.py
+-rw-rw-r-- 1 ecs-user ecs-user  14585 Oct 16 00:46 sendAudioHandle.py
+a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef  /tmp/final-deploy/patches/aitoy_music_route.py
+338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68  /tmp/final-deploy/patches/audioRateController.py
+5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3  /tmp/final-deploy/patches/sendAudioHandle.py
+== DONE5
+LEFT=0
+```
+
+## §3 干扰面明细（谁会在窗口里动手）
+
+| 角色 | 触发 | 动作 | 会不会碰文件 | 与本窗口的关系 |
+| --- | --- | --- | --- | --- |
+| `aitoy-memguard.service`（root，每分钟 HH:MM:35） | 容器内存 ≥4600 MiB 且 :8000 已建立连接=0 / ≥5300 MiB；600 s 防抖 | `docker restart xiaozhi-esp32-server` | **否**（只写 `mem-guard.log`/`mem-guard-triggers.log`/stamp） | 实测 1293 MiB，余量 3.3 GiB；上线至今未触发 |
+| `aitoy-watchdog.service`（root，每分钟 HH:MM:35） | `State.Running!=true`；或 health=unhealthy 连续 2 分钟 | `docker start` / `docker restart` | **否**（只写 `watchdog.log`） | 只可能在 recreate 的几秒空档打一行 `docker start`；幂等无害 |
+| `crontab`（用户/root） | — | — | — | **不存在** |
+| `/etc/cron.d`、cron.daily、其余 timer | — | 系统维护 | — | 与容器无关 |
+
+## §4 资源与就绪度（窗口无需额外准备）
+
+| 项 | 值 | 判读 |
+| --- | --- | --- |
+| 磁盘 `/` | 79 G 总 / 21 G 用 / **55 G 可用（28 %）** | 备份+重建只需 KB 级 ⇒ 充裕 |
+| inode | 6 % | 充裕 |
+| 内存 / swap | 7.5 G，可用 4.6 G / **无 swap** | 容器 1.26 G；重建瞬时峰值远低于余量（无 swap ⇒ 更不该让内存堆到上限，memguard 正因此存在） |
+| docker / compose | 29.1.3 / 2.40.3 | 与 R21 干跑所用一致 |
+| 目标镜像 | `server_latest` 10.6 GB 已在本地 | apply **不触发 pull**（网络不是变量） |
+| `config -q` | **rc=0**（仅 `version` 过时警告） | preflight 的 `COMPOSE_CONFIG_OK` 会同样通过 |
+| 暂存面 | 无 `last-apply.env`、0 `backup-*` | **第一次 go**（重复 go 才有回滚基线问题） |
+| compose 备份 | 已有 3 个 `.bak.*`（11,781/11,982/12,759 B） | apply 再添一个，正常 |
+
+## §5 对执行单的影响
+
+1. §0 增一条「窗口期谁会碰容器」：两个每分钟的 root timer，都不写文件、都不改判据；若 `watchdog.log` 在窗口内多出一行 `docker start`，那是 recreate 空档的正常擦碰，**不是部署失败**。
+2. §7/§12 增一条收尾只读核对：`tail /opt/xiaozhi/logs/watchdog.log` 与 `tail /opt/xiaozhi/logs/mem-guard.log`——用于把「外部重启」与「我们的部署」分开记账（判据本身只看 `status=running health=healthy*`）。
+
+## §6 边界
+
+- 本文件与 `evidence/final-deploy/r27/` 四个原始件**不入交付面**（`SHA256SUMS-B9B7.txt` 未变、也不上传 `/tmp/final-deploy/`）。
+- 未测：真窗口里 watchdog 是否真会落在 recreate 空档（概率 = 空档秒数/60）；即便发生也已判为无害（§0 第 5、6 条）。
+- 未测：memguard 的「soft 且无在线会话」分支在**有会话**时的等待行为（本轮 `连接=0`）；与本次部署无关（阈值远未触及）。
+- `/tmp` 下历轮遗留探针数百枚属历史垃圾，未清理（清理属另一件事，且与 go 无关）。
+
+## §7 三面对照与审计包
+
+| 面 | 路径 | route | send | rate |
+| --- | --- | --- | --- | --- |
+| 宿主（compose 绑定源） | `/opt/xiaozhi/patches/` | `96ddf454…` 192,341 B（mtime 10-15 18:05） | `5bb3f075…` 14,585 B（mtime 10-16 00:34） | `338cca5f…` 8,748 B（mtime 10-16 00:34） |
+| 容器内 | `/opt/xiaozhi-esp32-server/…`（compose `:106-108` 只读绑定） | `96ddf454…` | `5bb3f075…` | `338cca5f…` |
+| 暂存（apply 源） | `/tmp/final-deploy/patches/` | `a4d907e3…` 271,171 B | `5bb3f075…` 14,585 B | `338cca5f…` 8,748 B |
+
+审计包（`evidence/final-deploy/r27/`，全部面外）：
+
+| 文件 | 字节 | sha256 |
+| --- | --- | --- |
+| `preflight-host-output.txt` | 43,486 | `94f94b7404ff038c5ae9b41ffde469b771781639c5cbbd3ea6821d194bea4021` |
+| `timers-host-output.txt` | 11,526 | `8169c8502b3a717d488ab39139f5dbae8ef62f4976f837cd5129a7601ee43050` |
+| `interference-scripts-host-output.txt` | 10,171 | `833f6e1754c5cb7be18cb2dc46560ed803c9d88bf56191b0d2042fb45e975308` |
+| `state-host-output.txt` | 1,478 | `fb152289279454febd1c455e8c295ad8b70afc905e588d564ade5d96111113a8` |
+| `hostface-host-output.txt` | 8,657 | 1cc51292ce87a2f621aea0b1e4f30391931d433c63f77314678f4ad323948c8a |
+| `r27-preflight.sh` | 1,715 | `050617dbc34b695fb6835f6cbe576064efb11444f65ec79db86578c98e9e1923` |
+| `r27b-timers.sh` | 979 | `849df2b7c8fa31e62dd7a7cde3e57bf5c961f0c274a9314f4c43c819a0e491c1` |
+| `r27c-scripts.sh` | 806 | `5d20490434bdcc8f2f2c054312cbedb6393fdde57198cf720702f922a27ebc3d` |
+| `r27d-state.sh` | 1,156 | `e458a7ce62895a7baa4f1749cface7766656a377806d10b4d656f4d88871cc36` |
+| `r27f-hostface.sh` | 952 | `b4187ff584bc058625d49845d64d09dfe2c02916fd6e21d60c025e65d7f9e5d4` |
+
+宿主探针已清（`/tmp/r27*` = 0）；`/tmp/stage-verify.sh`（`28a89e04…`）按设计保留给窗口前置闸门。

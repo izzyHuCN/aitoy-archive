@@ -1,0 +1,24 @@
+R12-CAND 离线套件 第3次运行（logger 降级修复后）
+时间: 2026-10-14T22:30:02+08:00
+文件: music-release-watchdog-candidate/code/aitoy_music_route.R12-CAND.py
+SHA256: 92149e5dc3d0f2e3a5daabf8cbfb824173310cba470bbb3c9f800d143d2c6efe
+BYTES: 168336  MTIME: 2026-10-14T22:30:02
+
+命令:
+  python -m py_compile code/aitoy_music_route.R12-CAND.py            -> COMPILE_EXIT=0
+  python tests/test_release_watch_offline.py                         -> SUITE_EXIT=0
+
+输出:
+  CHECKS=80 FAILURES=0
+  RESULT=PASS
+  LOGGING_ERROR_LINES=0
+  TYPEERROR_LINES=0
+
+说明: 本文件记录的是「修复前基线」与「修复后」两次对比中的后一次。
+修复前(同一套件, SHA 2cf36f49...): CHECKS=80 FAILURES=0 RESULT=PASS，
+  但 stderr 出现 6 处 'Logging error' + TypeError: not all arguments converted
+  during string formatting —— 根因是候选件头部 except 分支用 stdlib logging 顶替
+  loguru，而全模块日志一律使用 loguru 的 `{}` 占位。
+修复内容: 只在 except 分支(无 loguru 的离线环境)加 _StdlibLoguruShim，把 `{}` 转
+  str.format 后再交给 logging；loguru 路径一字未动。
+注意: 这是离线套件证据，不等于云端真 provider 装置证据（见后续 LAYER2 证据）。

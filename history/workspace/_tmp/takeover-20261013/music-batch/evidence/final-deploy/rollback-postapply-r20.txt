@@ -1,0 +1,71 @@
+# 第 20 轮取证：部署【成功之后】的人工回滚路径（R 系列，假 docker v2）
+# 采集时间：2026-10-16 02:15–02:17 CST；方式：本机假 docker 演练台（不接触生产）
+# 被演脚本：music-batch/tasks/_host_final_deploy.sh 17986 B / sha 002965e60d04a9055aa84b5b68331ff9f3ec073d23e72740cb6e84cd5e5c7c07
+# 驱动脚本：C:\AITOY\_tmp\gate\final-deploy-test\drive-rb.sh 8090 B / sha 7468e9b93ec5c1d00b9b2b8601eedc6a5190664d7b9ded752727a198404aa994
+# 本文件不入交付面（SHA256SUMS-B9B7.txt 与暂存面均不改动），只作窗口前后的操作依据
+
+## 0 结论（五条）
+1. **主路径可用**：生产形态（core 两件已部署 + R12 路由 + compose 已含 [17] 与三条 mount）下，`apply` 成功后直接 `rollback` ⇒ rc=0、`RESTORED` + `FAKE_RECREATE force=yes` + `ROLLBACK_STATE` + **`ROLLBACK_OK`**，宿主与容器三件都回到 `[5bb3f075 338cca5f 96ddf454]`，compose 字节不变，**没有**任何 `AUTO_ROLLBACK_*` 行（说明走的是人工回滚而不是自动回滚）。
+2. **陷阱（实测）**：成功后再跑一次 `apply`（或窗口脚本 `go`）会把**回滚基线重置为已部署态** ⇒ 之后的 `rollback` 仍是 rc=0 / `ROLLBACK_OK`，但宿主与容器**停在目标态** `[5bb3f075 338cca5f a4d907e3]`（`STATE_DIFF` 0 行）＝**看起来成功、实际什么都没回退**。机制见 §2 的 `pre_route` 变化。
+3. `rollback` 可重复执行：同一 STATE 再 rollback 一次仍 rc=0 / `ROLLBACK_OK`，状态保持在 pre（幂等）。
+4. 无 STATE 文件（例如手工删了 `/tmp/final-deploy/last-apply.env`）⇒ rc=3 + `ROLLBACK_NO_BACKUP`，**不动任何文件**。
+5. compose 备份被删（`/opt/xiaozhi/docker-compose.cloud.yml.bak.<ts>` 或 `backup-<ts>/`）⇒ rc=3 + `ROLLBACK_RESTORE_FAILED` + `RESTORE_FAIL no_compose_backup`，宿主/容器保持现状（restore 在拷贝件之前就中止）。
+
+## 1 演练怎么跑（可复现）
+& 'C:\Program Files\Git\bin\bash.exe' /c/AITOY/_tmp/gate/final-deploy-test/drive-rb.sh
+驱动做的事：`mk_base core 17`（生产形态底座）→ 每个用例 `mk_case` 复制底座并让假 docker 起一次容器（`FAKE_RECREATE upn=1`、`FAKE_MOUNTS_SYNCED 3`）→ 用环境覆盖 `DOCKER/PD/COMPOSE/HOSTP/SRC/STATE/BAKROOT/BOOT_WAIT/GATE_WAIT` 调真部署脚本 → 汇总到 `rb-summary.txt`。
+
+## 2 原始汇总（rb-summary.txt 逐字）
+```
+BASE core-17 route=96ddf454 core=5bb3f075
+--- R1 成功 apply -> 人工 rollback ---
+CASE R1-ok base=core-17 setup=[FAKE_RECREATE upn=1 force=no FAKE_MOUNTS_SYNCED 3 upn=1 modes= ] pre_host=[5bb3f075 338cca5f 96ddf454] pre_cont=[5bb3f075 338cca5f 96ddf454]
+RUN R1-ok mode=apply fail='' rc=0
+R1a rc=0 want=0 ok=1 host=[5bb3f075 338cca5f a4d907e3] cont=[5bb3f075 338cca5f a4d907e3]
+RUN R1-ok mode=rollback fail='' rc=0
+R1b rc=0 want=0 rollback_ok=1 rollback_state=1 auto_lines=0 no_backup=0 restored=1 compose_back=yes host_back=yes cont_back=yes host=[5bb3f075 338cca5f 96ddf454] cont=[5bb3f075 338cca5f 96ddf454]
+R1c rb_tail=[ROLLBACK_BEGIN|RESTORED compose=C:/AITOY/_tmp/gate/final-deploy-test/run/R1-ok/opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-021554 hosts=C:/AITOY/_tmp/gate/final-deploy-test/run/R1-ok/state/bak/backup-20261016-021554|FAKE_RECREATE upn=3 force=yes|FAKE_MOUNTS_SYNCED 3 upn=3 modes=
+|ROLLBACK_STATE host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df|ROLLBACK_OK|]
+--- R2 两次成功 apply -> rollback（回滚基线是否被重置为已部署态） ---
+CASE R2-two-ok base=core-17 setup=[FAKE_RECREATE upn=1 force=no FAKE_MOUNTS_SYNCED 3 upn=1 modes= ] pre_host=[5bb3f075 338cca5f 96ddf454] pre_cont=[5bb3f075 338cca5f 96ddf454]
+RUN R2-two-ok mode=apply fail='' rc=0
+R2a rc=0 want=0 ok=1 pre_route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df bak1=C:/AITOY/_tmp/gate/final-deploy-test/run/R2-two-ok/state/bak/backup-20261016-021605 host=[5bb3f075 338cca5f a4d907e3] cont=[5bb3f075 338cca5f a4d907e3]
+RUN R2-two-ok mode=apply fail='' rc=0
+R2b rc=0 want=0 ok=1 pre_route_now=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef bak_changed=yes bak2=C:/AITOY/_tmp/gate/final-deploy-test/run/R2-two-ok/state/bak/backup-20261016-021612
+R2c bak2_files=[5bb3f075 338cca5f a4d907e3] host=[5bb3f075 338cca5f a4d907e3] cont=[5bb3f075 338cca5f a4d907e3]
+RUN R2-two-ok mode=rollback fail='' rc=0
+R2d rc=0 want=0 rollback_ok=1 state_diff=0 host=[5bb3f075 338cca5f a4d907e3] cont=[5bb3f075 338cca5f a4d907e3]
+--- R3 同一 STATE 再 rollback 一次（幂等） ---
+RUN R1-ok mode=rollback fail='' rc=0
+R3 rc=0 want=0 rollback_ok=1 host=[5bb3f075 338cca5f 96ddf454] cont=[5bb3f075 338cca5f 96ddf454]
+--- R4 无 STATE 文件 ---
+CASE R4-no-state base=core-17 setup=[FAKE_RECREATE upn=1 force=no FAKE_MOUNTS_SYNCED 3 upn=1 modes= ] pre_host=[5bb3f075 338cca5f 96ddf454] pre_cont=[5bb3f075 338cca5f 96ddf454]
+RUN R4-no-state mode=rollback fail='' rc=3
+R4 rc=3 want=3 no_backup=1 host=[5bb3f075 338cca5f 96ddf454] cont=[5bb3f075 338cca5f 96ddf454]
+--- R5 compose 备份被删 ---
+CASE R5-bak-gone base=core-17 setup=[FAKE_RECREATE upn=1 force=no FAKE_MOUNTS_SYNCED 3 upn=1 modes= ] pre_host=[5bb3f075 338cca5f 96ddf454] pre_cont=[5bb3f075 338cca5f 96ddf454]
+RUN R5-bak-gone mode=apply fail='' rc=0
+RUN R5-bak-gone mode=rollback fail='' rc=3
+R5 rc=3 want=3 restore_failed=1 no_compose_backup=1 host=[5bb3f075 338cca5f a4d907e3] cont=[5bb3f075 338cca5f a4d907e3]
+```
+
+## 3 R2 的机制（为什么 rollback 变空转）
+STATE（`$BAKROOT/last-apply.env`）由 `backup_all()` 在**每次 apply 开始时**写：`PRE_ROUTE` 记录当时的宿主路由 sha。
+- 第一次 apply：`pre_route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df`（R12）⇒ 之后 rollback 回 R12（R1 已验证）。
+- 第二次 apply（成功、幂等）：`host` 已是 `a4d907e3…` ⇒ `pre_route_now=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef`（= B7 目标本身），`bak_changed=yes`（`backup-20261016-021605` → `backup-20261016-021612`），`bak2_files=[5bb3f075 338cca5f a4d907e3]` ⇒ 回滚点变成「已部署态」。
+- 于是 `rollback` 只是把「已部署态」再恢复一次 + `pre_state_matches` 与同一组 PRE_* 比对通过 ⇒ `ROLLBACK_OK`，状态不变（R2d）。
+⇒ **操作规则：窗口内只 `go` 一次；成功后若要撤回，直接 `rollback`，不要再点一次 `go`/`apply`。**
+
+## 4 附带发现（对操作同样重要）
+- `rollback` 的失败码是**明确的三种**：`ROLLBACK_CONFIG_FAILED`(10) / `ROLLBACK_UP_FAILED`(11) / `ROLLBACK_HEALTH_FAILED`(11) / `ROLLBACK_STATE_MISMATCH`(11)；前置失败是 `ROLLBACK_NO_BACKUP`(3) 与 `ROLLBACK_RESTORE_FAILED`(3)。
+- 备份件是**回滚的唯一依据**：`/tmp/final-deploy/backup-<ts>/`（三个宿主件）+ `<compose>.bak.<ts>`。手动清理 `/tmp/final-deploy` 时不要删这两类；否则 rollback 只能 rc=3。
+- R5 显示 restore 的**顺序安全性**：compose 备份缺失时，连宿主件都不会被改动（不会出现「改了一半」）。
+
+## 5 可选的进一步加固（本轮未做，需负责人点头）
+若想把 R2 的陷阱在脚本层面堵死，最小改动是在 `backup_all()` 里加一段「不回退既有基线」判据：
+若 `STATE` 已存在 且 本次算出的 `PRE_SEND/PRE_RATE/PRE_ROUTE` **等于**目标三件 且 旧 STATE 记的 PRE_* **不等于**目标三件，则保留旧 STATE（旧 `COMPOSE_BACKUP`/`HOST_BACKUP_DIR`/PRE_*）并打 `STATE_KEEP_PREV`。
+代价：`_host_final_deploy.sh` 字节变化 ⇒ 要重跑 H1–H8 + W1–W6 + R1–R5（18 例）并重算 `SHA256SUMS-B9B7.txt` / `DEPLOY-B9B7.md` / 暂存面，再复核上传。**当前交付面保持不动**，先按 §3 的操作规则执行。
+
+## 6 边界声明
+本文件是**演练取证**，不是交付件：不改代码/脚本/compose/暂存面，不入 `SHA256SUMS-B9B7.txt`；
+全程只在本机假 docker 台（`C:\AITOY\_tmp\gate\final-deploy-test\run\R*`）跑，**未接触生产主机**；生产仍是容器 running/healthy、路由 R12-FINAL `96ddf454…`。

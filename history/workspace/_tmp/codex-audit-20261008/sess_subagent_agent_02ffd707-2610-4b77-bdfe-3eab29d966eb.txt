@@ -1,0 +1,268 @@
+user: Read-only research task. Do NOT modify, write, flash, or download anything. You may read files and run read-only commands (grep, rg, ls, cat).
+
+GOAL: Produce a complete, evidence-backed INVENTORY OF WHAT THIS HARDWARE + THIS REPOSITORY CAN DO, so it can be turned into a customer-facing feature menu for customized plush dolls. No implementation details are needed in the final customer document, but your report must be concrete and cite file paths so the features can be verified later.
+
+HARDWARE: "ESP-Spot V1.3" board, ESP32-S3-WROOM-1, 8MB PSRAM, 16MB flash (real chip 32MB), running ESP-IDF 5.5 / 6.1 projects on this machine.
+Repo: C:\AITOY\esp-spot\example (all example projects live here)
+
+INVESTIGATE AND REPORT (grouped, with file:line or file paths as evidence):
+
+1. BOARD HARDWARE CAPABILITIES
+   - Read C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\boards\esp-spot\config.h and esp_spot_board_push.cc / esp_spot_board_roll.cc, plus C:\AITOY\ESP-Spot交接文档.md §4 (pins) and §9 (assembly notes).
+   - List every physical I/O and what it can be used for: touch pads (which GPIOs, how many, sensitivity notes), IMU (chip, which gestures are supported in HARDWARE vs implemented in SOFTWARE, and which motion events the software detector emits), LED ring (how many LEDs, which GPIO, what effects are demonstrated), buttons, microphone, speaker/amp, battery measurement, power control pins, deep sleep + wake sources, external LED strip connector, spare pin headers, USB.
+   - Note hardware LIMITS honestly: no display, single microphone, no camera, no RFID/NFC, no SD card, no vibration motor (verify), etc. Also note anything the board CANNOT do that a customer might assume (e.g. can it play MP3 vs only Opus, can it do stereo, etc.).
+
+2. FIRMWARE/FEATURE CAPABILITIES DEMONSTRATED IN THIS REPO
+   Go through every example project under C:\AITOY\esp-spot\example (and example\adf\*), and for each give: project path, one-line description of the user-visible feature it demonstrates, and its maturity (has it been tested on hardware? check C:\AITOY\ESP-Spot交接文档.md §3 "已完成并验证的功能" and C:\AITOY\ESP-Spot开发指南.md §4 status tables). Cover at least: bmi220_demo (gestures), any_wake_deepsleep, simple_touch, adf\touch_play_mp3, adf\llm_touch_toy, adf\volc_rtc_spot, adf\coze_websocket, espnow_ctrl_demo (tap_ctrl / rotate_ctrl / led_strip_receiver / gesture_ctrl_esphi), imu_led, workout_pushpull, bmi270_basic_examples, xiaozhi_wakeword_up, and any others you find.
+   - For the voice-assistant family (xiaozhi_*, volc_rtc_spot, coze_websocket, llm_touch_toy): describe in plain terms what each one gives a product (cloud voice chat, local touch sounds, cloud chat without wake word, different cloud vendors), and which cloud vendor each talks to.
+
+3. FEATURE EXTENSION POSSIBILITIES the user is considering (assess feasibility from the hardware/pin evidence, no implementation needed):
+   - "LED 眼睛" (LED eyes): free GPIOs available? Existing LED/strip drivers? Power/current considerations?
+   - "机芯" (a mechanical movement unit inside plush toys — small motor/servo that makes the doll move): are there any servo/motor drivers or free GPIOs, and what does the repo show (e.g. espfriends/servo_dog_ctrl dependency exists in the xiaozhi component manifest — check what it is)?
+   - Additional sensors (temperature/humidity, distance, sound level, ambient light) via the spare pins/right-side header (list the spare pins).
+   - Two-doll or multi-device interaction (ESP-NOW demos), and remote/cloud control.
+   - Wake word customization, multi-language packs, per-doll voice packs (what the current work established).
+   Cite the evidence (file paths, pin names) for each.
+
+Deliver a structured, scannable report. Mark anything you could NOT confirm as "uncertain" rather than guessing. Do not propose code.
+
+assistant: I'll start by exploring the repository structure and key documentation files in parallel.
+
+assistant: Let me read the core documentation and board config files in parallel.
+
+assistant: Now let me read the board hardware config and the Christmas personalization doc.
+
+assistant: Now let me examine the board implementation files and the Christmas doc.
+
+assistant: Now let me explore the example projects and the doll voice pack.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read board hardware config, pinout, assembly docs
+2. [in_progress] Inventory each example project (base + adf + espnow + bmi270)
+3. [pending] Trace xiaozhi voice-assistant family (cloud vendors, features)
+4. [pending] Assess extension possibilities (LED eyes, servo, sensors, multi-device, voice packs)
+5. [pending] Verify hardware limits (no display/camera/RFID/SD, Opus vs MP3, mono)
+6. [pending] Write final structured report with file:line evidence]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read board hardware config, pinout, assembly docs
+2. [in_progress] Inventory each example project (base + adf + espnow + bmi270)
+3. [pending] Trace xiaozhi voice-assistant family (cloud vendors, features)
+4. [pending] Assess extension possibilities (LED eyes, servo, sensors, multi-device, voice packs)
+5. [pending] Verify hardware limits (no display/camera/RFID/SD, Opus vs MP3, mono)
+6. [pending] Write final structured report with file:line evidence]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read board hardware config, pinout, assembly docs
+2. [in_progress] Inventory each example project (base + adf + espnow + bmi270)
+3. [pending] Trace xiaozhi voice-assistant family (cloud vendors, features)
+4. [pending] Assess extension possibilities (LED eyes, servo, sensors, multi-device, voice packs)
+5. [pending] Verify hardware limits (no display/camera/RFID/SD, Opus vs MP3, mono)
+6. [pending] Write final structured report with file:line evidence]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read board hardware config, pinout, assembly docs
+2. [in_progress] Inventory each example project (base + adf + espnow + bmi270)
+3. [pending] Trace xiaozhi voice-assistant family (cloud vendors, features)
+4. [pending] Assess extension possibilities (LED eyes, servo, sensors, multi-device, voice packs)
+5. [pending] Verify hardware limits (no display/camera/RFID/SD, Opus vs MP3, mono)
+6. [pending] Write final structured report with file:line evidence]
+
+assistant: # ESP-Spot V1.3 + C:\AITOY — Capability Inventory (evidence-backed)
+
+Scope note: read-only survey. Everything below cites a file path (line numbers where useful). Items I could not confirm from files are marked **uncertain**.
+
+Two doc-era caveats before anything else:
+- The three top-level docs (`C:\AITOY\ESP-Spot交接文档.md`, `C:\AITOY\ESP-Spot开发指南.md`, `C:\AITOY\ESP-Spot圣诞个性化说明.md`) are older than the current code. The code has moved on: the wake word is now a per-doll custom MultiNet word (`圣诞老人`), not `你好小智` (see section 3.5), and `CONFIG_SEND_WAKE_WORD_DATA` is now off. Where doc and code disagree, I cite the code.
+- Hardware truth from the repo itself is thin; the richest sources are `esp-spot\_static\spot-pin.png` (pin labels), the handoff doc §1/§4, and example READMEs. The ADF board file `example\adf\components\audio_board\esp32_s3_spot\board_def.h` contains leftover LCD / SD / USB-camera definitions from the parent ESP32-S3-SPOT reference design (not populated on this plush module) — see 1.6.
+
+---
+
+## 1. BOARD HARDWARE CAPABILITIES
+
+### 1.1 Identity / silicon
+| Item | Value | Evidence |
+|---|---|---|
+| Module | ESP32-S3-WROOM-1 (N16R8 class) | `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\boards\esp-spot\README.md:13`; `C:\AITOY\esp-spot\README.md` |
+| Flash | 16 MB configured (handoff doc says physical chip 32 MB) | `...\xiaozhi_wakeword_up\sdkconfig.defaults.esp32s3:2` (`CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y`); `C:\AITOY\ESP-Spot交接文档.md` §1 |
+| PSRAM | 8 MB, octal, 80 MHz | same file, lines 8-10 |
+| CPU | 240 MHz | same file, line 4 |
+| IMU | BMI220 (chip ID 0x26, I2C 0x68) — NOT the documented BMI270 | `C:\AITOY\ESP-Spot交接文档.md` §1, §5.1 |
+| Audio codec | ES8311 @ I2C 0x18 + PA | `...\main\boards\esp-spot\config.h:10`; `C:\AITOY\ESP-Spot交接文档.md` §1 |
+| Toolchains | IDF 6.1 (gesture/ESP-NOW) and IDF 5.5 (audio/xiaozhi/touch) | `C:\AITOY\ESP-Spot交接文档.md` §2 |
+
+### 1.2 Physical I/O inventory (authoritative pin list)
+Primary source `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\boards\esp-spot\config.h` (S3 branch lines 24-63), corroborated by `esp-spot\_static\spot-pin.png` and handoff doc §4.
+
+| Function | Pin | What it can be used for |
+|---|---|---|
+| LED ring, 16x WS2812 | **IO45** | Addressable RGB ring; animations, state colors, "eyes"/accent lighting |
+| Status LED (single) | **IO11** | Simplest on/off / PWM indicator; this is what xiaozhi currently uses |
+| Touch pads x4 | **IO3, IO9, IO13, IO14** | Nose / hat / belly / neck zones. Touch channel == GPIO number on this board | 
+| Touch thresholds | 0.06 light / 0.25 heavy | `config.h:61-62` — deliberately lowered from stock 0.15; must be re-calibrated after stuffing into plush (handoff §9) |
+| IMU interrupt | **IO5** | Any-motion wake source; EXT1 deep-sleep wake |
+| I2C | SCL=**IO1**, SDA=**IO2** | Shared by ES8311 + BMI220; 400 kHz in xiaozhi (`config.h:19`), 100 kHz in the standalone examples |
+| Audio I2S | WS=**17**, BCLK=**16**, DIN=**15**, DOUT=**18**, MCLK=NC | ES8311 duplex audio |
+| Speaker amp enable | **IO40** | PA on/off |
+| Peripheral / codec power | **IO6** (drive high) | Audio is dead unless IO6 is high; also "ES8311 standby leakage" workaround in ADF: `...\example\adf\components\audio_board\esp32_s3_spot\board.c:50-59` |
+| MCU power control | **IO4** | High = MCU powered; pulled low = full power-off |
+| KEY button | **IO12** | Active high; short = chat toggle, double long-press = power off |
+| BOOT button | **IO0** | Active low; in xiaozhi = "uplink wake word" trigger |
+| Battery ADC | **IO10** (ADC1_CH9) | Voltage divider, x3/2 compensation in firmware, 3200-4100 mV window |
+| External strip data | **IO8** (right header) | Free for an extra strip |
+| External strip power enable | **IO19** (right header, active low) | Power gate for an external strip |
+| Bottom-edge free pads | **IO48, IO47, IO21** | 3 spare pads (not touch-capable) |
+| Right header spare | **IO7, IO8, IO20, IO42** | 4 spare pins; **IO7 and IO8 are touch-capable** (see 3.3) |
+| Left header | VBAT, VIN, VBUS, VOP, VON, 3V3, GND, IO0, VIN | Power in/out, speaker VOP/VON, plus IO0 |
+
+Pin evidence: ring default `GPIO45` / `LED_COUNT=16` in `...\example\adf\touch_play_mp3\components\led_driver\Kconfig.projbuild:3-11` and `...\example\adf\touch_play_mp3\README_CN.md:55`; explicit `45`/`16` in `...\example\espnow_ctrl_demo\gesture_ctrl_led_strip\rotate_ctrl\main\main.c:32,51`; external strip + power enable in `...\led_strip_receiver\main\led_strip_example_main.c:25-26`; bottom/right/left pin labels visible in `C:\AITOY\esp-spot\_static\spot-pin.png`.
+
+### 1.3 Gestures: hardware vs software (this is the key nuance)
+- **BMI220 hardware features measured on this chip**: ANY_MOTION OK, NO_MOTION OK, STEP_COUNTER OK; TAP, ORIENTATION, HIGH_G **not supported** (`C:\AITOY\ESP-Spot交接文档.md` §5.1 item 4, §6 item 15).
+- Therefore **all gesture recognition is software**, in `<repo>\xiaozhi_wakeword_up\components\motion_detect` (copy also at `C:\AITOY\bmi220_demo\components\motion_detect\`).
+- Software detector emits (`C:\AITOY\bmi220_demo\components\motion_detect\include\motion_detect.h:19-32`): TAP, DOUBLE_TAP, TRIPLE_TAP, SHAKE, PUSH, PULL, ROLL_FORWARD, ROLL_BACKWARD, ROTATE_CW, ROTATE_CCW, PICKUP, STILL; plus `motion_detect_orientation()` (roll/pitch) and `motion_detect_yaw_angle()` (line 153, 160).
+- Self-test harness: `C:\AITOY\bmi220_demo\main\motion_selftest.c` (9 checks incl. "no false positives"); handoff §3 records 9/9 PASS on real hardware.
+- Not supported by this chip (do not promise): BMI270 wrist gesture (used by `example\imu_led\main\main.c:110-128`) and BMI270 "toy"/circle engines (used by `workout_pushpull` and `espnow_ctrl_demo\gesture_ctrl_esphi\*_ctrl`). **uncertain** whether any of those were ever flashed to this board — no verification is recorded, and the toy firmware variant actively rejects base features (handoff §6 item 15).
+
+### 1.4 Buttons, audio, power, sleep
+- Two buttons: BOOT (IO0, low-active) and KEY (IO12, high-active) — `esp_spot_board_push.cc:403-442`.
+- Power-off UX: two long presses within 5 s cuts `MCU_VCC_CTL` (IO4) — `esp_spot_board_push.cc:416-441`, timeout in `config.h:22`.
+- Deep sleep: 10 min idle timeout in xiaozhi (`esp_spot_board_push.cc:300`), 10 s in the demo (`example\any_wake_deepsleep\main\main.c:305`). Wake sources = **EXT1 ANY_HIGH on IO12 (KEY) + IO5 (IMU any-motion)** (`esp_spot_board_push.cc:631-632`). Note: when the board sleeps the USB peripheral loses power, so the COM port disappears — a support-ticket generator (handoff §6 item 11, §7).
+- Battery: 3.7 V 500 mAh LiPo (BLY 902030) — `C:\AITOY\ESP-Spot交接文档.md` §1. Battery level is reported in software; **charging detection is NOT supported** (comment in `esp_spot_board_push.cc:724`).
+- USB: native USB-Serial-JTAG (VID_303A) for flashing/monitoring; recovery recipe in `...\main\boards\esp-spot\README.md:50-57`.
+
+### 1.5 Voice-input/output reality
+- **Single microphone, mono.** ES8311 codec sets `input_channels_ = 1` (`...\main\audio\codecs\es8311_audio_codec.cc:12`); `AUDIO_INPUT_REFERENCE false` (`config.h:9`); Opus encoder is 1-channel (`...\main\audio\audio_service.cc:37-38`).
+- Xiaozhi audio: **Opus in OGG** only, both directions (encoder/decoder at `audio_service.cc:37-38`; local prompt sounds parsed as `OpusHead` at `audio_service.cc:580-581`). **The xiaozhi firmware cannot play MP3.**
+- ADF examples **can** play MP3 from flash (`example\adf\touch_play_mp3\main\touch_play_mp3.c:23` mp3_decoder; 15 clip URIs in `...\components\audio_flash_tone\audio_tone_uri.c`).
+- ADF board codec config uses 48 kHz sample declarations (`example\adf\components\audio_board\esp32_s3_spot\board_def.h` AUDIO_CODEC_DEFAULT_CONFIG) while xiaozhi runs 16 kHz in/out (`config.h:7-8`).
+- Voice processing available in xiaozhi: `CONFIG_USE_AUDIO_PROCESSOR=y`, WebRTC VAD, no server-side AEC (`...\sdkconfig:658-693`).
+- Speaker output is **mono**; VOP/VON speaker pins are on the left header (`spot-pin.png`).
+
+### 1.6 Honest hardware LIMITS (things a customer might wrongly assume)
+- **No display.** `Board::GetDisplay()` returns `NoDisplay` (`...\main\boards\common\board.cc:56`) and the ESP-Spot board never overrides it; repo says so explicitly (`example\xiaozhi_wakeword_up\main\boards\esp-spot\README.md:11`, `C:\AITOY\esp-spot\README.md`). Practical consequence: language strings are mostly dead code — only 30/50 lines are even linked, and only `Alert()` prints (`C:\AITOY\ESP-Spot圣诞个性化说明.md` §2.1).
+- **No camera.** `Board::GetCamera()` returns nullptr and ESP-Spot does not override (`board.cc:59-61`). `mcp_server.cc:102` registers a camera tool, but it is only meaningful on boards that have one.
+- **No SD card, no LCD, no USB camera on this module.** These sections exist in the ADF board file (`board_def.h:44`, `:64-80`, `:106`) as inheritance from the reference dev board; a local patch only changed an ADC enum there (`git diff` on `example\adf\components\audio_board\esp32_s3_spot\board.c:174-177`). **uncertain** whether the bottom pad IO48 has any factory function (it is labelled `USB_CAM_PIN_PWDN` in that stale header, which conflicts with the plush module's real pin map).
+- **No RFID/NFC** — nothing in repo, no such pins.
+- **No vibration motor / haptics.** `vibration.ogg` is only a *sound* name (`...\main\assets\lang_config.h:197-201`); no motor driver, no haptic code anywhere.
+- **No motor/servo driver** on board and no ESP32-S3 servo code in repo (see 3.2).
+- **No stereo, no second mic, no display, no keyboard, no knob** (`espressif/knob` is a dependency of xiaozhi for other boards only).
+- No temperature/humidity/light/distance sensor on board (nothing in repo).
+- Multi-device talk is ESP-NOW peer-to-peer only while running the ESP-NOW firmware; the cloud voice firmware uses Wi-Fi STA to one platform account.
+
+---
+
+## 2. FIRMWARE / FEATURE INVENTORY
+
+Maturity key: **[HW OK]** = user-verified on this board (handoff §3 / dev guide §4 / monitor logs); **[compiles]** = builds, no hardware run recorded; **[unverified]** = needs an account/hardware that was not used.
+
+### 2.1 Base examples (IDF 6.1 per `C:\AITOY\ESP-Spot开发指南.md` §4)
+
+| Project (absolute path) | User-visible feature | Maturity |
+|---|---|---|
+| `C:\AITOY\esp-spot\example\any_wake_deepsleep` | Tap the doll (or press KEY) to wake it from deep sleep; LED blinks on motion. Any-motion config at `main\main.c:180-221`, wake mask `main.c:284-285` | **[HW OK]** handoff §3 (`Wakeup from IMU_INT_PIN (5)`) |
+| `C:\AITOY\bmi220_demo` (outside example/, hosts the soft-gesture engine) | 9-check gesture self-test + live gestures (tap/multi-tap/shake/push/pull/flip/rotate/pickup/still) | **[HW OK]** handoff §3 |
+| `...\example\simple_touch` | Touch 4 pads -> serial events; light/heavy press distinction | **[HW OK]**; thresholds 0.06/0.25 at `main\main.c:20-26` |
+| `...\example\bmi270_basic_examples\{any_motion,circle_gesture,multi_tap,push_in_air,push_on_table,rolling,rotation,shake,toy_motion}` | Nine single-feature demos of the BMI270 feature engine (circle gesture, tap, push, roll, shake, toy motion) | **[unverified]**, and blocked: circle/toy/tap hardware features are unavailable on BMI220 (1.3) |
+| `...\example\imu_led` | Wrist gesture -> LED color; but drives a strip on **GPIO27** and uses `BMI2_WRIST_GESTURE` (`main\main.c:12,110`) | **[unverified]** — wrong pin for this board and unsupported chip feature |
+| `...\example\workout_pushpull` | Counts push/pull reps for fitness, using hardware toy push mask (`main\main.c:295`) | **[unverified]**; depends on toy engine -> not supported on BMI220 |
+| `...\example\espnow_ctrl_demo\gesture_ctrl_led_strip\rotate_ctrl` | Twist the doll -> ring brightness / color gradient; KEY switches mode | **[HW OK]** single-board (handoff §3 "Sent RGB:") |
+| `...\gesture_ctrl_led_strip\tap_ctrl` | Triple-tap -> cycles 5 colors, sent over ESP-NOW; uses **software** TRIPLE_TAP (`main\main.c:233-250`) | **[compiles]**, link to receiver never tested (handoff §3 last row) |
+| `...\gesture_ctrl_led_strip\led_strip_receiver` | Receives ESP-NOW RGB, drives a 25-LED WS2812 strip on IO8, power gated by IO19 | **[compiles]** |
+| `...\espnow_ctrl_demo\gesture_ctrl_esphi\{circle_ctrl,push_ctrl,devkit_receiver,esphi_receiver}` | Gesture sender -> ESP-NOW -> robot-dog actions on ESP-HI hardware | **[unverified]**; servo code is a managed component for a different board (3.2) |
+
+### 2.2 ADF audio examples (IDF 5.5)
+
+| Project | User-visible feature | Cloud vendor | Maturity |
+|---|---|---|---|
+| `...\example\adf\touch_play_mp3` | Touch a pad -> plays an MP3 from flash and animates the ring (15 clips in `components\audio_flash_tone\audio_tone_uri.c`) | none (fully offline) | **[HW OK]** (handoff §3) — needs the flash `flash_tone` partition and the IDF 5.5 FreeRTOS patch |
+| `...\example\adf\llm_touch_toy` | "Capybara" plush: touch zones play local clips + ring animation, **and** the pad can switch on chat with a cloud bot; neck pad is the on/off master switch (`README.md:118-124`) | **Coze (扣子)** — needs `ACCESS_TOKEN` + `BOT_ID`, `main\Kconfig.projbuild:15-20` | **[unverified]** (needs Coze account) |
+| `...\example\adf\coze_websocket` | Push-to-talk with KEY -> streaming cloud chat, Opus both ways (`main\main.c:63-99`) | **Coze** websocket | **[unverified]** (needs account) |
+| `...\example\adf\volc_rtc_spot` | Always-on (no wake word) or wake-word voice chat; codec choice PCMA / OPUS / AAC (`README_CN.md` env section) | **Volcengine RTC (火山引擎 / 豆包)** — needs appid/userid/roomid/token | **[unverified]** (needs account) |
+
+All four ADF projects default to this hardware (`CONFIG_ESP32_S3_SPOT_BOARD=y` in each `sdkconfig.defaults*`).
+
+### 2.3 Voice-assistant family — what each gives a product
+| Firmware | Wake word? | Local sounds | Cloud brain | Vendor / endpoint |
+|---|---|---|---|---|
+| `...\example\xiaozhi_wakeword_up` | Yes — currently **per-doll custom MultiNet phrase**, e.g. `圣诞老人` (3.5) | Yes — per-doll touch voice pack + prompt sounds (Opus/OGG) | Full duplex chat, MCP tool calls, OTA, battery/status reporting | Xiaozhi platform, OTA default `https://api.tenclass.net/xiaozhi/ota/` (`main\Kconfig.projbuild:3-6`); console `https://xiaozhi.me` (`C:\AITOY\ESP-Spot圣诞个性化说明.md` §4) |
+| `...\adf\llm_touch_toy` | No | Yes — MP3 clips from flash | Cloud chat triggered by touch; neck pad toggles the chatbot | Coze |
+| `...\adf\coze_websocket` | No (KEY push-to-talk) | minimal | Cloud chat | Coze |
+| `...\adf\volc_rtc_spot` | Optional ("Hi 乐鑫" or chosen WakeNet word) | minimal | Cloud chat | Volcengine RTC |
+
+Xiaozhi extra features worth selling: MCP tools the cloud can call (`main\mcp_server.cc:45` `self.get_device_status`, `:55` `self.audio_speaker.set_volume`), OTA updates (`main\ota.cc`), deep-sleep with motion wake, IMU push -> "up" wake word for cloud interaction (`README_cn.md` "ESP-SPOT IMU 动作检测集成"; `esp_spot_board_push.cc:663-665, 750-769`), and two board variants — **push** vs **roll** (`main\CMakeLists.txt:68-79`; roll variant at `esp_spot_board_roll.cc` needs the toy engine, so push is the one that works here).
+Also: 39 language packs exist in-tree (`...\main\assets\locales\*`: ar-SA … zh-TW), each with `language.json` + sounds, plus a `CONFIG_LANGUAGE_*` menu (`main\Kconfig.projbuild:37-105+`). On this board those strings are almost invisible (no display) — the language that matters is the **audio** one.
+
+---
+
+## 3. FEATURE EXTENSION POSSIBILITIES
+
+### 3.1 "LED 眼睛" (LED eyes)
+- Free pins to drive them: bottom pads **IO21, IO47, IO48**; right header **IO7, IO8, IO20, IO42**; left header **IO0** (shared with BOOT). Evidence: `spot-pin.png`; handoff §4.
+- Drivers already in the tree: WS2812 over RMT with GRB order — `CircularStrip` (`main\led\circular_strip.cc:20-28`), `led_strip` v3 in rotate_ctrl, raw RMT encoder (`led_strip_receiver\main\led_strip_encoder.c`); plain-LED PWM via LEDC (`main\led\gpio_led.cc:45-46`, `main\boards\common\backlight.cc:95`).
+- Effects already demonstrated: solid/all color, scroll, blink, breathe, fade-out, rainbow, plus device-state colors (`circular_strip.cc:185-220`); rotation-driven brightness and HSV gradient (`rotate_ctrl\main\main.c:118-236`); double-blink white status (`rotate_ctrl\main\main.c:336`).
+- Current xiaozhi firmware drives only the **single IO11 LED** (`esp_spot_board_push.cc:680`), so "make the eyes react to voice states" is new wiring but uses proven drivers — the Christmas doc itself lists this as feasible-but-untested (`C:\AITOY\ESP-Spot圣诞个性化说明.md` §7 row 3).
+- Power caution: the cell is 3.7 V 500 mAh (handoff §1). WS2812 at full white is roughly 20-60 mA **per LED** (general component knowledge, **uncertain** from this repo), i.e. a 16-LED ring at full white can approach 1 A — far beyond that cell. The firmware deliberately runs low brightness (`circular_strip.h:12-13`: DEFAULT 32/255, LOW 4). Whether the on-board ring sits on the IO6 peripheral rail or 3V3 is **uncertain** (not documented in repo) — worth checking the schematic before adding more LEDs.
+
+### 3.2 "机芯" (mechanical movement unit)
+- **Nothing exists for ESP32-S3 in this repo.** No servo/motor/PWM-motor driver, no vibration motor.
+- The only servo asset is a managed component for a *different* product: `...\espnow_ctrl_demo\gesture_ctrl_esphi\esphi_receiver\main\idf_component.yml:7` declares `lijunru-hub/servo_dog_ctrl`, initialized with **4 servos on GPIO 21/19/20/18** for the ESP-HI robot dog (`esphi_receiver\main\main.c:285-291`), and the doc lists its predefined actions (stand, lie, forward, back, turn, sway...) in `esphi_receiver\README_CN.md:54-80`.
+- In the xiaozhi manifest, `espfriends/servo_dog_ctrl` is declared but **explicitly limited to ESP32-C3** (`main\idf_component.yml:94-97`: `rules: - if: target in [esp32c3]`) — i.e. on this S3 board it is never fetched.
+- Feasibility: free GPIOs exist and LEDC/MCPWM are available (LEDC already used in-project), so a hobby servo or a small motor + driver is technically drivable — but it needs **added hardware (motor + driver stage + separate power)** and new firmware. The realistic blockers are power (500 mAh, no motor rail) and mechanical mounting; deep sleep would need the motor rail gated. Do not quote this as an existing capability.
+
+### 3.3 Additional sensors on the spare pins
+- **Extra touch zones: exactly two left.** ESP32-S3 touch channels map to GPIO1-14, and on this board the six other touch-capable pins are already committed (IO1/IO2 I2C; IO3/9/13/14 pads; IO4/5/6/10/11/12 power, IMU INT, ADC, status LED, KEY). The free touch-capable pins are **IO7 and IO8** (right header). So a doll can have at most 2 more touch zones without redesign. (Touch channel = GPIO number is stated at `config.h:52`; the S3 GPIO1-14 touch mapping is silicon data, **not verified in-repo**.)
+- **I2C sensors** (temperature/humidity, distance, air quality): the I2C bus (IO1/IO2) already carries ES8311 (0x18) and BMI220 (0x68) at 400 kHz (`config.h:19`, `esp_spot_board_push.cc:313-341`), so extra addresses are usable in principle — but **SCL/SDA are not broken out on the right header** (`spot-pin.png`), so a sensor must be soldered to the module/pads. No sensor drivers exist in repo.
+- **Sound level**: possible purely in software from the mic PCM bytes (the pipelines are already streaming PCM: `audio_service.cc` Opus task, ADF `recorder_pipeline_read`), but no level meter exists. Mono, single mic.
+- **Ambient light / distance / temperature / humidity / air quality on board: none.** Nothing in repo.
+- **Internal ESP32-S3 temperature sensor**: exists in silicon, **not used anywhere in this repo** — **uncertain** whether xiaozhi's `Board::GetTemperature()` path would surface it (`board.cc:49-51` returns false in the base class).
+- ADC caveat: IO10 is already the battery sense; several remaining pins are ADC2, which is shared with Wi-Fi hardware on S3 (**general guidance, not verified from repo**).
+
+### 3.4 Two-doll / multi-device interaction and remote control
+- **Doll-to-doll (no router, no account): ESP-NOW, proven pattern in repo.** Senders detect gestures and broadcast an RGB message to MAC `FF:FF:FF:FF:FF:FF` on channel 1 (`rotate_ctrl\main\main.c:108-165`); receivers drive an LED strip (`led_strip_receiver`) or a robot dog (`esphi_receiver`), and a plain dev board receiver exists for debugging (`devkit_receiver`). Broadcast means one doll can drive many dolls at once, and no pairing/credentials are needed. Status: single-board path verified, two-board link only compiled (handoff §3).
+- **Cloud control:** the xiaozhi assistant platform can push MCP tool calls to the doll, trigger OTA, and hosts the persona/voice/knowledge (handoff §8 A2; `main\mcp_server.cc`). Each doll binds separately to the console with a 6-digit code (`C:\AITOY\ESP-Spot圣诞个性化说明.md` §4).
+- **Cloud asset overwrite is blocked by design:** `CONFIG_DOLL_LOCK_ASSETS=y` (`...\sdkconfig.defaults.esp32s3:52-55`; menu text at `main\Kconfig.projbuild:342-362`) stops a cloud-pushed assets image from silently replacing a doll's wake word and voice pack.
+
+### 3.5 Wake word customization, language packs, per-doll voice packs (the strongest new capability)
+- **Custom wake word per doll is already implemented and verified on hardware.** Config: `CONFIG_USE_CUSTOM_WAKE_WORD=y`, `CONFIG_SR_MN_CN_MULTINET7_QUANT=y`, `CONFIG_CUSTOM_WAKE_WORD="sheng dan lao ren"`, display `圣诞老人`, threshold 20 (`...\sdkconfig.defaults.esp32s3:26-36`). Runtime proof in `C:\AITOY\christmas-assets\monitor-doll-1.log`:
+  - `CustomWakeWord: Command: sheng dan lao ren, Text: 圣诞老人, Action: wake`
+  - `CustomWakeWord: Custom wake word detected: command_id=1, string= sheng dan lao ren, prob=0.281350`
+  - `Application: Wake word detected: 圣诞老人`
+- The wake phrase lives in the doll's **assets image** (`index.json -> multinet_model`), produced by `scripts\build_default_assets.py` (multinet handling at `:157-186`, index generation `:275-294`, `read_multinet_from_sdkconfig()` `:461`), and the MultiNet language is derived from the model name (`get_language_from_multinet_models()` `:603-615`). WakeNet is kept selected as a one-line fallback (`sdkconfig.defaults.esp32s3:47-50`).
+- **Per-doll voice pack**: 10 fixed clip names (`main\doll_voice.cc:20-31`: boot, wake, nose_1, nose_long, hat_1, belly_1-4, neck_1), packaged from `main\doll_voice_pack\*.ogg` (`main\CMakeLists.txt:301-305`), played with state-aware interruption so the doll never talks over itself (`doll_voice.cc:58-80`). Verified at runtime: `DollVoice: voice pack: 10/10 clips present`, `DollVoice: play nose_1.ogg (11040 bytes)` (`monitor-doll-6.log`, `monitor-doll-5.log`).
+- **Authoring pipeline for new dolls**: `C:\AITOY\doll-voice\make-pack.ps1` (SAPI synthesis, per-role rate/pitch, encodes Opus-in-OGG 16 kHz mono 60 ms, copies into the firmware pack dir) driven by `roles.json` with 7 predefined characters (santa, child, bear, reindeer, duck, pumpkin_pillow, pumpkin_monster) and per-role/per-language `lines.json` (Chinese lines for santa at `C:\AITOY\doll-voice\santa\zh\lines.json`). Only the santa/zh set has been authored so far.
+- **This has already been run as a multi-doll pilot**: six build+monitor logs exist, `C:\AITOY\christmas-assets\build-doll-1..5.log` and `monitor-doll-1..6.log`, all from the same project (`esp-spot/example/xiaozhi_wakeword_up`), with working touch zones and loaded voice packs.
+- **Multi-language**: 39 locale folders ship in `main\assets\locales\`; the active language is a Kconfig choice (`main\Kconfig.projbuild:37-105+`); a full English version of the persona/knowledge text also exists (`C:\AITOY\christmas-assets\圣诞人设+知识_英文版(English).txt`), so a bilingual product line is a content task, not a firmware task.
+- Two extra local-sound behaviours worth knowing: switch `CONFIG_SEND_WAKE_WORD_DATA` to change whether the wake moment is answered locally (`wake.ogg`) or by cloud TTS (currently off/off = local clip + platform no longer hears the wake word); and the ring is currently not part of voice states.
+
+---
+
+## 4. Quick "cannot do / do not promise" list (for the customer menu)
+| Customer assumption | Reality | Evidence |
+|---|---|---|
+| "It shows text/emoji/animation" | No display at all | `board.cc:56`; `boards\esp-spot\README.md:11` |
+| "It can take photos / see the child" | No camera | `board.cc:59-61` |
+| "It plays MP3 songs" | Only in the ADF audio firmwares; the voice-assistant firmware is Opus-only | `touch_play_mp3.c:23` vs `audio_service.cc:37-38, 580-581` |
+| "Stereo sound" | Mono, single mic | `es8311_audio_codec.cc:12`; `config.h:9` |
+| "It vibrates / it moves" | No motor, no haptic | no motor code anywhere; `vibration.ogg` is a sound only |
+| "It has an SD card / RFID / NFC" | None | no references in repo |
+| "It reports charging status" | Not supported | `esp_spot_board_push.cc:724` |
+| "Two dolls talk to each other in the voice firmware" | ESP-NOW is a separate firmware; the voice firmware is Wi-Fi-to-cloud | `rotate_ctrl\main\main.c:108-165` vs xiaozhi Wi-Fi board |
+| "Any custom wake word" | Custom words go through MultiNet command recognition (per-doll assets image); a true custom WakeNet model is a paid Espressif service | `sdkconfig.defaults.esp32s3:26-36`; `custom_wake_word.cc:53-129` |
+| "Any gesture the datasheet lists" | Only the 12 software events; BMI220 rejects tap/orientation/high-g and has no toy engine | handoff §5.1; `motion_detect.h:19-32` |
+
+Uncertain items collected: true LED count of the physical ring (16 per docs/Kconfig, not independently measurable from source); IO48's real function (stale `USB_CAM_PIN_PWDN` label); whether the ring is powered from the IO6 peripheral rail; WS2812 per-LED current (general knowledge); ESP32-S3 internal temperature sensor availability in this firmware; ADC2-under-Wi-Fi behaviour; and the hardware status of `workout_pushpull`, `imu_led`, `bmi270_basic_examples`, `coze_websocket`, `volc_rtc_spot`, `llm_touch_toy` (no on-board verification recorded anywhere in this repo or in the handoff docs).

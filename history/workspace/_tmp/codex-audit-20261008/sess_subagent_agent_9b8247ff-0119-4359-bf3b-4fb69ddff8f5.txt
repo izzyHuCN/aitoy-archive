@@ -1,0 +1,134 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。用现成脚本重新生成下列 5 个槽位的语音音频。
+
+**绝对不要修改任何文件**（不改脚本、不改 voices.json / lines.json / 任何配置），只运行脚本。
+
+## 你负责的槽位（只跑这些；**不要动任何 zh 槽位**）
+bear-es, reindeer-en, reindeer-es, duck-en, duck-es
+
+## 怎么跑（每个槽位一条命令，避免单次命令超时）
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only <槽位名> -OutCsv 'C:\AITOY\doll-voice\_regen-S2.csv'
+```
+单个槽位约 2~6 分钟，5 个约 15~30 分钟。某槽位输出含 `FAIL` 就等 60 秒对那个槽位再跑一次（最多 2 轮）。
+
+## 汇报（每条都要给原始数据）
+1. 5 个槽位各自的成果行原文
+2. **每个槽位的 `[拆段修复]` 行数**（"有没有拼接接缝"的客观判据，**目标 0**）。日志是 UTF-16LE，用：
+   `iconv -f UTF-16LE -t UTF-8 "$LOCALAPPDATA/Temp/regen-bear-es.log" | grep -c "拆段修复"`
+   逐个槽位给数字；若 >0，把那几行原文也贴出来。
+3. 每个槽位的 10 段时长（同一条命令把 `grep -c "拆段修复"` 换成 `grep -a "bytes"` 再看输出）
+
+不要跑 verify-packs、不要烧录、不要动 docker、不要改任何文件。
+
+assistant: I'll start by exploring the project structure to understand the script and logging format.
+
+assistant: Log format confirmed. Let me set up tracking and start the first slot.
+
+assistant: bear-es OK. Next slot.
+
+assistant: duck-en FAILed. Let me check the log detail while waiting 60s before retry.
+
+assistant: duck-en failed on both rounds (2/2). Moving to duck-es.
+
+assistant: duck-es FAILed on belly_2. Waiting 60s then retrying.
+
+assistant: Both duck slots FAILed on both rounds. Now collecting the report data.
+
+assistant: Important finding on the duck slots. Let me inspect their state closely.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Regenerate bear-es
+2. [completed] Regenerate reindeer-en
+3. [completed] Regenerate reindeer-es
+4. [completed] Regenerate duck-en (FAIL x2)
+5. [in_progress] Regenerate duck-es
+6. [pending] Collect 拆段修复 counts + durations for all 5 slots]
+
+assistant: ## 执行结果
+
+只跑了指定 5 个槽位，未改动任何文件（脚本 / voices.json / lines.json / 配置均未碰）；未跑 verify-packs、未烧录、未动 docker。
+
+### 1. 五个槽位的成果行原文（regen-all-volc.ps1 stdout 逐字）
+
+```
+[1] bear-es ...  OK  10 段 111.9 KB 最长 4.91s 超6秒 0
+[1] reindeer-en ...  OK  10 段 91.2 KB 最长 3.75s 超6秒 0
+[1] reindeer-es ...  OK  10 段 87.5 KB 最长 4.50s 超6秒 0
+[1] duck-en ...  FAIL  + FullyQualifiedErrorId : TTS failed on boot (engine=volc)
+[1] duck-es ...  FAIL  + FullyQualifiedErrorId : TTS failed on belly_2 (engine=volc)
+```
+
+3 个成功，**2 个失败均按规则等 60s 重跑过第 2 轮，仍是同样失败点**（已用满 2 轮限额，未再跑第 3 轮）。
+
+### 2. `[拆段修复]` 行数（拼接接缝判据，目标 0）
+
+| 槽位 | 拆段修复 |
+|---|---|
+| bear-es | **0** |
+| reindeer-en | **0** |
+| reindeer-es | **0** |
+| duck-en | **0** |
+| duck-es | **0** |
+
+全部为 0，无接缝，无需贴原文。注：这不是 grep 失效的假 0 —— `拆段修复` 字样确实存在于 `C:\AITOY\doll-voice\make-pack-tts.ps1`（232/248/281/303/305/307 行），且其他日志里能命到（`regen-bear-zh.log:4`、`regen-cookie-zh.log:1`、`regen-snowman-zh.log:2`），说明判据本身有效。duck 两槽的 0 属"没跑到那一步"的平凡 0（见下）。
+
+### 3. 十段时长
+
+**bear-es**（`clips=10 total=114557 bytes over_6s=0`）
+```
+boot 14497 / 4.78s +0.83s    wake 10083 / 3.37s +0.63s    nose_1 12927 / 4.21s +0.90s
+nose_long 14342 / 4.91s +0.50s   hat_1 10454 / 3.35s +0.86s   belly_1 12583 / 4.06s +0.75s
+belly_2 7035 / 2.17s +0.74s   belly_3 7525 / 2.41s +0.69s   belly_4 10776 / 3.42s +0.79s
+neck_1 14335 / 4.83s +0.68s
+```
+**reindeer-en**（`clips=10 total=93428 bytes over_6s=0`）
+```
+boot 9029 / 3.05s +0.76s    wake 7687 / 2.50s +0.67s    nose_1 11326 / 3.70s +0.81s
+nose_long 11225 / 2.88s +1.72s   hat_1 6800 / 1.99s +0.82s   belly_1 9539 / 2.79s +1.02s
+belly_2 10853 / 3.61s +0.69s   belly_3 8310 / 2.59s +0.82s   belly_4 10508 / 3.75s +0.76s
+neck_1 8151 / 2.57s +0.82s
+```
+**reindeer-es**（`clips=10 total=89561 bytes over_6s=0`）
+```
+boot 7252 / 2.30s +0.72s    wake 7592 / 2.65s +0.73s    nose_1 10568 / 3.70s +0.81s
+nose_long 9935 / 3.39s +0.71s   hat_1 7726 / 2.50s +0.69s   belly_1 7244 / 2.49s +0.73s
+belly_2 13005 / 4.50s +0.60s   belly_3 8148 / 2.57s +0.84s   belly_4 10993 / 3.65s +0.76s
+neck_1 7098 / 2.18s +0.82s
+```
+
+**duck-en（失败，0 段产出）** — 卡在第 1 段 boot，6 次合成全部触碰长度上限：
+```
+retry 1 on boot  (疑似异常偏长 5.05s > 上限 4.76s)
+retry 2 on boot  (疑似异常偏长 4.91s > 上限 4.76s)
+retry 3 on boot  (疑似异常偏长 4.88s > 上限 4.76s)
+powershell.exe : TTS failed on boot (engine=volc)
+```
+（第 1 轮为 5.05 / 5.27 / 4.88，第 2 轮 5.05 / 4.91 / 4.88 —— 首次值完全复现，属系统性偏长而非偶发抖动，超上限 2.5%~11%）
+
+**duck-es（失败，只产出 6 段）** — 卡在 belly_2，6 次合成全部微超 4.10s 上限：
+```
+boot 7943 / 2.36s +0.91s    wake 8066 / 2.42s +0.84s    nose_1 10757 / 3.66s +0.84s
+nose_long 4916 / 1.44s +0.89s   hat_1 10509 / 3.62s +0.89s   belly_1 9959 / 3.08s +0.92s
+retry 1 on belly_2  (疑似异常偏长 4.52s > 上限 4.10s)
+retry 2 on belly_2  (疑似异常偏长 4.50s > 上限 4.10s)
+retry 3 on belly_2  (疑似异常偏长 4.14s > 上限 4.10s)
+powershell.exe : TTS failed on belly_2 (engine=volc)
+```
+
+### 需要你决策的两个副作用（我未做任何补救动作）
+
+`make-pack-tts.ps1` 第 192 行是 **每段合成前先 `Remove-Item $ogg`**，失败直接 throw 中止，所以失败段的旧 ogg 被删且没写回。目录 mtime 证实是本次运行删的（`duck/en/ogg` mtime 20:48、`duck/es/ogg` mtime 20:57，但里面没有任何 20:4x 的文件）：
+
+- `C:\AITOY\doll-voice\duck\en\ogg\` 现 **9 个文件，boot.ogg 已丢失**（其余 9 个仍是 17:42–17:44 的旧文件；17:42 那轮能产出 wake/nose_1 说明当时 boot 是成功的，故确为本次删除）
+- `C:\AITOY\doll-voice\duck\es\ogg\` 现 **9 个文件，belly_2.ogg 已丢失**；boot/wake/nose_1/nose_long/hat_1/belly_1 已换成 20:55–20:57 新合成，belly_3/belly_4/neck_1 仍是 17:46–17:47 旧文件 → **该槽目前是新旧混合状态**
+
+两段丢失文件都有现成还原源（各含完整 10 段）：
+- `C:\AITOY\交付素材_方案一_英文音频\Christmas Duck（圣诞鸭子）\boot.ogg`
+- `C:\AITOY\交付素材_方案一_西语音频\Patito de Navidad（圣诞鸭子）\belly_2.ogg`
+
+失败性质判断：不是限流/网络类瞬时错误，而是**语速 12 + pitch 1.28 下火山实际输出长度超出脚本长度闸门的窗口**，重跑无解，需要调 voices.json 的 speech_rate 或该槽的长度闸门参数——按你的要求我没动任何配置。历史记录显示这两槽以前是过的（`_regen-A.csv: duck-en OK 10 段 125438 字节 最长 5.05s`；`_regen-A2/P2/Q2.csv: duck-es OK`），所以 duck 角色目前处于"曾经好、现在过不去"的边界状态。
+
+汇总明细 CSV（脚本每次覆盖写，最终只剩最后一个槽位）：`C:\AITOY\doll-voice\_regen-S2.csv`

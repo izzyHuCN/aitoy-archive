@@ -1,0 +1,148 @@
+# R22：试听取证脚本「活动态」预演（日志时间窗 / 标记计数 / 台账窗口）
+
+时间：2026-10-16 02:25–02:27 CST；地点：本机（不接触生产）。
+被测对象：交付件 `tasks/_host_listen_evidence.sh`（8279 B / sha `4a856e508f854eb2485b9b252010707f1e6251a982414448f753c7de3c857f19`）——它是唯一一次真机试听时产出证据的工具。
+已证的部分（01:05 CST 生产只读自检 `listen-kit-selftest.txt`）：`mark`/`report boot`/`report t2` 全链路可用，但只覆盖**零活动**（无音乐标记、台账窗口 n=0、音乐目录 0、ffmpeg 0）。
+本文件补上**有活动**的分支：窗口过滤、五个标记族计数、台账窗口解析。
+
+## §0 结论（七条）
+
+1. **日志时间窗过滤正确**（含轮转）：`f→g` 窗口 6 行、`g→now` 4 行、`e→f`（空窗）0 行；`server.*.log` 轮转文件被 `cat` 一并纳入，跨轮转边界不漏行。
+2. **五个标记族计数正确**：`f→g` = 2/1/1/1/1（aitoy music / 本轮已被取代 / 在途音频批次已作废 / 发送第一段语音 / 发送音频消息:）；`g→now` = 3/0/1/0/0；空窗全 0。
+3. **续行不会被计入窗口**（真实边界）：多行日志消息的第二物理行（无时间戳前缀）在原始日志里存在（T4：轮转文件里 `在途音频批次已作废` 出现 2 次），但窗口计数只认 1（时间戳那一行）。⇒ **标记必须落在带时间戳的行上**。已核对冻结候选：`sendAudioHandle.B9-CORE.py:99-101` 与 `audioRateController.B9-CORE.py:66-67` 的「跨行」只是**源码换行**，f-string 拼成一条消息 ⇒ 实践中不会踩到。
+4. **台账窗口只有下界没有上界**：`LEDGER_WINDOW` 用 `ts >= mark_epoch`（`_host_listen_evidence.sh:147`），**不按 to 截断**⇒ `report <from> <to>` 会带出 `to` 之后的台账行（T3：日志空窗 0 行，台账仍 n=2）。每行 `LEDGER_REC` 自带 `local=` 时间戳，按时间归段即可；试听时优先用 `report <label>`（默认到 now）。
+5. **台账字段抽取正确**：`name/delivered/ready_ms/download_ms/lic/gain/temp` 全部渲染（真实 schema 见 `aitoy_music_route.B7-PAUSE.py:4717-4760`）。`lic=` 只打印 URL **末 16 字符**（设计如此，便于一眼看出 by-nc-nd/by-sa）。
+6. `RESIDUAL_FFMPEG` 的 `/proc` 扫描本机无法预演（MSYS 的 `/proc` 没有逐 PID 目录）；它在生产上空闲态被实测为 0，但「真有 ffmpeg 时计数 ≥1」这一分支**仍未演练**（边界）。
+7. 本机首轮输出里出现的 `LEDGER_READ_FAIL 'gbk' codec …` 是 **Windows 默认 GBK 的预演环境产物**，不是脚本缺陷：容器里 `open(p)` 走 UTF-8（生产自检已解析过真实 9 行含中文台账）。预演用 `PYTHONUTF8=1` 复现同一路径后正常。
+
+## §1 方法（可复现）
+
+- 逐字抽取：`MARK_RE`（:34）、`fetch_log`（:97 的两个 `cat` 与 `server.*.log` 通配）、日志窗口 `awk`（:132）、`count_marks`（:100-112）、台账窗口 python（:141-151）；唯一改动 = 容器路径换成夹具路径、去掉 `$D exec $C` 前缀、台账路径给 python 用 Windows 形式（`LEDGER_PY`，仅供本机 python 打开文件）。
+- 夹具 `C:\AITOY\_tmp\gate\listen-rehearsal\`：`app/tmp/server.log`（1364 B，含生产启动行逐字 + 02:05–02:09 活动）、`app/tmp/server.2026-10-16_02-10-00.log`（734 B，02:10–02:12 活动 + 一条多行消息续行）、`app/data/aitoy_music_ledger.jsonl`（2700 B，3 行：02:05:20 交付成功、02:10:30 被暂停未交付、10-14 17:24 旧行）、音乐目录 2 个 3 KB 桩文件；标记 `e`(01:00:00)/`f`(02:00:00)/`g`(02:10:00)。
+- 夹具**是合成的**：行格式逐字照抄 `evidence/final-deploy/production-b9-live-log.txt`（`2026-10-16 00:34:29 - 0.9.6_… - <module> - INFO - <module> - <msg>`）；消息文本取自冻结候选的真实调用（`send:29/50`、`send:99-101`、`rate:66-67`、route 的 `[aitoy music]` 行）；台账行按 `route:4717-4760` 的字段表构造。
+- 跑法：`bash harness.sh report f g` / `report g` / `report e f` / `rawmark`（夹具 harness 3686 B，逐字逻辑 + 路径替换）。
+
+## §2 原始输出（逐字）
+
+```text
+##### T1  report f g      (log window 02:00:00-02:10:00)
+LISTEN_REPORT from=f local=2026-10-16 02:00:00 to=g local=2026-10-16 02:10:00 span_s=600 log_lines=14
+---- SERVERLOG_WINDOW ----
+LOG_FILES /c/AITOY/_tmp/gate/listen-rehearsal/app/tmp/server.log /c/AITOY/_tmp/gate/listen-rehearsal/app/tmp/server.2026-10-16_02-10-00.log
+SERVERLOG_WINDOW lines=6
+2026-10-16 02:05:12 - 0.9.6_00000000000000 - core.handle.sendAudioHandle - INFO - core.handle.sendAudioHandle - 发送第一段语音: 正在为你找一首安静的曲子。
+2026-10-16 02:05:13 - 0.9.6_00000000000000 - aitoy_music - INFO - aitoy_music - [aitoy music] watch installed wrappers=3
+2026-10-16 02:05:18 - 0.9.6_00000000000000 - aitoy_music - INFO - aitoy_music - [aitoy music] intro subtitle confirmed before delivery sid=7f31c2 waited=0.42s
+2026-10-16 02:05:22 - 0.9.6_00000000000000 - core.handle.sendAudioHandle - INFO - core.handle.sendAudioHandle - 发送音频消息: tts, 音乐马上开始。
+2026-10-16 02:09:41 - 0.9.6_00000000000000 - core.handle.sendAudioHandle - INFO - core.handle.sendAudioHandle - 本轮已被取代，不再等待旧句子音频: 7f31c2 -> 9a0b14
+2026-10-16 02:09:41 - 0.9.6_00000000000000 - core.utils.audioRateController - INFO - core.utils.audioRateController - 在途音频批次已作废 reason=superseded dropped=12 sending=True
+---- SERVERLOG_MARK_COUNTS ----
+MARK[aitoy music]=2
+MARK[本轮已被取代]=1
+MARK[在途音频批次已作废]=1
+MARK[发送第一段语音]=1
+MARK[发送音频消息:]=1
+MARK[已取消音频发送任务_DEBUG级不落盘]=0
+---- SERVERLOG_TAIL5 ----
+2026-10-16 02:10:20 - 0.9.6_00000000000000 - core.utils.audioRateController - INFO - core.utils.audioRateController - 在途音频批次已作废 reason=pause dropped=2 sending=False
+2026-10-16 02:10:22 - 0.9.6_00000000000000 - aitoy_music - INFO - aitoy_music - [aitoy music] settle watchdog: device stop confirmed sid=9a0b14 after_ms=812 cause=pause
+2026-10-16 02:12:30 - 0.9.6_00000000000000 - aitoy_music - WARNING - aitoy_music - [aitoy music] play failed: TimeoutError: 下载超时（13.0s 墙）
+2026-10-16 02:12:31 - 0.9.6_00000000000000 - aitoy_music - INFO - aitoy_music - [aitoy music] 多行消息演示：第一段（下一物理行是续行）
+在途音频批次已作废 reason=in-continuation dropped=1 sending=False
+---- LEDGER_WINDOW ----
+LEDGER_WINDOW n=2 of 3
+LEDGER_REC 2026-10-16 02:05:20 name=Quiet Rain (fixture) delivered=True ready_ms=8810 download_ms=5300 lic=licenses/by/4.0/ gain=0.25 temp=/opt/xiaozhi-esp32-server/data/aitoy_music/ms_fixture.wav
+LEDGER_REC 2026-10-16 02:10:30 name=Paused One (fixture) delivered=False ready_ms=16200 download_ms=12700 lic=enses/by-sa/4.0/ gain=0.25 temp=/opt/xiaozhi-esp32-server/data/aitoy_music/ms_fixture.wav
+---- MUSDIR_NOW ----
+MUSDIR count=2 du=8.0K
+total 8
+-rw-r--r-- 1 26922 197609 3072 Oct 16 02:25 ms_fixture_a.mp3
+-rw-r--r-- 1 26922 197609 3072 Oct 16 02:25 ms_fixture_b.mp3
+RESIDUAL_FFMPEG 0
+LISTEN_REPORT_DONE from=f to=g
+
+##### T2  report g        (log window 02:10:00-now, 无第三参数)
+LISTEN_REPORT from=g local=2026-10-16 02:10:00 to=now local=2026-10-16 02:26:48 span_s=1008 log_lines=14
+---- SERVERLOG_WINDOW ----
+LOG_FILES /c/AITOY/_tmp/gate/listen-rehearsal/app/tmp/server.log /c/AITOY/_tmp/gate/listen-rehearsal/app/tmp/server.2026-10-16_02-10-00.log
+SERVERLOG_WINDOW lines=4
+2026-10-16 02:10:20 - 0.9.6_00000000000000 - core.utils.audioRateController - INFO - core.utils.audioRateController - 在途音频批次已作废 reason=pause dropped=2 sending=False
+2026-10-16 02:10:22 - 0.9.6_00000000000000 - aitoy_music - INFO - aitoy_music - [aitoy music] settle watchdog: device stop confirmed sid=9a0b14 after_ms=812 cause=pause
+2026-10-16 02:12:30 - 0.9.6_00000000000000 - aitoy_music - WARNING - aitoy_music - [aitoy music] play failed: TimeoutError: 下载超时（13.0s 墙）
+2026-10-16 02:12:31 - 0.9.6_00000000000000 - aitoy_music - INFO - aitoy_music - [aitoy music] 多行消息演示：第一段（下一物理行是续行）
+---- SERVERLOG_MARK_COUNTS ----
+MARK[aitoy music]=3
+MARK[本轮已被取代]=0
+MARK[在途音频批次已作废]=1
+MARK[发送第一段语音]=0
+MARK[发送音频消息:]=0
+MARK[已取消音频发送任务_DEBUG级不落盘]=0
+---- SERVERLOG_TAIL5 ----
+2026-10-16 02:10:20 - 0.9.6_00000000000000 - core.utils.audioRateController - INFO - core.utils.audioRateController - 在途音频批次已作废 reason=pause dropped=2 sending=False
+2026-10-16 02:10:22 - 0.9.6_00000000000000 - aitoy_music - INFO - aitoy_music - [aitoy music] settle watchdog: device stop confirmed sid=9a0b14 after_ms=812 cause=pause
+2026-10-16 02:12:30 - 0.9.6_00000000000000 - aitoy_music - WARNING - aitoy_music - [aitoy music] play failed: TimeoutError: 下载超时（13.0s 墙）
+2026-10-16 02:12:31 - 0.9.6_00000000000000 - aitoy_music - INFO - aitoy_music - [aitoy music] 多行消息演示：第一段（下一物理行是续行）
+在途音频批次已作废 reason=in-continuation dropped=1 sending=False
+---- LEDGER_WINDOW ----
+LEDGER_WINDOW n=1 of 3
+LEDGER_REC 2026-10-16 02:10:30 name=Paused One (fixture) delivered=False ready_ms=16200 download_ms=12700 lic=enses/by-sa/4.0/ gain=0.25 temp=/opt/xiaozhi-esp32-server/data/aitoy_music/ms_fixture.wav
+---- MUSDIR_NOW ----
+MUSDIR count=2 du=8.0K
+total 8
+-rw-r--r-- 1 26922 197609 3072 Oct 16 02:25 ms_fixture_a.mp3
+-rw-r--r-- 1 26922 197609 3072 Oct 16 02:25 ms_fixture_b.mp3
+RESIDUAL_FFMPEG 0
+LISTEN_REPORT_DONE from=g to=now
+
+##### T3  report e f      (log window 01:00:00-02:00:00, 无活动)
+LISTEN_REPORT from=e local=2026-10-16 01:00:00 to=f local=2026-10-16 02:00:00 span_s=3600 log_lines=14
+---- SERVERLOG_WINDOW ----
+LOG_FILES /c/AITOY/_tmp/gate/listen-rehearsal/app/tmp/server.log /c/AITOY/_tmp/gate/listen-rehearsal/app/tmp/server.2026-10-16_02-10-00.log
+SERVERLOG_WINDOW lines=0
+---- SERVERLOG_MARK_COUNTS ----
+MARK[aitoy music]=0
+MARK[本轮已被取代]=0
+MARK[在途音频批次已作废]=0
+MARK[发送第一段语音]=0
+MARK[发送音频消息:]=0
+MARK[已取消音频发送任务_DEBUG级不落盘]=0
+---- SERVERLOG_TAIL5 ----
+2026-10-16 02:10:20 - 0.9.6_00000000000000 - core.utils.audioRateController - INFO - core.utils.audioRateController - 在途音频批次已作废 reason=pause dropped=2 sending=False
+2026-10-16 02:10:22 - 0.9.6_00000000000000 - aitoy_music - INFO - aitoy_music - [aitoy music] settle watchdog: device stop confirmed sid=9a0b14 after_ms=812 cause=pause
+2026-10-16 02:12:30 - 0.9.6_00000000000000 - aitoy_music - WARNING - aitoy_music - [aitoy music] play failed: TimeoutError: 下载超时（13.0s 墙）
+2026-10-16 02:12:31 - 0.9.6_00000000000000 - aitoy_music - INFO - aitoy_music - [aitoy music] 多行消息演示：第一段（下一物理行是续行）
+在途音频批次已作废 reason=in-continuation dropped=1 sending=False
+---- LEDGER_WINDOW ----
+LEDGER_WINDOW n=2 of 3
+LEDGER_REC 2026-10-16 02:05:20 name=Quiet Rain (fixture) delivered=True ready_ms=8810 download_ms=5300 lic=licenses/by/4.0/ gain=0.25 temp=/opt/xiaozhi-esp32-server/data/aitoy_music/ms_fixture.wav
+LEDGER_REC 2026-10-16 02:10:30 name=Paused One (fixture) delivered=False ready_ms=16200 download_ms=12700 lic=enses/by-sa/4.0/ gain=0.25 temp=/opt/xiaozhi-esp32-server/data/aitoy_music/ms_fixture.wav
+---- MUSDIR_NOW ----
+MUSDIR count=2 du=8.0K
+total 8
+-rw-r--r-- 1 26922 197609 3072 Oct 16 02:25 ms_fixture_a.mp3
+-rw-r--r-- 1 26922 197609 3072 Oct 16 02:25 ms_fixture_b.mp3
+RESIDUAL_FFMPEG 0
+LISTEN_REPORT_DONE from=e to=f
+
+##### T4  rawmark  (原始两个日志文件里「在途音频批次已作废」的出现次数)
+/c/AITOY/_tmp/gate/listen-rehearsal/app/tmp/server.log:1
+/c/AITOY/_tmp/gate/listen-rehearsal/app/tmp/server.2026-10-16_02-10-00.log:2
+```
+
+## §3 对试听执行单的影响（已写入 `LISTEN-RUNSHEET-B9B7.md`）
+
+- 段落报告一律用 `report <label>`（到 now）；若要看**过去某段**，用 `report <from> <to>` 时**按每行自带的 local 时间**取舍台账行（台账不按 to 截断）。
+- 证据锚点必须来自**带时间戳的行**；若某条标记在报告里没出现，先在原始日志里 `grep` 一次再下结论（可能是续行/或 DEBUG 级不落盘）。
+- `lic=` 只给 URL 末 16 字符：判许可要看这一截（`by/4.0/`、`by-sa/4.0/`、`by-nc-nd/3.0/` 等）。
+
+## §4 边界
+
+- 全程本机夹具，**未接触生产**；交付面零改动（脚本 8279/`4a856e50…` 未动，清单 37/37 不变）。
+- 未覆盖：`RESIDUAL_FFMPEG ≥1` 分支、`mark`/`snap` 的 docker 依赖（已由生产自检覆盖）、真机上「设备被叫停」类标记的**内容正确性**（那要靠试听当场的日志）。
+- 本文件与夹具都不入交付面（`SHA256SUMS-B9B7.txt` 与暂存面不变）。
+
+## §5 收尾核对（02:29 CST，本机）
+
+- 执行单 `music-batch/LISTEN-RUNSHEET-B9B7.md` 已按 §3 三条改写：**15,319 B / `395c6ca8…` → 16,237 B / `b6a6f7114125e05338183791215c4fc546ba875cbef51a8e6db047c4b3d3c5c1`**（§2 末尾新增 5 行 blockquote，纯 LF）。执行单**不在**清单里（清单只到 `RECORD-LISTEN-B9B7.md`）⇒ 清单不受影响。
+- 交付面清单复核：`SHA256SUMS-B9B7.txt` 37 行数据 = 35 个本机路径 + 2 条**部署目标标签**（`xiaozhi-server/patches/sendAudioHandle.py` / `audioRateController.py`，对应包内 `music-batch/code/*.B9-CORE.py`：14585/`5bb3f075…`、8748/`338cca5f…`，本次逐一哈希复核一致）⇒ **37/37 全对**，清单自身 9031 B / `9c080f6feaaf44e4686ca7f31464b807de540a9d32cd6e76f8df2962fb86d284` **未变**。
+- `tasks/_host_listen_evidence.sh` 仍 8279 B / `4a856e50…`：本轮**未改脚本**（预演发现的两条只是使用注意，改脚本会作废交付面与 27 项机检）。

@@ -1,0 +1,76 @@
+# Jamendo API 真机只读验证（Lead 亲自执行，2026-10-14）
+
+执行者：主 agent（Harness）在本机直连 api.jamendo.com，**未经过云端服务器**，凭据仅存在于进程内存，
+**未写入任何文件、日志或候选源码**；下面所有 URL 中的 client_id 均已脱敏为 ***。
+
+* 凭据来源：工作区外私密文件 C:\Users\26922\.aitoy-secrets\jamendo.json（仅 client_id 一个键）。
+* 本文件不记录凭据、不记录完整 query。
+
+## 1. 连通性与鉴权（3 次 GET，用满本轮上限）
+
+| # | 用途 | 请求（脱敏） | HTTP | API status | code | results_count | 耗时 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | 无凭据对照 | /v3.0/tracks/?format=json&limit=1 | 200 | failed | **5** | 0 | 724 ms |
+| 1 | 安静·纯音乐 | ?client_id=***&format=json&limit=2&fuzzytags=instrumental+chill&include=licenses%2Bmusicinfo&audioformat=mp31&order=popularity_total | 200 | **success** | 0 | **2** | 1528 ms |
+| 2 | 轻快·纯音乐（失败） | 同上但 fuzzytags=instrumental+happy | 200 | success | 0 | **0** | 345 ms |
+| 3 | 轻快·重试 | fuzzytags=upbeat | 200 | **success** | 0 | **2** | 1929 ms |
+
+第 0 次是关键对照：**没有 client_id 时 API 明确回 code=5 Invalid Client Id**，而带上本账户凭据后回到 code=0 ⇒
+不是「HTTP 200 就算成功」，而是 **API 层面的鉴权确实通过**。第 2 次 REDACTED 只说明该组合无匹配。【2026-10-14 更正】此处原写「说明 fuzzytags 多词是 AND 语义」，**该推断错了**：第二轮 A/B 对照实测证明 `tags=` 多词 = AND、`fuzzytags=` 多词 = **OR**，见 `evidence/jamendo-calibration-round2-20261014.txt`。
+
+## 2. 本轮取回的 4 首（逐字段原样）
+
+| id | 曲名 | 艺术家 | 专辑 | 时长 | 发行 | license_ccurl | audiodownload_allowed | 标签 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 26737 | Breathe | Tryad | Listen | 384 s | 2006-12-21 | http://creativecommons.org/licenses/by-sa/2.5/ | true | chillout / piano / strings |
+| 15655 | Invisible Walls | Revolution Void | Increase the Dosage | 420 s | 2006-06-20 | http://creativecommons.org/licenses/by-nc-nd/3.0/ | true | nujazz / jazz / chillout / electricpiano / saxophone |
+| 196219 | Stories from Emona I | Maya Filipič | — | 210 s | — | http://creativecommons.org/licenses/by-nc-nd/3.0/ | true | newage |
+| 525915 | At the Mall | Emerald Park | — | 170 s | — | http://creativecommons.org/licenses/by-nc-nd/3.0/ | true | rock |
+
+shareurl 形如 https://www.jamendo.com/track/<id>（4 首均可拼出）。
+
+**许可判定（Lead 自己核的）**：
+
+* 26737 = **CC BY-SA 2.5**：允许商用、允许改编、需署名、衍生需同许可 ⇒ **本候选首选**。
+* 15655 / 196219 / 525915 = **CC BY-NC-ND 3.0**：非商用 + 禁止演绎 ⇒ 仅可作**非商用原样播放**，不得用于
+  「随产品分发」「二次创作」「转码后再分发」等场景。注意：**ND 与「转码成 Opus 再分发」存在解释风险**，
+  因此只能作为「在线流式原样播放」的证据，不作为可分发素材。
+* audiodownload_allowed=true 只说明 Jamendo 允许下载，**不等于**许可允许再分发 —— 不拿它当许可依据。
+* 许可页面自查：http://creativecommons.org/licenses/by-sa/2.5/ → 200（标题 Deed - Attribution-ShareAlike 2.5 Generic）；
+  https://creativecommons.org/licenses/by/3.0/ → 200（Deed - Attribution 3.0 Unported）。
+
+## 3. 音频流可达性探测（Range 请求，不下载整曲）
+
+| 曲目 | HTTP | Range 返回 | Content-Type | 本次收到 | 总长度 | 首 16 字节 | 判定 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 26737 Breathe | **206** | bytes 0-65535/4530688 | audio/mpeg | 65,536 B | 4,530,688 B | 4944330300800000703d434f4d4d0000 | **ID3 开头的 MP3**，可断点续传 |
+| 525915 At the Mall | **206** | bytes 0-65535/2056704 | audio/mpeg | 65,536 B | 2,056,704 B | 49443303008000007e42434f4d4d0000 | 同上 |
+
+两次探测各只取 64 KiB（Accept-Ranges: bytes），**没有拉整首、没有压测**。
+
+## 4. 结论与缺口（如实）
+
+* ✅ **音乐 API 验证通过**：鉴权（对照组 code=5 → 有凭据 code=0）、字段完整（时长/许可/下载标记/流地址）、
+  流地址真实可达且带 Range 支持。
+* ✅ 拿到 **1 首许可最宽松（CC BY-SA）** 的安静向曲目 26737，可用于展示候选。
+* ⚠️ **缺口**：「轻快」槽位本轮只拿到 CC BY-NC-ND 3.0 的曲子（196219 newage / 525915 rock）。
+  若要一首**许可同样宽松**的轻快曲，需要再来一轮少量查询（换 fuzzytags 组合或 tags=happy），
+  本轮已用满 2–3 次上限，**未擅自追加**。
+* ⚠️ 流地址里的 from= 是带时效的令牌，**不能当永久直链缓存**；候选只能现取现放。
+* 🚫 未做：未下载整曲、未做并发/流量压测、未把凭据写入服务器或任何文件、未开付费方案。
+
+## 更正说明（2026-10-14 第二轮校准）
+
+本文件 §1 表格后曾写「第 2 次 REDACTED 说明 fuzzytags 多词是 AND 语义」。该结论**已作废**：一次 0 结果只说明该组合无匹配，推不出多词连接语义。
+第二轮 5 次 GET（见 `evidence/jamendo-calibration-round2-20261014.txt`）实测：
+
+- `tags=funk,jazz` → 73209（tags=funk,jazz,jazzfunk）、710584（tags=funk,jazz,chillout）：两条都带两标签 ⇒ **`tags=` 多词 = AND**。
+- `fuzzytags=funk+jazz` → 1230403（tags=funk,soul,rnb）、1157361（tags=pop,electronic,funk）：两条都不带 jazz ⇒ **`fuzzytags=` 多词 = OR**。
+- `fuzzytags=angry` → 0 条（无 angry 标签）；`fuzzytags=aggressive` → 2 条；`tags=happy` → 2 条（含一首 CC BY 3.0）。
+
+README_MUSIC.md 与 DESIGN_MUSIC.md 中同一错误主张已同步更正。
+
+## 未做 / 缺口（补记）
+
+- 安静（chill/ambient）类别本轮未覆盖（5 次上限已用满）。
+- 无总数接口：只能靠 `offset` 探测可访问范围，**不得声称全库均匀随机**；`order` 无 random 选项。

@@ -1,0 +1,43 @@
+diff --git "a/C:\\AITOY\\_tmp\\touch-tune-20261008\\micprobe\\afe_audio_processor.cc.before" "b/C:\\AITOY\\esp-spot\\example\\xiaozhi_wakeword_up\\main\\audio\\processors\\afe_audio_processor.cc"
+index 3a1ecb5..7b84127 100644
+--- "a/C:\\AITOY\\_tmp\\touch-tune-20261008\\micprobe\\afe_audio_processor.cc.before"
++++ "b/C:\\AITOY\\esp-spot\\example\\xiaozhi_wakeword_up\\main\\audio\\processors\\afe_audio_processor.cc"
+@@ -1,5 +1,7 @@
+ #include "afe_audio_processor.h"
+ #include <esp_log.h>
++#include <cmath>
++#include <esp_timer.h>
+ 
+ #define PROCESSOR_RUNNING 0x01
+ 
+@@ -149,6 +151,30 @@ void AfeAudioProcessor::AudioProcessorTask() {
+             }
+         }
+ 
++        /* MICPROBE（临时诊断，2026-10-08）：AFE 出口的 VAD 状态与电平。
++         * vad=1 = 这一帧被判成语音。输入有信号但一直 vad=0 -> 卡在 VAD；
++         * 这里 vad=1 而服务端还是收不到 -> 卡在上行发送。 */
++        {
++            static int64_t s_probe_us = 0;
++            int64_t probe_now = esp_timer_get_time();
++            if (probe_now - s_probe_us >= 500000) {
++                s_probe_us = probe_now;
++                int nn = (int)(res->data_size / sizeof(int16_t));
++                const int16_t* p = res->data;
++                int32_t p_peak = 0;
++                int64_t p_sum = 0;
++                for (int i = 0; p != nullptr && i < nn; i++) {
++                    int32_t v = p[i];
++                    if (v < 0) v = -v;
++                    if (v > p_peak) p_peak = v;
++                    p_sum += (int64_t)p[i] * p[i];
++                }
++                ESP_LOGI(TAG, "MICPROBE afe: vad=%d n=%d rms=%.1f peak=%d",
++                         (int)res->vad_state, nn,
++                         nn > 0 ? std::sqrt((double)p_sum / nn) : 0.0, (int)p_peak);
++            }
++        }
++
+         if (output_callback_) {
+             size_t samples = res->data_size / sizeof(int16_t);
+             

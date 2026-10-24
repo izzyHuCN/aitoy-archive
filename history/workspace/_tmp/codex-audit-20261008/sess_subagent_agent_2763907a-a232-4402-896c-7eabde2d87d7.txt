@@ -1,0 +1,91 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）做一个**判定性实验**：把豆包（火山）TTS 的**非流式（一次性 HTTP）**接口接进来，看它能不能"一次把整句合成完、一个语气、不截断"。
+
+## 背景（已确诊，别重复论证）
+现役合成腿 `C:\AITOY\doll-voice\volc_tts.py` 走**双向流式 WebSocket**（`BidirectionalTTS`）：
+- 服务端先发前半句、停住等 flush；客户端发 `FinishSession` 后它才把剩下半句**重新起一段**合出来 → 两段**语气不同**、接缝明显（用户真机听感："停顿感 + 连情绪都不一样"）。
+- 慢速/长句角色（tree / snowman / bear / santa / beard / cookie / duck / reindeer）最明显。
+
+**目标**：找一条**一次性请求 → 返回完整音频**的接口（HTTP 非流式，或任何"发一次文本、收一段完整音频"的形式），替掉现在的双向流式。
+
+## 你要做的事
+1. **读现役腿** `C:\AITOY\doll-voice\volc_tts.py`：记下鉴权方式（新版**单 Key**，请求头 `X-Api-Key`）、`resource_id=REDACTED`、以及它支持的音色 ID 形态。
+2. **查官方文档**（WebSearch/WebFetch）：火山引擎豆包语音合成有没有 **HTTP 非流式**接口（关键词：豆包语音合成 HTTP 接口 / `openspeech.bytedance.com/api/v1/tts` / 非流式 / 大模型语音合成 HTTP）。**重点确认两件事**：①它接不接受我们这种**单 Key（X-Api-Key）**鉴权，还是必须要 appid + access_token（我们手上只有单 Key，旧版 appid/token 对 seed 资源无效）；②`REDACTED` 资源 + `*_uranus_bigtts` 音色能不能用。
+3. **写临时脚本** `C:\AITOY\_tmp-http.py`（实验后删）：命令行与现役腿一致（`--speaker --text --out --resource-id --speech-rate --sample-rate --format`），走 HTTP 接口，输出同样打 `RESULT:{json}`。
+   - **不要改** `volc_tts.py` 或任何生产文件。
+4. **测试这 4 句**（音色/语速见括号），各合一次：
+   - `"Careful, my nose smells the way home."`（`en_female_rachel_p1_uranus_bigtts`，rate 6）
+   - `"Uf... aquí estoy, con calma."`（`es_male_guillem_uranus_bigtts`，rate -12）
+   - `"Shhh. I am the tree. Lean on me."`（`en_male_ronald_uranus_bigtts`，rate -15）
+   - `"That nose sniffs out every single present!"`（`en_female_allison_uranus_bigtts`，rate 12）
+   产出 mp3 到 `C:\AITOY\音频_HTTP腿对比\`（16k/48k mp3，便于直接听）。
+5. **Key 取法**：照抄现役腿里 `$env:AITOY_VOLC_KEY` / `docker exec xiaozhi-esp32-server-db mysql ...` 那段；**绝不打印 key**（只说长度）。
+
+## 汇报（原始数据优先）
+1. 结论先行：**HTTP 非流式接口对我们这个账号到底能不能用**（能/不能 + 服务端返回原文）
+2. 若能用：4 句的时长/字节数，是否**一次返回完整音频**
+3. 若不能用：把失败原因与文档依据写清楚（是鉴权方式不匹配？还是资源不支持？），并说明是否还有别的"一次性合成"形式（例如某种 unidirectional streaming）值得试
+4. mp3 产出路径；临时文件已删 + `ls` 确认；生产文件 mtime 未变
+
+## 硬约束
+- 不改任何生产文件；不跑全量重跑；不打包；不烧录；不动 docker（只允许只读 SELECT）
+- 不编造数据；用不通就如实说
+
+assistant: I'll start by reading the current production TTS leg and exploring the project structure.
+
+assistant: No Explore subagent tool is available in this session, so I'll investigate directly. Let me find the Key retrieval pattern and research the official docs in parallel.
+
+assistant: Let me research the official docs and check the local xiaozhi-server patches in parallel.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: I have the documentation picture. Let me check the production voices config for the 4 test roles, then clarify two points with you.
+
+assistant: Plan mode blocked my probing tools (`docker exec`, `python -c`) and ExitPlanMode isn't available in this session, so here is the plan as text — I'll execute it as soon as you approve.
+
+## 研究结论（已确证，待实验验证）
+
+| 接口 | 形状 | 鉴权 | 我们能用吗 |
+|---|---|---|---|
+| `POST /api/v1/tts` | **真·HTTP 非流式**，一次性返回 base64 完整音频 | body 里 `app.appid`+`app.token`+`cluster`，头 `Authorization: Bearer;<token>`（分号！） | **文档明确不支持 `X-Api-Key`**；本地探测记录显示 moon/mars 用新版 Key → 403、用旧版 appid/token → 401（`火山探测_20260926/README.md`）。**预期失败，但会实测取服务端原文** |
+| `POST /api/v3/tts/unidirectional` | **一次请求 → NDJSON 分片流**：`{"code":0,"data":"<base64>"}`… 结束 `{"code":20000000}` | `X-Api-Key` + `X-Api-Resource-Id: REDACTED` + `X-Api-Request-Id: uuid` — **正是我们手上的单 Key** | **主腿**。整句文本一次发出 → 服务端**一口气生成**，无 `FinishSession` 重启 → 天然没有"两段语气" |
+| `POST /api/v3/tts/unidirectional/sse` | 同上，SSE `data:` 帧 | 同上 | 备选（若 NDJSON 帧式解析有意外） |
+
+关键点：现役腿的"两段语气"根因是**双向流式协议要求客户端 flush**（`volc_tts.py` 第 265~284 行注释）。单向流式把整句一次交出去，等于把"什么时候收尾"的决定权还给服务端 —— 这正是要找的"发一次文本、收一段完整音频"。`/api/v1/tts` 那条真·非流式路走不通时它就是唯一正解。
+
+## 执行计划
+
+**Step 0 只读前置**
+- Key 取法照抄 `doll-voice/probe-volc-voices.ps1` 42~65 行：`$env:AITOY_VOLC_KEY` → 回退 `docker exec xiaozhi-esp32-server-db mysql … SELECT …config_json.$.access_token FROM ai_model_config WHERE id='TTS_HuoshanApiKey'`，**只打印长度**。
+- 记录生产文件 mtime 基线：`volc_tts.py` / `make-pack-tts.ps1` / `voices.json`。
+
+**Step 1 写 `C:\AITOY\_tmp-http.py`（唯一新增文件，事后删）**
+- **纯标准库**（`urllib`/`http.client` + `base64`/`json`）—— 避开 requests/httpx 是否装了的风险；`volc_tts.py` 那边只依赖 websockets，与本脚本无关。
+- CLI 与现役腿一致：`--speaker --text --out --resource-id --speech-rate --sample-rate --format`，另加 `--engine {http,sse,v1} --bit-rate --pitch --uid --timeout --auth {apikey,classic} --appid`；最后一行 `RESULT:{json}`，退出码 0/2/3/4 同现役腿。
+- `--engine v1`：body `{app:{appid,token,cluster:"volcano_tts"}, user:{uid}, reqid, request:{reqid,text,voice_type,encoding,rate,speed_ratio,loudness_ratio}}`，同时试 `Authorization: Bearer;<key>` 与 `X-Api-Key` 两种头 → **原样回传服务端 code/message**。
+- `--engine http`：头 `X-Api-Key / X-Api-Resource-Id / X-Api-Request-Id(uuid)`；body `{user:{uid}, req_params:{text, speaker, audio_params:{format,sample_rate,speech_rate,loudness_rate,bit_rate}, additions:"{post_process:{pitch}, disable_markdown_filter:true}"}}`；增量读，逐行 `json.loads`，`code==0 && data` 解 base64 累加，`code==20000000` 正常收尾，其它 code 记原文报错。
+- 额外记录：**音频分片数、各片到达时刻、最大片间隔、首包 ms、总耗时、`Transfer-Encoding`/`Content-Length`、`X-Tt-Logid`** —— 这是"是否一口气返回完整音频"的客观判据。
+- `additions` 里**不带 `cache_config`**，避免命中 1 小时文本缓存把现役腿的结果喂回来污染实验；若发现"全部音频在 <50ms 内 1 片返回"再补一次微量变体文本核对。
+
+**Step 2 跑数据（每次间隔 1.5s 防限流，单次失败重试 1 次）**
+- 4 句 × HTTP 腿：`--sample-rate 48000 --bit-rate 128000 --format mp3`（音色/语速按你给的：rachel r6 / guillem -12 / ronald -15 / allison r12）。
+- 4 句 × 现役基线：`python doll-voice\volc_tts.py`（只调用、不改动）同参数同语速，落 `双向流式_基线\`。
+- v1 真·非流式：**只拿 1 句做探针**取服务端原文，不通不重复（省额度）。
+
+**Step 3 客观测量**
+- 每份 48k 原生 mp3：字节数、`ffprobe` 时长、`ffmpeg silencedetect=noise=-40dB:d=0.15` 列**内部静默段**（>150ms 的停顿就是"停顿感/接缝"的客观化）；与基线同句对比静默段个数与位置。
+- 期望时长参照现役闸门同一常数（en/es 0.062 s/字符 × 语速折算），标"偏短/正常/偏长"（判"截断"）。
+- ffmpeg 派生 16k 版（`-ar 16000 -ac 1 -b:a 32k`，贴近设备 pack 最终形态）。
+
+**Step 4 清理与核对**
+- 删 `_tmp-http.py` + `ls` 确认；生产文件 mtime 与 Step 0 基线逐一比对；不打包、不烧录、不动 docker（只读 SELECT）。
+
+## 产出
+
+```
+C:\AITOY\音频_HTTP腿对比\
+  HTTP腿\        http_<tag>_48k.mp3 / _16k.mp3   （tag: en_rachel_r6, es_guillem_rm12, en_ronald_rm15, en_allison_r12）
+  双向流式_基线\ bi_<tag>_48k.mp3  / _16k.mp3
+  _measure.csv   客观数据（字节/时长/静默段/分片数/首包ms）
+```
+
+汇报按你的要求：**结论先行（能不能用 + 服务端原文）→ 4 句时长/字节数/是否一次完整 → 失败原因与文档依据 → 产出路径 + 临时文件已删 + 生产文件 mtime 未变**。不编造，不通就如实说。

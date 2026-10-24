@@ -1,0 +1,33 @@
+# 唤醒词表云端复核（B3 wake-177 现役确认）
+# 时间：2026-10-13 15:5x (+08)   执行：scp _scratch/_wake_verify.sh → ssh 'bash /tmp/_wake_verify.sh'
+# 目的：用户 C1/C2 回报后确认「云端现役表即 wake-177 版」；若有更新则本地对齐。
+# 比对基准（本地）：
+#   LF   C:\AITOY\xiaozhi-server\patches\aitoy_wake_words.json         45,598 B  sha256 b78224c5dbe60303d847798596429c59119bde8570af1ca0d7ef432bff0ac150  md5 0721cc9ae7f9bee26cb8d088e200bdc3
+#   CRLF C:\AITOY\_tmp\cloud-expo-20261015\batch-B3-20261013\wake-177\aitoy_wake_words.crlf.json  47,446 B  sha256 fee7466f39984973a6ee6c2cd2e9f0e4bc24c424b2c54e54a1f589c49d5bd75b  md5 5fedcb807452ceac59b79a12b45a76d9
+
+=== host stat/sha ===
+inode=130991 size=47446 owner=ecs-user:ecs-user mode=644 mtime=2026-10-13 13:05:41.254762031 +0800
+fee7466f39984973a6ee6c2cd2e9f0e4bc24c424b2c54e54a1f589c49d5bd75b  /opt/xiaozhi/patches/aitoy_wake_words.json
+5fedcb807452ceac59b79a12b45a76d9  /opt/xiaozhi/patches/aitoy_wake_words.json
+=== other copies on host /opt/xiaozhi ===
+/opt/xiaozhi/patches/aitoy_wake_words.json  47446 bytes  2026-10-13 13:05
+/opt/xiaozhi/staging/patches/aitoy_wake_words.json  39202 bytes  2026-10-10 17:55
+=== backups ===
+/opt/xiaozhi/backup/wake-20261013-130541
+66864aa588a5989cc375c07c84faac2116d1de2a1ba2059c781ecfda86ba97cd  /opt/xiaozhi/backup/wake-20261013-130541/aitoy_wake_words.json.before
+=== container parse ===
+container bytes=47446 crlf_lines=1848 lf_only_lines=0
+container raw_sha256 = fee7466f39984973a6ee6c2cd2e9f0e4bc24c424b2c54e54a1f589c49d5bd75b
+container lf_normalized_sha256 = b78224c5dbe60303d847798596429c59119bde8570af1ca0d7ef432bff0ac150
+count=91 rows=177 map=91 command_keys=34 conflicts={} same_key_multi_display={}
+generated_by=tools/gen-aitoy-wake-words.py source=doll-voice/voices.json source_md5=6353d9ce4fef56fed8f8a4c620334da5 normalize_rule=同 core/utils/util.py: remove_punctuation_and_length()：删除半/全角标点与空格，再统一小写
+has_nangua= True
+row0= {"role": "santa", "lang": "zh", "wake": "sheng dan lao ren", "wake_display": "圣诞老人", "display_key": "圣诞老人", "command_key": "shengdanlaoren"}
+map_sample= [["arañabrillante", {"es": "Araña Brillante"}], ["barbadenavidad", {"es": "Barba de Navidad"}], ["brujadelsombrero", {"es": "Bruja del Sombrero"}]]
+=== container mount of patches dir ===
+/opt/xiaozhi/patches/aitoy_wake_words.json -> /opt/xiaozhi-esp32-server/patches/aitoy_wake_words.json rw=false
+（另有 sitecustomize.py / listenMessageHandler.py / receiveAudioHandle.py / aitoy_cost_guard.py / aitoy_lighting.py / aitoy_tts_fx.py / voice_fx.json 等 19 条同目录 bind mount，均 rw=false）
+DONE
+
+# 结论：云端现役表 = wake-177（CRLF 变体）；LF 规范化后与本地 LF 真源 b78224c5…c150 逐字节同内容 ⇒ 无需对齐，云端无更新。
+# 行尾口径：tools/check-wake-words.py:126-128 以 json.load 读表做语义比对，CRLF/LF 差异不影响「三处一致」判定。

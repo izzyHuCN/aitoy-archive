@@ -1,0 +1,82 @@
+user: 你在 C:\AITOY 工作区执行一次**只读**脚本通读任务。
+
+【只读契约 · 必须遵守】
+1) 严禁任何写操作：不得创建/修改/删除/移动文件，不得执行这些脚本、不得 git 写命令、不得联网。只允许 read / grep / glob / 只读 PowerShell（Get-ChildItem、Get-Content、Select-String、Measure-Object）。
+2) 每条结论必须带可核对证据：绝对路径 + 行号或原文短句。读不到的写"未读/不存在"，禁止推测填充。
+3) 大文件（68KB 的 bat）用 grep 抽结构（菜单项、label、goto 目标、函数名）+ 只读关键段落，不要整份打印。
+4) 不要调用 skill 工具加载任何技能，直接按本契约执行。
+
+【范围】
+A. C:\AITOY 根目录（非递归）的 .bat 和 .ps1 和 .sh：
+ESP-Spot测试菜单.bat(68KB)、build-test-profile.bat(47.8KB)、build-test-sens.bat(25.5KB)、build-test.bat、build-console.bat、build-lang-en.bat、build-idf55.bat、build-adf-example.bat、flash-assets.bat、flash-idf55.bat、flash-when-ready.bat、monitor-idf55.bat、rebuild-idf55.bat、install-idf55.bat、install-vendored.bat、esp-idf-cmd.bat、make-delivery-all.bat、doll-test-21.bat、doll-test-21.ps1(21KB)、capture-serial.ps1、check-com-port.ps1、list-ports.ps1、fetch-idf55-submodules.sh
+对每个脚本说清：用途、入口参数/菜单项、读写哪些路径、依赖哪些外部工具和 COM 口约定、有没有危险动作（擦除 flash、删文件、上传）。
+B. C:\AITOY\.zcode\plans\ 下 5 个 plan-sess-*.md：每份的计划目标 + 状态（已完成/待办）。
+
+【汇报格式，≤1200 字】
+① 已读清单（路径+字节）
+② 每个脚本 1-2 句：干什么 / 关键约定 / 风险
+③ 关键数字与约定（端口、路径、版本、profile 名）
+④ 未读/跳过 + 原因
+⑤ 矛盾、风险、重复脚本、死脚本
+Your parent agent id is "session-9c303005-d739-418c-8d48-49641e4c08ff". Before you finish, send your result to that agent with send_message({ agent_id: "session-9c303005-d739-418c-8d48-49641e4c08ff", message: "<self-contained result>" }). The parent shares your workspace but does not automatically receive your transcript, tool output, or reasoning. Send earlier messages as well when a finding changes what the parent should do next; sending a message does not end your turn.
+
+assistant: I'll start by inventorying the target files, then read them systematically.
+
+assistant: All 23 root scripts + 5 plans confirmed. Reading the small scripts first.
+
+assistant: 
+Now the medium-sized launcher scripts.
+
+assistant: 
+Several files are GBK-encoded (not UTF-8). Re-reading them with codepage 936.
+
+assistant: 
+
+Now extracting structure from the large files. Starting with the 68KB menu script.
+
+assistant: 
+
+
+Now the two large build scripts and flash-assets.
+
+assistant: 只读通读已完成，报告已发给父会话（session-9c303005）。以下是同一份报告。
+
+## ① 已读清单（均在 `C:\AITOY\`，字节）
+
+根目录 23 支全部逐行读过：[ESP-Spot测试菜单.bat](ESP-Spot测试菜单.bat) 68655 / [build-test-profile.bat](build-test-profile.bat) 47813 / [build-test-sens.bat](build-test-sens.bat) 25508 / [flash-assets.bat](flash-assets.bat) 15263 / [build-test.bat](build-test.bat) 7235 / [capture-serial.ps1](capture-serial.ps1) 4361 / [check-com-port.ps1](check-com-port.ps1) 3483 / [build-console.bat](build-console.bat) 3435 / [build-lang-en.bat](build-lang-en.bat) 3003 / [flash-idf55.bat](flash-idf55.bat) 2103 / [make-delivery-all.bat](make-delivery-all.bat) 1771 / [flash-when-ready.bat](flash-when-ready.bat) 1650 / [install-vendored.bat](install-vendored.bat) 1544 / [fetch-idf55-submodules.sh](fetch-idf55-submodules.sh) 1412 / [esp-idf-cmd.bat](esp-idf-cmd.bat) 1258 / [monitor-idf55.bat](monitor-idf55.bat) 1230 / [rebuild-idf55.bat](rebuild-idf55.bat) 858 / [build-adf-example.bat](build-adf-example.bat) 779 / [build-idf55.bat](build-idf55.bat) 593 / [install-idf55.bat](install-idf55.bat) 543 / [doll-test-21.bat](doll-test-21.bat) 279 / [list-ports.ps1](list-ports.ps1) 104；[doll-test-21.ps1](doll-test-21.ps1) 20998（385 行全读）。
+[.zcode\plans](.zcode/plans/)：[6582](.zcode/plans/plan-sess_025b84fa-5c34-4a73-9083-f2f3230fcef7.md) / [6238](.zcode/plans/plan-sess_5075dfb3-31c9-44db-b9e7-05ec259d7f02.md) / [5699](.zcode/plans/plan-sess_96a16a15-540f-423d-96d9-51fcb5546d9e.md) / [4691](.zcode/plans/plan-sess_9b71e102-9691-46a1-a555-ae201c733867.md) / [3932](.zcode/plans/plan-sess_fd09ca92-4dac-4a9d-9f63-9d2bae630de7.md)。
+
+## ② 逐支一句话
+
+- [ESP-Spot测试菜单.bat](ESP-Spot测试菜单.bat)：16 项总入口（:98-159）；1 备料→prep-group / 2 火山连通 / 3 sweep_variants / 4 doll-test-21 / 5 只烧资源包 / 6 音色试听 / 7 BGM 试听 / 8 起服务器 / 9 打包 / 10 重生成音色 / 11 交付件 / 12 音色矩阵 / 13 串口诊断 7 子项 / 14 触摸读数 / 15 产品档整机测试 / 16 灵敏度验收。**风险：15 真烧固件+包**，受 MAC 闸门保护。
+- [build-test-profile.bat](build-test-profile.bat)：一产品一固件，档位真源 `tools\touch-profiles.txt`（13 列）；11 条编后自检；:82 明示绝不 erase-flash。
+- [build-test-sens.bat](build-test-sens.bat)：灵敏度档位固件（v1b/v1/v2/v2s/base/custom/旧 2·3·4）；5 条自检；不碰 `build-test\` 与 4 份生产 sdkconfig。
+- [build-test.bat](build-test.bat)：触摸映射固件（IO13 肚/IO14 脖/IO3 鼻/IO9 帽/IO7 音乐）；两处 findstr 自检；仅 flash 路径有 MAC 闸门。
+- [build-console.bat](build-console.bat)：自建智控台 cn/en 两变体；**无 MAC 闸门**。 [build-lang-en.bat](build-lang-en.bat)：英文唤醒变体，语言必须与语音包一致。
+- [build-idf55.bat](build-idf55.bat) / [rebuild-idf55.bat](rebuild-idf55.bat)：通用 5.5 构建，前者含 `set-target`（清 sdkconfig），后者刻意不设。
+- [monitor-idf55.bat](monitor-idf55.bat) / [flash-idf55.bat](flash-idf55.bat) / [flash-when-ready.bat](flash-when-ready.bat)：监视 / 增量烧 app 分区（先杀残留 idf_monitor）/ 深睡板每 2s 重认口、醒来即烧。
+- [install-idf55.bat](install-idf55.bat)：联网装工具链。 [install-vendored.bat](install-vendored.bat)：**唯一会 move 文件**的脚本（audio_board、tone_stream.c 被改成 .adf-orig）。
+- [esp-idf-cmd.bat](esp-idf-cmd.bat)、[build-adf-example.bat](build-adf-example.bat)、[make-delivery-all.bat](make-delivery-all.bat)：开 v6.1 CMD / 编 ADF 例子 / 三语交付包+zip（失败时不覆盖旧包）。
+- [flash-assets.bat](flash-assets.bat)：只写 assets @0x800000（约 1 分钟），以 esptool「Hash of data verified」为唯一判据；烧完改云端 `ai_device.agent_id`，MAC 三级解析，认不到只跳过绑定。
+- [doll-test-21.ps1](doll-test-21.ps1)：135 套验收＝烧包→抓 18s 日志→两条自动判据→人工 O/F/S→CSV。
+- [capture-serial.ps1](capture-serial.ps1)、[check-com-port.ps1](check-com-port.ps1)、[list-ports.ps1](list-ports.ps1)：全部只读。 [fetch-idf55-submodules.sh](fetch-idf55-submodules.sh)：11 个子模块 URL 改指 github 后 depth1 拉取。
+
+## ③ 关键数字与约定
+
+端口一律 `tools\find-com-port.ps1`（唯一实现），显式 COMx 优先；MAC 走 `tools\find-board-mac.ps1`。受保护板 **d0:cf:13:31:64:4c**（`AITOY_ALLOW_PROTECTED=1` 可越）。双工具链：生产 v6.1，测试/ADF v5.5。真源 `voices.json` / `touch-profiles.txt` / `touch-levels.txt`（菜单写 `_tmp\` 中转）。assets @**0x800000**（8MB），`packs\<role>-<lang>-assets.bin`。云端容器 `xiaozhi-esp32-server-db`、库 `xiaozhi_esp32_server`、root/REDACTED、`agent_id=ag_<role>_<lang>`。.bat 必须 **GBK+CRLF**。
+
+## ④ 未读/跳过
+
+无整份未读；build-test-profile.bat、build-test-sens.bat 与 65KB 菜单的非入口分支按契约只 grep 抽结构。未执行任何脚本。
+
+## ⑤ 矛盾/风险/重复/死脚本
+
+1. **角色数三处不一致**：[flash-assets.bat:286](flash-assets.bat) 写「15 个角色」，[doll-test-21.ps1:2](doll-test-21.ps1) 与菜单头写 45×3=135，[最新 plan](.zcode/plans/plan-sess_9b71e102-9691-46a1-a555-ae201c733867.md) 写 50 角色/150 套。
+2. **疑似死引用**：[flash-idf55.bat:4](flash-idf55.bat) 提到 `run-test.bat`，根目录不存在。
+3. **近重复**：两支 idf55 只差 set-target；build-console 与 build-test-profile 都产 console-* 固件，后者自检更全。
+4. **风险**：build-console 无受保护 MAC 闸门；install-vendored 重跑会叠 `.adf-orig`；make-delivery-all 用 `Remove-Item $zip -Force`。
+5. 全仓**未见 erase-flash**；真实破坏面只有 install-vendored 的 move 与两处 `write_flash`。
+6. [plan fd09ca92](.zcode/plans/plan-sess_fd09ca92-4dac-4a9d-9f63-9d2bae630de7.md) 的静默降级坑（新增 Kconfig 不写进既有 sdkconfig → 编译期删通道、只打 INFO）建议加 grep 预检。
+7. [doll-test-21.ps1:271-281](doll-test-21.ps1) 默认不刷回生产包（有意），跑完板上残留测试包。
+
+**plan 状态**：另四份均为已定稿计划、无勾选标记；fd09ca92 是唯一带根因结论+分阶段修复的，阶段 A/C 属待办。

@@ -1,0 +1,40 @@
+# R46 隔离实例（xiaozhi-iso）就绪与公网入口阻塞  2026-10-16 11:00–11:12 CST
+
+## 1. 结论（一句话）
+隔离栈四容器已起来、健康、资源受限，且**隔离侧的 OTA 已经给测试板 MAC 下发 8100 的语音地址**；但本机实测公网只放行 22/80/8000，8100 与 8102 被阿里云安全组丢弃 ⇒ 板子现在到不了隔离栈。需要负责人在 A/B 两条路里选一条（见 §5）。
+
+## 2. 隔离栈事实（宿主 /opt/xiaozhi-iso，全部只读生产）
+* 容器：xiaozhi-iso-db（mysql:8.0，640 MiB）、xiaozhi-iso-redis（redis:7-alpine，128 MiB）、xiaozhi-iso-web（server 镜像的 web_latest，768 MiB）、xiaozhi-iso-server（server_latest，1792 MiB）。四者均 healthy、restarts=0；started=2026-10-16T03:01:51Z / 03:02:21Z / 03:02:33Z（= 11:01:51 / 11:02:21 / 11:02:33 CST）。
+* compose：`/opt/xiaozhi-iso/docker-compose.iso.yml` 12,752 B（**注**：本文件在 11:00:24 先由初版变换写成 10,684 B，随后被镜像安全的第二版覆盖；现行值 12,752 B），`docker compose config --quiet` 通过；镜像 tag 与生产逐字相同（server_latest / web_latest / mysql:8.0 / redis:7-alpine），项目名 `xiaozhi-iso`，网络 `xiaozhi-iso_default`。
+* 端口：`0.0.0.0:8100 -> 8000`（语音 WS）、`127.0.0.1:8102 -> 8002`（智控台+OTA）、`127.0.0.1:8103 -> 8003`（视觉/HTTP）。
+* 挂载安全审计：`iso-mountcheck.py` 列出全部 bind mount（patches 单文件 21 条 + uploadfile + web-start.sh/health-java.sh + mysql/data + redis/data + data + models/vosk），`BAD_MOUNTS 0`，无一条逃出 `/opt/xiaozhi-iso`。
+* 三件指纹（隔离面实测）：sendAudioHandle.py `5bb3f075…` 14,585、audioRateController.py `338cca5f…` 8,748、aitoy_music_route.py `a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef` 271,171（= 冻结候选 B7-PAUSE，**原样**，TARGET_MAC 未改）。
+* `.config.yaml`（638 B）＝生产同文件 + `manager-api.url` 改 `http://xiaozhi-iso-web:8002/xiaozhi` + 追加 `websocket: ws://8.138.210.26:8100/xiaozhi/v1/`（注释标注只影响本实例）。
+* DB：`db/seed.sql` 2.5 MB（`mysqldump` 只读导出），导入后 `ai_agent` 181 行、`ai_device` 18 行、`d0:cf:13:31:63:d4 -> ag_rabbit_r26_zh`；隔离库 `sys_params` 已改：`server.websocket = ws://8.138.210.26:8100/xiaozhi/v1/`、`server.ota = http://8.138.210.26:8100/xiaozhi/ota/`（`server.secret` 与生产同值，未动）。
+* 资源实占（11:02 起）：iso-server 1.3GiB/1.75GiB、iso-web 285 MiB/768 MiB、iso-db 421 MiB/640 MiB、iso-redis 3.6 MiB/128 MiB。
+
+## 3. 链路验证：OTA 返回值对比（同一请求体，同一 MAC）
+请求：`POST /xiaozhi/ota/`，头 `Device-Id: d0:cf:13:31:63:d4`、`Client-Id: e303730c-…`，体 `{"version":2,"uuid":"…","mac_address":"d0:cf:13:31:63:d4","board":{"type":"esp-spot","name":"esp-spot","version":"2.0.5"},"app_version":"2.0.5","chip_model_name":"esp32s3"}`。
+* 生产（127.0.0.1:8002）：`{"server_time":{…},"websocket":{"url":"ws://8.138.210.26:8000/xiaozhi/v1/","token":""}}`
+* 隔离（127.0.0.1:8102）：`{"server_time":{…},"websocket":{"url":"ws://8.138.210.26:8100/xiaozhi/v1/","token":""}}` ⇒ **隔离库的端点改写确实生效，板子拿到的是 8100**。
+* 反面教材：请求体里 `board` 写成字符串（`"board":"esp-spot"`）时，生产与隔离都回 `{"code":500,"msg":"Server internal exception"}`，Java 侧报 `Cannot construct instance of DeviceReportReqDTO$BoardInfo … from String value ('esp-spot')`。自写测试客户端必须把 `board` 写成对象。
+
+## 4. 真实板现状（只读观察，未干预）
+* 板子的 OTA 走的是宿主 nginx 80 → 127.0.0.1:8002：`/var/log/nginx/aitoy-access.log` 里有一条真实记录 `203.168.23.11 - - [16/Oct/2026:10:41:15 +0800] "POST /xiaozhi/ota/ HTTP/1.1" 200 299 "-" "esp-spot/2.0.5"`。
+* 板子的语音 WS 不走 nginx：同一日志过滤 `xiaozhi/v1` **零命中**；生产 Python 侧 11:03:02 有一条 WS `conn - Headers: {'host': '8.138.210.26', 'device-id': 'd0:cf:13:31:63:d4', …}`（来源 IP 183.34.115.76，与 10:41 的板子不同网段）⇒ OTA 下发的 `ws://8.138.210.26:8000/…` 是被直连的。
+* 同一时刻（11:03:36）**生产**日志出现 `[aitoy music] play agent=ag_rabbit_r26_zh mood=欢快 sid=424d09c2…` 与多行 `skip track (license … not in allow list)`：有人用 `63:d4` 这个身份（从 183.34.115.76，疑似开发机上的模拟器，不是 10:41 那台板子的网段）在**生产**上放过歌。记录在案，不代表隔离链路。
+
+## 5. 公网入口：实测与两条可选路
+* 外网实测（本机 → 8.138.210.26）：8000 open / 80 open / 22 open；**8100 超时丢弃（DROP）**；批量扫描 443 8080 8443 3000 5000 8001 8002 8003 9090 1883 8888 8100 8102 9000 10000 全部无响应。宿主 iptables INPUT 策略 ACCEPT、ufw inactive ⇒ 拦在**阿里云安全组**，不是宿主防火墙。宿主无 aliyun CLI、无 ~/.aliyun 凭据。
+* **方案 A（推荐，零宿主改动）**：安全组加入方向 TCP **8100** 与 **8102**（源可收窄到 `203.168.23.11/32`，即 10:41 那台板子的公网出口）。之后给 Codex 的板端地址：OTA = `http://8.138.210.26:8102/xiaozhi/ota/`（返回值已实测为 8100 的 ws），WS 由 OTA 自动获得。
+* **方案 B（零云端改动，但要动宿主 nginx）**：在 `/etc/nginx/sites-available/aitoy-expo` 追加两条**纯增量** location：`^~ /iso/xiaozhi/ota/ -> 127.0.0.1:8102`、`^~ /iso/xiaozhi/v1/ -> 127.0.0.1:8100`，`nginx -t && nginx -s reload`（平滑重启，不断现有连接），并把隔离库 `server.websocket` 改为 `ws://8.138.210.26/iso/xiaozhi/v1/`。板端地址：OTA = `http://8.138.210.26/iso/xiaozhi/ota/`。补丁脚本已写好并放在宿主 `/tmp/iso-nginx-patch.sh`（**未执行**），内含备份与回滚。
+* 方案 B 的公网暴露面更小（只多两条路径，智控台 API/SPA 不暴露）；方案 A 不碰共享服务但把隔离智控台（8102）整站暴露到公网。
+
+## 6. 生产未动（本轮前后逐字一致）
+* `/opt/xiaozhi/docker-compose.cloud.yml` 12,792 B / `00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58` / mtime 1792082130。
+* `patches/sendAudioHandle.py` `5bb3f075…` 14,585、`patches/audioRateController.py` `338cca5f…` 8,748；暂存候选 `/tmp/final-deploy/patches/aitoy_music_route.py` `a4d907e3…`。
+* 四容器 started=2026-10-15T16:34:28Z（server）/ 2026-10-15T10:52:56Z（web）/ 2026-10-10T16:47:20Z（db、redis），restarts=0，全 healthy。未改生产 compose/.env/库/绑定/档位，未重启任何生产容器。
+* 本轮未占用 COM8/COM10，未改板侧固件或绑定，未使用模拟器结果代替耳听验收。
+
+## 7. 待办
+1. 负责人选 A 或 B；2. 板端 OTA 地址由 Codex 指向对应 URL（不改固件、不改生产绑定）；3. 开窗试听并按 21 条可听判据留档（判活卡 `liveness-card-r44.txt`）；4. 收窗后按三档回滚口径处理；隔离栈停与删由负责人一句话决定（`docker compose -p xiaozhi-iso down`，宿主目录 `/opt/xiaozhi-iso` 独立）。

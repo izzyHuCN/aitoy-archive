@@ -1,0 +1,25 @@
+feat(玩偶线 B3+B4): 叫名字直接走云端 / 摇一摇才本地应答 / 打断优先级仲裁
+
+B3（用户第 4 条：叫名字云端立刻接话，只有摇晃才播唤醒词）
+- application.cc OnWakeWordDetected: 实烧档 (# CONFIG_SEND_WAKE_WORD_DATA is not set) 不再播
+  本地 wake.ogg，改为 SendWakeWordDetected + SetListeningMode，云端立刻接话
+- application.cc WakeWordInvoke(摇一摇/BOOT): 保留本地应答，播完打 wake reply drained 日志，
+  不开云端会话
+- audio_service.cc: 本地 clip 播放期不喂唤醒检测（自激第二层防护）
+
+B4（用户第 2 条：云端优先级最高）
+- doll_voice.h/.cc: PlaySource(kSrcBgm 1 < kSrcTouch 2 < kSrcCloud 3) + IsCloudSessionActive /
+  CurrentSource / StopLocalAudio；触摸、BGM、流程音在云端会话期一律抑制（只记一行日志，
+  不再 AbortSpeaking 抢话）；触摸可打断 BGM，BGM 不打断触摸
+- application.h/.cc: Application::IsCloudSessionActive()（语音通道已打开）；
+  SetDeviceState(kDeviceStateSpeaking) 里 StopLocalAudio("cloud speaking")
+- boards/esp-spot push+roll: 推/摇任何状态都可打断（用户 2026-10-06 定调）
+
+配置
+- 产品档 sdkconfig.console-<role>: BGM 长按口径 2000 -> 1000 ms、触摸 v1b(0.050/sens 9/filter)
+- 新增 9 份英文变体 sdkconfig.console-en-<role>（西语走英文模型）
+- .gitignore: 忽略 build*/ 构建输出
+
+验证：build-test-profile.bat skeleton_r31 编译通过（xiaozhi.bin 2,304,272 B）；bin 内字符串证据
+= 3 处 "suppressed: cloud session active" / 1 处 "a touch clip is playing" / 0 处旧抢占日志；
+tools\test-priority.ps1 三份日志自测（合成正例 exit 0、合成反例 exit 1、真机旧日志 exit 1）。

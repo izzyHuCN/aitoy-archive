@@ -1,0 +1,51 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + Git Bash）。任务：**清理项目根目录里不必要的临时/过程文件**，让目录清爽。**这是删除操作，纪律第一：先盘点、分类、再动手；只删"确定是临时产物"的东西，拿不准的一律搬进 `_archive\` 不删。**
+
+## 绝对保留（一个都不许动）
+- `ESP-Spot测试菜单.bat` 及它调用的一切脚本：`tools\` 全部、`doll-voice\*.ps1/*.py/*.bat`、`doll-test-21.ps1`、`flash-assets.bat`、`build*.bat`、`rebuild-idf55.bat`、`make-delivery-all.bat`
+- 素材与数据：`doll-voice\`（voices.json、各角色目录、packs\、bgm）、`xiaozhi-server\`（含 seed_agents.sql）、`esp-spot\`（固件工程与 build*/ 产物，烧录要用）
+- 交付物：三个 `交付素材_方案一_*.zip` 与对应目录、`硬件选型_音频清单_20260928.xlsx/csv`、`BGM全量_20260928.zip`、`选品-人设对照表_30套_20260928.csv`、`音频试听*` 目录
+- 文档：`ESP-Spot*.md`、`新角色设计稿*.md`、`下一步任务*.md`、`christmas-assets\README.md`、`21套验收清单.md`（正在被另一个代理重生成，别碰）
+- 关键证据：`christmas-assets\*.csv`（consistency / cloud-sweep / clip-audit / cloud-persona-audit）、`doll-voice\_packs-summary.csv`、`_archive\`（已归档区）
+- 记忆与工具：`_tmptts\` 里的 `ready.marker` 可删（见下），但别删 `tools\` 下任何脚本
+
+## 候选清理对象（先 `ls -la` 盘点，逐个判断）
+临时日志/探针（**这类基本都是可删的**）：
+- `_serial-*.log`、`_flash-*.log`、`_dockerlogs-*.log`、`_delivery-run-*.log`、`_logs-*`（目录或文件）、`_build-mute-20260928\`、`_verify-*`、`*probe*.log/txt`、`write-probe.txt`、`_planmode_probe*`、`notogg.txt`、`_dev-test*`
+- `_tmptts\`（我早前建的临时目录，`ready.marker` 已无用）
+- `_sku-imgs\`（从选品表解包的产品图，26 张）：**搬进 `_archive\sku-imgs\`**，别删（判造型的依据）
+- 旧的试听包目录（`音色试听*`、`火山语音抽听*`、`音频试听_45套*`）：**保留最新 + 搬旧的进 `_archive\`**（例如只留 `音频试听_45套_16条_20260928` 与 `音色试听10_新角色9槽_20260928`，更早的归档）
+- `%TEMP%\aitoy-*`（仓库外，可清但**不在本次范围**，别动）
+
+**待你判断的**：`_logs-90slots\`、`_logs-build135-*.log`、`_logs-verify135-*.log`、`_logs-consistency135-*.log`——它们记录今天的验收，若与 `christmas-assets\*.csv` 重复就归档（不删）。
+
+## 做法
+1. **先出完整盘点表**：路径 | 类型 | 大小 | 你的处置（保留/归档/删除）| 理由
+2. 动手：删除用 `rm -rf`（只对确定为临时产物的）；归档用 `mv` 到 `_archive\过程数据\` 下，保持可追溯
+3. 清理后**再做一遍验证**：
+   - 列出 `C:\AITOY` 根目录（`ls -la`），确认清爽且关键文件都还在
+   - **关键保留项的"存在性自检"**：`ESP-Spot测试菜单.bat`、`doll-voice\packs`（应有 135 个 bin）、`doll-voice\voices.json`、`xiaozhi-server\seed_agents.sql`、三个交付 zip、`硬件选型_*.xlsx`、`BGM全量_*.zip`、`esp-spot\...\build-console\xiaozhi.bin` —— 逐项 `Test-Path`/计数并贴出来
+   - 贴出**释放的空间**（删除前总大小 vs 删除后）与归档清单
+
+## 汇报
+1. 盘点表（含处置与理由）
+2. 实际删除清单（逐条 + 大小）与归档清单（逐条 + 目标路径）
+3. 清理后根目录一览 + 关键保留项自检结果（贴命令与输出）
+4. 一句话结论：清理了什么、释放多少、有没有拿不准而保留的
+
+## 硬约束
+- **不烧录、不碰 COM5、不动 docker、不碰云端**
+- **不删**上面"绝对保留"清单里的任何东西；**不删**任何 `.ps1/.py/.bat/.cmd` 脚本；**不删**任何 `.json` 素材
+- 不确定就归档，不删；删除前先 `ls -la` 确认它确实是你以为的那个东西
+- 不编造数据：大小用 `du -sh` 实测
+
+assistant: I'll start by taking a full inventory of the project root and the candidate items before touching anything.
+
+assistant: Let me check the details of the candidate directories while the total size measurement runs.
+
+assistant: Now let me look for the other candidate items and measure sizes.
+
+assistant: Let me check cross-references (whether the test menu or scripts depend on these), and inspect ambiguous items.
+
+assistant: Inventory is nearly complete. Let me start the "before" total measurement in the background and capture exact per-item sizes.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.

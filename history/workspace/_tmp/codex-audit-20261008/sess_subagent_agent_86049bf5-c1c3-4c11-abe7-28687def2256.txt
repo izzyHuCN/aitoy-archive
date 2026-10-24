@@ -1,0 +1,242 @@
+user: 只读侦察（不要修改/新建任何文件）。目标：为"把被裁掉的 BGM 按共享关系加回音频包"做准备，把 BGM 素材的分组、大小、角色归属、裁切工具路径摸清楚。
+
+数据源：`C:\AITOY\doll-voice\`（45 个角色目录，每个目录下有 `bgm\bgm_1.ogg`、`bgm_2.ogg`、`bgm_3.ogg`）。可用：ls / stat / python（只读）/ md5sum / ffprobe。**禁止 rm/mv/cp/写文件/重定向**。
+
+请给出：
+
+1. **按内容分组**：对全部 45 个角色的 `bgm\bgm_1.ogg` 求 md5（取前 8 位即可），按 md5 分组，输出每组：`md5前8 | 组内角色数 | 角色 slug 列表（逐字）`，按角色数从多到少排序。同样做一遍 `bgm_2.ogg`、`bgm_3.ogg`（确认三首的分组是否一致——即"同一组的角色三首都逐字相同"）。
+2. **角色 → BGM 组**：给一张 45 行的表：`角色 slug | 中文名（取 voices.json 的 zh.name，只需给这 45 个 slug 对应的中文名） | bgm 组编号（以该组角色数最多的那个代表 slug 命名，如 "组=santa"）`。如果某角色的 bgm 与它"本该"的基线不同（例如 gnome 系、elf_elder、mouse、kangaroo 这类），请在备注里点出来。
+3. **每组三首的大小**：对每个"组代表"（15 个基线左右），给出 `bgm_1/2/3.ogg` 的字节数、以及 30.0 秒这个时长（用 ffprobe 确认一首即可）。
+4. **工具路径**：`ffmpeg.exe` / `ffprobe.exe` 的绝对路径（这台机器上，D 盘或 PATH 里找一下）。
+5. **A 盘当前状态（只读）**：`D:\音频（需操作）\被替换的音频 汇总\交付素材_方案一_{中文|英文|西语音频}\` 三个语言目录**各自的总字节数**（含 README/清单/mp3），以及 7 个角色目录各自的总字节数；另外确认这些目录下**现在有没有 bgm 子目录**（应该没有）。
+
+输出中文、分组清晰，slug/路径逐字照抄；找不到就写"未找到"。
+
+assistant: I'll start by mapping the data source and tooling in parallel.
+
+assistant: Found ffmpeg/ffprobe. Now let me identify the exact set of character dirs with a full bgm triple.
+
+assistant: 45 dirs confirmed. Now computing MD5s for all three BGM slots and reading voices.json.
+
+assistant: Grouping is identical across all three slots. Now let me pull zh names, file sizes, and probe the D drive delivery folders.
+
+assistant: All 45 slugs have voices.json entries. Now the remaining details.
+
+assistant: Now the per-character sizes in each language folder, plus a bgm-subdir check.
+
+assistant: No bgm artifacts in the delivery folders. Let me verify group consistency programmatically and locate the BGM source/cutting tooling.
+
+assistant: Confirmed: identical partition across all three slots. Let me pin down the cutting tool invocation and any documented BGM-to-character mapping.
+
+assistant: Let me read the BGM ingestion script top and the delivery-audio BGM section for the mapping and trim spec.
+
+assistant: Key finding: delivery script already has BGM copy logic, but the delivery folders lack it. Let me check the remaining PLAN entries and the license/track names per group.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me finish the tooling picture (trim/fade source, fetch-bgm role list) and spot-check durations.
+
+assistant: One last check to find the authoritative mapping for the four "loaner" characters.
+
+assistant: The handover doc holds the authoritative reuse rules. Let me extract them.
+
+assistant: Important nuance found: identical sizes but differing md5 within the same track-title family. Let me group all 45 dirs by declared track titles to compare with the md5 grouping.
+
+assistant: Decisive check: are the within-family differences just a few header bytes, or real audio differences?
+
+assistant: Only ~256 bytes differ out of 90 KB. Let me confirm the offsets are confined to the Ogg header region.
+
+assistant: The diffs cluster like Ogg page headers, not audio. Let me settle it by decoding to PCM and comparing hashes.
+
+assistant: Major insight: md5 differences are only the random Ogg serial number; audio payload is identical. Let me run a full PCM-identity grouping across all 135 files.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me confirm how the delivery script's BGM branch is switched on, so the "add back" hook is precise.
+
+assistant: ## 0. 一个必须先讲的关键发现（会让"共享关系"有两种读法）
+
+对 45 个目录的 135 个 `bgm_*.ogg` 做了 md5 + 解码 PCM 双重比对，结论：
+
+- **md5 的差异只是 Ogg 页头的流序号（serial，4 B）+ CRC（4 B）**，每页 8 字节、约 32 页 ≈ 256 字节。`cmp` 显示差异字节范围 15–18 / 23–26（页头），而 **granule（时长）与包序号完全相同**；解码成 PCM 后 md5 **逐字节相同**。
+- 也就是说：**md5 不同 ≠ 音频不同**，只说明是"不同批次跑的编码"（ffmpeg 每次运行随机分配 serial）；md5 相同 = 同一次产出或直接拷贝。
+- 因此有两套"共享关系"：
+  - **md5 精确组 = 15 组**（同一次编码产出，工具链/拷贝关系）；
+  - **音频同源族 = 7 族**（真正可听内容相同，`来源与许可.txt` 里的曲目表也正好是 7 族）——**这才是"把 BGM 加回交付包"该用的口径**。
+  - 更极端：**45 个目录的 `bgm_1` 只有 2 种音频**（40 个圣诞角色全是同一首 Jingle Bells，5 个万圣角色是 Halloween - Halloween Music）。
+
+方法：md5sum 全量 135 个；对 15 个 md5 组各取代表解码 PCM（`ffmpeg -f s16le -ar 16000 | md5sum`）验证族归属；再对 135 个文件全量 PCM 求组。
+
+---
+
+## 1. 按 md5 分组（bgm_1 / bgm_2 / bgm_3）
+
+三个槽位的**分组划分完全一致**（脚本验证：`slot2/slot3 same-partition-as-slot1 = True`，15 组、组容量直方图 `[11,5,4,3,3,2,2,2,2,2,2,2,2,2,1]` 逐位相同）。合并为一张表，按组容量降序：
+
+| 组 | bgm_1 md5前8 | bgm_2 md5前8 | bgm_3 md5前8 | 角色数 | 角色 slug 列表 |
+|---|---|---|---|---|---|
+| 1 | `d8e8cd45` | `1419b0b2` | `eeb738db` | 11 | beard, beard_r17, beard_r19, beard_r20, beard_r29, gnome_r10, gnome_r11, gnome_r13, gnome_r16, gnome_r19, gnome_r20 |
+| 2 | `b29ebb9a` | `fff7e5cc` | `76eb0012` | 5 | elf_elder_r14, santa, santa_r05, santa_r27, santa_r30 |
+| 3 | `144837a1` | `adada20f` | `0b3450a5` | 4 | snowman, snowman_r15, snowman_r22, snowman_r28 |
+| 4 | `0f5c1e37` | `24636cfa` | `1aebc54e` | 3 | elf, elf_r06, elf_r12 |
+| 5 | `8cbe8498` | `efd7285a` | `ebfb8a56` | 3 | tree, tree_r09, tree_r21 |
+| 6 | `77ed09da` | `49742a39` | `758ca1ef` | 2 | bear, bear_r08 |
+| 7 | `3bce1a4d` | `348d8bac` | `d1aa6ff1` | 2 | child, kangaroo_r18 |
+| 8 | `3e543c78` | `327e9f79` | `7a59783a` | 2 | cookie, cookie_r25 |
+| 9 | `ac9dad7f` | `d24f932a` | `aa97ce48` | 2 | duck, mouse_r18 |
+| 10 | `a09eafd5` | `712a4420` | `a4961252` | 2 | hat, hat_r29 |
+| 11 | `cc00fefe` | `22335abb` | `514d94fb` | 2 | pumpkin_monster, pumpkin_r23 |
+| 12 | `b9f4ad16` | `43d6bc77` | `e457ccb8` | 2 | rabbit, rabbit_r26 |
+| 13 | `2b479c01` | `422c8c3c` | `f67e0e34` | 2 | reindeer, reindeer_r07 |
+| 14 | `3c6fb956` | `34dfaa1d` | `583fb72b` | 2 | skeleton, skeleton_r24 |
+| 15 | `ab431606` | `96071b20` | `42ff2bba` | 1 | pumpkin_pillow |
+
+合计 45 个目录 = 15 组，无遗漏。
+
+**音频同源族（按 PCM 验证，7 族；bgm_2/bgm_3 的族划分与之一一对应）**
+
+| 族 | bgm_1 PCM | 成员数 | 成员 slug |
+|---|---|---|---|
+| A Jingle-Bells/圣诞族A | `19e1fcbe`（全圣诞角色同一个音频） | 19 | beard×5, elf_elder_r14, gnome×6, santa×4, tree×3 |
+| B 圣诞族B（Playful Christmas / We Wish You） | `19e1fcbe` | 6 | bear, bear_r08, cookie, cookie_r25, hat, hat_r29 |
+| C 圣诞族C（Kids Christmas / Magical Bells） | `19e1fcbe` | 6 | child, kangaroo_r18, snowman×4 |
+| D 圣诞族D（Winter Days / Party Time） | `19e1fcbe` | 5 | elf×3, reindeer, reindeer_r07 |
+| E 圣诞族E（Christmas Magic Story / leberch） | `19e1fcbe` | 4 | duck, mouse_r18, rabbit, rabbit_r26 |
+| F 万圣族（Spooky Halloween，SOULFUL+The_Mountain） | `c4e08b71` | 4 | pumpkin_monster, pumpkin_r23, skeleton, skeleton_r24 |
+| G 万圣独苗（horror scene 版） | `c4e08b71` | 1 | pumpkin_pillow |
+
+（G 与 F 只有 `bgm_1` 相同，`bgm_2/3` 不同：`504375be/638b8a6c` vs `ed32b096/aa01f9ae`。）
+
+---
+
+## 2. 角色 → BGM 组（45 行）
+
+组名以 `来源与许可.txt` 里的所有者为准（与"角色数最多的代表 slug"一致）。
+
+| 角色 slug | 中文名（voices.json zh.name） | BGM 组 | 备注 |
+|---|---|---|---|
+| beard | 圣诞胡须 | 组=beard | — |
+| beard_r17 | 圣诞胡须·挂件款 | 组=beard | — |
+| beard_r19 | 圣诞胡须·白胡挂饰款 | 组=beard | — |
+| beard_r20 | 圣诞胡须·黄光锥款 | 组=beard | — |
+| beard_r29 | 圣诞胡须·发光挂饰款 | 组=beard | — |
+| gnome_r10 | 圣诞小矮人 | 组=beard | **异常**：gnome 系 6 个目录三首全部逐字节沿用 beard；`来源与许可.txt` 首行逐字写着 "beard 的背景音乐" |
+| gnome_r11 | 圣诞小矮人·姜饼款 | 组=beard | 同上（异常） |
+| gnome_r13 | 圣诞小矮人·点纹尖帽款 | 组=beard | 同上（异常） |
+| gnome_r16 | 圣诞小矮人·挂件款 | 组=beard | 同上（异常） |
+| gnome_r19 | 圣诞小矮人·毛衣挂饰款 | 组=beard | 同上（异常） |
+| gnome_r20 | 圣诞小矮人·黄光锥款 | 组=beard | 同上（异常） |
+| elf_elder_r14 | 圣诞精灵·老人版 | 组=santa | **异常**：三首 = santa 的（许可文件写 "santa 的背景音乐"） |
+| santa | 圣诞老人 | 组=santa | — |
+| santa_r05 | 圣诞老人·立式摆件 | 组=santa | — |
+| santa_r27 | 圣诞老人·雪橇款 | 组=santa | — |
+| santa_r30 | 圣诞老人·电动扭动款 | 组=santa | — |
+| snowman | 圣诞雪人 | 组=snowman | — |
+| snowman_r15 | 圣诞雪人·发光款 | 组=snowman | — |
+| snowman_r22 | 圣诞雪人·挂件款 | 组=snowman | — |
+| snowman_r28 | 圣诞雪人·球状发光款 | 组=snowman | — |
+| elf | 圣诞精灵 | 组=elf | — |
+| elf_r06 | 圣诞精灵·悬挂款 | 组=elf | — |
+| elf_r12 | 圣诞精灵·长腿款 | 组=elf | — |
+| tree | 圣诞树 | 组=tree | — |
+| tree_r09 | 圣诞树·锥形款 | 组=tree | — |
+| tree_r21 | 圣诞树·带腿款 | 组=tree | — |
+| bear | 圣诞小熊 | 组=bear | — |
+| bear_r08 | 圣诞小熊·泰迪款 | 组=bear | — |
+| child | 圣诞小孩 | 组=child | — |
+| kangaroo_r18 | 圣诞袋鼠 | 组=child | **异常**：三首 = child 的（许可文件写 "child 的背景音乐"） |
+| cookie | 圣诞饼干 | 组=cookie | — |
+| cookie_r25 | 圣诞饼干·姜饼人款 | 组=cookie | — |
+| duck | 圣诞鸭子 | 组=duck | — |
+| mouse_r18 | 圣诞老鼠 | 组=duck | **异常**：三首 = duck 的（许可文件写 "duck 的背景音乐"） |
+| hat | 圣诞帽子 | 组=hat | — |
+| hat_r29 | 圣诞帽子·发光挂饰款 | 组=hat | — |
+| pumpkin_monster | 南瓜怪 | 组=pumpkin_monster | — |
+| pumpkin_r23 | 南瓜怪·抱枕款 | 组=pumpkin_monster | — |
+| rabbit | 圣诞兔子 | 组=rabbit | — |
+| rabbit_r26 | 圣诞兔子·发光款 | 组=rabbit | — |
+| reindeer | 圣诞麋鹿 | 组=reindeer | — |
+| reindeer_r07 | 圣诞麋鹿·毛绒款 | 组=reindeer | — |
+| skeleton | 骷髅怪 | 组=skeleton | — |
+| skeleton_r24 | 骷髅怪·抱枕款 | 组=skeleton | — |
+| pumpkin_pillow | 万圣幽灵 | 组=pumpkin_pillow | **异常（唯一单例）**：全库唯一没有变体、且 `bgm_2/bgm_3` 独有的一组；`bgm_1` 与南瓜怪/骷髅怪同音频 |
+
+补充事实：
+- 45 个目录里只有 **4 个"借音"角色**：`gnome_r10/r11/r13/r16/r19/r20`（借 beard）、`elf_elder_r14`（借 santa）、`mouse_r18`（借 duck）、`kangaroo_r18`（借 child），其余 41 个都等于自己基线的组。
+- `gnome`/`mouse`/`kangaroo`/`elf_elder` **没有基础目录**（只有 `_rNN` 形态），`doll-voice` 与 `voices.json` 里也无同名基线 key。
+- 文档口径一致：`C:\AITOY\ESP-Spot玩偶_交接文档_20260926.md` 第 193 行把 gnome 6 槽 / mouse_r18 / kangaroo_r18 / elf_elder_r14 列为"SKU·新建（音色新定稿、**BGM 复用基线角色**）"；第 360 行写"树/胡须←圣诞老人、兔子←鸭子、精灵←麋鹿、雪人←小孩、帽子/饼干←小熊、骷髅怪←南瓜怪"。这些复用关系与 PCM 同源族 **逐一吻合**。
+
+---
+
+## 3. 每组三首字节数 + 时长
+
+规格实测：Opus / 单声道 / 容器头 sample_rate 48000 / 有效约 24 kbps（89784 B ÷ 30.0065 s ≈ 23940 bps）；`ffprobe` 报 `duration=30.006500`（抽查 santa、bear、child、beard、gnome_r10、pumpkin_pillow、tree 全部为 30.0065 s）。
+
+| 组代表 | bgm_1.ogg | bgm_2.ogg | bgm_3.ogg |
+|---|---|---|---|
+| bear | 89784 | 88254 | 90435 |
+| beard | 89784 | 88383 | 90403 |
+| child | 89784 | 86260 | 89893 |
+| cookie | 89784 | 88254 | 90435 |
+| duck | 89784 | 88636 | 90202 |
+| elf | 89784 | 90645 | 88515 |
+| santa | 89784 | 88383 | 90403 |
+| hat | 89784 | 88254 | 90435 |
+| pumpkin_monster | 85226 | 88417 | 88418 |
+| pumpkin_pillow | 85226 | 90525 | 90995 |
+| rabbit | 89784 | 88636 | 90202 |
+| reindeer | 89784 | 90645 | 88515 |
+| skeleton | 85226 | 88417 | 88418 |
+| snowman | 89784 | 86260 | 89893 |
+| tree | 89784 | 88383 | 90403 |
+
+注意：**同族但不同 md5 的组，三首字节数完全相等**（如 bear/hat/cookie 都是 89784/88254/90435；santa/beard/tree 都是 89784/88383/90403），差别仅在页头 —— 再次印证第 0 节。
+
+---
+
+## 4. 工具路径
+
+- `D:\app\ffmpeg-2026-09-17-git-7070fe638e-essentials_build\ffmpeg-2026-09-17-git-7070fe638e-essentials_build\bin\ffmpeg.exe`（105674240 B）
+- `D:\app\ffmpeg-2026-09-17-git-7070fe638e-essentials_build\ffmpeg-2026-09-17-git-7070fe638e-essentials_build\bin\ffprobe.exe`（105461248 B）
+- 同目录另有 `ffplay.exe`；`which ffmpeg/ffprobe` 解析到上面同一路径（**已在 PATH 上**，脚本里直接 `& ffmpeg` 可用）
+
+裁切/生成链路（全部只读列出，未执行）：
+- `C:\AITOY\doll-voice\fetch-bgm.ps1` —— 取曲 + 截取：`-Trim -StartSec -1(自动=时长12%,最多15s) -LenSec 30`，滤镜 `afade=t=in:st=0:d=0.4,afade=t=out:st=<len-0.8>:d=0.8,loudnorm=I=-18:TP=-1.5:LRA=11`，中间产物 128k/44100 mp3（第 78、81 行）
+- `C:\AITOY\doll-voice\make-bgm.ps1` —— 转包内格式：`ffmpeg -af loudnorm=I=-22:TP=-1.5:LRA=11 -c:a libopus -b:a 24k -ac 1 -ar 16000 -frame_duration 60`（第 129–133 行），曲目表在脚本顶部 `$PLAN`（15 个基线角色）
+- `C:\AITOY\doll-voice\make-delivery-audio.ps1` —— **"加回交付包"要用的脚本**：第 202–245 行已具备完整逻辑（`$bgmSrc = doll-voice\<role>\bgm`，`Test-Path` 判定 → 拷 `bgm_1..3.ogg` 到 `<角色>\bgm\`、`-Mp3` 时另转 `<角色>\bgm\mp3\`、带 `来源与许可.txt`，并往 `音频清单.csv` 追加 `类别=背景音乐` 行）；`-Lang zh|en|es`，默认输出 `C:\AITOY\交付素材_方案一_<语言>音频`
+- `C:\AITOY\doll-voice\build-pack.ps1` —— 固件资源包（第 87–119 行：资源包内 19 段 = 16 语音 + 3 BGM；无 bgm 目录则只打 16 段并告警）
+
+---
+
+## 5. D 盘当前状态（只读实测）
+
+根：`D:\音频（需操作）\被替换的音频 汇总\`（同级还有 `用这个来替换被替换的音频 汇总`，未展开）。
+
+| 语言目录 | 总字节数（含 README/清单/mp3） | 其中子目录合计 | 顶层 README.md + 音频清单.csv |
+|---|---|---|---|
+| 交付素材_方案一_中文音频 | **2032130** | 2020998 | 2688 + 8444 |
+| 交付素材_方案一_英文音频 | **1879935** | 1869023 | 2814 + 8098 |
+| 交付素材_方案一_西语音频 | **1770368** | 1759168 | 2904 + 8296 |
+
+7 个角色目录各自总字节数：
+
+| 中文音频 | 字节 | 英文音频 | 字节 | 西语音频 | 字节 |
+|---|---|---|---|---|---|
+| 南瓜怪 | 256870 | Christmas Bear（圣诞小熊） | 219292 | Elfo de Navidad（圣诞精灵） | 329828 |
+| 圣诞小熊 | 207815 | Christmas Elf（圣诞精灵） | 286421 | Monstruo Calabaza（南瓜怪） | 210815 |
+| 圣诞树 | 288373 | Christmas Reindeer（圣诞麋鹿） | 204515 | Muñeco de Nieve（圣诞雪人） | 325273 |
+| 圣诞精灵 | 314698 | Christmas Snowman（圣诞雪人） | 313312 | Osito de Navidad（圣诞小熊） | 205526 |
+| 圣诞老人 | 370508 | Christmas Tree（圣诞树） | 253000 | Papá Noel（圣诞老人） | 255318 |
+| 圣诞雪人 | 337320 | Pumpkin Monster（南瓜怪） | 311244 | Reno de Navidad（圣诞麋鹿） | 188897 |
+| 圣诞麋鹿 | 245414 | Santa Claus（圣诞老人） | 281239 | Árbol de Navidad（圣诞树） | 243511 |
+
+- **bgm 子目录：没有。** 全树 `find . -iname "*bgm*"`（含目录和文件）**零命中**，三份交付包都只有语音（每个角色目录 ~7–8 个 ogg + 同名 `mp3\` 试听 + README/清单）。中文侧单角色实例：`交付素材_方案一_中文音频\圣诞老人\` = `belly_1/boot/foot_1/foot_2/hand_1/hand_2/hat_1/wake.ogg` + `mp3\` 同名 8 个 mp3，无 `bgm\`。
+- 文件类型计数（每语言）：ogg 52、mp3 52、md 1、csv 1。
+- 参考：`C:\AITOY\交付素材_方案一_中文音频` 等 C 盘同名目录**当前不存在**（已不在默认输出位）；同族资产另存于桌面 `总\BGM全量_20260928\`（交接文档第 176 行记载：`02_ogg原文件\<角色>\bgm_1..3.ogg` + `03_mp3试听\`，我未核实该桌面路径，需要的话可再确认）。
+
+---
+
+### 给"加回"这一步的直接结论
+1. 加回时**不要按 md5 分组分发**（会把同一首歌切成 15 份），应按 **7 个音频同源族**（第 1 节表）分发；`bgm_1` 甚至只有 2 种音频。
+2. 逐角色应加回的组 = 第 2 节表的"BGM 组"列；4 个借音角色（gnome×6 → beard、elf_elder_r14 → santa、mouse_r18 → duck、kangaroo_r18 → child）必须显式映射，不能按名字猜。
+3. 三个语言包共用同一份 BGM（`音乐不分语言`），现成落地点是 `make-delivery-audio.ps1` 的 bgm 分支（角色目录\bgm\ + bgm\mp3\ + `音频清单.csv` 背景音乐行），源就是 `C:\AITOY\doll-voice\<role>\bgm\`。

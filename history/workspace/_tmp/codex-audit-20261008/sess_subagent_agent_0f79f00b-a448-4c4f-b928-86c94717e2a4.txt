@@ -1,0 +1,172 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。任务：**把本地智控台的智能体与配方补到 45 套**（新增 8 个角色 = 21 个智能体 + 配方表统一）。
+
+前置事实：`doll-voice\voices.json` 现在是 15 角色 × zh/en/es = 45 槽位；本地智控台 MySQL 里目前只有 **24 个**智能体（老 21 个 + 之前试建的 elf 三套 `ag_elf_zh/en/es`），缺 21 个（hat/snowman/rabbit/cookie/skeleton/tree/beard × 3）。Docker 四容器在跑。
+
+## 步骤（按顺序，每步看输出）
+1. **建智能体**（幂等，已存在会跳过）：
+   ```
+   powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/tools/loadtest/add-agents.ps1'
+   ```
+   它从同语言的现有 agent 行复制基础设施列（ASR/LLM/VAD/lang_code/tts_language…），只覆盖 id/agent_code/agent_name/system_prompt，并要求 `doll-voice\<角色>\<语言>\persona.txt` 存在（24 份都在 ✓）。
+   预期输出：`待新建 21 个 / 已存在跳过 3 个`（elf 三套）+ 自检行 `ai_agent 现有行数 = 45`。
+2. **重派生云端配方表**：
+   ```
+   python 'C:/AITOY/doll-voice/make-voice-fx.py'
+   python 'C:/AITOY/doll-voice/make-voice-fx.py' --check
+   ```
+   预期 90 条配方（45 槽 × 2 腿）且 `--check` 输出 `[OK] voice_fx.json 与 voices.json 一致（90 条配方）`。
+3. **同步音色矩阵到智控台**（会改 MySQL + 清 Redis + 重启容器）：
+   ```
+   powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/tools/loadtest/apply-voice-matrix.ps1' -WhatIf
+   ```
+   先看干跑（应显示 45 个 agent，老 21 个是 `=`、新 24 个是 `*`），再跑真同步（去掉 `-WhatIf`）。
+   注意它会**重启容器**，重启后语音服务要等约 30~60 秒才就绪（上一轮踩过：重启后立刻跑验收会失败）。
+4. **回读自检**（docker 只读查询）：
+   - `SELECT tts_model_id, COUNT(*) FROM ai_agent GROUP BY tts_model_id;` → 期望 `TTS_HuoshanApiKey = 45`
+   - 悬空引用：`SELECT a.id FROM ai_agent a LEFT JOIN ai_tts_voice v ON a.tts_voice_id=v.id WHERE v.id IS NULL;` → 期望空
+   - `SELECT COUNT(*) FROM ai_agent WHERE id LIKE 'ag_elf%' OR id LIKE 'ag_hat%';` → 期望 6
+   - `SELECT agent_name FROM ai_agent WHERE id='ag_hat_zh';` → 期望「圣诞帽子·中文」
+5. **重导种子**：
+   ```
+   powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/xiaozhi-server/make-seed-sql.ps1'
+   ```
+   报告它输出的自检结论（智能体数量、是否含乱码检查）。
+
+## 汇报（原始数据）
+1. 每步的关键输出原文（新建数量、配方条数、干跑里"需要改的智能体 N 个"、同步后的自检行）
+2. 第 4 步四条 SQL 的**原始返回**
+3. 第 5 步的输出与生成的 `seed_agents.sql` 行数/大小
+4. 任何失败：贴原始错误，**不要改脚本或配置去绕过**
+
+## 硬约束
+- 不改任何脚本/voices.json/音频/资源包
+- 不跑 sweep、不烧录
+- 危险操作禁止：**不要 `docker compose down -v`**（会删 MySQL 数据卷）、不要 `erase-flash`、密钥不外发/不打印
+- 不编造数据
+
+assistant: I'll start by verifying the environment and prerequisites before running the workflow.
+
+assistant: Environment verified: 4 containers up. Let me inspect the scripts and prerequisites before running.
+
+assistant: Personas verified: 45 non-archive + 3 archived. Now let me inspect the remaining scripts and data files.
+
+assistant: Recipes understood (15 roles × 3 langs × 2 legs = 90, with a key-conflict guard). Let me read the sync script and get a DB baseline.
+
+assistant: Now let me capture a DB baseline before making any changes.
+
+assistant: Baseline confirmed: 24 agents (all `TTS_HuoshanApiKey`), missing cookie/hat/rabbit/skeleton/snowman/tree/beard. Running Step 1.
+
+assistant: Step 1 done: 21 created, 45 total. Now Step 2.
+
+assistant: Step 2 clean: 90 recipes, `--check` OK. Now Step 3 dry run.
+
+assistant: Dry run matches expectation exactly: 21 old `=`, 24 new `*`. Running the real sync (this restarts containers).
+
+assistant: Sync succeeded (45/45 valid, containers restarted). Waiting ~60s for services to settle, then Step 4 read-back.
+
+assistant: Containers back up. Running the four read-back queries.
+
+assistant: All four read-backs pass. Now Step 5: re-export seed.
+
+assistant: Step 5 completed. Let me gather the seed file stats and verify the self-check semantics.
+
+assistant: The self-check string "21 个" is a hardcoded literal in the script. Let me verify the actual per-agent match distribution to explain the 91 count.
+
+assistant: 45 unique ids, each ×2 except `ag_elf_zh` ×3 (= 91). Let me find the third occurrence.
+
+assistant: My test strings were wrong (es/en names are localized). Let me verify with the correct names and do a full-slot check.
+
+assistant: Seed verified: all 45 slot names present, no mojibake. Let me do one final end-to-end check that the DB rows actually match voices.json (not just the printed diffs).
+
+assistant: Windows-native Python can't see Git Bash's `/tmp`. Let me use a Windows-visible temp path.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Step 1: add-agents.ps1 — create 21 new agents
+2. [completed] Step 2: make-voice-fx.py regenerate + --check
+3. [completed] Step 3: apply-voice-matrix.ps1 -WhatIf then real sync
+4. [completed] Step 4: read-back self-checks (4 SQL queries)
+5. [in_progress] Step 5: make-seed-sql.ps1 re-export seed]
+
+assistant: All 45 DB slots match voices.json exactly. Final state check.
+
+assistant: 五步全部完成，目标达成：**45 个智能体 / 90 条配方 / 种子已重导**。没有修改任何脚本、voices.json、音频或资源包。
+
+## 1. 建智能体（add-agents.ps1）
+
+基线（改前）：24 行，全为 `TTS_HuoshanApiKey`。模板 `zh=ag_santa_zh en=ag_santa_en es=ag_santa_es`。
+
+关键输出：
+```
+待新建 21 个 / 已存在跳过 24 个（共 15 个角色 × 3 语言）
+  自检：ai_agent 现有行数 = 45（新增 21）
+  自检：ag_hat_zh 的 agent_name 回读 = 圣诞帽子·中文
+```
+21 条 `+ ag_xxx_xx` 全部创建，人设字符数正常（zh ~1.2k、en/es ~4.4–4.9k）。
+
+**与预期不符一处（非故障）**：跳过数打印 **24**（不是预估的 3）。脚本的 `$skipped` 统计的是"15 角色 × 3 语言里已存在的槽位"，即 45−21=24，elf 3 套只是其中一部分。新建数 21 与总数 45 都对。
+
+## 2. 配方表（make-voice-fx.py）
+
+```
+[OK] 已写入 C:\AITOY\xiaozhi-server\patches\voice_fx.json（90 条配方：40 条带变调，6 条带回声）
+[OK] voice_fx.json 与 voices.json 一致（90 条配方）      EXITCODE=0
+```
+无配方键冲突（`(voice, rate)` 唯一性检查通过）。
+
+## 3. 音色矩阵同步
+
+干跑与真跑输出一致，`-WhatIf` 未动库：
+```
+库里现有音色行：EdgeTTS 21 条 / 火山 39 条
+  + 新增火山音色行 TTS_HuoshanApiKey_0040 -> zh_female_jitangnv_uranus_bigtts  (name=jitangnv(volc))
+  + 新增火山音色行 TTS_HuoshanApiKey_0041 -> en_male_josh_uranus_bigtts  (name=josh(volc))
+  + 新增火山音色行 TTS_HuoshanApiKey_0042 -> en_female_stokie_uranus_bigtts  (name=stokie(volc))
+  + 新增火山音色行 TTS_HuoshanApiKey_0043 -> zh_male_baqiqingshu_uranus_bigtts  (name=baqiqingshu(volc))
+  + 新增火山音色行 TTS_HuoshanApiKey_0044 -> en_male_david_uranus_bigtts  (name=david(volc))
+汇总：新增音色行 5 条，需要改的智能体 24 个（本轮遍历 15 个角色）
+```
+差异表正好符合预期：**老 21 个全是 `=`，新 24 个（elf 3 + 新 7 角色 21）全是 `*`**。
+真同步尾部：`中文自检通过（ag_santa_zh agent_name = 圣诞老人·中文）` → `缓存已清` → `已重启智控台与语音服务` → `自检通过：45 个智能体的音色行都存在`。
+
+顺带修掉的老漂移：`ag_elf_en` pitch `0 -> 7`、`ag_elf_es` pitch `11 -> 7`。
+
+## 4. 第 4 步四条 SQL 原始返回
+
+| # | 查询 | 原始返回 |
+|---|---|---|
+| 1 | `SELECT tts_model_id, COUNT(*) ... GROUP BY` | `TTS_HuoshanApiKey	45` |
+| 2 | 悬空引用 LEFT JOIN | **（空，只有我的 `[end of Q2 output]` 标记）** |
+| 3 | `id LIKE 'ag_elf%' OR 'ag_hat%'` 计数 | `6` |
+| 4 | `SELECT agent_name ... id='ag_hat_zh'` | `圣诞帽子·中文` |
+
+四条全部与期望一致（等待 60s 后执行，重启后 4 容器均 Up）。
+
+补做了一次更强的端到端核对：把 45 行 `ai_agent JOIN ai_tts_voice` 拉出来与 voices.json 逐槽比对 **voice / rate / pitch% / tts_model_id / agent_name** 五个字段 —— `slots compared: 45 | db rows: 45 | mismatches: 0`。
+
+## 5. 重导种子
+
+```
+[1/4] 容器内导出（字节级，不经 PowerShell 的编码）...
+[2/4] 取回本机...
+[3/4] 加文件头...
+      旧文件已备份：seed_agents.backup-20260927-2233.sql
+[4/4] 自检...
+      智能体 id 命中 91 处（21 个应各出现 1~2 次）；含万圣幽灵：True；乱码：False
+完成：C:\AITOY\xiaozhi-server\seed_agents.sql（272 KB）
+```
+
+生成物：`C:\AITOY\xiaozhi-server\seed_agents.sql`，**41 行 / 278108 字节（272 KB）**（mysqldump 扩展插入，行少不代表内容少）。备份 `seed_agents.backup-20260927-2233.sql`（155494 字节）已生成。
+
+自检结论解读（两点需澄清，均非故障）：
+- 提示串里的"**21 个**"是脚本第 71 行**硬编码的旧文案**，不是本次计算值；实际覆盖 45 个智能体。
+- **91 处**已核实其来源：45 个 agent × 2 次（`id` 与 `agent_code` 各一次，agent_code 等于 id）= 90，多出的 1 处是 `ai_device` 表里一条既有设备绑定 `ag_elf_zh`（`esp-spot` 测试板，非本次新建）。dump 只含 `ai_agent` / `ai_device` / `ai_tts_voice` 三张表。
+- 乱码检查 `False`（我另用 grep 复查 U+FFFD 亦为 0）；另外独立校验了 voices.json 全部 45 个 `name·语言` 后缀在种子里**一个不缺**（`missing names: 0`）。
+
+## 边界遵守
+
+未改任何脚本/voices.json/音频/资源包；未跑 sweep、未烧录；未执行 `docker compose down -v`、`erase-flash`；密钥未打印或外发（命令均走容器内 `$MYSQL_ROOT_PASSWORD`，输出已滤掉 `Using a password` 行）。容器重启后有 30~60s 就绪等待，已按其提示等满 60s 才做回读。
+
+唯一遗留观察：`add-agents.ps1` 第 114 行的跳过计数语义与"跳过 elf 3 套"的直觉表述不同（它统计全部已存在槽位）；若要让它更直观需改脚本文案——按硬约束我未改动。

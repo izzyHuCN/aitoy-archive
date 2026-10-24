@@ -1,0 +1,435 @@
+user: Read-only exploration of C:\AITOY\xiaozhi-server — a local Docker deployment of the open-source project xiaozhi-esp32-server (Python websocket voice server + MySQL + Redis + Java/manager console). I need facts for two decisions: (a) how many devices one server can serve and how to scale to very large fleets, (b) how "agents / personas / roles" are configured and bound to devices. Search breadth: very thorough. Do not edit anything.
+
+Report with exact file paths + line numbers and quoted values:
+
+1. PROCESS MODEL / STATEFULNESS
+- docker-compose.yml: every service, image tag, ports, volumes, environment (quote it).
+- How the Python app is started (command), whether uvicorn/gunicorn runs multiple workers, and whether a websocket session lives entirely inside one Python process (per-connection objects) or is externalized (Redis). Look at the websocket handler code path.
+- Where Redis is used (session state? device last-seen? token cache?) and whether losing one Python instance loses its sessions.
+
+2. CONFIGURATION KNOBS THAT LIMIT CONCURRENCY
+- In data/.config.yaml: values for server (websocket/ota/ip/port), enable_websocket_ping, any max_connections / worker / thread settings, MySQL and Redis pool sizes, VAD/ASR/TTS timeouts and any per-provider concurrency settings, tmp audio dir + cleanup settings, log levels.
+- Anything in the repo that sets a hard cap (e.g. `max_connections`, `limit_conn`, queue sizes, semaphores).
+
+3. PER-SESSION COST EVIDENCE
+- Which work happens locally in Python per conversation: Opus decode/encode, VAD, resampling, audio file writes to disk (tmp), speaker/voiceprint, etc. Point at file:line.
+- Whether ASR/TTS/LLM are remote API calls (Volcengine doubao / DeepSeek) — quote the selected_module block and the provider config keys/URLs.
+- Any numbers in the repo about CPU/memory per session, or documented hardware recommendations (search README*, docs/, deploy/, any .md).
+
+4. SCALE / DEPLOYMENT DOCS IN THE REPO
+- Any documentation about 并发 (concurrency), 性能, 集群, 负载均衡, 多机部署, k8s, docker swarm, pm2, nginx, 分片, or "how many devices" guidance. Quote concrete numbers if present.
+- Any load-test / benchmark tooling (scripts, test clients, tools/ folders).
+
+5. AGENT / ROLE / PERSONA CONFIGURATION (very important)
+- How is an "agent" (智能体) represented? Look for: `prompt:` / `prompt_template` / `agent-base-prompt.txt` in data/.config.yaml and files; any `agents` table or JSON in the Java console side; any per-device binding of agent_id; the `change_role` tool implementation and how roles are defined (search for change_role, role, agent, 角色, 智能体).
+- Can different devices on the SAME server use different personas simultaneously (per-device agent binding)? If yes, where is that stored (MySQL table name? config?) and what is the mechanism (device_id -> agent_id mapping queried at session start?).
+- Is there a seeding/import mechanism (SQL files under a data/ dir, Python scripts, REST API of the manager console) that could insert many agents at once?
+- The manager console (manager-api/manager-web): what port, what login, and does it have API endpoints for creating agents/devices (quote controller paths if visible).
+
+6. OTA AND FIRMWARE SERVING
+- What the OTA endpoint does (code path), whether firmware binaries are served from this server or fetched from a URL, and whether there is any CDN/object-storage option.
+
+State explicitly what is not documented rather than guessing.
+
+assistant: I'll start by exploring the repository structure to understand the layout.
+
+assistant: Interesting - this appears to be a minimal deployment directory. Let me examine the key files.
+
+assistant: The server directory is a thin deployment wrapper only. Let me read the config files and search for any full source clone.
+
+assistant: The server dir is a thin wrapper — the Python source lives inside the Docker image. Let me verify and search broadly for source copies and relevant docs.
+
+assistant: Docker is available and the container runs `python app.py`. Let me inspect the image and read the local docs in parallel.
+
+assistant: Now let me read the most relevant local docs — these are directly about server sizing and agent config.
+
+assistant: Let me read the main handover doc and search for key architecture terms across the workspace.
+
+assistant: The workspace docs are clear. Now I need the actual server code — it lives inside the Docker image. Let me inspect it read-only.
+
+assistant: Excellent — the full source is in the container, including a `performance_tester`. Let me read the core files with line numbers.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Critical finding: single-process `websockets.serve`. Let me now trace Redis usage, per-connection state, and the shared-provider model.
+
+assistant: Major finding: Redis appears **only** in `docker-compose_all.yml`, not in any Python file. Let me read the full-stack compose and the manager-api config.
+
+assistant: Now let me trace the session internals and the role/agent mechanism.
+
+assistant: `private_config` at line 909 is the per-device config mechanism. Let me examine it and the change_role tool.
+
+assistant: This is the per-device agent binding path. Let me read it in full plus the config loader.
+
+assistant: Confirmed: no `manager-api` key locally. Let me verify the template and find hard concurrency caps plus the OTA path.
+
+assistant: No hard connection caps — but there's an in-memory cache. Let me examine it, plus the OTA firmware path and prompt manager.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: One final check on the local resampling and Opus encoding cost per session.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me run a final verification batch on the remaining open items.
+
+assistant: One more check — per-session thread count, which is the most concrete per-session cost.
+
+assistant: 我已完成调查。以下是我的发现。
+
+---
+
+# 摘要：仓库中没有服务器源代码
+
+`C:\AITOY\xiaozhi-server` **不是**源代码检出。它只包含 4 个有内容的文件：
+
+| 路径 | 大小 | 作用 |
+|---|---|---|
+| `C:\AITOY\xiaozhi-server\docker-compose.yml` | 1518 B | 单服务部署清单 |
+| `C:\AITOY\xiaozhi-server\data\.config.yaml` | 63973 B（1209 行） | 覆盖配置 |
+| `C:\AITOY\xiaozhi-server\server-config-template.yaml` | 58075 B（1174 行） | 上游 config.yaml 的副本 |
+| `C:\AITOY\xiaozhi-server\patches\{REDACTED,REDACTED}.py` | 1895 / 2923 B | 认证头补丁 |
+
+所有 Python 源代码都位于 Docker 镜像 `ghcr.nju.edu.cn/xinnan-tech/xiaozhi-esp32-server:server_latest` 内，工作目录为 `/opt/xiaozhi-esp32-server`。我用只读的 `docker exec`（仅 `cat`/`grep`/`ls`/`find`，未做任何修改）读取了它。下文在镜像路径前加上 **`[image]`**，以区别于本地仓库文件。
+
+**这里不存在 MySQL、Redis 或 Java 控制台。** 声称存在这些组件的部署描述与实际情况不符——参见 §1。
+
+---
+
+## 1. 进程模型 / 有状态性
+
+### 1a. 实际部署的内容（`C:\AITOY\xiaozhi-server\docker-compose.yml`）
+
+服务数量：**恰好一个**。
+
+- 第 5-6 行：`xiaozhi-esp32-server:` / `image: ghcr.nju.edu.cn/xinnan-tech/xiaozhi-esp32-server:server_latest`
+- 第 7 行：`container_name: xiaozhi-esp32-server`
+- 第 8 行：`restart: always`
+- 第 9-10 行：`security_opt: - seccomp:unconfined`
+- 第 11-12 行：`environment: - TZ=UTC`
+- 第 13-17 行：`ports: - "8000:8000"`（注释：`# ws服务端`）和 `- "8003:8003"`（注释：`# http服务的端口，用于简单OTA接口(单服务部署)，以及视觉分析接口`）
+- 第 18-20 行：`volumes: - ./data:/opt/xiaozhi-esp32-server/data`
+- 第 21-28 行：两个补丁模块以只读方式挂载到 `core/providers/asr/REDACTED.py` 和 `core/providers/tts/REDACTED.py`
+- 第 29-31 行：本地 ASR 模型的挂载被刻意**移除**：`# 本地离线识别模型（FunASR/SenseVoice）的挂载已移除`……`# 保留这行会在缺少 model.pt 时把目录当成文件挂进去，导致容器起不来。`
+
+没有 MySQL，没有 Redis，没有 `8002`，没有 nginx，没有 `depends_on`，没有 networks 块。
+
+### 1b. 上游完整协议栈（仅作参考，未部署）
+
+**`[image] /opt/xiaozhi-esp32-server/docker-compose_all.yml`** — 4 个服务：
+
+- `:6-28` `xiaozhi-esp32-server` — `image: ...server_latest`，端口 `8000:8000`、`8003:8003`，`TZ=Asia/Shanghai`，挂载 `./data` 和 `./models/SenseVoiceSmall/model.pt`
+- `:31-55` `xiaozhi-esp32-server-web` — `image: ghcr.nju.edu.cn/xinnan-tech/xiaozhi-esp32-server:web_latest`（Java 控制台），端口 `"8002:8002"`（注释 `# 智控台`），环境变量 `SPRING_DATASOURCE_DRUID_URL=jdbc:mysql://xiaozhi-esp32-server-db:3306/xiaozhi_esp32_server?...`、`SPRING_DATASOURCE_DRUID_USERNAME=root`、`SPRING_DATASOURCE_DRUID_PASSWORD=123456`、`SPRING_DATA_REDIS_HOST=xiaozhi-esp32-server-redis`、`SPRING_DATA_REDIS_PORT=6379`，挂载 `./uploadfile:/uploadfile`
+- `:57-76` `xiaozhi-esp32-server-db` — `image: mysql:latest`、`expose: 3306`、`MYSQL_ROOT_PASSWORD=123456`、`MYSQL_DATABASE=xiaozhi_esp32_server`、挂载 `./mysql/data:/var/lib/mysql`
+- `:78-90` `xiaozhi-esp32-server-redis` — `image: redis:8.0`、`expose: 6379`，带有 healthcheck，**没有** `requirepass`
+
+### 1c. Python 如何启动 — 单进程，无 worker`docker image inspect` → `"Cmd": ["python", "app.py"]`，`"WorkingDir": "/opt/xiaozhi-esp32-server"`。
+容器内 `/proc/1/cmdline` → `python app.py`；它是**唯一**的 python 进程。
+
+- **`[image] app.py:148-150`** — `if __name__ == "__main__": ... asyncio.run(main())`
+- **`[image] app.py:72-76`** — 两者都在同一事件循环中作为任务启动：
+  ```
+  ws_server = WebSocketServer(config)
+  ws_task = asyncio.create_task(ws_server.start())
+  ota_server = SimpleHttpServer(config)
+  ota_task = asyncio.create_task(ota_server.start())
+  ```
+- **`[image] core/websocket_server.py:76-82`**：
+  ```python
+  async with websockets.serve(
+      self._handle_connection, host, port,
+      process_request=self._http_response,
+      ping_interval=None,
+  ):
+  ```
+- **没有 uvicorn，没有 gunicorn，没有 `--workers`，没有 `reuse_port`。** 针对 `app.py` 执行 `grep -iE 'uvicorn|gunicorn|workers'` 在 uvicorn/gunicorn 上没有任何返回。`[image] requirements.txt:7` 显示 `websockets==14.2`，第 18 行显示 `aiohttp==3.13.2`——没有 ASGI 服务器。因此：**一个进程、一个事件循环、单个监听 socket。**
+
+### 1d. WebSocket 会话完全存在于一个 Python 进程内
+
+- **`[image] core/websocket_server.py:112`** — 注释 `"""处理新连接，每次创建独立的ConnectionHandler"""`
+- **`:121-129`** — 每个连接一个 handler：`handler = ConnectionHandler(self.config, self._vad, self._asr, self._llm, self._memory, self._intent, self)`
+- **`[image] core/connection.py:166`** — `self.dialogue = Dialogue()`（会话内存中的对话）
+- **`[image] core/connection.py:196`** — `self.prompt_manager = PromptManager(self.config, self.logger)`
+- **`:124`** — 每个连接 `self.executor = ThreadPoolExecutor(max_workers=5)`
+- 每个连接的线程，每个连接创建 3-4 个：
+
+  | 文件:行 | 线程 |
+  |---|---|
+  | `[image] core/providers/asr/base.py:37` | `conn.asr_priority_thread = threading.Thread(...)` |
+  | `[image] core/providers/tts/base.py:317` | `self.tts_priority_thread = threading.Thread(...)` |
+  | `[image] core/providers/tts/base.py:323` | `self.audio_play_priority_thread = threading.Thread(...)` |
+  | `[image] core/connection.py:740` | `self.report_thread = threading.Thread(...)` |
+
+- 每个连接的编解码器状态：`[image] core/providers/vad/silero.py:39 _init_connection_state(conn)`；`[image] core/connection.py:554-556` `conn._connection_opus_decoder = opuslib_next.Decoder(16000, 1)`；`[image] core/handle/sendAudioHandle.py:97-100` `conn.aec_audio_cache`。
+
+**模型/提供器对象在服务器级别初始化一次，并在所有连接之间共享**——`[image] core/websocket_server.py:47-61`（`modules = initialize_modules(...)`，然后是 `self._vad / self._asr / self._llm / self._intent / self._memory`），并传入每个 `ConnectionHandler`。每个连接的状态是附加到 `conn` 上的（即上述模式）。相关注意点：`[image] core/providers/tts/huoshan_double_stream.py:715-718` —— 一个 docstring 警告说共享编码器“buffer非线程安全，并发访问会导致SILK resampler断言失败”（对于该提供器，通过使用临时编码器来缓解）。
+
+### 1e. Redis——在此代码库中从未使用过
+
+在整个镜像上执行 `grep -rl redis` → **唯一**的匹配是 `[image] /opt/xiaozhi-esp32-server/docker-compose_all.yml`（即 Java 侧的 Redis）。**零个 `.py` 文件引用 Redis。** 服务器没有 Redis URL、没有 Redis 客户端、没有 token cache。
+
+使用的是进程内内存缓存：**`[image] core/utils/cache/config.py:11-65`**——一个 `CacheType` 枚举，包含 `LOCATION, WEATHER, LUNAR, INTENT, IP_INFO, CONFIG, DEVICE_PROMPT, VOICEPRINT_HEALTH, AUDIO_DATA`，每个都有 `max_size`/`ttl`（例如 `:53-54` `CacheType.CONFIG: ... max_size=20`，`:56-58` `DEVICE_PROMPT ... max_size=1000`，`:62-64` `AUDIO_DATA ... ttl=600, max_size=100`）。**后果：** 当你杀掉这个 Python 进程时，每个实时会话（对话历史、Opus 解码器、AEC 缓存、预热的 TTS/ASR 通道）都会立即丢失。重新启动时，设备必须重新连接并重新开始它们的对话。没有可用的 Redis 或粘性会话基础设施，因为没有任何东西被外部化。跨重启唯一持久化的状态在 MySQL 中、位于 manager-api 之后——而这里它处于禁用状态。
+
+### 1f. 此部署实际读取哪个配置源
+
+**`[image] config/config_loader.py:42-46`**：
+```python
+if custom_config.get("manager-api", {}).get("url"):
+    config = await get_config_from_api_async(custom_config)
+else:
+    config = merge_configs(default_config, custom_config)
+```
+用 grep 在 `C:\AITOY\xiaozhi-server\data\.config.yaml` 中搜索 `manager-api` / `read_config_from_api` → **无匹配**。所以 `read_config_from_api` 为 False，每个连接的私有配置获取在 **`[image] core/connection.py:802-805`** 短路：
+```python
+if not self.read_config_from_api:
+    self.need_bind = False
+    self.bind_completed_event.set()
+    return
+```
+
+---
+
+## 2. 限制并发的配置项
+
+以下所有内容均来自 `C:\AITOY\xiaozhi-server\data\.config.yaml`：
+
+| 键 | 行号 | 值 |
+|---|---|---|
+| `server.ip` | 11 | `0.0.0.0` |
+| `server.port` | 12 | `8000`（websocket） |
+| `server.http_port` | 14 | `8003`（OTA + vision） |
+| `server.websocket` | 20 | `ws://192.168.0.103:8000/xiaozhi/v1/` |
+| `server.vision_explain` | 27 | `http://你的ip或者域名:端口号/mcp/vision/explain`（占位符） |
+| `server.timezone_offset` | 29 | `+8` |
+| `server.auth.enabled` | 33 | `false` |
+| `server.auth.allowed_devices` | 37 | `- "11:22:33:44:55:66"` |
+| `server.mqtt_gateway` / `mqtt_signature_key` / `udp_gateway` | 39 / 41 / 43 | `null` |
+| `log.log_level` | 50 | `INFO` |
+| `log.log_dir` / `log_file` | 52 / 54 | `tmp` / `server.log` |
+| `delete_audio` | 59 | `true` |
+| `close_connection_no_voice_time` | 61 | `120` 秒 |
+| `tts_timeout` | 63 | `15` 秒 |
+| `tool_call_timeout` | 65 | `30` 秒 |
+| `enable_wakeup_words_response_cache` | 67 | `true` |
+| `enable_greeting` | 69 | `true` |
+| `enable_stop_tts_notify` | 71 | `false` |
+| `enable_websocket_ping` | 75 | `false` |
+| `tts_audio_send_delay` | 82 | `0` |
+| `xiaozhi.audio_params` | 92-97 | `format: opus`, `sample_rate: 24000`, `channels: 1`, `frame_duration: 60` |
+| `voiceprint.url` | 190 | *（空）* → 功能已禁用（`[image] core/utils/voiceprint_provider.py:30-31` 警告并禁用） |
+| `voiceprint.similarity_threshold` | 198 | `0.4` |
+| `prompt_template` | 219 | `agent-base-prompt.txt` |
+
+**已确认缺失（通过 grep）：** `max_connections`、`workers`、任何线程数设置、任何 MySQL 连接池、任何 Redis 连接池、任何按提供商并发限制、任何队列大小。针对上游 `config.yaml` 中的 `manager-api|read_config_from_api` 执行 grep → 没有匹配（该文件根本没有数据库配置）。**代码中的硬性上限——没有连接数上限。** 针对 `core/`、`config/`、`app.py` 搜索 `max_connections|Semaphore|limit_conn|max_workers|ThreadPoolExecutor`，只发现：
+
+- 进程内缓存容量（`[image] core/utils/cache/config.py:29-65`，`max_size` 值为 `1000`、`365`、`100`、`20`）——缓存容量，而非连接限制
+- `[image] core/utils/output_counter.py:42-50` `check_device_output_limit(device_id, max_output_size)` —— 按设备的输出配额，由 `[image] core/connection.py:913-914` 传入（`device_max_output_size`）驱动
+- `[image] core/providers/tts/base.py:133` `max_repeat_time = 5` —— 按句重试次数
+- `[image] core/providers/tts/huoshan_double_stream.py:243` 和 `:768` `max_size=1000000000` —— websocket 消息大小限制，而非连接数
+- `[image] core/api/ota_handler.py:62` `"ttl": config.get("firmware_cache_ttl", 30)` —— 固件扫描缓存 TTL
+
+`enable_websocket_ping` 的语义与名称所暗示的并不完全一致：它只控制服务器是否应答**设备发起**的 PING。**`[image] core/handle/textHandler/pingMessageHandler.py:27-30`**：
+```python
+enable_websocket_ping = conn.config.get("enable_websocket_ping", False)
+if not enable_websocket_ping:
+    conn.logger.debug(f"WebSocket心跳功能未启用，忽略PING消息")
+    return
+```
+服务器自身在 websockets 层的 ping 已通过 `ping_interval=None` 禁用（`[image] core/websocket_server.py:81`）。
+
+---
+
+## 3. 每会话成本证据
+
+### Python 中本地完成的工作
+
+| 工作 | 位置 |
+|---|---|
+| **入站 Opus 解码（每帧）** | `[image] core/connection.py:532-550` `_decode_opus_packet`，在 `:381` 和 `:401` 调用；解码器 `:554-556` `opuslib_next.Decoder(16000, 1)`。注意 `:113` 默认 `self.sample_rate = 24000`，在 `:246` 从设备 hello 更新——但入站解码器在代码中硬编码为 16 kHz。 |
+| **VAD — 本地 ONNX CPU 推理** | `[image] core/providers/vad/silero.py:4 import onnxruntime`；`:16-24` 从 `config["model_dir"]/src/silero_vad/data/silero_vad.onnx` 加载 `onnxruntime.InferenceSession(..., providers=["CPUExecutionProvider"])`；每个音频帧调用一次，位于 `[image] core/handle/receiveAudioHandle.py:19 conn.vad.is_vad(conn, pcm_frame)` |
+| **出站 Opus 编码（本地）** | `[image] core/providers/tts/base.py:17, 277, 311-312`；`[image] core/utils/util.py:346-384 pcm_to_data_stream`，`:288 opuslib_next.Encoder(16000, 1, APPLICATION_AUDIO)`，`:359` 临时编码器路径；`[image] core/utils/opus_encoder_utils.py:42-43 Encoder(sample_rate, channels, constants.APPLICATION_AUDIO)` |
+| **ffmpeg 解码/重采样（基于文件的音频路径）** | `[image] core/utils/util.py:237-239 AudioSegment.from_file(audio_file_path, format=file_type, parameters=["-nostdin"])`；ffmpeg 是硬性依赖 — `[image] app.py:46 check_ffmpeg_installed()` |
+| **ASR 之前的 gzip 压缩** | `[image] core/providers/asr/doubao_stream.py:94, 126, 151, 273 gzip.compress(...)` |
+| **磁盘写入 — 每个话语的临时 WAV** | `[image] core/providers/asr/base.py:240-252 build_temp_file`（`tempfile.NamedTemporaryFile(suffix=".wav", delete=False)` + `wave.open`）；`:255-267 save_audio_to_file` → `file_name = f"asr_{module_name}_{session_id}_{uuid.uuid4()}.wav"` 写入 `self.output_dir`；`:276` 通过 `shutil.disk_usage(self.output_dir).free` 进行磁盘空间保护；`:308-321` 在 `finally` 中清理（unlink/remove），受 `delete_audio_file` 控制。`[image] core/providers/asr/doubao_stream.py:37` 默认 `config.get("output_dir", "tmp/")`。 |
+| **说话人 / 声纹** | 远程 HTTP，而非本地：`[image] core/utils/voiceprint_provider.py:47 self.api_url = f"{base_url}/voiceprint/identify"`，健康检查在 `:110`；**此处禁用**，因为 `voiceprint.url` 为空（`.config.yaml:190`） |
+| **记忆** | `selected_module.Memory: nomem`（`.config.yaml:246`）→ 无记忆工作 |
+
+**本地 `tmp/` 目录不在挂载卷上。** compose 仅挂载 `./data`（第 20 行），而 `log_dir: tmp`（`.config.yaml:52`）和 ASR `output_dir: tmp/` 相对于 `/opt/xiaozhi-esp32-server/` 解析。因此日志和 ASR 音频在容器可写层中累积。`[image] /opt/xiaozhi-esp32-server/tmp/` 中目前仅包含 `server.log`（36341 字节）；在约 3 小时运行时间之后没有残留 `.wav` 文件，这与 `delete_audio: true` 及 `finally` 清理一致。
+
+### ASR / TTS / LLM 是远程 API 调用**选定的模块块** — `C:\AITOY\xiaozhi-server\data\.config.yaml:232-252`：
+```yaml
+selected_module:
+  VAD: SileroVAD
+  ASR: DoubaoStreamASRApiKey
+  LLM: DeepSeekLLM
+  VLLM: ChatGLMVLLM
+  TTS: HuoshanDoubleStreamTTSApiKey
+  Memory: nomem
+  Intent: function_call
+```
+
+**远程端点：**
+- ASR — 选择的主机 `data/.config.yaml:431-443`：`type: REDACTED`、`access_token: "REDACTED"`、`resource_id: volc.seedasr.sauc.duration`。URL 在代码中，`[image] core/providers/asr/doubao_stream.py:46,48`：`wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_nostream` / `.../bigmodel_async`
+- TTS — `data/.config.yaml:855-871`：`type: REDACTED`、`ws_url: wss://openspeech.bytedance.com/api/v3/tts/bidirection`、`resource_id: REDACTED`、`speaker: zh_female_vv_uranus_bigtts`、`enable_ws_reuse: True`
+- LLM — `data/.config.yaml:663-671`：`type: openai`、`model_name: deepseek-flash`、`url: https://api.deepseek.com`、`api_key: "REDACTED"`
+
+**每会话 CPU/内存的仓库内数字：无。** 在此仓库或镜像中没有任何地方记录每会话 CPU/内存或每秒请求数。镜像本身**不附带任何文档**——`find /opt/xiaozhi-esp32-server -maxdepth 2 -name '*.md' -o -name docs -type d` 没有任何返回。唯一的数值指导是本文档作者自己编写的文档（§4）。
+
+**从代码中可以推导出的一项具体成本：** 每个连接有 3-4 个 OS 线程，外加一个 5 工作线程的 `ThreadPoolExecutor`（§1d 中的引用）——而且由于 CPython 的 GIL 在单个进程中，这是决定一台主机能服务多少个设备的主要因素。
+
+---
+
+## 4. 仓库中的规模 / 部署文档
+
+仓库总体中关于并发的全部内容就是编写此仓库的人自己编写的两份文档。没有任何上游文档。
+
+**`C:\AITOY\ESP-Spot玩偶_云端服务器选型与迁移方案.md:11-15`** — 权威表格：
+
+| 阶段 | 规模 | 峰值并发 | 规格 | 价格 |
+|---|---|---|---|---|
+| 试产 | 10~50 台 | ~5 | 2核4G / 40~60G | 65 元/月 |
+| 小批量 | 200~500 台 | ~50 | 4核8G / 100G | 230 元/月 |
+| 大批量 | 2000+ 台 | ~200 | 8核16G（DB 拆到 2核4G） | 320 元/月起 |
+
+其他具体数字：
+- `:22` — “设备侧 Opus 约 2KB/s，**但服务器转给豆包识别的是 PCM（gzip 压缩）约 20KB/s**，合计约 22KB/s/台”
+- `:23` — “50 台同时说话 ≈ **8.8 Mbps**”
+- `:25` — “按量计费（0.8 元/GB）……50 台每天各说 30 分钟 ≈ 32GB/月 ≈ 26 元”
+- `:30` — 选项：将服务器放在**尽可能靠近火山引擎的同一区域**，这样服务器→豆包的传输段就走内网（不产生流量费用）
+- `:32` — 轻量套餐可以升级 CPU/内存，但“**不能单独升带宽**”（不能单独升级带宽），且“不能降级”
+- `:63-77` — 安全基线：仅开放 443；nginx 终止 TLS，并将 `/xiaozhi/v1/` 路由到 8000、`/xiaozhi/ota/` 路由到 8003；按 IP 使用 `limit_conn`/`limit_req`；永远不要映射 `13306:3306` 或 `6379:6379`；设置 `enable_websocket_ping: true`
+- `:117` — “轻量高峰值带宽不是 SLA……**大批量要么压测要么上 ECS 固定带宽**”
+
+**`C:\AITOY\ESP-Spot玩偶项目交接文档.md:165-174`** 重复了表格，并重申了三个结论（突发流量计费、“先测 ASR 上行流量再定规格”、备案时间线）。
+
+**文档中缺失（已明确验证——对 `ESP-Spot*.md`、`doll-product/*.md`、`doll-voice/README.md` 执行 grep 搜索 `k8s|kubernetes|swarm|pm2|分片|sharding|水平扩展`）：**完全没有 Kubernetes、Docker Swarm、pm2、分片或水平扩展指导。**没有多主机/负载均衡器配置，也没有将设备分配到实例的策略。**
+
+**负载测试工具：**`[image] performance_tester.py`（交互式菜单，`:47-68`）加上 `[image] performance_tester/` 包含 6 个脚本：`performance_tester_asr.py`、`performance_tester_llm.py`、`performance_tester_stream_asr.py`、`performance_tester_stream_tts.py`、`performance_tester_tts.py`、`performance_tester_vllm.py`。
+- 这些脚本对**单个提供商**进行基准测试；它们不是设备集群负载生成器。
+- `[image] performance_tester.py:5` 说 `使用前请根据doc/performance_testerer.md的说明准备配置。`——但该文档**不在镜像中**。
+- `[image] tests/` 包含单元测试（`test_llm.py`、`test_memory.py`、`test_rag.py`、`test_smoke.py`、`test_stt.py`、`test_tts.py`、`tests/config/test_config_loader.py`、`tests/core/utils/*`）——同样不是负载测试。
+- 此镜像中**不存在** `digital-human` 模块（`app.py:118-120` 提到它以进行浏览器测试）。
+
+**代码中没有任何内容限制连接数**，因此对于“一台服务器能服务多少个设备？”的答案只能从上表的经验性方案以及自行进行负载测试中得出。
+
+**可能比 Python 服务器更早触发的实际并发上限是云配额**——`data/.config.yaml:798`：`# 山引擎语音一定要购买花钱，起步价30元，就有100并发了。如果用免费的只有2个并发，会经常报tts错误`；并且第 826 行和第 885 行警告 `# 开启WebSocket连接复用，默认复用（注意：复用后设备处于聆听状态时空闲链接会占并发数）`（空闲链接在聆听状态下会占用并发数）。
+
+---
+
+## 5. Agent / 角色 / 人设配置
+
+存在两种机制。**在此部署中只有第一种生效**，而且这是最重要的实际结论。
+
+### 第 1 层——一个全局人设，由该服务器上的所有设备共享（当前生效的方式）
+
+- **`C:\AITOY\xiaozhi-server\data\.config.yaml:203-216`**——一个 `prompt: |` 块，内容为整个圣诞老人人设（“你是圣诞老人本尊——住在毛绒玩偶里的圣诞老人……”）。
+- **`:219`**——`prompt_template: agent-base-prompt.txt`
+- 每个连接都应用：**`[image] core/connection.py:623-627`**：
+  ```python
+  if self.config.get("prompt") is not None:
+      user_prompt = self.config["prompt"]
+      prompt = self.prompt_manager.get_quick_prompt(user_prompt)
+      self.change_system_prompt(prompt)
+  ```
+  然后进行增强：**`:659-670`** `self.prompt_manager.build_enhanced_prompt(self.config["prompt"], self.device_id, self.client_ip, ...)`
+- **`[image] core/utils/prompt_manager.py:76-90`** 加载模板文件（`:79-81` `template_path = self.config.get("prompt_template", None)`，默认值为 `"agent-base-prompt.txt"`）。
+- 模板结构：`[image] /opt/xiaozhi-esp32-server/agent-base-prompt.txt` 使用 Jinja 占位符——第 3 行 `<identity>{{base_prompt}}</identity>`，以及第 12-14 行的 `{{language}}` 指令块。因此人设文本是被注入到一个固定的包装器中。
+
+由于 `manager-api` 未配置，`self.config["prompt"]` **在所有连接中都是同一个字符串**。**在这台服务器上，不同设备无法同时使用不同的人设。** 这里的本地文档也同意这一点——`C:\AITOY\ESP-Spot玩偶项目交接文档.md:191`：“云端智能体 | ⏳ 待做 | 小智侧一设备一智能体；**自建侧按角色换 `prompt`**”——也就是说，计划是所有娃娃共用相同的全局提示词。**`change_role` 工具——已启用，且会与该人设冲突。**
+- `[image] plugins_func/functions/change_role.py:11-29` —— 一个硬编码字典，只包含 **3** 个角色：`"英语老师"`、`"机车女友"`、`"好奇小男孩"`。
+- `:30-44` —— 函数 schema；`:34` 描述字符串：`"当用户想切换角色/模型性格/助手名字时调用,可选的角色有：[机车女友,英语老师,好奇小男孩]"`
+- `:47` —— `@register_function("change_role", change_role_function_desc, ToolType.CHANGE_SYS_PROMPT)`
+- `:48-58` —— 实现：`:50-53` 验证角色名称，否则返回 `"不支持的角色"`；`:54` `new_prompt = prompts[role].replace("{{assistant_name}}", role_name)`；`:55` `conn.change_system_prompt(new_prompt)`
+- **它在此部署中是启用的**：`data/.config.yaml:281-290` 在 `Intent.function_call.functions` 下列出了 `change_role`（第 282 行）。这些角色与圣诞老人无关，因此一个会说“我想和女朋友聊天”的小孩可能会让娃娃切换为“机车女友”。值得标记。
+
+### 第 2 层——每设备智能体绑定（需要 manager-api；**此处未部署**）
+
+绑定键是 `device-id` HTTP 头（即 MAC 地址），在会话启动时通过 REST 解析——Python 服务器从不直接访问 MySQL。
+
+- 触发点：**`[image] core/connection.py:790-798`** `_background_initialize` → `await self._initialize_private_config_async()`
+- **`:800-812`**：
+  ```python
+  private_config = await get_private_config_from_api(
+      self.config,
+      self.headers.get("device-id"),
+      self.headers.get("client-id", self.headers.get("device-id")),
+  )
+  ```
+- **`[image] config/config_loader.py:87-106`** `get_private_config_from_api` → `get_agent_models(device_id, client_id, config["selected_module"])`，并带有错误转换（`:98-101` `DeviceNotFoundException` / `DeviceBindException`）。
+- **`[image] config/manage_api_client.py:231-243`**：
+  ```python
+  async def get_agent_models(instance, mac_address: str, client_id: str, selected_module: Dict):
+      return await instance._execute_async_request(
+          "POST", "/config/agent-models",
+          json={"macAddress": mac_address, "clientId": client_id, "selectedModule": selected_module},
+      )
+  ```
+- 人设替换：**`[image] core/connection.py:906-907`**：
+  ```python
+  if private_config.get("prompt", None) is not None:
+      self.config["prompt"] = private_config["prompt"]
+  ```
+  其他按设备覆盖项位于 `:839-927`（VAD/ASR/TTS/LLM/VLLM/Memory/Intent、`plugins`、`voiceprint`、`summaryMemory`、`device_max_output_size`、`chat_history_conf`、`mcp_endpoint`、`context_providers`、`correct_words`）。
+- 未绑定设备：`[image] core/connection.py:820-830` 设置 `self.need_bind = True` 和 `self.bind_code`；`:99-100` `self.last_bind_prompt_time = 0` / `self.bind_prompt_interval = 60`。
+
+**因此：是的，每设备人设是可能的——但前提是运行 Java 控制台和 MySQL。** device_id → agent 的映射存储在 manager-api 的数据库之后，Python 端在每个会话开始时通过 `POST /config/agent-models` 查询，而不是通过本地表访问。**该服务器镜像中任何地方都没有 SQL schema。** `find / -name '*.sql'` 和 `find / -name '*liquibase*'` 都没有返回结果；`web_latest` 镜像（包含 schema）未安装在本地。**我无法提供 agents 表名或种子文件，因为此处两者都不存在。**（你的迁移文档 `:104` 提到 Liquibase 在启动时运行，这与 schema 位于 Java 镜像中的情况一致。）
+
+**批量种子/导入机制：** 此处不存在。`C:\AITOY\xiaozhi-server\data\` 仅包含 `.config.yaml` 和一个**空的** `bin/` 目录。C:\AITOY 中任何地方都没有 SQL 文件，没有 Python 种子脚本，也没有数据导入目录。唯一的大批量机制是 manager-api 的 REST API / 控制台——未部署，且其 controller 路径无法从本仓库中引用。### manager 控制台（manager-api / manager-web）——未部署，因此无法引用 controller 路径
+
+- Java 控制台仅作为 `docker-compose_all.yml:32` 中的 `web_latest` 出现，暴露 **`8002:8002`**（`:44`，注释 `# 智控台`）。本地没有运行在 8002 上的容器。
+- MySQL 凭据来自该 compose 文件：`root` / `123456`，数据库 `xiaozhi_esp32_server`（`:47-49`、`:74-75`）。
+- 凭据/登录流程有文档说明：`[image] config_from_api.yaml:5-7` —— `先启动manager-api和manager-web，注册一个账号，第一个注册的账号为管理员` … `使用管理员，进入【参数管理】页面，找到【server.secret】`，然后将其粘贴为 `manager-api.secret`。
+- 从 Python 侧可见的端点（来自 `[image] config/manage_api_client.py`）：`POST /config/server-base`（`:225-227`）、`POST /config/agent-models`（`:231-243`）、`POST /config/correct-words`（`:247-251`）、`POST /agent/chat-summary/{session_id}/save`（`:255-265`）、`POST /agent/chat-title/{session_id}/generate`（`:266-270`）、`POST /agent/chat-history/report`（`:273-293`）、`GET /device/address-book/lookup`（`:296-304`）。错误码：`10041` → DeviceNotFound，`10042` → DeviceBind（`:108-111`）。
+- **manager-api 的 agent/device 创建 controller 路径在此仓库中不可见。**
+
+### 本地可用的真实人设资产
+
+`C:\AITOY\doll-voice\` 存放 21 套人设（7 个角色 × zh/en/es）：`C:\AITOY\doll-voice\roles.json`、`C:\AITOY\doll-voice\voices.json`，以及每个角色的 `persona.txt` —— 已在 `C:\AITOY\ESP-Spot玩偶项目交接文档.md:176-192` 中文档化。这些是用于粘贴到 `prompt:` 的**内容**；它们并未改变绑定机制。
+
+---
+
+## 6. OTA 与固件分发
+
+- HTTP 服务器：`[image] core/http_server.py`（`SimpleHttpServer`），启动于 `[image] app.py:75-76`，端口 `http_port` = **8003**。
+- **GET** 处理函数会为设备广告 websocket URL：`[image] core/api/ota_handler.py:360-364`，由 `:125-141` 的 `_get_websocket_url` 构建：
+  ```python
+  websocket_config = server_config.get("websocket", "")
+  if "你的" not in websocket_config:
+      return websocket_config
+  else:
+      return f"ws://{local_ip}:{port}/xiaozhi/v1/"
+  ```
+  因此，`server.websocket`（`data/.config.yaml:20`）是对设备生效的值——这就是交接文档第 18 条警告必须显式设置它的原因。
+- **POST** 处理函数（`[image] core/api/ota_handler.py:143+`）读取 `device-id` 头（`:158-160`，记录为 `OTA请求设备ID: ...`）并返回固件信息。
+- **固件由本服务器从磁盘提供**——它并非从外部 URL 获取：
+  - `:58` `self.bin_dir = os.path.join(os.getcwd(), "data", "bin")`
+  - `:66-86` `_refresh_bin_cache_if_needed` 扫描 `glob.glob(os.path.join(self.bin_dir, "*.bin"))`，匹配 `^(.+?)_([0-9][A-Za-z0-9\.\-_]*)\.bin$`，即 **`{model}_{version}.bin`**；结果按 `ttl = config.get("firmware_cache_ttl", 30)` 缓存（`:62`）
+  - `:313-328` 如果存在更高版本，则构造 URL：`chosen_url = vision_url.replace("/mcp/vision/explain", f"/xiaozhi/ota/download/{fname}")`——基地址来自 `server.vision_explain`，并且日志行 `:331` 明确警告 `[如果地址前缀有误，请检查配置文件中的server.vision_explain]`
+- **下载端点**：`[image] core/api/ota_handler.py:372-397+` `handle_download`，`URL: /xiaozhi/ota/download/{filename}`，限制为 `data/bin` 中以 basename 结尾的 `.bin` 文件，并使用 `os.path.realpath` 做包含检查（`:386-397`）。
+- **没有 CDN / 对象存储选项。** 配置 schema 中任何地方都没有固件 URL 键（已在 `[image] config.yaml` 中 grep `ota|firmware`——只有关于 OTA 端口的注释，没有 `ota:` 键）。要使用 CDN，必须修改代码。
+- **`C:\AITOY\xiaozhi-server\data\bin\` 当前为空**（已确认在宿主机上和容器内的 `/opt/xiaozhi-esp32-server/data/bin`）。因此，目前 OTA 没有可广告的更新——设备始终被告知它们已是最新版本。
+- 注意你迁移文档中的一条不准确之处：`C:\AITOY\ESP-Spot玩偶_云端服务器选型与迁移方案.md:105` 指示 `server.ota 设成 https://你的域名/xiaozhi/ota/`。**`server.ota` 不是有效的配置键**——上游 `config.yaml` 中的 `server:` 下没有 `ota:`（已通过 grep 验证）。OTA 路径是固定的（`/xiaozhi/ota/`），并且只有 `server.websocket` 和 `server.vision_explain` 影响设备所见的 URL。
+
+---
+
+## 明确未记录 / 不存在1. **`C:\AITOY\xiaozhi-server` 内没有 Python 或 Java 源代码**——只有 `docker-compose.yml`、`data/.config.yaml`、`server-config-template.yaml` 和 2 个补丁文件。所有代码事实均来自 Docker 镜像，并通过只读的 `docker exec` 读取。
+2. **没有 MySQL、没有 Redis、没有 manager-api、没有 nginx 在此部署**——`docker-compose.yml` 只定义了一个服务。对 “Redis token cache / device last-seen / session state” 的搜索结果是空的：**完全没有任何 `.py` 文件引用 Redis。**
+3. **无法提供 agents 表名、SQL schema 或 Liquibase changeset**——在本地或服务器镜像中没有任何 `.sql` / liquibase 文件；schema 位于未安装的 `web_latest` Java 镜像中。
+4. **没有 manager-api controller 路径**——Java 源代码不在本地。
+5. **镜像和仓库中没有任何关于每会话 CPU/内存及上游最大设备数的文档**。镜像中没有 `docs/` 文件夹，也没有 `README.md`。只有你自己编写的 `ESP-Spot玩偶_云端服务器选型与迁移方案.md` / `ESP-Spot玩偶项目交接文档.md` 中有相关数字。
+6. **任何地方都没有 k8s / Swarm / pm2 / 分片 的指导。**
+7. **没有集群负载测试工具。** `performance_tester/` 对单个 provider 进行基准测试，其使用文档 `doc/performance_testerer.md` 缺失。
+8. **批量 agent 播种机制不存在**——没有 SQL、没有种子脚本、没有数据导入目录。
+9. **`data/bin` 是空的**，因此 OTA 目前不会通告任何固件。
+10. **你迁移文档中的 `server.ota` 键不存在**（见 §6）。
+11. **`voiceprint` 已配置但被禁用**（`url` 为空）。
+12. **`change_role` 已启用，并带有 3 个硬编码的非圣诞老人角色**，在启用 function calling 的情况下，会冲突并可能覆盖全局圣诞老人角色。
+13. 已记录但未解决：入站 Opus 解码器在 `core/connection.py:556` 处硬编码为 16 kHz，而 `xiaozhi.audio_params.sample_rate` 声明为 24000（`data/.config.yaml:95`）；我无法验证设备 hello 实际通告的采样率。
+
+---
+
+## 两个决策的直接回答
+
+**(a) 设备数量与扩展。** 服务器是单个进程、单个事件循环、没有 worker，**没有连接上限**，每个会话还会创建约 3-4 个操作系统线程，外加一个 5 线程的 `ThreadPoolExecutor`，在 GIL 下运行。会话状态 100% 在进程内（代码中完全没有 Redis），因此一个实例死亡会丢失其所有实时会话。规模化只能通过运行多个独立实例、每个实例后面没有共享状态——这意味着每台主机的上限只能通过压力测试发现。你的文档目前提供了唯一的数据点（50 台设备 ≈ 8.8 Mbps，2000+ 台设备 ≈ 200 台同时在线，8 核 16 GB）。**设备进入聆听模式时，火山引擎 TTS 并发配额（配置第 798、826、885 行）很可能是实际瓶颈，而不是 Python 进程。** 目前没有 k8s/Swarm/LB 设计。
+
+**(b) Agents 与角色。** 两种机制。每设备 agent 绑定（`device-id` → `POST /config/agent-models` → `private_config["prompt"]`，应用在 `core/connection.py:906-907` 处）**在此处无效**，因为未配置 `manager-api`——连接会跳过该路径（`core/connection.py:802-805`）。实际上，该服务器上的所有设备共享 `data/.config.yaml:203-216` 处的同一个全局 `prompt:`。要实现每设备角色，你必须部署 `web_latest` + MySQL（+ Redis）并添加 `manager-api: {url, secret}` 配置块；然后每个设备在连接时通过 REST 解析到自己的 agent。`change_role` 工具是另一个独立且更窄的机制，带有硬编码的 3 个角色。

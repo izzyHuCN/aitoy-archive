@@ -1,0 +1,38 @@
+POST /config/server-base 异步请求失败，将在 0.0 秒后进行第 1 次重试
+POST /config/server-base 异步请求失败，将在 0.0 秒后进行第 2 次重试
+POST /config/server-base 异步请求失败，将在 0.0 秒后进行第 1 次重试
+POST /config/server-base 异步请求失败，将在 0.0 秒后进行第 2 次重试
+---- A_orig(补丁前) ----
+  cycles(守护线程)      : 12
+  create_default_context: 3 次
+  存活 SSLContext        : 3 个  (折算原生 ≈2.8 MiB)
+  类级字典条目           : 3  (弱引用账本 0)
+  存活客户端 / 其中复用共享上下文: 3 / 0
+  存活客户端持有的上下文去重数: 3
+  RSS 增量               : 4528 KiB
+   [PASS] 正常请求返回 data
+   [PASS] code=10041 → DeviceNotFoundException
+   [PASS] code=10042 → DeviceBindException
+   [PASS] 其他业务码 → 抛 Exception
+   [PASS] 连接错误重试 2 次后成功
+   [PASS] safe_close 清空类级字典
+   [PASS] 关闭后再调用抛明确异常
+---- B_patched(补丁后) ----
+  cycles(守护线程)      : 12
+  create_default_context: 1 次
+  存活 SSLContext        : 1 个  (折算原生 ≈0.9 MiB)
+  类级字典条目           : 1  (弱引用账本 1)
+  存活客户端 / 其中复用共享上下文: 13 / 13
+  存活客户端持有的上下文去重数: 1
+  RSS 增量               : 364 KiB
+   [PASS] 正常请求返回 data
+   [PASS] code=10041 → DeviceNotFoundException
+   [PASS] code=10042 → DeviceBindException
+   [PASS] 其他业务码 → 抛 Exception
+   [PASS] 连接错误重试 2 次后成功
+   [PASS] safe_close 清空类级字典
+   [PASS] 关闭后再调用抛明确异常
+
+断言失败 2 项：
+  - 补丁前应复现泄漏（类级字典 = cycles+1 = 13，实测 3）
+  - 补丁前存活上下文应 ≥ cycles（实测 3）

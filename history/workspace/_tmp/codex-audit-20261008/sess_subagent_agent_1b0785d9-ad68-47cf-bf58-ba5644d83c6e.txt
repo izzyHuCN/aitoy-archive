@@ -1,0 +1,144 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。用现成脚本重新生成下列 8 个槽位的语音音频。
+
+**绝对不要修改任何文件**（不改脚本、不改 voices.json / lines.json / 任何配置），只运行脚本。
+
+## 你负责的槽位（只跑这些）
+santa-zh, santa-en, santa-es, child-zh, child-en, child-es, bear-zh, bear-en
+
+## 怎么跑（每个槽位一条命令，避免单次命令超时）
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only <槽位名> -OutCsv 'C:\AITOY\doll-voice\_regen-Q1.csv'
+```
+单个槽位约 2~6 分钟（刚修了收流逻辑，每段会多等几秒）。8 个约 25~45 分钟，**必须一个槽位一条命令**。
+
+- 某槽位输出含 `FAIL`：等 60 秒对**那个槽位**再跑一次，最多 2 轮。
+- 每跑完一个用 `tail -3` 看输出行。
+
+## 汇报
+1. 8 个槽位各自的成果行原文（形如 `[1] santa-zh ...  OK  10 段 121.6 KB 最长 5.72s 超6秒 0`）
+2. 哪些 FAIL 过、重试后是否成功
+3. 每个槽位跑完后额外读一次它的逐段日志，把 10 行的「时长」列汇总成一行给我（例如 `santa-zh: 4.1/3.2/2.9/3.5/3.0/2.8/3.1/4.2/3.4/3.0`），命令示例：
+   `grep -a "bytes" "$LOCALAPPDATA/Temp/regen-santa-zh.log" | sed 's/  */ /g'`
+   （这是核对"每段是否都念全"的原始数据，务必给）
+
+不要跑 verify-packs、不要烧录、不要动 docker、不要改任何文件。
+
+assistant: I'll start by exploring the project structure to understand the setup before running the regeneration commands.
+
+assistant: Let me examine the script I'll be running to understand its behavior.
+
+assistant: Now let me verify the slot names exist in voices.json (read-only check).
+
+assistant: Let me check the log format so I can extract the per-segment duration data correctly.
+
+assistant: Logs are UTF-16LE. Let me set up my task list and start running the slots.
+
+assistant: Running slot 1 of 8: santa-zh.
+
+assistant: santa-zh succeeded. Let me parse its per-segment log and start santa-en in parallel.
+
+assistant: santa-en OK (note: 1 segment over 6s). Continuing with santa-es.
+
+assistant: Three slots done. Continuing with child-zh.
+
+assistant: Four done. Continuing with child-en.
+
+assistant: Five done. Continuing with child-es.
+
+assistant: Six done. Continuing with bear-zh.
+
+assistant: Seven done. Running the final slot, bear-en.
+
+assistant: All 8 slots completed with zero FAIL. Let me collect bear-en's per-segment durations and verify the final CSV.
+
+assistant: All 8 slots regenerated. Let me verify output timestamps across all slots and sanity-check the short segments against the source text.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Regenerate santa-zh
+2. [pending] Regenerate santa-en
+3. [pending] Regenerate santa-es
+4. [pending] Regenerate child-zh
+5. [pending] Regenerate child-en
+6. [pending] Regenerate child-es
+7. [pending] Regenerate bear-zh
+8. [pending] Regenerate bear-en
+9. [pending] Retry any FAIL slots (max 2 rounds)
+10. [pending] Collect per-segment duration logs for all 8 slots]
+
+assistant: All 8 slots are done with zero FAIL. Let me update my task list and run one systematic check on the durations versus source text lengths.
+
+assistant: My 9 c/s threshold was too crude — Spanish/English naturally run higher. Let me decode the raw bear-zh log properly and check the one genuine outlier.
+
+assistant: The log has the script's own per-segment warnings. Let me decode the Chinese correctly.
+
+assistant: The codepoints are correct Chinese — it was just a terminal rendering issue. Let me re-dump with UTF-8 output forced.
+
+assistant: Now I can read it. Let me check what these repair lines mean in the script, and scan all 8 logs for them.
+
+assistant: Let me get the "too long" markers and confirm I didn't alter any config/script files.
+
+assistant: 8 个槽位全部跑完，零 FAIL，无需重试。
+
+## 1. 成果行原文（8 个槽位，均一次成功）
+
+```
+[1] santa-zh ...  OK  10 段 139.9 KB 最长 5.74s 超6秒 0
+[1] santa-en ...  OK  10 段 129.7 KB 最长 6.47s 超6秒 1
+[1] santa-es ...  OK  10 段 94.2 KB 最长 4.40s 超6秒 0
+[1] child-zh ...  OK  10 段 134.8 KB 最长 5.51s 超6秒 0
+[1] child-en ...  OK  10 段 116.6 KB 最长 5.10s 超6秒 0
+[1] child-es ...  OK  10 段 102.2 KB 最长 4.62s 超6秒 0
+[1] bear-zh ...  OK  10 段 83.4 KB 最长 4.15s 超6秒 0
+[1] bear-en ...  OK  10 段 107.3 KB 最长 4.67s 超6秒 0
+```
+
+## 2. FAIL 情况
+
+**无 FAIL**，8 个槽位全部 `OK / clips=10`，没有触发重试。每个日志末尾 `tail_bad=0 pad=0.50s`，说明尾垫都正常。8 个槽位的 ogg 产出文件数均为 10，时间戳全部落在本次运行窗口（17:23–17:52）。
+
+## 3. 逐段时长（「语音」列，单位秒）
+
+段序固定为 `boot / wake / nose_1 / nose_long / hat_1 / belly_1 / belly_2 / belly_3 / belly_4 / neck_1`
+
+```
+santa-zh: 5.74/2.08/3.99/5.05/5.51/4.64/4.95/4.66/3.61/4.80
+santa-en: 6.47/2.49/5.53/4.03/3.91/4.08/4.40/3.81/3.97/4.38
+santa-es: 3.65/1.53/2.17/3.06/4.04/3.38/3.48/2.65/4.40/2.30
+child-zh: 4.40/2.03/5.39/4.97/4.17/4.16/4.25/5.37/5.51/4.24
+child-en: 4.11/1.95/5.10/3.89/2.19/4.28/3.98/4.60/3.27/4.39
+child-es: 4.07/1.74/4.62/4.03/2.09/2.71/4.20/3.90/3.14/3.84
+bear-zh:  4.15/0.82/2.81/3.88/1.73/2.60/2.71/2.03/3.94/2.24
+bear-en:  4.67/3.07/3.91/4.48/2.68/3.97/2.62/2.81/4.27/3.42
+```
+
+全部 n=10。日志是 UTF-16LE 且中文需转码，我用 Python 按 `字节数 + 语音Xs` 逐行解析（比 grep/sed 可靠）。
+
+## 4. 需要你注意的两点（核对「念全」时请优先看）
+
+**(a) 脚本自身的「偏短」检修记录 —— 这些段没被修好，直接保留了原始短音频**
+
+日志里 `[拆段修复]` 是 `make-pack-tts.ps1` 第 231 行起的「偏短拆段修复」（2026-09-27 新增）打印的，含义是脚本自己发现该段短于应有长度、且无法通过拆句重合成拉长：
+
+```
+child-es: hat_1 无标点可切（2.09s / 应有 ~3.90s），保留原音频
+
+bear-zh:  wake   拼接只有 1.37s，不比整句 1.42s 长，保留整句
+          hat_1  无标点可切（1.73s / 应有 ~3.35s），保留原音频
+          belly_3 拼接只有 1.90s，不比整句 2.02s 长，保留整句
+          neck_1 无标点可切（2.23s / 应有 ~4.26s），保留原音频
+```
+
+`无标点可切 ... 保留原音频` 三条是实质问题：`child-es/hat_1`（2.09s vs 应有 3.90s）、`bear-zh/hat_1`（1.73s vs 3.35s）、`bear-zh/neck_1`（2.23s vs 4.26s）只有应有长度的一半左右，脚本想拆句重合成但没有标点可切，只能原样保留 —— 佐证就是 `bear-zh: hat_1 5433B`、`neck_1 7023B` 在整个 8 槽 80 段里字节数垫底。另外 `bear-zh/wake` 记录值 0.82s 明显偏短（同槽其它 9 字左右的段都在 1.7–2.7s），虽只记为「拆段无效」但值本身可疑。其余 5 个槽位（santa-zh、santa-en、santa-es、child-zh、child-en、bear-en）的 `[拆段修复]` 行数为 **0**。
+
+**(b) santa-en / boot = 6.47s，超 6 秒预算**
+
+脚本按「有效语音 = 总长 − 尾垫」判定，`santa-en` 的 `boot` 被标了 `<-- too long (有效语音)`（`make-pack-tts.ps1` 第 321 行的 `> 6.0` 检查），所以它的成果行是全场唯一 `超6秒 1`。状态仍是 OK（脚本只按 `退出码=0 且 clips=10` 判 OK），但烧进固件前这条 6 秒预算可能需要处理。
+
+## 5. 一个副作用提醒
+
+8 次调用都用了同一个 `-OutCsv 'C:\AITOY\doll-voice\_regen-Q1.csv'`，而脚本是 `Export-Csv` 覆盖写，所以该 CSV 现在**只剩最后跑的 bear-en 一行**（`"bear-en","10","109846","4.67","0","OK",""`）。上面第 1 节的 8 行是各次运行的 stdout 原文，逐段数据在 `%LOCALAPPDATA%\Temp\regen-<槽位>.log` 里，每个槽位一份、未被相互覆盖。
+
+未改动任何文件：`voices.json`(15:16)、`make-pack-tts.ps1`(16:53)、`regen-all-volc.ps1`(13:01)、各 `lines.json` 的 mtime 均早于本次运行（17:23–17:52）。未跑 verify-packs、未烧录、未动 docker。

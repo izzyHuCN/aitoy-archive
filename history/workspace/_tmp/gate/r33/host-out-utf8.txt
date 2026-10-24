@@ -1,0 +1,47 @@
+=== PREFLIGHT_AT 2026-10-16 03:17:18 CST ===
+--- 1. container env: music keys (switch shown; credentials masked) ---
+ENV AITOY_JAMENDO_CLIENT_ID len=8 <set>
+ENV AITOY_MUSIC value=1
+ENV AITOY_MUSIC_AGENT value=ag_rabbit_r26_zh
+ENV AITOY_MUSIC_DIR value=/opt/xiaozhi-esp32-server/data/aitoy_music
+ENV AITOY_MUSIC_LEDGER value=/opt/xiaozhi-esp32-server/data/aitoy_music_ledger.jsonl
+ENV AITOY_MUSIC_LICENSE_ALLOW value=by,by-sa
+--- 2. switch truthiness exactly as the route computes it ---
+SWITCH raw='1' truthy=True
+CLIENT_ID set=True len=8
+--- 3. deployed route file: sha + TARGET_MAC (host view) ---
+96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df  /opt/xiaozhi/patches/aitoy_music_route.py
+169:TARGET_MAC = "d0:cf:13:31:63:d4"
+--- 3b. staged candidate: sha + TARGET_MAC ---
+a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef  /tmp/final-deploy/patches/aitoy_music_route.py
+202:TARGET_MAC = "d0:cf:13:31:63:d4"
+--- 3c. container view: TARGET_MAC ---
+169:TARGET_MAC = "d0:cf:13:31:63:d4"
+--- 4. .env keys (counts only; values never echoed) ---
+ENVFILE_KEY AITOY_MUSIC lines=1
+ENVFILE_KEY AITOY_MUSIC_AGENT lines=1
+ENVFILE_KEY AITOY_JAMENDO_CLIENT_ID lines=1
+ENVFILE_KEY AITOY_MUSIC_MAX_SECONDS lines=0
+NA
+--- 5. container log state ---
+-rw-r--r-- 1 root root 1556 10月 16 00:34 /opt/xiaozhi-esp32-server/tmp/server.log
+LOG_LINES 12
+LOG_MUSIC_HITS 0
+0
+LOG_FIRST 2026-10-16 00:34:29
+LOG_LAST 
+--- 6. ledger (read-only; ts/name/delivered only) ---
+LEDGER_ROWS 9
+LEDGER_LAST local=2026-10-14 22:47:57 delivered=True name=Spasm
+LEDGER_LAST local=2026-10-14 23:10:55 delivered=True name=Gnarly (feat. Devyn Rush)
+LEDGER_LAST local=2026-10-15 01:24:23 delivered=True name=Gnarly (feat. Devyn Rush)
+--- 7. music dir + container start ---
+0
+4.0K	/opt/xiaozhi-esp32-server/data/aitoy_music
+CONTAINER_STARTED 2026-10-16T00:34:28
+--- 8. after-state spot check ---
+00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58  /opt/xiaozhi/docker-compose.cloud.yml
+COMPOSE 12792 2026-10-16 00:35:30.504781854 +0800
+STATE absent
+HEALTH status=running health=healthy restarts=0
+=== PREFLIGHT_DONE ===

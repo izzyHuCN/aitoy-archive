@@ -1,0 +1,132 @@
+ROUND4 被测模块 = C:\AITOY\_tmp\takeover-20261013\music-candidate\patches\aitoy_music_route.py.PREV
+
+-- R4-1 抽样范围：触界满页 => 观察驱动扩张（缺陷①）--
+PASS R4-1a play_delivered_file
+FAIL R4-1b ceiling_grown_past_cold_start   [{'ceiling': 44, 'verified_total_floor': None, 'offset_ceiling_cap': 120}]
+FAIL R4-1c ledger_records_range_basis   [{'range_basis': None, 'verified_total_floor': None, 'total_exact': None}]
+FAIL R4-1d ledger_records_hard_cap
+FAIL R4-1e note_states_degradation   [实际抽样范围 = offset ∈ [sample_min, sample_max]（有界 offset 探测），不是全库均匀随机，也拿不到库总数]
+PASS R4-1f never_sends_fullcount
+
+-- R4-2 短页定总数 + 采样上界收口（缺陷①）--
+PASS R4-2a short_page_observed
+FAIL R4-2b total_exact_from_short_page   [{'total_exact': None, 'total_basis': None}]
+FAIL R4-2c ceiling_clamped_below_exact   [{'ceiling': 40, 'total_exact': None}]
+FAIL R4-2d range_basis_is_short_page_total   [<missing>]
+
+-- R4-3a 共享世代在 STT await 期间变过 => 不出声/不建任务 --
+PASS R4-3a claimed_not_fallen_back
+FAIL R4-3b silent_no_items   [['ACTION', 'TEXT', 'FILE', 'ACTION']]
+FAIL R4-3c no_background_task   [<Task finished name='Task-3' coro=<_play_after_intro() done, defined at C:\AITOY\_tmp\takeover-20261013\music-candidate\patches\aitoy_music_route.py.PREV:1372> result=None>]
+FAIL R4-3d no_fetch_after_stale   [[('json', 'https://api.jamendo.com/v3.0/tracks/', {'client_id': 'selftest-client-id-not-a-real-key', 'format': 'json', 'limit': '20', 'offset': '36', 'tags': 'happy', 'include': 'licenses+musicinfo', 'audioformat': 'mp31', 'order': 'popularity_total'}), ('json', 'https://api.jamendo.com/v3.0/tracks/', {'client_id': 'selftest-client-id-not-a-real-key', 'format': 'json', 'limit': '20', 'offset': '18', 'tags': 'happy', 'include': 'licenses+musicinfo', 'audioformat': 'mp31', 'order': 'popularity_total'}), ('json', 'https://api.jamendo.com/v3.0/tracks/', {'client_id': 'selftest-client-id-not-a-real-key', 'format': 'json', 'limit': '20', 'offset': '0', 'tags': 'happy', 'include': 'licenses+musicinfo', 'audioformat': 'mp31', 'order': 'popularity_total'})]]
+FAIL R4-3e no_ledger_row   [[{'agent': 'ag_rabbit_r26_zh', 'artist': 'AITOY Fixture', 'audiodownload_allowed': True, 'delivered': True, 'fetch_query': 'happy', 'genre': '', 'license_ccurl': 'https://creativecommons.org/licenses/by-nc-nd/4.0/', 'mood': '轻快', 'name': 'Fixture Tone A', 'sampling': {'candidates': 2, 'ceiling_at_probe': 40, 'excluded_recent': 0, 'get_requests': 3, 'note': '实际抽样范围 = offset ∈ [sample_min, sample_max]（有界 offset 探测），不是全库均匀随机，也拿不到库总数', 'observed_ceiling': 0, 'offset_picked': 0, 'offsets_probed': [36, 18, 0], 'page_limit': 20, 'sample_max': 36, 'sample_min': 0}, 'sentence_id': '89f7fa67388f4de2b1cbbcdaaf927665', 'shareurl': 'https://example.invalid/track/9000001', 'source': 'jamendo', 'temp_file': 'C:\\AITOY\\_tmp\\takeover-20261013\\music-candidate\\_selftest_tmp\\tts-out\\aitoy_music\\89f7fa67388f4de2b1cbbcdaaf927665.wav', 'track_id': '9000001', 'ts': 1791952101}]]
+PASS R4-3f stt_sent_once
+
+-- R4-3b 共享世代在探针期间变过 => 旧结果丢弃、零下载 --
+PASS R4-3g claimed
+FAIL R4-3h stale_no_file   [['C:\\AITOY\\_tmp\\takeover-20261013\\music-candidate\\_selftest_tmp\\tts-out\\aitoy_music\\ebab0a1121d345f5b92e759587600cc5.wav']]
+FAIL R4-3i stale_no_download   [[('download', 'https://example.invalid/audio/tone_b.mp3')]]
+FAIL R4-3j stale_no_ledger   [[{'agent': 'ag_rabbit_r26_zh', 'artist': 'AITOY Fixture', 'audiodownload_allowed': False, 'delivered': True, 'fetch_query': 'happy', 'genre': '', 'license_ccurl': 'https://creativecommons.org/licenses/by/4.0/', 'mood': '轻快', 'name': 'Fixture Tone B', 'sampling': {'candidates': 2, 'ceiling_at_probe': 40, 'excluded_recent': 0, 'get_requests': 3, 'note': '实际抽样范围 = offset ∈ [sample_min, sample_max]（有界 offset 探测），不是全库均匀随机，也拿不到库总数', 'observed_ceiling': 0, 'offset_picked': 0, 'offsets_probed': [19, 9, 0], 'page_limit': 20, 'sample_max': 19, 'sample_min': 0}, 'sentence_id': 'ebab0a1121d345f5b92e759587600cc5', 'shareurl': 'https://example.invalid/track/9000002', 'source': 'jamendo', 'temp_file': 'C:\\AITOY\\_tmp\\takeover-20261013\\music-candidate\\_selftest_tmp\\tts-out\\aitoy_music\\ebab0a1121d345f5b92e759587600cc5.wav', 'track_id': '9000002', 'ts': 1791952101}]]
+
+-- R4-3c 共享世代在 _supersede await 期间变过 => 不覆盖新 sid/不发 STT --
+PASS R4-3k claimed_not_fallen_back
+FAIL R4-3l sid_not_overwritten   [c7868789392945d489d2fb48fe47bde1]
+FAIL R4-3m no_stt_no_speak   [(['我想听点轻快的音乐'], ['ACTION', 'TEXT'])]
+PASS R4-3n no_fetch_no_ledger
+
+-- R4-4 取消转码：kill+wait 收干净 ffmpeg（缺陷③）--
+PASS R4-4a transcode_in_flight
+PASS R4-4b stop_claimed
+PASS R4-4c task_cancelled
+FAIL R4-4d ffmpeg_killed_on_cancel
+FAIL R4-4e ffmpeg_waited_after_kill   [1]
+FAIL R4-4f no_temp_leftover   [[WindowsPath('C:/AITOY/_tmp/takeover-20261013/music-candidate/_selftest_tmp/tts-out/aitoy_music/c7868789392945d489d2fb48fe47bde1.src.mp3')]]
+PASS R4-4g ledger_not_delivered
+
+-- R4-5a play->play：旧请求卡在清理 await，新请求接管（旧清理不许动新任务/新文件）--
+PASS R4-5a interleave_entered
+PASS R4-5b new_request_accepted
+PASS R4-5c new_request_delivered
+PASS R4-5d old_request_returns_true
+FAIL R4-5e old_zero_stt   [(['我想听点舒缓的音乐', '我想听点轻快的音乐'], ['我想听点舒缓的音乐'])]
+FAIL R4-5f old_no_sid_overwrite   [('6e508aa7e898458c9504b158e5cc2edc', '5593af0003e340199db14d83d64fbcfa')]
+FAIL R4-5g new_task_not_cleared   [<Task pending name='Task-9' coro=<_play_after_intro() running at C:\AITOY\_tmp\takeover-20261013\music-candidate\patches\aitoy_music_route.py.PREV:1421>>]
+FAIL R4-5h new_temp_file_kept   [C:\AITOY\_tmp\takeover-20261013\music-candidate\_selftest_tmp\tts-out\aitoy_music\new-inflight-play.wav]
+FAIL R4-5i old_no_tts   [(6, 4)]
+FAIL R4-5j old_no_fetch   [(2, 1)]
+PASS R4-5k ledger_only_new_sid
+
+-- R4-5b play->stop：旧 play 卡在清理 await，新停止接管 --
+PASS R4-5l first_play_delivered
+PASS R4-5m stop_claimed
+PASS R4-5n old_play_returns_true
+FAIL R4-5o old_play_zero_stt   [['我想听点轻快的音乐', '停止播放', '我想听点舒缓的音乐']]
+FAIL R4-5p old_play_no_speech   [(2, 1)]
+FAIL R4-5q sid_stays_stop   [('9d05a7442bcb40e18f29d0e1908d812b', '3f03b7bceada4d59bf439e27cc4e99d4')]
+FAIL R4-5r playing_false   [True]
+FAIL R4-5s old_play_no_fetch   [(2, 1)]
+FAIL R4-5t ledger_only_first_play   [['6e508aa7e898458c9504b158e5cc2edc', '3c91f79f82ea4833be4696b19349aaba']]
+
+-- R4-5c stop->play：旧停止卡在 STT await，新播放接管（在途 STT 不追加）--
+PASS R4-5u old_rotated_sid_before_hold
+PASS R4-5v new_play_accepted
+PASS R4-5w old_returns_true
+PASS R4-5x old_stt_only_inflight_once
+FAIL R4-5y old_no_new_tts   [(2, 1)]
+PASS R4-5z sid_stays_new
+PASS R4-5aa new_task_kept
+PASS R4-5ab new_temp_file_kept
+PASS R4-5ac playing_true_after_new_play
+PASS R4-5ad old_stop_no_fetch
+FAIL R4-5ae ledger_two_plays   [['9d05a7442bcb40e18f29d0e1908d812b', 'f209267e2c3f467d9dc9408e56ef09c6', '00e6029debc44c1fbd9b8a368ad8c2cc']]
+
+-- R4-5d play->play：旧 play 卡在 STT await，新 play 接管 --
+PASS R4-5af old_rotated_sid_before_hold
+PASS R4-5ag new_play_accepted
+PASS R4-5ah old_returns_true
+PASS R4-5ai old_stt_only_inflight_once
+FAIL R4-5aj old_no_speech   [(2, 1)]
+FAIL R4-5ak sid_stays_new   [('e341ddcdf3074fbcbdcd187f864fef57', 'e341ddcdf3074fbcbdcd187f864fef57', '67d503525a2e448b95b9b07c7e8284be')]
+FAIL R4-5al new_task_kept   [<Task finished name='Task-18' coro=<_play_after_intro() done, defined at C:\AITOY\_tmp\takeover-20261013\music-candidate\patches\aitoy_music_route.py.PREV:1372> result=None>]
+PASS R4-5am new_temp_file_kept
+FAIL R4-5an old_no_fetch   [(2, 1)]
+PASS R4-5ao ledger_only_new_sid
+
+ROUND4 FAIL 35/72
+  failed: R4-1b ceiling_grown_past_cold_start
+  failed: R4-1c ledger_records_range_basis
+  failed: R4-1d ledger_records_hard_cap
+  failed: R4-1e note_states_degradation
+  failed: R4-2b total_exact_from_short_page
+  failed: R4-2c ceiling_clamped_below_exact
+  failed: R4-2d range_basis_is_short_page_total
+  failed: R4-3b silent_no_items
+  failed: R4-3c no_background_task
+  failed: R4-3d no_fetch_after_stale
+  failed: R4-3e no_ledger_row
+  failed: R4-3h stale_no_file
+  failed: R4-3i stale_no_download
+  failed: R4-3j stale_no_ledger
+  failed: R4-3l sid_not_overwritten
+  failed: R4-3m no_stt_no_speak
+  failed: R4-4d ffmpeg_killed_on_cancel
+  failed: R4-4e ffmpeg_waited_after_kill
+  failed: R4-4f no_temp_leftover
+  failed: R4-5e old_zero_stt
+  failed: R4-5f old_no_sid_overwrite
+  failed: R4-5g new_task_not_cleared
+  failed: R4-5h new_temp_file_kept
+  failed: R4-5i old_no_tts
+  failed: R4-5j old_no_fetch
+  failed: R4-5o old_play_zero_stt
+  failed: R4-5p old_play_no_speech
+  failed: R4-5q sid_stays_stop
+  failed: R4-5r playing_false
+  failed: R4-5s old_play_no_fetch
+  failed: R4-5t ledger_only_first_play
+  failed: R4-5y old_no_new_tts
+  failed: R4-5ae ledger_two_plays
+  failed: R4-5aj old_no_speech
+  failed: R4-5ak sid_stays_new
+  failed: R4-5al new_task_kept
+  failed: R4-5an old_no_fetch

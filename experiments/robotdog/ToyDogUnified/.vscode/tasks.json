@@ -1,0 +1,120 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "1) 编译固件（arduino-cli，输出到 build/）",
+      "type": "shell",
+      "command": "\"D:\\Arduino-setup\\Arduino\\Arduino IDE\\resources\\app\\lib\\backend\\resources\\arduino-cli.exe\"",
+      "args": [
+        "compile",
+        "--fqbn",
+        "esp32:esp32:esp32s3:USBMode=hwcdc,CDCOnBoot=default,FlashSize=4M,PartitionScheme=no_fs",
+        "--output-dir",
+        "${workspaceFolder}/build",
+        "${workspaceFolder}"
+      ],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": [
+        "$gcc"
+      ],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "2) 有线烧录（UART，会问 COM 口）",
+      "type": "shell",
+      "command": "\"D:\\Arduino-setup\\Arduino\\Arduino IDE\\resources\\app\\lib\\backend\\resources\\arduino-cli.exe\"",
+      "args": [
+        "upload",
+        "-p",
+        "${input:comPort}",
+        "--fqbn",
+        "esp32:esp32:esp32s3:USBMode=hwcdc,CDCOnBoot=default,FlashSize=4M,PartitionScheme=no_fs",
+        "--input-dir",
+        "${workspaceFolder}/build",
+        "${workspaceFolder}"
+      ],
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "3) 无线 OTA 上传（会问狗的 IP）",
+      "type": "shell",
+      "command": "\"C:\\Python314\\python.exe\"",
+      "args": [
+        "D:/Arduino15/packages/esp32/hardware/esp32/3.3.11/tools/espota.py",
+        "-i",
+        "${input:dogIp}",
+        "-p",
+        "3232",
+        "-a",
+        "0",
+        "-f",
+        "${workspaceFolder}/build/ToyDogUnified.ino.bin"
+      ],
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "4) 主机回归测试（编译+运行，不需要板子）",
+      "type": "shell",
+      "command": "if not exist \"C:\\Users\\Y9000P\\Desktop\\二代机械狗代码整合版\\ToyDogUnified_ESP32S3\\ToyDogUnified\\build\" mkdir \"C:\\Users\\Y9000P\\Desktop\\二代机械狗代码整合版\\ToyDogUnified_ESP32S3\\ToyDogUnified\\build\" && \"D:\\msys64\\ucrt64\\bin\\g++.exe\" -std=c++17 -O2 -Wall -Wextra -Werror -fno-rtti -fno-exceptions -I\"C:\\Users\\Y9000P\\Desktop\\二代机械狗代码整合版\\ToyDogUnified_ESP32S3\\ToyDogUnified\\tests\\stubs\" \"C:\\Users\\Y9000P\\Desktop\\二代机械狗代码整合版\\ToyDogUnified_ESP32S3\\ToyDogUnified\\tests\\native_tests.cpp\" -o \"C:\\Users\\Y9000P\\Desktop\\二代机械狗代码整合版\\ToyDogUnified_ESP32S3\\ToyDogUnified\\build\\native_tests.exe\" && \"C:\\Users\\Y9000P\\Desktop\\二代机械狗代码整合版\\ToyDogUnified_ESP32S3\\ToyDogUnified\\build\\native_tests.exe\"",
+      "problemMatcher": [
+        "$gcc"
+      ],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "5) 原码一致性审计（static_audit.py）",
+      "type": "shell",
+      "command": "\"C:\\Python314\\python.exe\"",
+      "args": [
+        "tests/static_audit.py"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "PYTHONUTF8": "1"
+        }
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "id": "comPort",
+      "type": "promptString",
+      "description": "机器狗串口（例如 COM18；不要填 COM19，那是别的产品）",
+      "default": "COM18"
+    },
+    {
+      "id": "dogIp",
+      "type": "promptString",
+      "description": "机器狗当前 IP（串口日志 WiFi IP=）",
+      "default": "192.168.0.162"
+    }
+  ]
+}

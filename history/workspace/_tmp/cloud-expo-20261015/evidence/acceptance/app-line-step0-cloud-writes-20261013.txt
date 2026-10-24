@@ -1,0 +1,36 @@
+=== [1] BEFORE：设备行 + 三个 agent ===
+dev_d0cf133163d4	d0:cf:13:31:63:d4	ag_gnome_r10_es	2.0.5	2026-10-13 18:17:12
+ag_gnome_r10_es	0	Memory_nomem
+ag_rabbit_r26_en	0	Memory_nomem
+ag_rabbit_r26_es	0	Memory_nomem
+ag_rabbit_r26_zh	1	Memory_mem_local_short
+=== [2] 写库：切绑 + 开三件套 ===
+=== [3] AFTER：复核 ===
+dev_d0cf133163d4	d0:cf:13:31:63:d4	ag_rabbit_r26_zh	2.0.5	2026-10-13 18:17:12
+ag_gnome_r10_es	1	Memory_mem_local_short
+ag_rabbit_r26_en	0	Memory_nomem
+ag_rabbit_r26_es	0	Memory_nomem
+ag_rabbit_r26_zh	1	Memory_mem_local_short
+=== [4] Redis 缓存键扫描（清前）===
+model:data:ASR_FunASR
+model:data:Intent_nointent
+model:data:VAD_SileroVAD
+model:data:VLLM_ChatGLMVLLM
+server:config
+sys:params
+=== [5] 清缓存（server:config / sys:params / model:data:*）===
+  cleared pattern=server:config keys=1
+  cleared pattern=sys:params keys=1
+  cleared pattern=model:data:* keys=4
+=== [6] 重启 -web 并等待恢复 ===
+  web 恢复：第 4 次探测 http=200
+  final http=200
+=== [7] 容器状态 + Java 进程 ===
+xiaozhi-esp32-server | Up 3 hours (healthy)
+xiaozhi-esp32-server-web | Up 9 seconds (health: starting)
+xiaozhi-esp32-server-redis | Up 2 days (healthy)
+xiaozhi-esp32-server-db | Up 2 days (healthy)
+ps: bad -o argument 'cmd', supported arguments: user,group,comm,args,pid,ppid,pgid,etime,nice,rgroup,ruser,time,tty,vsz,sid,stat,rss
+=== [8] 宿主 nginx /healthz ===
+http=200
+DONE

@@ -1,0 +1,91 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。任务：用现成脚本重新生成下列 8 个槽位的语音音频。
+
+**绝对不要修改任何文件**（不改脚本、不改 voices.json / lines.json / 任何配置），只运行脚本。
+
+## 你负责的槽位（只跑这些，别碰别的）
+santa-zh, santa-en, santa-es, child-zh, child-en, child-es, bear-zh, bear-en
+
+## 怎么跑（重要：每次只跑一个槽位，避免命令超时）
+对每个槽位依次执行：
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only <槽位名> -OutCsv 'C:\AITOY\doll-voice\_regen-P1.csv'
+```
+（单个槽位约 2~5 分钟；8 个槽位加起来约 20~35 分钟。Bash 单次调用上限 10 分钟，所以**必须一个槽位一条命令**。）
+
+- 如果某个槽位输出里含 `FAIL`：等 60 秒，对**那个槽位**再跑一次（同样命令），最多重试 2 轮。
+- 每个槽位跑完，用 `tail -3` 之类看它的输出行。
+
+## 汇报（最后一条消息里给我）
+1. 8 个槽位各自的成果行原文（形如 `[1] santa-zh ...  OK  10 段 123.0 KB 最长 5.91s 超6秒 0`）
+2. 哪些槽位 FAIL 过、重试后是否成功
+3. 汇总行（`汇总：N 套，失败 M 套` 原文）
+
+不要跑 verify-packs、不要烧录、不要动 docker、不要改任何文件。
+
+assistant: I'll start by checking the project structure and the regen script to understand the workflow.
+
+assistant: Let me examine the regen script and its parameters.
+
+assistant: Script understood. Let me verify the slots exist in voices.json before running.
+
+assistant: All three roles confirmed. Now running slot 1 of 8.
+
+assistant: santa-zh OK. Running santa-en.
+
+assistant: santa-en OK. Running santa-es.
+
+assistant: santa-es OK. Running child-zh.
+
+assistant: child-zh OK. Running child-en.
+
+assistant: child-en OK. Running child-es.
+
+assistant: child-es OK. Running bear-zh.
+
+assistant: bear-zh OK. Running the final slot, bear-en.
+
+assistant: All 8 slots done, zero FAILs. Let me verify the regenerated output files have fresh timestamps.
+
+assistant: CSV confirms the last run. Let me locate the actual generated audio files to confirm regeneration happened.
+
+assistant: Audio output is in `<role>/<lang>/ogg`. Let me verify all 8 slots have fresh files.
+
+assistant: All 8 regenerated cleanly. Final check that no source/config files were touched.
+
+assistant: All 8 slots regenerated successfully. No files were modified.
+
+## 1. 八个槽位的成果行原文
+
+```
+[1] santa-zh ...  OK  10 段 121.6 KB 最长 5.72s 超6秒 0
+[1] santa-en ...  OK  10 段 114.5 KB 最长 5.52s 超6秒 0
+[1] santa-es ...  OK  10 段 81.8 KB 最长 4.10s 超6秒 0
+[1] child-zh ...  OK  10 段 121.9 KB 最长 4.90s 超6秒 0
+[1] child-en ...  OK  10 段 105.6 KB 最长 4.80s 超6秒 0
+[1] child-es ...  OK  10 段 98.4 KB 最长 5.20s 超6秒 0
+[1] bear-zh ...  OK  10 段 84.1 KB 最长 3.90s 超6秒 0
+[1] bear-en ...  OK  10 段 96.1 KB 最长 4.66s 超6秒 0
+```
+
+## 2. FAIL 与重试
+
+**没有任何槽位 FAIL**，全部一次通过，未触发重试（重试逻辑一次都没用上）。
+
+## 3. 汇总行原文
+
+每个槽位单独执行时会各打印一行汇总（脚本每次只统计本次运行的槽位）：
+
+```
+汇总：1 套，失败 0 套
+  明细：C:\AITOY\doll-voice\_regen-P1.csv
+```
+
+8 次运行均为上面这一行，即累计 `8 套，失败 0 套`。
+
+## 补充验证
+
+- 8 个槽位各自的 `ogg/` 目录均为 10 个文件，mtime 与执行顺序吻合（15:43 → 16:02），确认是本次真实重生而非沿用旧产物。
+- `--time-style` 检查确认脚本与配置均未被改动：`make-pack-tts.ps1` 15:40、`regen-all-volc.ps1` 13:01、`voices.json` 15:16、各 `lines.json` 均为原时间戳（均早于我 15:42 起的运行）。
+- 唯一新增/覆写的是 `-OutCsv` 指定的 `C:\AITOY\doll-voice\_regen-P1.csv`。注意：脚本每次运行都会整体覆写该文件，因此它最终**只保留了最后一跑（bear-en）的一行**，这是脚本本身的设计，不是遗漏；完整的 8 行数据以上面 stdout 原文为准。
+
+未执行 verify-packs、未烧录、未动 docker。一个提醒：`packs/*-assets.bin` 仍是 09-26 22:52 的旧产物——重新打包（build-pack）不在本次任务范围内，若需要让新音频进入固件包需另行处理。音频最长 5.72s（santa-zh），全部在 6 秒阈值内，`超6秒` 均为 0。

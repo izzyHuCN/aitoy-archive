@@ -1,0 +1,80 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。任务：用现成脚本重新生成下列 7 个槽位的语音音频。
+
+**绝对不要修改任何文件**（不改脚本、不改 voices.json / lines.json / 任何配置），只运行脚本。
+
+## 你负责的槽位（只跑这些，别碰别的）
+pumpkin_pillow-zh, pumpkin_pillow-en, pumpkin_pillow-es, pumpkin_monster-zh, pumpkin_monster-en, pumpkin_monster-es, elf-zh
+
+## 怎么跑（重要：每次只跑一个槽位，避免命令超时）
+对每个槽位依次执行：
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only <槽位名> -OutCsv 'C:\AITOY\doll-voice\_regen-P3.csv'
+```
+（单个槽位约 2~5 分钟；Bash 单次调用上限 10 分钟，所以**必须一个槽位一条命令**。）
+
+- 如果某个槽位输出里含 `FAIL`：等 60 秒，对**那个槽位**再跑一次（同样命令），最多重试 2 轮。
+- 每个槽位跑完，用 `tail -3` 之类看它的输出行。
+
+## 汇报（最后一条消息里给我）
+1. 7 个槽位各自的成果行原文
+2. 哪些槽位 FAIL 过、重试后是否成功
+3. 汇总行（`汇总：N 套，失败 M 套` 原文）
+
+不要跑 verify-packs、不要烧录、不要动 docker、不要改任何文件。
+
+assistant: I'll start by examining the script and then run each slot one at a time.
+
+assistant: All three roles exist in voices.json. Now running slot 1 of 7.
+
+assistant: Slot 1 OK. Running slot 2.
+
+assistant: Slot 2 OK. Running slot 3.
+
+assistant: Slot 3 OK. Running slot 4.
+
+assistant: Slot 4 OK. Running slot 5.
+
+assistant: Slot 5 OK. Running slot 6.
+
+assistant: Slot 6 OK. Running slot 7 (final).
+
+assistant: All 7 slots done. Verifying the CSV output.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: All 7 slots completed. No files were modified by me — only the script was run, which regenerated the audio.
+
+## 1. 成果行原文（逐槽位，按执行顺序）
+
+```
+[1] pumpkin_pillow-zh ...  OK  10 段 157.0 KB 最长 8.40s 超6秒 3
+[1] pumpkin_pillow-en ...  OK  10 段 203.2 KB 最长 10.60s 超6秒 8
+[1] pumpkin_pillow-es ...  OK  10 段 176.3 KB 最长 7.30s 超6秒 5
+[1] pumpkin_monster-zh ...  OK  10 段 114.2 KB 最长 4.51s 超6秒 0
+[1] pumpkin_monster-en ...  OK  10 段 144.7 KB 最长 6.11s 超6秒 1
+[1] pumpkin_monster-es ...  OK  10 段 100.1 KB 最长 4.71s 超6秒 0
+[1] elf-zh ...  OK  10 段 76.5 KB 最长 4.11s 超6秒 0
+```
+
+## 2. FAIL / 重试情况
+
+**没有任何槽位 FAIL，零重试。** 7/7 首次即 OK（判定条件 `exit 0 且 clips=10`，实际每槽位都产出 10 段）。
+
+## 3. 汇总行原文
+
+每次调用都带 `-Only <单槽位>`，所以每轮脚本自己只统计 1 套，7 轮汇总行均为：
+
+```
+汇总：1 套，失败 0 套
+  明细：C:\AITOY\doll-voice\_regen-P3.csv
+```
+
+即累计 **7 套，失败 0 套**（如果你期望一行 `汇总：7 套，失败 0 套`，需要用逗号一次传多个槽位才会出现；我按要求逐槽位跑，因此没有这一行）。
+
+## 需要注意的两点（都不是失败，但信息有价值）
+
+- **`超6秒` 计数偏高**：脚本把它当独立指标（不参与 OK/FAIL 判定），但 `pumpkin_pillow-en` 有 **8/10 段超过 6 秒、最长 10.60s**，`pumpkin_pillow-es` 5 段（最长 7.30s）、`pumpkin_pillow-zh` 3 段（最长 8.40s；zh 最长 8.40s 与 3 段超 6 秒不一致，说明最长的那段可能正好卡在阈值附近或阈值判定与 `最长秒` 取值口径不同）。如果后续 verify 或烧录对 6 秒上限有硬要求，pumpkin_pillow 这三套值得复核。
+- **`_regen-P3.csv` 每次运行都会被覆盖**（脚本内 `Export-Csv` 直接写同名文件），所以该文件当前**只保留了最后一轮 elf-zh 的一行**（已核对内容）。要 7 行明细需要换写法（每槽位不同 CSV，或跑完再从各 `$env:TEMP\regen-<slot>.log` 汇总）——我没有改动任何文件。
+- 另外注意到 `C:\AITOY\doll-voice\elf\en` 和 `elf\es` 目录的修改时间是 15:44 / 15:46，**不是我这次跑的**（我只跑了 elf-zh），当时有另一个进程在动这两个槽位。我未触碰它们。
+
+落盘已核验：7 个目标的 `ogg\` 目录各含 10 个新生成文件，例如 `C:\AITOY\doll-voice\elf\zh\ogg\` 下 10 个 .ogg（15:58–15:59）。未运行 verify-packs、未烧录、未动 docker。

@@ -1,0 +1,23 @@
+AITOY 云端对话测试 2026-10-12 19:13:23
+目标      : ws://8.138.210.26:8000/xiaozhi/v1/
+设备      : 10 路，轮数/时长: turns=3 duration=3600.0s，总墙钟 3616.9s
+成功/失败 : 3 / 7
+
+zh-01-bear_r08         OK     hello=4231 ms turns=199 tts=2611199  
+zh-02-santa_r05        FAIL   hello=4228 ms turns=204 tts=1283940  [no_tts_audio] turn 80(talk)：没有收到 TTS 音频（已重试一次）; [no_tts_audio] turn 168(talk)：没有收到 TTS 音频（已重试一次）; [no_tts_audio] turn 180(talk)：没有收到 TTS 音频
+zh-03-gnome_r10        FAIL   hello=4228 ms turns=240 tts=1327935  [no_tts_audio] turn 63(talk)：没有收到 TTS 音频（已重试一次）
+zh-04-skeleton_r31     OK     hello=4228 ms turns=190 tts=3424222  
+en-05-elf_r06          FAIL   hello=4238 ms turns=198 tts=2628156  [no_tts_audio] turn 32(talk)：没有收到 TTS 音频（已重试一次）; [no_tts_audio] turn 184(talk)：没有收到 TTS 音频（已重试一次）
+en-06-snowman_r15      FAIL   hello=4245 ms turns=209 tts=2136466  [no_tts_audio] turn 3(talk)：没有收到 TTS 音频（已重试一次）; [no_tts_audio] turn 139(talk)：没有收到 TTS 音频（已重试一次）; [no_tts_audio] turn 195(talk)：没有收到 TTS 音频（
+en-07-tree_r09         OK     hello=4237 ms turns=156 tts=3693604  
+es-08-pumpkin_r23      FAIL   hello=4229 ms turns=193 tts=0        [no_tts_audio] turn 1(talk)：没有收到 TTS 音频（已重试一次）; [no_tts_audio] turn 2(talk)：没有收到 TTS 音频（已重试一次）; [no_tts_audio] turn 3(talk)：没有收到 TTS 音频（已重试一
+es-09-reindeer_r07     FAIL   hello=4237 ms turns=205 tts=0        [no_tts_audio] turn 1(talk)：没有收到 TTS 音频（已重试一次）; [no_tts_audio] turn 2(talk)：没有收到 TTS 音频（已重试一次）; [no_tts_audio] turn 3(talk)：没有收到 TTS 音频（已重试一
+es-10-duck             FAIL   hello=4228 ms turns=211 tts=0        [no_tts_audio] turn 1(talk)：没有收到 TTS 音频（已重试一次）; [no_tts_audio] turn 2(talk)：没有收到 TTS 音频（已重试一次）; [no_tts_audio] turn 3(talk)：没有收到 TTS 音频（已重试一
+
+首音延迟 talk   : n=1387  P50=1504.0ms  P95=3358.5ms  max=5204ms
+首音延迟 talk*  : n=1387  P50=1504.0ms  P95=3358.5ms  max=5204ms
+  * 从本路音频发送结束算起；服务端 VAD 提前收尾时该值可为负/≈0，不能单独当容量指标
+服务端响应 talk : n=1387  P50=786.0ms  P95=1353.0ms  max=1942ms  （收到 STT 结果 → 第一帧 TTS，恒正，用于 1/3/10 路对比）
+端到端 talk    : n=1387  P50=1531.0ms  P95=3358.5ms  max=5204ms  （我方最后一帧音频 → 第一帧 TTS，含服务端 VAD 判定，最有现场意义）
+early_tts 次数  : 0  （服务端在我方发完音频前就已作答的回合数）
+错误分类        : {'no_tts_audio': 618}

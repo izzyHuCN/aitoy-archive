@@ -1,0 +1,85 @@
+user: Read-only exploration of a local Docker deployment. Do NOT change anything. Report exact values you find.
+
+Context: `C:\AITOY\xiaozhi-server` runs a 4-container stack (xiaozhi-esp32-server + Java 智控台 web + MySQL + Redis). MySQL is reachable with:
+  docker exec xiaozhi-esp32-server-db mysql -uroot -pREDACTED --default-character-set=utf8mb4 -N -e "USE xiaozhi_esp32_server; <SQL>"
+Redis: docker exec xiaozhi-esp32-server-redis redis-cli -a REDACTED --no-auth-warning <cmd>
+Note: Chinese text may look garbled in the terminal — write query results into a file under C:\AITOY\ (e.g. > C:/AITOY/tmp_a.txt) and read the file instead, or use --default-character-set=utf8mb4.
+
+Please gather and report:
+
+1. VOICE ALIGNMENT (most important)
+   - `SELECT id, agent_name, tts_model_id, tts_voice_id, asr_model_id, lang_code FROM ai_agent ORDER BY id;` (21 rows)
+   - For each distinct tts_voice_id: `SELECT id, tts_model_id, tts_voice, name, languages FROM ai_tts_voice WHERE id IN (...);`
+   - Then read `C:\AITOY\doll-voice\voices.json` (JSON: role -> zh/en/es -> voice) and report a table: variant (role/lang) | local pack voice (from voices.json) | cloud voice (from DB) | match yes/no.
+   - Goal: verify that every agent's cloud voice equals the voice used in that variant's local voice pack. Flag any mismatch.
+
+2. ALTERNATIVE VOICES worth considering
+   - List what Edge voices exist in ai_tts_voice (tts_model_id='TTS_EdgeTTS'): id, tts_voice, name.
+   - List the Volcengine voices in the catalog (tts_model_id like 'TTS_HSDSTTS%' or tts_voice like '%uranus_bigtts'): id, tts_voice, name, languages. Note any child voice (童声) or multilingual voices.
+   - Report which Volcengine voice ids are known to be entitled on this account (search C:\AITOY\ESP-Spot玩偶_自建侧完整版说明.md and C:\AITOY\xiaozhi-server\data\.config.yaml comments for the entitlement notes).
+
+3. SPANISH-CAPABLE ASR OPTIONS (we need Spanish speech recognition; Volcengine streaming ASR only does Chinese/English)
+   - List the ASR model rows available in the console: `SELECT id, model_code, model_name, config_json, is_enabled FROM ai_model_config WHERE model_type='ASR';` — pay attention to `GroqASR`, `OpenaiASR`, `Qwen3-ASR-Flash`, `TencentASR`, `AliyunBLStream`, `SherpaASR`, `VoskASR`.
+   - For each of those, quote the config_json so we know which fields (api_key / base_url / model) must be filled.
+   - Check whether the corresponding provider modules exist inside the server image and what config keys they read:
+     docker exec xiaozhi-esp32-server sh -c "ls /opt/xiaozhi-esp32-server/core/providers/asr/; sed -n '1,60p' /opt/xiaozhi-esp32-server/core/providers/asr/groq.py"
+     Do the same for openai.py and (if present) qwen3_asr_flash.py — report the config keys and whether they support a language parameter.
+
+4. HOW AN AGENT PICKS ITS ASR/TTS
+   - Confirm from the code (config/config_loader.py, config/manage_api_client.py, core/connection.py) how the per-device `selected_module` + model configs from the console replace the server defaults, and whether changing `ai_agent.asr_model_id` for one agent takes effect for that device only. Quote the key lines with file:line.
+
+5. CURRENT DEVICE BINDINGS
+   - `SELECT id, mac_address, alias, agent_id FROM ai_device;` and for each agent_id the agent_name.
+
+Report everything as tables/quotes with file paths and line numbers. If something cannot be determined, say so explicitly.
+
+assistant: I'll start by exploring the environment and running the database queries in parallel.
+
+assistant: Docker isn't reachable. Let me investigate.
+
+assistant: Docker Desktop's engine isn't running. Let me check for alternatives (native MySQL/Redis processes, ports).
+
+assistant: Docker engine is stopped, but there's a native MySQL on port 3306. Let me probe it and read the repo files in parallel.
+
+assistant: The native MySQL has different credentials. Let me probe further and gather repo-side data in parallel.
+
+assistant: Docker is fully offline. However, the repo has `seed_agents.sql`, `mysql/`, `redis/` dirs and config files. Let me mine those.
+
+assistant: Key find: MySQL data is bind-mounted on the host at `C:/AITOY/xiaozhi-server/mysql/data/`, and there's a `seed_agents.sql`. Let me mine both.
+
+assistant: This is a goldmine — `seed_agents.sql` is the exact applied seed, and the live InnoDB files are on the host. Let me set up tracking and read the live data via binlogs.
+
+assistant: Binlog has the full live state (21 ai_agent inserts, 302 ai_tts_voice inserts). Let me extract the schema mapping and the agent rows.
+
+assistant: Let me extract the agent rows compactly and get the ai_tts_voice schema.
+
+assistant: Now let me get the full agent row image (unfiltered) and the ALTER statements to map columns correctly.
+
+assistant: Let me get the complete row image to map every column precisely.
+
+assistant: Now I have the full column map. Let me verify `lang_code` against the seed file and pull all 21 agents' key fields.
+
+assistant: Confirmed the DB matches the seed exactly. Now let me extract the `ai_tts_voice` catalog rows.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Locate live DB state (docker offline; use host-mounted InnoDB + binlog)
+2. [pending] Q1: Agent->TTS voice alignment vs doll-voice/voices.json
+3. [pending] Q2: Edge + Volcengine alternative voices and entitlements
+4. [pending] Q3: Spanish-capable ASR options + config_json + provider modules
+5. [pending] Q4: Code path for per-agent ASR/TTS selection
+6. [pending] Q5: Device bindings]
+
+assistant: Now let me gather config files, entitlement notes, and ASR model rows in parallel.
+
+assistant: Now let me read the ASR module section of the config and the entitlement section of the doc.
+
+assistant: Now let me extract the ASR model config rows and hunt for provider source files.
+
+assistant: No local provider sources (docker down). Let me extract the ASR model configs from the binlog.
+
+assistant: Let me get the full AliyunBLStream JSON and check upstream provider sources.
+
+assistant: Confirmed: no `groq.py` upstream — Groq uses `openai.py`. Let me read both provider sources.

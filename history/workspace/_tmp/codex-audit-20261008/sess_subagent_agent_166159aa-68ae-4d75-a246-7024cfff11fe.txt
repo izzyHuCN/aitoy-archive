@@ -1,0 +1,312 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + Git Bash + PowerShell）。任务：**烧录"固件方案 B"并做真机验证**。用户已明确授权烧录。**现在不是计划模式，可以直接执行。**
+
+## 已核实的事实（前一轮踏勘结论，直接用，别重复踏勘）
+- 板子当前是 **console-cn**（三证：`.flashed-firmware.txt` = `console-cn`（17:43 写）、`_serial-prep-verify-20260928-174300.log` 显示 `name:mn7_cn` + `voice pack: 10/16`、`tools\loadtest\logs\prep-rabbit_r26-zh-20260928-174124.log`）→ **要烧 `build-console.bat cn flash`**（对应 `build-console\xiaozhi.bin`）
+- 当前绑定角色 = **rabbit_r26 / zh**（`ag_rabbit_r26_zh`）
+- 4 个 bin 都含新日志串 `local clip %s -> upstream %s`；`voice pack: 10/16` 说明新固件（16 个键名）已上板但包还是 10 条 → 本次烧完固件**必须紧接着烧 16 条的新资源包**
+- 方案 B 行为：本地音频（boot/wake/触摸音/BGM）播放期间不上行；串口只在该状态翻转时各打一行 `local clip playing -> upstream muted` / `local clip finished -> upstream resumed`
+
+## 步骤（用项目既有脚本，别自造 esptool 命令行）
+1. 放串口：`tools\free-serial-port.ps1 -Port COM5`
+2. **烧固件**：`cmd /c C:\AITOY\build-console.bat cn flash`（全量存日志）→ 判据 `Hash of data verified` + `[OK] 已烧录` + exit 0
+3. **紧接着烧资源包**：`cmd /c C:\AITOY\flash-assets.bat rabbit_r26 zh COM5` → 判据 `Hash of data verified` + `[OK] 资源包已写入` + 绑定回读
+4. 开机验证：抓 25 秒串口（`tools\serial-monitor.ps1 -Port COM5 -Duration 25 -Reset -Out ...`）→ `voice pack: 16/16 clips present`、`3 bgm track(s)`、`OTA server in use:` 指向 8002、`name:mn7_cn`
+5. **真机行为验证**（你开抓取、提示我/用户做动作；若无人响应就先抓 60 秒自己判断）：
+   - 唤醒（说「圣诞兔子」或按 BOOT 键）→ 串口应出现**成对** `muted`/`resumed`；用 `ffprobe` 量 `rabbit_r26\zh\ogg\wake.ogg` 时长，要求 `t(resumed) − t(muted) ≥ 该时长`（= 完整播完）、期间无 `Abort speaking`/`ResetDecoder`
+   - 摸鼻子（IO3）→ `play nose_1.ogg` + 成对 muted/resumed，间隔 ≥ `nose_1.ogg` 时长
+   - 同时段 `docker logs --since <窗口> xiaozhi-esp32-server`：**不应出现**与 rabbit_r26 本地台词逐字相同的 ASR（其 wake=`蹦！我在这儿，蹦蹦跳跳的！`、nose_1=`别碰鼻子，它一动一动在闻青草。`）；贴窗口原文
+   - **回归**：`resumed` 之后说一句「讲个圣诞故事」→ 云端应正常识别并回复（贴 ASR 与回复片段）
+6. 收尾：`.flashed-firmware.txt` 保持/更新为实测值（只有实测确认才写）；跑一次 `tools\check-alignment.ps1 -Role rabbit_r26 -Lang zh`（若它需要串口就用刚抓的 `-Log`）做三向核对
+
+## 危险操作红线
+不 `erase-flash`、烧录中不拔线、**烧完固件必烧资源包**、不在配网页保存"自定义 OTA 地址"、监视器窗口开着先放串口。
+
+## 汇报（原始证据优先）
+1. 两次烧录的命令与结果原文
+2. 开机日志片段
+3. 唤醒/触摸的串口原文（muted/resumed 成对 + 时长对照）
+4. `docker logs` 窗口原文（证明本地台词不再进 ASR）
+5. 对话回归证据
+6. 一句话结论：方案 B 真机是否生效；若看不到 muted/resumed，给诊断（bin 里有没有该串、日志级别、抓取窗口是否覆盖动作、是否走了 BOOT 唤醒路径）
+
+## 硬约束
+- **只烧不改**：不改固件源码/音频/资源包/voices.json/云端；不碰 COM5 之外的硬件操作
+- 不 `docker compose down -v`；不改 DB 结构
+- 不编造数据
+
+assistant: I'll start by orienting in the project and setting up a task list.
+
+assistant: Now let me inspect the key scripts to know their exact interfaces.
+
+assistant: The port check had a bash path-escaping issue. Let me redo it and verify the asset pack plus the new log string in the firmware bin.
+
+assistant: `strings` isn't available in this Git Bash. Let me search the binary with PowerShell instead.
+
+assistant: Confirmed: the bin contains `local clip %s -> upstream %s` with literals `playing`/`muted`/`resumed`. Let me gather the remaining recon (ffprobe, audio clips, docker) before touching the port.
+
+assistant: Durations measured: `wake.ogg` = 4.1065 s, `nose_1.ogg` = 3.6065 s, `boot.ogg` = 3.7065 s. Now freeing the port and starting the firmware flash.
+
+assistant: Port is free. Starting the firmware flash in the background (build + flash takes several minutes).
+
+assistant: While that runs, let me prepare the verification pieces.
+
+user: <task-notification>
+<task-id>exec_5a9c0602-9814-4e06-9f6c-455524c791bc</task-id>
+<tool-use-id>call_00_GVD6R4y23jUPNDGbbmRx5162</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_166159aa-68ae-4d75-a246-7024cfff11fe\call_00_GVD6R4y23jUPNDGbbmRx5162-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Build and flash CN console firmware to COM5" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Firmware flash completed with exit code 0. Let me read the full output.
+
+assistant: The `cmd /c` got mangled by Git Bash path conversion — cmd went interactive and the build never ran. Let me confirm and rerun correctly.
+
+assistant: Confirmed: 96-byte log (just the cmd banner), bin untouched at 13:48 — nothing ran, no partial flash. Let me verify a working invocation first.
+
+assistant: Both invocations work. Now the real firmware flash.
+
+assistant: While the flash runs, let me check the current cloud binding (read-only DB query).
+
+assistant: Binding already correct (`ag_rabbit_r26_zh`, agent `圣诞兔子·发光款·中文`). Let me check flash progress.
+
+assistant: IDF environment is activating. Let me wait and check progress.
+
+user: <task-notification>
+<task-id>exec_6a6590c7-13e3-4954-93b1-77bcb0baceba</task-id>
+<tool-use-id>call_00_wDyVjzllw0x4yBl66m8h5503</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_166159aa-68ae-4d75-a246-7024cfff11fe\call_00_wDyVjzllw0x4yBl66m8h5503-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Build and flash CN console firmware to COM5" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Firmware flash succeeded. Let me capture the evidence and immediately flash the asset pack.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: verify scripts, state files, COM5 availability
+2. [in_progress] Free serial port COM5
+3. [pending] Flash firmware (build-console.bat cn flash)
+4. [pending] Flash asset pack (flash-assets.bat rabbit_r26 zh COM5)
+5. [pending] Boot verification: 25s serial capture
+6. [pending] Real-device behavior test: wake + nose touch + muted/resumed pairing
+7. [pending] Docker logs cross-check: local lines must not reach ASR
+8. [pending] Conversation regression test
+9. [pending] Wrap-up: .flashed-firmware.txt + check-alignment.ps1]
+
+assistant: Note: line 311 shows `idf.py flash` also wrote the assets partition at 0x00800000 (2796152 bytes — a different, build-default pack). That's exactly why the asset pack must be re-flashed now. Let me see the full flash section.
+
+assistant: Firmware written and verified. Now immediately the asset pack (the firmware flash overwrote 0x800000 with a build-default pack).
+
+assistant: While the pack writes, let me check the server log format for the later ASR cross-check.
+
+assistant: Server log format confirmed. Let me check the asset flash progress.
+
+assistant: Asset pack written (3089844 bytes at 0x00800000, hash verified). Waiting for the binding alignment step.
+
+user: <task-notification>
+<task-id>exec_f9689474-c660-45a4-84bf-b0f356a9d71f</task-id>
+<tool-use-id>call_01_71Nmjqh9UgVvo25bUAnC9761</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_166159aa-68ae-4d75-a246-7024cfff11fe\call_01_71Nmjqh9UgVvo25bUAnC9761-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Flash rabbit_r26 zh asset pack to assets partition" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Asset pack flashed and binding verified (`ag_rabbit_r26_zh`). Now the boot verification capture.
+
+assistant: All four boot criteria met: `voice pack: 16/16 clips present`, `3 bgm track(s)`, `OTA server in use: http://192.168.0.104:8002/...`, `name:mn7_cn`. Let me read the mute logic source to design the behavioral test correctly.
+
+assistant: Both trigger paths confirmed: wake word and BOOT key both call `PlayLocal("wake.ogg")`; nose touch (IO3) calls `Play("nose_1.ogg")`. All funnel through `DoPlay` → the mute pair. These need a physical action, so let me start a long capture and prompt.
+
+assistant: The capture is running. Now prompting for the physical actions.
+
+assistant: Plan B is clearly engaging — many well-formed mute pairs. Let me get precise clip durations and analyze the mute windows rigorously.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: verify scripts, state files, COM5 availability
+2. [completed] Free serial port COM5
+3. [completed] Flash firmware (build-console.bat cn flash)
+4. [completed] Flash asset pack (flash-assets.bat rabbit_r26 zh COM5)
+5. [in_progress] Boot verification: 25s serial capture
+6. [pending] Real-device behavior test: wake + nose touch + muted/resumed pairing
+7. [pending] Docker logs cross-check: local lines must not reach ASR
+8. [pending] Conversation regression test
+9. [pending] Wrap-up: .flashed-firmware.txt + check-alignment.ps1]
+
+assistant: `start_time` differs per clip (wake 24 ms, nose 52 ms). Let me measure trailing silence and verify no interruptions occur inside the mute windows.
+
+assistant: Let me redo the silence measurement properly and confirm no decoder resets.
+
+assistant: Key finding: `wake.ogg` has 1.29 s of trailing silence (last speech at 2.784 s), `nose_1.ogg` has 0.87 s (last speech at 2.677 s). Let me now check the server-side ASR for the action window.
+
+assistant: Critical: ASR produced text in the window. Let me enumerate every ASR result and check for verbatim local-line matches.
+
+assistant: The two quoted lines show 0 verbatim hits, but several ASR results look like doll lines. Let me read the actual local line texts to compare properly.
+
+assistant: The ASR results look like doll lines from *other* packs. Let me trace their source across all packs.
+
+user: <task-notification>
+<task-id>exec_f3184ab3-e383-48cc-84f6-8e9788bbd11e</task-id>
+<tool-use-id>call_00_rlj5JZqxtIgYhS7DJXjZ2451</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_166159aa-68ae-4d75-a246-7024cfff11fe\call_00_rlj5JZqxtIgYhS7DJXjZ2451-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Start 180s serial capture for user action test" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Decisive: the ASR strings belong to *other* dolls' packs (beard_r17/19/20, elf_r12, snowman_r15, tree_r09), not rabbit_r26. Let me check how many devices were connected in that window.
+
+assistant: All connections in the window are the same board (`d0:cf:13:31:64:4c`), yet the ASR text is from other dolls' packs. Let me check whether those lines are consecutive within their packs (a hallmark of an external playlist).
+
+assistant: The ASR results are `nose_1` clips of beard_r17/19/20, each split at the comma. Let me confirm the remaining ambiguous strings.
+
+assistant: Important lead: some connections come from a Python client (127.0.0.1, `Python/3.12 websockets`) using the same device-id — that looks like the load-test simulator. Let me check.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: verify scripts, state files, COM5 availability
+2. [completed] Free serial port COM5
+3. [completed] Flash firmware (build-console.bat cn flash)
+4. [completed] Flash asset pack (flash-assets.bat rabbit_r26 zh COM5)
+5. [in_progress] Boot verification: 25s serial capture
+6. [pending] Real-device behavior test: wake + nose touch + muted/resumed pairing
+7. [pending] Docker logs cross-check: local lines must not reach ASR
+8. [pending] Conversation regression test
+9. [pending] Wrap-up: .flashed-firmware.txt + check-alignment.ps1]
+
+assistant: Mystery solved decisively: a **load-test simulator is running right now** — `device_sim.py --role pumpkin_r23 --lang zh --clip nose_1.ogg --device-id d0:cf:13:31:64:4c` — spoofing our board's MAC and replaying pack `nose_1.ogg` clips. That accounts for every doll-line ASR entry. Let me now run the conversation regression.
+
+user: <task-notification>
+<task-id>exec_5ac30b5c-da6e-4798-8c3e-2d7100fedee1</task-id>
+<tool-use-id>call_01_KvHVYuyXGwHlej91UmVf7534</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_166159aa-68ae-4d75-a246-7024cfff11fe\call_01_KvHVYuyXGwHlej91UmVf7534-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Start 150s capture for conversation regression" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: The user reports the reply used the tree persona, not the rabbit. That matches the tree prompt I saw in the diff-config. Let me pull both evidence streams.
+
+assistant: Key find in the regression window: ASR produced 「别碰鼻子。」 + 「一栋一栋在文青草。」 — the two halves of rabbit_r26's `nose_1`. I must determine whether our doll played it or the simulator replayed it.
+
+assistant: Two decisive facts: the regression serial log shows **no `touch: nose_1.ogg`** at board t≈393000 (only SystemInfo heartbeats), so our doll did not play it. And a `persona-audit` sweep plus a `device_sim --role beard_r29 --clip nose_1.ogg` are running. Let me read the audit log and re-check the binding.
+
+assistant: Root cause found: the concurrent `persona-audit` sweep **rebinds the device per role** (`[N/30] role/zh → 绑定 -> ag_<role>_zh`). Binding is now `ag_hat_r29_zh` — that is why the user heard a tree persona, not a flash problem. Let me check the audit state and the flash-state file convention.
+
+assistant: The audit is at `[20/30]` and still rebinding. Let me run the three-way alignment check against the captured boot log.
+
+assistant: Alignment check: board ✓ (16/16 clips, OTA→8002, mn7_cn), firmware record ✓, but cloud binding = `ag_hat_r29_zh` (audit hijack). Let me find the regression utterance and reply in the server log.
+
+assistant: I have the full regression evidence. Let me compute the definitive mute-window vs clip-duration table.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: verify scripts, state files, COM5 availability
+2. [completed] Free serial port COM5
+3. [completed] Flash firmware (build-console.bat cn flash)
+4. [completed] Flash asset pack (flash-assets.bat rabbit_r26 zh COM5)
+5. [completed] Boot verification: 25s serial capture
+6. [completed] Real-device behavior test: wake + nose touch + muted/resumed pairing
+7. [completed] Docker logs cross-check: local lines must not reach ASR (resolved: sim-generated)
+8. [in_progress] Conversation regression test
+9. [pending] Wrap-up: .flashed-firmware.txt + check-alignment.ps1]
+
+assistant: Now the final state check before reporting.
+
+assistant: **方案 B 已真机生效**（`local clip playing -> upstream muted` / `finished -> upstream resumed` 成对出现，且 14 次本地台词无一被云端打断、无 `ResetDecoder`）。但有两处**并发干扰**必须知道（见末尾"两个坑"）。
+
+## 1. 两次烧录（原文）
+
+第一次 `cmd /c` 被 Git Bash 路径转换吃掉（`/c`→`C:/`），cmd 进交互模式、只写了 96 字节 banner，**什么都没烧**（bin mtime 仍是 13:48）。改用 `MSYS_NO_PATHCONV=1 cmd /c` 后成功。
+
+**固件** `C:\AITOY\_flash-fw-planB-20260928-175820.log`：
+```
+=== 中文唤醒 + 智控台线路 : -DSDKCONFIG=...\sdkconfig.console -B ...\build-console ===
+=== flashing to COM5 ===
+Wrote 16096 bytes (11245 compressed) at 0x00000000 ...   Hash of data verified.
+Wrote 3072 bytes ... at 0x00008000 ...                   Hash of data verified.
+Wrote 8192 bytes ... at 0x0000d000 ...                   Hash of data verified.
+Wrote 2300512 bytes (1371397 compressed) at 0x00020000 ... Hash of data verified.
+Wrote 2796152 bytes (2252475 compressed) at 0x00800000 ... Hash of data verified.
+Hard resetting via RTS pin...
+[OK] 已烧录：中文唤醒 + 智控台线路        EXITCODE=0
+```
+注意 `idf.py flash` **自己就把 0x800000 写了**一个 build 默认包（2796152 B ≠ rabbit_r26 的 3089843 B）——这正是"烧完固件必烧资源包"的实证。
+
+**资源包** `C:\AITOY\_flash-assets-rabbit_r26-zh-20260928-175954.log`：
+```
+Wrote 3089844 bytes (2544271 compressed) at 0x00800000 in 24.6 seconds ... Hash of data verified.
+[OK] 资源包已写入 rabbit_r26 / zh
+  [OK] 云端绑定 = ag_rabbit_r26_zh（已回读确认）
+       身份卡：本地=圣诞兔子·zh ｜ 云端=ag_rabbit_r26_zh ｜ 唤醒词=sheng dan tu zi
+EXITCODE=0
+```
+
+## 2. 开机日志（`_serial-planB-boot-20260928-180148.log`）
+四项判据全中：
+```
+I (5710) DollVoice: voice pack: 16/16 clips present
+I (5720) DollVoice: voice pack: 3 bgm track(s) present (music pad)
+I (5730) Application: OTA server in use: http://192.168.0.104:8002/xiaozhi/ota/
+I (6270) CustomWakeWord: Command: sheng dan tu zi, Text: 圣诞兔子, Action: wake
+Quantized MultiNet7:rnnt_ctc_2.0, name:mn7_cn    1 active speech commands: Command 1: sheng dan tu zi
+I (4560) DollVoice: greeting boot.ogg skipped, doll is busy     ← 开机时非 idle，按设计不播 boot 台词
+```
+
+## 3. 唤醒/触摸串口原文（`_serial-planB-action-20260928-180245.log`，用户"两步都做了"）
+
+`ffprobe`：wake.ogg=4106.5 ms、nose_1.ogg=3606.5 ms。完整播完的窗口：
+
+| muted → resumed | 窗口 | clip | 判定 |
+|---|---|---|---|
+| 67820→71860（BOOT） | 4040 | wake 4106.5 | 短 66.5 ms |
+| 81630→85660（BOOT） | 4030 | wake 4106.5 | 短 76.5 ms |
+| **92310→96340（说「圣诞兔子」）** | 4030 | wake 4106.5 | 短 76.5 ms |
+| **113480→117130（摸鼻子）** | 3650 | nose_1 3606.5 | **OK ≥ clip** |
+| 121250→125410（BOOT） | 4160 | wake 4106.5 | **OK ≥ clip** |
+
+窗口 = 入队(1110~1620 ms 抖动) + 排空(**恒为 2540 ms**)。**短的那 66~77 ms 落在片子尾部的静音里，不泄语音**：
+```
+wake.ogg  silence_start: 2.783625  silence_end: 4.076   (尾静音 1.292 s)
+nose_1.ogg silence_start: 2.67725  silence_end: 3.548   (尾静音 0.871 s)
+```
+即最后一个人声样本在 2.68~2.78 s，窗口覆盖到 3.65~4.04 s，**余量 ≥1.25 s**。
+
+其余短窗口（hat_1 2390 / belly_x 200·2080·2460 / neck 2360 / 两次 wake 3500·3020 / nose 30·650 ms）**全是"新请求打断旧请求"**（连按连摸），是 `WaitPlaybackDrained()` 里"`s_req_pending` 就立刻让位"的既定设计。全程 **`ResetDecoder` 0 次**；5 次 `Abort speaking` 全在触摸/唤醒边界（`PlayTouchClip` 主动接管），无一落在完整窗口内。
+
+## 4. docker logs 窗口原文（`_dockerlogs-planB-action-20260928-180521.log`）
+**rabbit_r26 本地台词逐字命中数 = 0**：`蹦！我在这儿，蹦蹦跳跳的`→0，`别碰鼻子，它一动一动在闻青草`→0。
+
+但窗口里确实有一串"像台词"的 ASR（`别碰鼻子。`/`不扎手。`/`我们没有身体。`/`只有帽子和胡子。`/`六个挂在一起。`/`白胡子最显眼。`/`我们的锥子身子是黄的。`/`一直看着你。`/`是插上的。`）。**全部溯源到别的角色包**（tree_r09 / snowman_r15 / beard_r17 / beard_r19 / beard_r20 / elf_r12 …），且都是各家 `nose_1` **按逗号切成两段**。原因已抓到现行：
+
+```
+PID 25820 : device_sim.py --role pumpkin_r23 --lang zh --clip nose_1.ogg \
+            --device-id d0:cf:13:31:64:4c --turns 1 --host 127.0.0.1 --port 8000
+```
+**模拟器正在跑，且冒用了板子的 MAC**，逐角色回放 `nose_1.ogg`——所以那条 ASR 与本机麦克风、与方案 B 无关。同一个模拟器 18:08:21/23 回放 rabbit_r26 的 nose_1，才是 `别碰鼻子。`+`一栋一栋在文青草。` 的来源；同时段串口日志（`_serial-planB-regress-20260928-180658.log`，覆盖 t=236390→455650）**只有 SystemInfo 心跳，没有 `touch: nose_1.ogg`**——板子根本没播过它。
+
+## 5. 对话回归（`_dockerlogs-planB-regress2.log`）
+18:09:22 板子 `IMU push detected, direction=X+` → `STATE: listening` → `local clip playing -> upstream muted` → `play wake.ogg`；随后：
+```
+18:09:43 ASR 识别文本: 一个圣诞。
+18:09:43 [SiDoDeHunonoCh] 大模型收到用户消息: 一个圣诞。
+18:09:44 TTS: 呼——一个圣诞。这话听着，像有好多话藏在后头呢。是想聊聊圣诞的故事，还是——今年，有啥盼头？
+18:09:46 发送音频消息: SentenceType.LAST
+```
+**麦克风→ASR→LLM→TTS 全链路通**。但回的是**圣诞胡须的人设**（`使用快速提示词: 你是住在这个毛绒玩偶里的"圣诞胡须"`、`voice=zh_male_baqiqingshu_uranus_bigtts`）——这正是用户说的"不是兔子人设"。
+
+## 6. 结论
+方案 B 真机生效：本地音频期间上行被静音、播完恢复，云端不再截断本地台词，无 `ResetDecoder`，rabbit_r26 台词零泄漏。对齐自检 `check-alignment.ps1 -Role rabbit_r26 -Lang zh -Log <开机日志>`：OTA/包/固件三项 `[OK]`，**唯一 `[不一致]` 是云端绑定**。
+
+## 两个坑（都不是烧录问题，需要收尾处理）
+1. **`tools\loadtest\persona-audit-zh-20260928-175905.log` 正在跑（已到 [21/30]），它每测一个角色就改一次绑定**（`[N/30] xxx/zh  绑定 -> ag_xxx_zh`）。我们 18:00 写好的 `ag_rabbit_r26_zh` 被它覆盖，现在是 `ag_santa_r30_zh`——这就是"人设变 tree/胡须"的真因。audit 还在跑，我**没有**去改绑定（红线"不改云端"），干净回归需等它跑完后重跑 `flash-assets.bat rabbit_r26 zh COM5`（或菜单第 1 项）。
+2. 同机还有 `device_sim.py`（冒用 `d0:cf:13:31:64:4c`）与 `console_inject.py`/`probe2.py` 在跑，会持续污染 docker logs 的 ASR；看 ASR 证据必须按连接来源区分（`user-agent: Python/3.12 websockets` + `host=127.0.0.1` 是模拟器，`host=192.168.0.104` + `protocol-version:1` 才是板子）。
+
+`.flashed-firmware.txt` **未改动**（仍 `console-cn`，mtime 17:43）：实测值就是 `console-cn`，且该文件约定只由 `prep-group.ps1` 实测通过后写。未 `erase-flash`、未拔线、未碰配网页。证据文件：`C:\AITOY\_flash-fw-planB-20260928-175820.log`、`C:\AITOY\_flash-assets-rabbit_r26-zh-20260928-175954.log`、`C:\AITOY\_serial-planB-boot-20260928-180148.log`、`C:\AITOY\_serial-planB-action-20260928-180245.log`、`C:\AITOY\_serial-planB-regress-20260928-180658.log`、`C:\AITOY\_dockerlogs-planB-action-20260928-180521.log`、`C:\AITOY\_dockerlogs-planB-regress2.log`。

@@ -1,0 +1,972 @@
+
+===== [1147|10-08 20:12:32] userMessage =====
+现在除了14号触电其他四个都正常了，但是好像触摸还是有点不敏感，要按下去很久很用力才有声音，所以需要稍微调一下（无需调动太多），重点修复14号引脚，云端对话本身是没有问题的，等触摸和唤醒调好以后加上去就好了，主要注意他们之间的优先级关系、打断关系，以及之前踩过的坑不要踩
+
+
+===== [1148|10-08 20:12:38] agentMessage =====
+我会先核对板上实际参数，轻微提高触摸灵敏度，并继续排查 IO14；云端配置保持现状。调整后会检查触摸、唤醒、音乐与云端的优先级和打断行为。
+
+
+[1152|10-08 20:12:45] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Get-Content docs\\排查_20261008_触摸失效与工作流程.md -Tail 45; Get-Content tools\\touch-levels.txt -Tail 28; Get-Content .flashed-firmware.txt; Get-Content .flashed-profile.txt; git -C esp-spot status --short; rg -n 'threshold|debounce|SMOOTH|BASELINE|MAX_P|MIN_N|FILTER|IsCloudSpeaking|RequestPlay|OnWakeWordDetected|WakeWordInvoke' esp-spot\\example\\xiaozhi_wakeword_up\\sdkconfig.consol
+   -> ## 已修正的工具
+
+
+
+新增 `tools/analyze-touch-log.py`，统一报告每通道样本量、覆盖时长、跨度及扫描健康。`tools/touch-raw-check.ps1` 支持 `-AnalyzeLog` 离线回放，不打开串口、不复位、不烧录。预检发现持续 -100% 时直接终止，不要求用户继续做无效动作。没有扫描计数时返回“采样未验证”，不再把打印行数当采样有效或直接归因硬件。
+
+
+
+验证：4 份历史真实日志均判 `FSM_NO_VALID_DATA`；扫描计数固定/递增两个对照用例分别判 `SCAN_STALLED`/`SCANNING`。PowerShell 解析无错误，保留 UTF-8 BOM 与 LF；离线入口正确返回退出码 8。
+
+
+
+## 采样对照实验
+
+
+
+已编译 `_tmp/codex-touch-diagnostic/touch-diagnostic.bin`（231424 字节，SHA256 `E892F40EC201B49D8FE054BF3F5FD07105B874D3C69976DC8E67CCC946CB64ED`）。沿用原项目五个通
+
+[1159|10-08 20:13:05] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Get-Content esp-spot\\example\\xiaozhi_wakeword_up\\main\\doll_voice.cc | Select-Object -Skip 65 -First 185; Get-Content esp-spot\\example\\xiaozhi_wakeword_up\\main\\application.cc | Select-Object -Skip 880 -First 105; Get-Content esp-spot\\example\\xiaozhi_wakeword_up\\main\\boards\\esp-spot\\esp_spot_touch_filter.cc -TotalCount 160; rg -n 'TOUCH_THRESHOLD|SENS_LEVEL|CHARGE|S
+   -> SemaphoreHandle_t s_req_mutex = nullptr;
+
+std::string s_req_name;
+
+volatile bool s_req_pending = false;
+
+TaskHandle_t s_player_task = nullptr;
+
+
+
+// B4（用户第 2 条）打断优先级：谁在占喇叭。写它的有三处——RequestPlay（投递新
+
+// 音频时记来源）、StopLocalAudio（云端接管时清零）、DoPlay 收尾（播完清零）；
+
+// 读它的是触摸/音乐回调（低优先级不许打断高优先级）。
+
+// 注意：本文件所有内部工具都挂在匿名命名空间里，而匿名命名空间在 doll_voice 之外，
+
+// 所以这里引用枚举必须写全名 doll_voice::kSrcXxx。
+
+std::atomic<int> s_src{static_cast<int>(doll_voice::kSrcNone)};
+
+
+
+// -----------------------------------------------------------
+
+[1160|10-08 20:13:05] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Get-Content _tmp\\codex-touch-diagnostic\\main\\short_measurement.c -TotalCount 82; Get-Content esp-idf-5.5\\components\\esp_driver_gpio\\src\\rtc_io.c | Select-String 'hold_dis' -Context 0,18; Get-PnpDevice -PresentOnly -Class Ports | Select-Object FriendlyName,Status; docker ps --format '{{.Names}} {{.Status}}'; rg --files esp-spot | rg 'schematic|原理图|\\.pdf"'$'"' | Select-Ob
+   -> /*
+
+ * 玩偶触摸标定读数工具（测试菜单第 14 项：run-test.bat 55 esp-spot\example\simple_touch）
+
+ *
+
+ * 这块固件只做一件事：把 5 个触摸通道的实时读数打出来，并同时用 5 个候选阈值
+
+ * 各跑一套触摸判定，好让"隔一层毛绒到底摸不摸得动"变成看得见的数字。
+
+ *
+
+ * 为什么不是只打 raw：固件真正比的是"变化率"——
+
+ *     变化率 = (当前值 - 静止值) / 静止值
+
+ * （触摸 FSM 的阈值就是这个比例，0.06 = 6%）。所以这里同时打
+
+ *     raw      原始计数（各通道量级不同，单看它没有意义）
+
+ *     base     静止参考值（本工具自己算的慢速基线，t≈60s）
+
+ *     delta%   变化率百分数 —— 这个数就是拿去和阈值比的那个数
+
+ *     5 个候选阈值列：现在这一刻，哪一档会判定为"摸到了"
+
+ *
+
+ * 5 个通道（都沿用固件的引脚）：IO3 鼻子 / IO9 帽子 / IO13 手(肚子点) /
+
+ * IO14 脚(脖
+
+[1169|10-08 20:14:07] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "rg -n '45|THRESHOLD_TEXT|TOUCH_BLANK|TOUCH_COOLDOWN|BURST|BGM_HOLD' esp-spot\\example\\xiaozhi_wakeword_up\\main\\boards\\esp-spot\\config.h esp-spot\\example\\xiaozhi_wakeword_up\\sdkconfig.console | Select-Object -First 45; rg -n 'CancelLocalAudio|PlaySound\\(|IsPlaybackIdle' esp-spot\\example\\xiaozhi_wakeword_up\\main\\audio\\audio_service.cc esp-spot\\example\\xiaozhi_wake
+   -> esp-spot\example\xiaozhi_wakeword_up\sdkconfig.console:608:CONFIG_ESP_SPOT_BGM_HOLD_MS=1000
+
+esp-spot\example\xiaozhi_wakeword_up\sdkconfig.console:792:# breaks out IO45 - the official onboard ring pin (the rotate_ctrl demo drives
+
+esp-spot\example\xiaozhi_wakeword_up\sdkconfig.console:796:# 16 pixels there). A non-default build prints ', led=IO45 x12' at the end of
+
+esp-spot\example\xiaozhi_wakeword_up\sdkconfig.console:2719:# CONFIG_CAMERA_GC2145 is not set
+
+esp-spot\example\xiaozhi_wakeword_u
+
+===== [1174|10-08 20:14:42] agentMessage =====
+先确认两点：当前触摸阈值是 0.050，我准备试降到 0.045，仅降低 10%，保留防毛刺设置。音乐点原本有 1 秒长按要求，这部分不会随普通触点一起改。
+
+IO14 先做不拆焊的引脚状态复位对照：检查保持/睡眠配置，并单独测量它。每次对照结束都会恢复现有修复版，保留超时隔离保护。
+
+
+[1178|10-08 20:15:20] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Get-Content esp-spot\\example\\xiaozhi_wakeword_up\\main\\audio\\audio_service.cc | Select-String 'void AudioService::CancelLocalAudio' -Context 0,25; Get-Content esp-spot\\example\\xiaozhi_wakeword_up\\main\\application.cc | Select-Object -Skip 840 -First 22; Get-Content tools\\touch-levels.txt | Where-Object { "'$_ -and -not $_.StartsWith('"'#') }; Get-Content esp-spot\\examp
+   -> 
+
+> void AudioService::CancelLocalAudio() {
+
+      // 让正在逐包入队的 PlaySound 立刻收手，并把已排队的音频丢掉。
+
+      // 用它实现"换播新音频时打断上一条"——否则两条音频的包会在解码队列里交错
+
+      // （听感就是"两条一起放"）。
+
+      local_audio_gen_++;
+
+      ResetDecoder();
+
+  }
+
+  
+
+  void AudioService::PlaySound(const std::string_view& ogg) {
+
+      if (!codec_->output_enabled()) {
+
+          esp_timer_stop(audio_power_timer_);
+
+          esp_timer_start_periodic(audio_power_timer_, AUDIO_POWER_CHECK_INTERVAL_MS * 1000);
+
+          AS_MARK_TOUCH_POWER_CHA
+
+[1185|10-08 20:15:32] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Get-Content esp-spot\\example\\xiaozhi_wakeword_up\\main\\application.cc | Select-Object -Skip 640 -First 105; Get-Content esp-spot\\example\\xiaozhi_wakeword_up\\main\\doll_voice.cc | Select-Object -Skip 265 -First 120; Get-Content esp-spot\\example\\xiaozhi_wakeword_up\\main\\audio\\audio_service.cc | Select-String 'IsLocalAudioPlaying|EnableWakeWordDetection|AS_EVENT_WAKE_WO
+   ->             // so three ticks mean three uninterrupted seconds of idle, and this
+
+            // runs on the same task that handles the wake event.
+
+            if (!boot_greeted_ && !wake_word_seen_ && clock_ticks_ >= 3 &&
+
+                audio_service_.IsIdle()) {
+
+                boot_greeted_ = true;
+
+                if (!doll_voice::PlayGreeting("boot.ogg")) {
+
+                    audio_service_.PlaySound(Lang::Sounds::OGG_SUCCESS);
+
+                }
+
+            }
+
+        
+
+            
+
+[1188|10-08 20:15:09] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "@'
+from pathlib import Path
+import shutil
+root=Path(r'C:\\AITOY');out=root/'_tmp/touch-tune-20261008';out.mkdir(exist_ok=True)
+s=(root/'_tmp/codex-touch-diagnostic/main/short_measurement.c').read_text(encoding='utf-8')
+s=s.replace('#include \"soc/sens_struct.h\"','#include \"soc/sens_struct.h\"\\n#include \"driver/gpio.h\"\\n#include \"driver/rtc_io.h\"\\n#include \"soc/rtc_cnt
+
+[1197|10-08 20:17:10] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Get-Content _tmp\\touch-tune-20261008\\build-pin14-probe.log -Tail 4; Get-Content esp-spot\\example\\xiaozhi_wakeword_up\\main\\audio\\audio_service.cc | Select-Object -Skip 252 -First 35; rg -n 'kDeviceStateSpeaking|StopLocalAudio|CloseAudioChannel|SetListeningMode' esp-spot\\example\\xiaozhi_wakeword_up\\main\\application.cc | Select-Object -Last 20; Get-Content esp-spot\\exa
+   -> Generated C:/AITOY/_tmp/touch-scan-all/build/simple_touch.bin
+
+[9/9] C:\Windows\system32\cmd.exe /C "cd /D C:\AITOY\_tmp\touch-scan-all\build\esp-idf\esptool_py && C:\Espressif\python_env\idf5.5_py3.11_env\Scripts\python.exe C:/AITOY/esp-idf-5.5/components/partition_table/check_sizes.py --offset 0x8000 partition --type app C:/AITOY/_tmp/touch-scan-all/build/partition_table/partition-table.bin C:/AITOY/_tmp/touch-scan-all/build/simple_touch.bin"
+
+simple_touch.bin binary size 0x39050 bytes. Smalle
+
+[1206|10-08 20:17:35] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "@'
+from pathlib import Path
+import shutil
+p=Path(r'C:\\AITOY\\_tmp\\touch-tune-20261008\\pin14-probe.c');s=p.read_text(encoding='utf-8');s=s.replace('        if (tick == 10) {','''        if (tick == 45) {
+            ESP_ERROR_CHECK(touch_pad_fsm_stop());
+            ESP_ERROR_CHECK(rtc_gpio_deinit(GPIO_NUM_14));
+            ESP_ERROR_CHECK(gpio_set_direction(GPIO_NUM_14, GPIO
+
+[1211|10-08 20:18:00] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Get-Content esp-spot\\example\\xiaozhi_wakeword_up\\main\\application.cc | Select-Object -Skip 850 -First 48; Get-Content esp-spot\\example\\xiaozhi_wakeword_up\\main\\audio\\audio_service.cc | Select-String 'void AudioService::ResetDecoder' -Context 0,17; Get-Content esp-spot\\example\\xiaozhi_wakeword_up\\main\\application.cc | Select-Object -Skip 758 -First 38; Get-Content e
+   -> 
+
+void Application::WakeWordInvoke(const std::string& wake_word) {
+
+    if (!protocol_) {
+
+        return;
+
+    }
+
+    // Any wake path counts, so an early wake also suppresses the boot greeting.
+
+    wake_word_seen_ = true;
+
+
+
+    if (device_state_ == kDeviceStateSpeaking || device_state_ == kDeviceStateListening) { 
+
+        AbortSpeaking(kAbortReasonWakeWordDetected);
+
+    }
+
+
+
+    vTaskDelay(pdMS_TO_TICKS(100));
+
+
+
+    if (device_state_ == kDeviceStateIdle || device_state_ == kDeviceStateLis
+
+[1218|10-08 20:18:12] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Get-Content esp-spot\\example\\xiaozhi_wakeword_up\\main\\boards\\esp-spot\\esp_spot_board_push.cc | Select-Object -Skip 932 -First 23; Get-Content _tmp\\touch-tune-20261008\\build-pin14-probe.log -Tail 3; rg -n 'local_audio_gen_|my_gen' esp-spot\\example\\xiaozhi_wakeword_up\\main\\audio\\audio_service.cc; rg -n 'wake_word_->|IsAfeWakeWord' esp-spot\\example\\xiaozhi_wakeword_
+   ->                                                   [](void* arg) {
+
+                                                      auto* self = static_cast<EspSpot*>(arg);
+
+                                                      auto* led = static_cast<CircularStrip*>(self->GetLed());
+
+                                                      if (led) {
+
+                                                          DOLL_LED_CLEAR(led);
+
+                                                      }
+
+                      
+
+[1231|10-08 20:18:45] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Copy-Item -LiteralPath C:\\AITOY\\_tmp\\touch-scan-all\\build\\simple_touch.bin -Destination C:\\AITOY\\_tmp\\touch-tune-20261008\\pin14-probe.bin; "'$diagPy='"'C:\\Espressif\\python_env\\idf5.5_py3.11_env\\Scripts\\python.exe'; try { & "'$diagPy -m esptool --chip esp32s3 -p COM5 -b 460800 write_flash 0x20000 C:'"\\AITOY\\_tmp\\touch-tune-20261008\\pin14-probe.bin > C:\\AITOY\\
+
+===== [1246|10-08 20:23:11] agentMessage =====
+优先级代码里发现了几处需要处理的冲突：播放保护会拦住音乐期间的触摸；本地音频期间停止了唤醒检测；摇晃路径则先调用云端打断，再判断是否播放本地应答。
+
+我会先在当前板上校正这些顺序，并验证误触发情况，避免通过关闭整套防噪保护来换取响应速度。
+
+
+[1252|10-08 20:23:19] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Get-Content _tmp\\touch-tune-20261008\\pin14-probe.log | Select-String 'PIN14_|SCAN_HEALTH' | Select-Object -Last 9 | ForEach-Object Line; Get-Content _tmp\\touch-tune-20261008\\restore-after-pin14.log -Tail 4; Get-Content esp-spot\\example\\xiaozhi_wakeword_up\\main\\audio\\audio_service.cc -TotalCount 30; Get-Content esp-spot\\example\\xiaozhi_wakeword_up\\sdkconfig.console |
+   -> I (50996) touch_cal: SCAN_HEALTH scans=0 timeouts=120 timeout_channel=14 current_channel=14 timer=1 force=0 phase=short_measurement
+
+I (52046) touch_cal: SCAN_HEALTH scans=0 timeouts=123 timeout_channel=14 current_channel=14 timer=1 force=0 phase=short_measurement
+
+I (53096) touch_cal: SCAN_HEALTH scans=0 timeouts=126 timeout_channel=14 current_channel=14 timer=1 force=0 phase=short_measurement
+
+I (54146) touch_cal: SCAN_HEALTH scans=0 timeouts=130 timeout_channel=14 current_channel=13 timer=1 f
+
+[1259|10-08 20:23:34] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "rg -n 'PIN14|SHORT|EXCLUDED|SOLO|BEFORE|AFTER' _tmp\\touch-tune-20261008\\pin14-probe.log; Get-Item _tmp\\touch-tune-20261008\\pin14-probe.log,_tmp\\touch-tune-20261008\\pin14-probe.bin | Select-Object Name,Length,LastWriteTime; @'
+from pathlib import Path
+for name in ['_tmp/touch-tune-20261008/pin14-probe.bin','_tmp/touch-scan-all/build/simple_touch.bin']:
+ b=(Path(r'C:\\AITOY
+   -> 127:W (10736) touch_cal: PIN14_BEFORE hold=0x00000050 pad14=0x40000000 pad13=0x40000000
+
+128:W (10736) touch_cal: PIN14_AFTER hold=0x00000050 pad14=0x40100000
+
+129:W (10746) touch_cal: PIN14_REINITIALIZED charge_times=234 timeout=4194303; all five channels remain enabled
+
+246:W (26736) touch_cal: PIN14_SOLO only IO14 is measured
+
+320:W (37346) touch_cal: PIN14_EXCLUDED control: healthy four pads only
+
+394:W (49956) touch_cal: PIN14_DIGITAL pullup100ms=0 pullup1000ms=0 pulldown100ms=0 pulldown100
+
+[1270|10-08 20:25:14] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Get-Content esp-idf-5.5\\components\\hal\\esp32s3\\include\\hal\\touch_sensor_ll.h | Select-String 'touch_ll_set_channel_mask' -Context 0,10; Get-Content esp-idf-5.5\\components\\hal\\esp32s3\\include\\hal\\touch_sensor_ll.h | Select-String 'touch_ll_set_tie_option' -Context 0,13; Get-Content esp-idf-5.5\\components\\driver\\touch_sensor\\esp32s3\\include\\driver\\touch_sensor_
+   -> 
+
+> static inline void touch_ll_set_channel_mask(uint16_t enable_mask)
+
+  {
+
+      RTCCNTL.touch_scan_ctrl.touch_scan_pad_map  |= (enable_mask & TOUCH_PAD_BIT_MASK_ALL);
+
+      SENS.sar_touch_conf.touch_outen |= (enable_mask & TOUCH_PAD_BIT_MASK_ALL);
+
+  }
+
+  
+
+  /**
+
+   * Get touch sensor channel mask.
+
+   *
+
+   * @param enable_mask bitmask of touch sensor scan group.
+
+   *        e.g. TOUCH_PAD_NUM1 -> BIT(1)
+
+> static inline void touch_ll_set_tie_option(touch_pad_t touch_num, touch_tie_opt_t 
+
+===== [1275|10-08 20:25:41] agentMessage =====
+IO14 的引脚保持状态没有显示异常。核对 SDK 时也发现，扫描掩码接口是“追加通道”，因此刚才的单通道对照没有真正排除其他通道；这部分结果不能用来判断 IO14 的原因。
+
+我会修正掩码操作，并先关闭触摸驱动对引脚的驱动，再做弱上拉/下拉检查，避免把芯片内部驱动误当成外部短路。
+
+
+[1281|10-08 20:26:00] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "@'
+from pathlib import Path
+import shutil
+p=Path(r'C:\\AITOY\\_tmp\\touch-tune-20261008\\pin14-probe.c');s=p.read_text(encoding='utf-8');s=s.replace('TOUCH_PAD_TIE_OPT_LOW','TOUCH_PAD_TIE_OPT_FLOAT')
+s=s.replace('ESP_ERROR_CHECK(touch_pad_set_channel_mask(1U << 14));','ESP_ERROR_CHECK(touch_pad_clear_channel_mask(TOUCH_PAD_BIT_MASK_ALL));\\n            ESP_ERROR_CHECK(touch_pad
+
+[1302|10-08 20:30:52] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Get-Content _tmp\\touch-tune-20261008\\build-pin14-corrected.log -Tail 3; Get-Content _tmp\\touch-tune-20261008\\build-trial.log -Tail 6; @'
+from pathlib import Path
+b=Path(r'C:\\AITOY\\_tmp\\touch-scan-all\\build\\simple_touch.bin').read_bytes();print('pin14_probe_size',len(b),b'PIN14_DIGITAL' in b)
+'@ | python -"
+   -> [9/9] C:\Windows\system32\cmd.exe /C "cd /D C:\AITOY\_tmp\touch-scan-all\build\esp-idf\esptool_py && C:\Espressif\python_env\idf5.5_py3.11_env\Scripts\python.exe C:/AITOY/esp-idf-5.5/components/partition_table/check_sizes.py --offset 0x8000 partition --type app C:/AITOY/_tmp/touch-scan-all/build/partition_table/partition-table.bin C:/AITOY/_tmp/touch-scan-all/build/simple_touch.bin"
+
+simple_touch.bin binary size 0x39c70 bytes. Smallest app partition is 0x100000 bytes. 0xc6390 bytes (77%) free.
+
+
+
+[1309|10-08 20:32:06] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Get-Content esp-spot\\example\\xiaozhi_wakeword_up\\main\\doll_voice.cc | Select-Object -Skip 152 -First 109; Get-Content _tmp\\touch-tune-20261008\\build-trial.log -Tail 2"
+   ->         if (s_req_mutex != nullptr) xSemaphoreTake(s_req_mutex, portMAX_DELAY);
+
+        if (!s_req_pending.load()) s_src.store(static_cast<int>(doll_voice::kSrcNone));
+
+        if (s_req_mutex != nullptr) xSemaphoreGive(s_req_mutex);
+
+    }
+
+    UpstreamMute(const UpstreamMute&) = delete;
+
+    UpstreamMute& operator=(const UpstreamMute&) = delete;
+
+};
+
+
+
+// 真正播放：会阻塞在**本任务**里（不影响触摸/唤醒回调）
+
+bool DoPlay(const char* name, doll_voice::PlaySource src) {
+
+    if (doll_voice::IsCloudSpeaking()) {
+
+     
+
+[1318|10-08 20:31:56] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Copy-Item -LiteralPath C:\\AITOY\\_tmp\\touch-scan-all\\build\\simple_touch.bin -Destination C:\\AITOY\\_tmp\\touch-tune-20261008\\pin14-corrected.bin; "'$diagPy='"'C:\\Espressif\\python_env\\idf5.5_py3.11_env\\Scripts\\python.exe'; try { & "'$diagPy -m esptool --chip esp32s3 -p COM5 -b 460800 write_flash 0x20000 C:'"\\AITOY\\_tmp\\touch-tune-20261008\\pin14-corrected.bin > C:\
+
+[1325|10-08 20:34:23] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "rg -n 'PIN14_|SCAN_HEALTH scans=[1-9]' _tmp\\touch-tune-20261008\\pin14-corrected.log | Select-Object -Last 12; Get-Content _tmp\\touch-tune-20261008\\restore-after-corrected.log -Tail 3; Get-Content _tmp\\touch-tune-20261008\\build-trial.log -Tail 6; Get-Content esp-spot\\example\\xiaozhi_wakeword_up\\main\\audio\\audio_service.h -TotalCount 20; rg -n 'PlaySound' esp-spot\\exa
+   -> 406:I (46996) touch_cal: SCAN_HEALTH scans=101 timeouts=94 timeout_channel=14 current_channel=13 timer=1 force=0 phase=short_measurement
+
+412:I (48046) touch_cal: SCAN_HEALTH scans=112 timeouts=94 timeout_channel=14 current_channel=13 timer=1 force=0 phase=short_measurement
+
+413:W (50046) touch_cal: PIN14_DIGITAL pullup100ms=0 pullup1000ms=0 pulldown100ms=0 pulldown1000ms=0
+
+419:I (51086) touch_cal: SCAN_HEALTH scans=218 timeouts=94 timeout_channel=14 current_channel=13 timer=1 force=0 phase=sho
+
+[1334|10-08 20:29:29] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "@'
+from pathlib import Path
+import shutil
+root=Path(r'C:\\AITOY');out=root/'_tmp/touch-tune-20261008';proj=root/'esp-spot/example/xiaozhi_wakeword_up'
+paths=['main/application.cc','main/doll_voice.cc','main/doll_voice.h','main/audio/audio_service.cc','main/boards/esp-spot/esp_spot_touch_filter.cc']
+for rel in paths:shutil.copyfile(proj/rel,out/(Path(rel).name+'.before'))
+p=proj
+   -> Trial 0.045 prepared; released profile thresholds stay 0.050
+
+
+
+===== [1335|10-08 20:35:48] agentMessage =====
+修正后的对照仍未恢复 IO14：它单独测量时也持续超时；停止触摸驱动后，弱上拉持续 1 秒仍读到低电平。这是引脚节点受负载或连接影响的线索，还不能直接定为短路。
+
+现有隔离保护会继续保留。要进一步区分焊点、线束和引脚本身，需要现场通断测量。
+
+
+===== [1338|10-08 20:35:55] agentMessage =====
+你手边是否有万用表，能在 USB 和电池都断开后，测一下 IO14 与 GND 的通断/电阻？这能继续定位焊死的 IO14 线路；软件复位和单通道测量都未恢复它。
+- 有万用表，可以配合测量
+- 没有万用表，先做软件微调和验证
+
+[1350|10-08 20:37:22] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Get-Content _tmp\\touch-tune-20261008\\build-trial.log -Tail 5; Get-ChildItem doll-voice\\santa\\bgm,doll-voice\\santa_r05\\bgm -ErrorAction SilentlyContinue | Select-Object Name,Length; Get-Content doll-voice\\santa\\bgm\\来源与许可.txt -ErrorAction SilentlyContinue -TotalCount 50; Get-Content esp-spot\\example\\xiaozhi_wakeword_up\\main\\audio\\audio_service.cc | Select-Object -Sk
+   ->  idf.py -p PORT flash
+
+or
+
+ python -m esptool --chip esp32s3 -b 460800 --before default_reset --after hard_reset write_flash --flash_mode dio --flash_size 16MB --flash_freq 80m 0x0 build-console\bootloader\bootloader.bin 0x8000 build-console\partition_table\partition-table.bin 0xd000 build-console\ota_data_initial.bin 0x20000 build-console\xiaozhi.bin 0x800000 build-console\generated_assets.bin
+
+or from the "C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\build-console" directory
+
+ python -m espto
+
+[1357|10-08 20:37:41] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Get-Content esp-spot\\example\\xiaozhi_wakeword_up\\main\\audio\\audio_service.cc | Select-String 'bool AudioService::PushPacketToDecodeQueue' -Context 0,30; Get-Content esp-spot\\example\\xiaozhi_wakeword_up\\main\\audio\\audio_service.h | Select-Object -Skip 121 -First 23; Get-Content esp-spot\\example\\xiaozhi_wakeword_up\\main\\audio\\audio_service.cc | Select-String 'PushP
+   -> 
+
+> bool AudioService::PushPacketToDecodeQueue(std::unique_ptr<AudioStreamPacket> packet, bool wait) {
+
+      std::unique_lock<std::mutex> lock(audio_queue_mutex_);
+
+      if (audio_decode_queue_.size() >= MAX_DECODE_PACKETS_IN_QUEUE) {
+
+          if (wait) {
+
+              audio_queue_cv_.wait(lock, [this]() { return audio_decode_queue_.size() < MAX_DECODE_PACKETS_IN_QUEUE; })
+
+;
+
+          } else {
+
+              return false;
+
+          }
+
+      }
+
+      audio_decode_queue_.push_back(std::mov
+
+[1372|10-08 20:39:33] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "rg -n 'PushLocalPacket|my_gen|generation|PushPacketToDecodeQueue' esp-spot\\example\\xiaozhi_wakeword_up\\main\\audio\\audio_service.cc | Select-Object -Last 19; Get-Content _tmp\\touch-tune-20261008\\build-trial-final.log -Tail 8; Get-Content esp-spot\\example\\xiaozhi_wakeword_up\\main\\doll_voice.cc | Select-Object -Skip 232 -First 42; Get-Content esp-spot\\example\\xiaozhi_
+   -> 444:bool AudioService::PushPacketToDecodeQueue(std::unique_ptr<AudioStreamPacket> packet, bool wait) {
+
+567:bool AudioService::PushLocalPacketToDecodeQueue(std::unique_ptr<AudioStreamPacket> packet, uint32_t generation) {
+
+569:    audio_queue_cv_.wait(lock, [this, generation]() {
+
+570:        return LocalAudioGeneration() != generation || audio_decode_queue_.size() < MAX_DECODE_PACKETS_IN_QUEUE;
+
+572:    if (LocalAudioGeneration() != generation) return false;
+
+578:void AudioService::PlaySound(co
+
+[1375|10-08 20:39:08] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "@'
+from pathlib import Path
+import shutil
+proj=Path(r'C:\\AITOY\\esp-spot\\example\\xiaozhi_wakeword_up');out=Path(r'C:\\AITOY\\_tmp\\touch-tune-20261008')
+p=proj/'main/audio/audio_service.h';shutil.copyfile(p,out/'audio_service.h.before');s=p.read_text(encoding='utf-8');s=s.replace('#include <memory>','#include <memory>\\n#include <atomic>');s=s.replace('    void PlaySound(con
+   -> Local playback cancellation now remains effective across pending dequeue and full-queue waits
+
+
+
+[1388|10-08 20:41:56] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Get-Content _tmp\\touch-tune-20261008\\build-trial-final.log -Tail 6; rg -n 'get_key_level|get_ticks|get_button_event|PRESS_UP|get_button_press' esp-spot\\example\\xiaozhi_wakeword_up\\managed_components\\espressif__button\\include\\iot_button.h; Get-Content esp-spot\\example\\xiaozhi_wakeword_up\\managed_components\\espressif__button\\include\\iot_button.h | Select-String 'get
+   -> Successfully created esp32s3 image.
+
+
+
+Generated C:/AITOY/esp-spot/example/xiaozhi_wakeword_up/build-console/xiaozhi.bin
+
+[31/31] C:\Windows\system32\cmd.exe /C "cd /D C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\build-console\esp-idf\esptool_py && C:\Espressif\python_env\idf5.5_py3.11_env\Scripts\python.exe C:/AITOY/esp-idf-5.5/components/partition_table/check_sizes.py --offset 0x8000 partition --type app C:/AITOY/esp-spot/example/xiaozhi_wakeword_up/build-console/partition_table/partition-tab
+
+===== [1392|10-08 20:41:56] userMessage =====
+用蜂鸣档测好像有1点多v，但是和其他的引脚之间没有，或者我换一个板子重新试试？
+
+
+===== [1395|10-08 20:42:30] agentMessage =====
+可以，换板对照很有价值。请换上另一块板并告诉我插好了；我先读取身份和现有日志，不改它的云端绑定或资源包，再比较 IO14。
+
+另外，“蜂鸣档显示 1 点多 V”不能直接判为短路，可能是二极管档的压降读数。测通断或电阻前要断开 USB 和电池。
+
+
+===== [1398|10-08 20:42:35] agentMessage =====
+刚才是测 IO14 与 GND 吗？仪表有没有持续蜂鸣？
+- IO14 与 GND，持续蜂鸣
+- IO14 与 GND，显示 1.x V 但没有蜂鸣
+- 测的不是 IO14 与 GND
+
+[1404|10-08 20:42:45] webSearch: {"type": "webSearch", "id": "exec-56f5e028-737d-4eac-afe8-e4f78667c5ed", "query": "site.fluke.com continuity test diode test voltage reading power off resistance", "action": {"type": "search", "query": "site.fluke.com continuity test diode test voltage reading power off resistance", "queries": null}
+
+[1405|10-08 20:42:48] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Get-PnpDevice -PresentOnly -Class Ports | Select-Object FriendlyName,Status; Get-Content tools\\board-registry.csv -TotalCount 8; Get-Content _tmp\\touch-tune-20261008\\build-trial-final.log -Tail 2; Get-Content esp-spot\\example\\xiaozhi_wakeword_up\\managed_components\\espressif__button\\iot_button.c | Select-String 'uint8_t iot_button_get_key_level' -Context 0,10"
+   -> 
+
+FriendlyName        Status
+
+------------        ------
+
+USB 串行设备 (COM5) OK
+
+mac,role,lang,profile,agent_code,protected,board_name,status,note
+
+d0:cf:13:31:64:48,santa_r05,zh,santa,ag_santa_r05_zh,no,圣诞老人·立式摆件,已联网,四触点=肚子/帽子/手/脚；灯环 45x12
+
+d0:cf:13:31:64:4c,elf,zh,elf,ag_elf_r06_zh,yes,圣诞精灵·悬挂款,已联网,受保护台架板；四触点=肚子/手/帽子/脚
+
+d0:cf:13:31:64:f4,bear_r08,zh,bear_teddy,ag_bear_r08_zh,no,圣诞小熊·泰迪款,已联网,四触点=肚子/头/手/脚
+
+d0:cf:13:31:63:d4,cookie_r25,zh,cookie_r25,ag_cookie_r25_zh,no,圣诞饼干·姜饼人款,已联网,四触点=肚子/头/帽子/脚
+
+d
+
+===== [1429|10-08 20:47:35] userMessage =====
+<send_user_message_question_reply>
+[{"questionItemId":"[\"request_user_input_async\",\"call_158c982de3ba48a29429f5fa363d3173\",0]","question":"刚才是测 IO14 与 GND 吗？仪表有没有持续蜂鸣？","answer":"IO14 与 GND，显示 1.x V 但没有蜂鸣"}]
+</send_user_message_question_reply>
+
+===== [1432|10-08 20:47:49] agentMessage =====
+没有持续蜂鸣、只显示 1.x V，目前不能据此认定 IO14 对地短路，也先不用动焊线。二极管档显示的是测试压降，读数含义取决于仪表档位。[仪表测量说明](https://www.fluke.com/en-ph/learn/blog/digital-multimeters/how-to-test-diodes)
+
+换板是更直接的对照：同一诊断程序下，看看新板 IO14 是否能完成采样。
+
+
+[1434|10-08 20:47:25] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Get-Content esp-spot\\example\\xiaozhi_wakeword_up\\main\\doll_voice.cc -TotalCount 22; Get-Content _tmp\\touch-tune-20261008\\build-trial-final.log -Tail 2; Get-PnpDevice -PresentOnly -Class Ports | Select-Object FriendlyName,Status; @'
+from pathlib import Path
+p=Path(r'C:\\AITOY\\esp-spot\\example\\xiaozhi_wakeword_up\\main\\doll_voice.cc');s=p.read_text(encoding='utf-8');s=s
+   -> #include "doll_voice.h"
+
+
+
+#include <atomic>
+
+#include <cstdio>
+
+#include <cstring>
+
+#include <string>
+
+#include <string_view>
+
+
+
+#include <esp_log.h>
+
+#include <esp_random.h>
+
+#include <freertos/FreeRTOS.h>
+
+#include <freertos/semphr.h>
+
+#include <freertos/task.h>
+
+
+
+#include "application.h"
+
+#include "assets.h"
+
+#include "device_state.h"
+
+
+
+#define TAG "DollVoice"
+
+
+
+namespace {
+
+
+
+xiaozhi.bin binary size 0x2332a0 bytes. Smallest app partition is 0x3f0000 bytes. 0x1bcd60 bytes (44%) free.
+
+
+
+
+
+
+[1461|10-08 20:54:45] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Get-Content _tmp\\touch-tune-20261008\\build-trial-ready.log -Tail 4; Get-PnpDevice -PresentOnly -Class Ports -ErrorAction SilentlyContinue | Select-Object FriendlyName,Status; @'
+from pathlib import Path
+import shutil,hashlib
+root=Path(r'C:\\AITOY');p=root/'esp-spot/example/xiaozhi_wakeword_up/build-console/xiaozhi.bin';b=p.read_bytes()
+assert b'local arbitration revision=2' i
+   -> Generated C:/AITOY/esp-spot/example/xiaozhi_wakeword_up/build-console/xiaozhi.bin
+
+[9/9] C:\Windows\system32\cmd.exe /C "cd /D C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\build-console\esp-idf\esptool_py && C:\Espressif\python_env\idf5.5_py3.11_env\Scripts\python.exe C:/AITOY/esp-idf-5.5/components/partition_table/check_sizes.py --offset 0x8000 partition --type app C:/AITOY/esp-spot/example/xiaozhi_wakeword_up/build-console/partition_table/partition-table.bin C:/AITOY/esp-spot/example/xiaozhi_
+
+===== [1467|10-08 20:54:48] userMessage =====
+我现在换板子可以吗，还是什么时候换，现在还是旧板子
+
+
+===== [1469|10-08 20:54:48] userMessage =====
+我已经换板子了
+
+
+===== [1472|10-08 20:55:00] agentMessage =====
+收到，我检测到串口变成了 COM9。我先核对这块板的 MAC、固件语言和分区布局，保存可恢复的应用备份，再用同一诊断程序比较 IO14。
+
+
+[1476|10-08 20:55:19] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "git -C esp-spot diff --stat -- example/xiaozhi_wakeword_up/main/application.cc example/xiaozhi_wakeword_up/main/doll_voice.cc example/xiaozhi_wakeword_up/main/audio/audio_service.cc; Get-Content tools\\test-priority.ps1 -TotalCount 45; Get-Content tools\\test-priority.ps1 | Select-String 'suppressed|local audio|Abort|takes over' -Context 0,2"
+   -> warning: in the working copy of 'example/xiaozhi_wakeword_up/main/application.cc', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'example/xiaozhi_wakeword_up/main/audio/audio_service.cc', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'example/xiaozhi_wakeword_up/main/doll_voice.cc', LF will be replaced by CRLF the next time Git touches it
+ example/xiaozhi_wakeword_up/main/application.cc    | 37 ++++++++++
+ .../
+
+[1479|10-08 20:55:08] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "powershell -NoProfile -ExecutionPolicy Bypass -File C:\\AITOY\\tools\\find-board-mac.ps1 -Port COM9; powershell -NoProfile -ExecutionPolicy Bypass -File C:\\AITOY\\tools\\serial-monitor.ps1 -Port COM9 -Duration 25 -Reset -Out C:\\AITOY\\_tmp\\touch-tune-20261008\\newboard-before.log > C:\\AITOY\\_tmp\\touch-tune-20261008\\newboard-before-capture.log 2>&1"
+   -> d0:cf:13:31:64:f4
+
+
+
+[1488|10-08 20:57:11] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Get-Content _tmp\\touch-tune-20261008\\newboard-before.log | Select-String 'STATE:|touch sensitivity|touch pads|voice pack:|Command:|name:mn|Running partition|quarantined' | ForEach-Object Line; Get-Content _tmp\\touch-tune-20261008\\build-trial-ready.log -Tail 2; Get-Content tools\\find-board-mac.ps1 -TotalCount 26"
+   -> xiaozhi.bin binary size 0x2333d0 bytes. Smallest app partition is 0x3f0000 bytes. 0x1bcc30 bytes (44%) free.
+
+
+
+# ===================================================================
+
+#  找出玩偶的板子 MAC —— 全项目**唯一**的板子 MAC 探测实现（谁要板子 MAC 都跑这一支）
+
+#
+
+#     powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\tools\find-board-mac.ps1
+
+#         -> 标准输出**只有一行**：d0:cf:13:31:64:48
+
+#     ... -MacList
+
+#         -> 顺带把人看的候选也打出来（走 stderr，不影响上面那一行）
+
+#     ... -Mac d0:cf:13:31:64:48
+
+#         -> 不探测：只把
+
+[1495|10-08 20:57:23] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Get-Content _tmp\\touch-tune-20261008\\newboard-before-capture.log -Tail 15; Get-Item _tmp\\touch-tune-20261008\\newboard-before.log | Select-Object Length; & C:\\Espressif\\python_env\\idf5.5_py3.11_env\\Scripts\\python.exe -m esptool --chip esp32s3 -p COM9 -b 460800 read_flash 0x8000 0x1000 C:\\AITOY\\_tmp\\touch-tune-20261008\\newboard-partitions.bin > C:\\AITOY\\_tmp\\touch
+   ->     I (18892) MIC_TEST: LIVE RIGHT: RMS_AC=0.0 dBFS=-120.0 peak=0 DC=0.0 nonzero=0/16000 clipped=0 rate=16176
+
+    I (19892) MIC_TEST: LIVE LEFT: RMS_AC=27.0 dBFS=-61.7 peak=122 DC=-0.5 nonzero=15795/16000 clipped=0 rate=15933
+
+    I (19892) MIC_TEST: LIVE RIGHT: RMS_AC=0.0 dBFS=-120.0 peak=0 DC=0.0 nonzero=0/16000 clipped=0 rate=15933
+
+    I (20902) MIC_TEST: LIVE LEFT: RMS_AC=28.2 dBFS=-61.3 peak=102 DC=-0.0 nonzero=15774/16000 clipped=0 rate=15933
+
+    I (20902) MIC_TEST: LIVE RIGHT: RMS_AC=0
+
+===== [1500|10-08 20:57:41] agentMessage =====
+新板身份已确认：MAC 尾号 `64:f4`，台账是圣诞小熊板。它当前跑的是 `MIC_TEST` 麦克风测试固件，没有玩偶触摸或唤醒功能，不能直接比较现有体验。
+
+我会先备份它，再用同一个触摸诊断程序做对照；它的身份、资源和云端绑定都会保留。
+
+
+[1504|10-08 20:57:50] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "@'
+import pathlib,struct,sys
+sys.stdout.reconfigure(encoding='utf-8')
+b=pathlib.Path(r'C:\\AITOY\\_tmp\\touch-tune-20261008\\newboard-partitions.bin').read_bytes()
+for i in range(0,len(b),32):
+ if b[i:i+2]==b'\\xaa\\x50':
+  _,typ,sub,offset,size,label,flags=struct.unpack('<HBBII16sI',b[i:i+32]);print(typ,sub,hex(offset),hex(size),label.rstrip(b'\\0').decode())
+'@ | python -
+Get
+   -> 1 2 0x9000 0x4000 nvs
+
+1 0 0xd000 0x2000 otadata
+
+1 1 0xf000 0x1000 phy_init
+
+0 16 0x20000 0x3f0000 ota_0
+
+0 17 0x410000 0x3f0000 ota_1
+
+1 130 0x800000 0x800000 assets
+
+I (466) esp_psram: SPI SRAM memory test OK
+
+ESP-ROM:esp32s3-20210327
+
+Build:Mar 27 2021
+
+rst:0x15 (USB_UART_CHIP_RESET),boot:0x2b (SPI_FAST_FLASH_BOOT)
+
+Saved PC:0x4037806a
+
+SPIWP:0xee
+
+mode:DIO, clock div:1
+
+load:0x3fce2820,len:0xESP-ROM:esp32s3-20210327
+
+Build:Mar 27 2021
+
+rst:0x15 (USB_UART_CHIP_RESET),boot:0x2b (SPI_FAST_FLAS
+
+[1511|10-08 20:58:27] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Get-Content tools\\test-priority.ps1 | Select-Object -Skip 83 -First 65; Get-Content _tmp\\touch-tune-20261008\\build-trial-ready.log -Tail 2; @'
+from pathlib import Path
+p=Path(r'C:\\AITOY\\esp-spot\\example\\xiaozhi_wakeword_up\\main\\doll_voice.h');s=p.read_text(encoding='utf-8');s=s.replace('//   云端对话 > 触摸词 > BGM；触摸↔BGM 可以互相打断，但两者都打断不了云端。','//   云端发声 > 触摸词 > 本地唤醒应答 > BGM；叫名
+   -> 
+
+# 反向判据：旧行为（触摸/BGM 反过来打断云端）必须消失
+
+$negative = @(
+
+    @{ Id = "N1"; Pattern = "touch takes over from state";
+
+       Name = "旧行为已消失：触摸不再抢占云端（这句日志是旧固件打的）" }
+
+)
+
+
+
+$fails = 0
+
+Write-Host ""
+
+Write-Host "  判据（必过）"
+
+foreach ($c in $checks) {
+
+    $hit = [regex]::IsMatch($text, $c.Pattern)
+
+    $tag = if ($hit) { "[PASS]" } else { "[FAIL]" }
+
+    if (-not $hit) { $fails++ }
+
+    Write-Host ("    {0} {1} {2}  ({3})" -f $tag, $c.Id, $c.Name, $c.Step)
+
+}
+
+Write-Host ""
+
+Write-Host "  判据（必须不出现）"
+
+foreach
+
+[1516|10-08 20:58:16] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "& C:\\Espressif\\python_env\\idf5.5_py3.11_env\\Scripts\\python.exe -m esptool --chip esp32s3 -p COM9 -b 921600 read_flash 0xd000 0x2000 C:\\AITOY\\_tmp\\touch-tune-20261008\\newboard-otadata.bin > C:\\AITOY\\_tmp\\touch-tune-20261008\\newboard-read-otadata.log 2>&1; & C:\\Espressif\\python_env\\idf5.5_py3.11_env\\Scripts\\python.exe -m esptool --chip esp32s3 -p COM9 -b 921600 
+
+[1523|10-08 20:59:49] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Get-Content doll-voice\\show-pack.py -TotalCount 90; @'
+import struct,pathlib,zlib
+b=pathlib.Path(r'C:\\AITOY\\_tmp\\touch-tune-20261008\\newboard-otadata.bin').read_bytes()
+for off in [0,4096]:
+ seq=struct.unpack_from('<I',b,off)[0];state=struct.unpack_from('<I',b,off+24)[0];crc=struct.unpack_from('<I',b,off+28)[0];print('ota entry',off,seq,state,hex(crc),'ota slot',(seq-1)%2 
+   -> #!/usr/bin/env python3
+
+# -*- coding: utf-8 -*-
+
+"""
+
+Audit the doll assets packs in <script dir>\\packs and print what the device
+
+will see for each one: the file table, the wake word, the language model and
+
+the detection threshold stored in the pack's index.json.
+
+
+
+    python show-pack.py
+
+
+
+Read-only. No arguments on purpose: the script only ever looks at the packs
+
+folder next to it, in files that match the pack naming pattern.
+
+
+
+Layout, per scripts/build_default_assets.py (pack_assets_si
+
+[1530|10-08 21:00:51] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "@'
+from pathlib import Path
+import struct,json,sys
+sys.stdout.reconfigure(encoding='utf-8')
+p=Path(r'C:\\AITOY\\_tmp\\touch-tune-20261008\\newboard-assets-head.bin')
+if p.exists():
+ b=p.read_bytes();count,checksum,body_len=struct.unpack_from('<III',b);print('assets',count,body_len)
+ if count<2000:
+  body=12+count*44
+  for i in range(count):
+   off=12+i*44;name=b[off:off+32].spl
+   -> assets 2 3788682
+
+index offset 0xb9ce2f size 359
+
+
+
+[1539|10-08 21:02:05] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Get-Content _tmp\\touch-tune-20261008\\newboard-pin14.log | Select-String 'PIN14_|SCAN_HEALTH' | Select-Object -Last 7 | ForEach-Object Line; rg --files esp-spot _tmp | rg 'schematic|\\.sch"'$|'"\\.epro"'$|'"\\.kicad_sch"'$|'"\\.json"'$'"' | Select-Object -First 18; Get-Content esp-spot\\README.md -TotalCount 75; Get-Content _tmp\\touch-tune-20261008\\restore-newboard-mic.log -
+   -> I (52906) touch_cal: SCAN_HEALTH scans=4658 timeouts=0 timeout_channel=0 current_channel=13 timer=1 force=0 phase=short_measurement
+
+I (54026) touch_cal: SCAN_HEALTH scans=4787 timeouts=0 timeout_channel=0 current_channel=3 timer=1 force=0 phase=short_measurement
+
+I (55066) touch_cal: SCAN_HEALTH scans=4906 timeouts=0 timeout_channel=0 current_channel=7 timer=1 force=0 phase=short_measurement
+
+I (56226) touch_cal: SCAN_HEALTH scans=5039 timeouts=0 timeout_channel=0 current_channel=7 timer=1 forc
+
+[1546|10-08 21:02:24] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "rg -n 'PIN14_|IO14-foot|SCAN_HEALTH' _tmp\\touch-tune-20261008\\newboard-pin14.log | Select-Object -First 20; rg -n 'PIN14_DIGITAL' _tmp\\touch-tune-20261008\\newboard-pin14.log; Get-Content _tmp\\touch-tune-20261008\\restore-newboard-mic.log -Tail 3"
+   -> 72:I (1376) touch_cal: SCAN_HEALTH scans=103 timeouts=0 timeout_channel=0 current_channel=13 timer=1 force=0 phase=original
+
+76:I (1396) touch_cal:   IO14-foot  17293  17285   +0.04% | .        .        .        .        .        .       
+
+78:I (2416) touch_cal: SCAN_HEALTH scans=197 timeouts=0 timeout_channel=0 current_channel=13 timer=1 force=0 phase=original
+
+82:I (2436) touch_cal:   IO14-foot  17298  17285   +0.03% | .        .        .        .        .        .       
+
+84:I (3456) touch_ca
+
+[1547|10-08 21:00:40] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "& C:\\Espressif\\python_env\\idf5.5_py3.11_env\\Scripts\\python.exe -m esptool --chip esp32s3 -p COM9 -b 460800 read_flash 0x800000 0x10000 C:\\AITOY\\_tmp\\touch-tune-20261008\\newboard-assets-head.bin > C:\\AITOY\\_tmp\\touch-tune-20261008\\newboard-read-assets.log 2>&1; "'$diagPy='"'C:\\Espressif\\python_env\\idf5.5_py3.11_env\\Scripts\\python.exe'; try { & "'$diagPy -m espt
+
+===== [1560|10-08 21:04:46] agentMessage =====
+换板对照有明确结果了：新板 IO14 从开机就正常采样，扫描计数持续增长、没有超时；同样的弱上拉/下拉测试也正常返回 1/0。旧板则仍超时、读到 0/0。故障范围因此收敛到旧板的 IO14 引脚节点或外部连接。
+
+新板还发现另一点：资源区只有模型和索引，缺少触摸语音。要测试“五个点是否都有声音”，需要恢复完整角色包；我会继续保留应用和资源备份。
+
+
+===== [1563|10-08 21:04:54] agentMessage =====
+新板 IO14 已确认能正常采样，但当前资源缺少触摸语音。是否按台账恢复“圣诞小熊”的完整语音包，并在新板测试 0.045 微调版？会先备份资源，不更改云端绑定。
+- 按台账恢复圣诞小熊并测试（推荐）
+- 只做采样对照，恢复麦克风测试固件
+
+===== [1576|10-08 21:06:29] userMessage =====
+<send_user_message_question_reply>
+[{"questionItemId":"[\"request_user_input_async\",\"call_75ab2cd029d442b5aad3ceddb9088779\",0]","question":"新板 IO14 已确认能正常采样，但当前资源缺少触摸语音。是否按台账恢复“圣诞小熊”的完整语音包，并在新板测试 0.045 微调版？会先备份资源，不更改云端绑定。","answer":"按台账恢复圣诞小熊并测试（推荐）"}]
+</send_user_message_question_reply>
+
+===== [1579|10-08 21:07:18] agentMessage =====
+收到，我按圣诞小熊台账恢复并测试。完整包已核对为 16 条触摸语音、3 首音乐；资源备份正在完成，0.045 微调版正在编译。烧录只处理这块新板，不调用会自动换绑云端的脚本。
+
+
+[1583|10-08 21:06:09] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "& C:\\Espressif\\python_env\\idf5.5_py3.11_env\\Scripts\\python.exe -m esptool --chip esp32s3 -p COM9 -b 921600 read_flash 0x800000 0x800000 C:\\AITOY\\_tmp\\touch-tune-20261008\\newboard-original-assets.bin > C:\\AITOY\\_tmp\\touch-tune-20261008\\newboard-backup-assets.log 2>&1"
+
+[1608|10-08 21:14:02] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Get-Content _tmp\\touch-tune-20261008\\newboard-backup-assets.log -Tail 3; Get-Content _tmp\\touch-tune-20261008\\build-bear-trial.log -Tail 4; Get-PnpDevice -PresentOnly -Class Ports -ErrorAction SilentlyContinue | Select-Object FriendlyName,Status; @'
+from pathlib import Path
+import json,hashlib
+root=Path(r'C:\\AITOY');out=root/'_tmp/touch-tune-20261008'
+for name in ['newboar
+   -> 8388608 (100 %)
+
+Read 8388608 bytes at 0x00800000 in 118.4 seconds (566.6 kbit/s)...
+
+Hard resetting via RTS pin...
+
+[2247/2253] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/audio/wake_words/custom_wake_word.cc.obj
+
+
+
+[2248/2253] Linking C static library esp-idf\main\libmain.a
+
+
+
+
+
+newboard-original-ota0.bin 4128768 a2a10a9778a13b4d8975afad44b0898701803e83dd48cd6414715ac143910ac5
+
+newboard-original-assets.bin 8388608 21c2a59f3172935fc11ab00b16e9ae77d447b57281634632ada68935f5888001
+
+
+[1611|10-08 21:06:19] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "@'
+from pathlib import Path
+import shutil,json,struct,sys
+sys.stdout.reconfigure(encoding='utf-8');root=Path(r'C:\\AITOY');proj=root/'esp-spot/example/xiaozhi_wakeword_up';out=root/'_tmp/touch-tune-20261008'
+release=proj/'build-bear_teddy/xiaozhi.bin';shutil.copyfile(release,out/'bear-teddy-release-before.bin')
+s=(proj/'sdkconfig.console-bear_teddy').read_text(encoding='utf-8')
+   -> bear resource 3116019 21 files clips 16 bgm 3
+
+
+
+[1622|10-08 21:17:01] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "@'
+from pathlib import Path
+import struct,json,sys
+sys.stdout.reconfigure(encoding='utf-8')
+b=Path(r'C:\\AITOY\\_tmp\\touch-tune-20261008\\newboard-original-assets.bin').read_bytes();n=struct.unpack_from('<I',b)[0];body=12+44*n
+for i in range(n):
+ p=12+44*i;name=b[p:p+32].split(b'\\0')[0].decode();size,offset=struct.unpack_from('<II',b,p+32)
+ if name=='index.json':print('origin
+   -> original new-board index: {
+
+
+    "version": 1,
+
+
+    "srmodels": "srmodels.bin",
+
+
+    "multinet_model": {
+
+
+        "language": "en",
+
+
+        "duration": 3000,
+
+
+        "threshold": 0.45,
+
+
+        "commands": [
+
+
+            {
+
+
+                "command": "CHRISTMAS GNOME",
+
+
+                "text": "Christmas Gnome",
+
+
+                "action": "wake"
+
+
+            }
+
+
+        ]
+
+
+    }
+
+
+}
+
+or
+
+ python -m esptool --chip esp32s3 -b 460800 --before default_reset --after hard_reset write_fl
+
+[1635|10-08 21:17:33] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "@'
+from pathlib import Path
+import shutil,hashlib
+root=Path(r'C:\\AITOY');out=root/'_tmp/touch-tune-20261008';p=root/'esp-spot/example/xiaozhi_wakeword_up/build-bear_teddy/xiaozhi.bin';b=p.read_bytes();assert b'local arbitration revision=2' in b;assert b'touch fault guard enabled:' in b
+shutil.copyfile(p,out/'bear-touch045-priority-v2.bin');print('bear trial',len(b),hashlib.sha
+   -> bear trial 2307088 d6f1e72245e04fc4427c1ab8d21525321b3981f9c5c00ef6d08c87c375daaa4e
+
+
+
+[1640|10-08 21:19:40] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Get-Content _tmp\\touch-tune-20261008\\flash-bear-trial.log -Tail 5; Get-Content _tmp\\touch-tune-20261008\\bear-trial-boot.log | Select-String 'STATE:|touch sensitivity|touch pads|voice pack:|Command:|arbitration|quarantined|Failed|invalid command' | ForEach-Object Line; Get-Content _tmp\\touch-tune-20261008\\bear-trial-capture.log -Tail 3"
+   -> Wrote 3116020 bytes (2571161 compressed) at 0x00800000 in 24.3 seconds (effective 1024.6 kbit/s)...
+
+Hash of data verified.
+
+
+
+Leaving...
+
+Hard resetting via RTS pin...
+
+W (1199) esp_spot_s3: touch sensitivity: threshold=<unlisted> milli=45 (sens level 9): 0.045 charge_times=234 sample_period_ms=11ms
+
+W (1279) esp_spot_s3: bgm touch sensitivity: threshold=0.080 (own pad threshold, four touch pads = <unlisted>)
+
+W (1289) esp_spot_s3: touch pads ready (profile): IO3=belly(4) IO9=head(2) IO13=hand(
+
+===== [1647|10-08 21:20:50] agentMessage =====
+新板已烧入微调版并进入 `idle`：普通触点实际阈值是 0.045，音乐点仍为 0.080、长按 1 秒；16 条语音和 3 首音乐完整。IO14 正常参与扫描，没有被隔离，唤醒名已匹配为“圣诞小熊”。
+
+我现在记录轻触测试。请等上一句播完再摸下一个点，以便区分灵敏度与“触摸语音播放期间不接受下一次触摸”的保护。
+
+
+===== [1654|10-08 21:21:19] agentMessage =====
+请现在轻触肚子 IO3、头 IO9、手 IO13、脚 IO14，各一次，等上一句播完再摸下一点；最后按住音乐点 IO7 约 1 秒。完成后告诉我：是否比之前省力，以及 IO14 脚点有没有声音。
+
+[1664|10-08 21:20:57] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "powershell -NoProfile -ExecutionPolicy Bypass -File C:\\AITOY\\tools\\serial-monitor.ps1 -Port COM9 -Duration 180 -Out C:\\AITOY\\_tmp\\touch-tune-20261008\\bear-touch045-live.log > C:\\AITOY\\_tmp\\touch-tune-20261008\\bear-touch045-capture.log 2>&1"
+
+[1671|10-08 21:24:42] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "Get-Content _tmp\\touch-tune-20261008\\bear-touch045-live.log -Tail 22; @'
+from pathlib import Path
+import shutil
+p=Path(r'C:\\AITOY\\tools\\test-priority.ps1');out=Path(r'C:\\AITOY\\_tmp\\touch-tune-20261008');shutil.copyfile(p,out/'test-priority.ps1.before')
+s=p.read_text(encoding='utf-8-sig')
+s=s.replace('touch clip \\\\S+ suppressed: cloud session active','touch clip \\\\S+
+   -> I (288289) esp_spot_s3: touch: foot 5
+
+I (288289) DollVoice: local clip playing -> upstream muted
+
+I (288299) DollVoice: start foot_1.ogg (source=3)
+
+I (288299) AudioService: OpusHead: version=1, channels=1, sample_rate=16000
+
+I (289669) DollVoice: play foot_1.ogg (10440 bytes)
+
+I (292209) DollVoice: local clip finished -> upstream resumed
+
+I (293469) touch_fsm: Channel 13: Baseline found: 14732
+
+I (293709) esp_spot_s3: touch: hand 3
+
+I (293719) DollVoice: local clip playing -> upstream muted
+
+I
+
+===== [1677|10-08 21:24:42] userMessage =====
+比之前省力，而且io14没有问题，但是云端对话启动不了，其他都很完美
+
+
+===== [1680|10-08 21:25:23] agentMessage =====
+你的实测确认了轻触改善、IO14 在新板可用。云端启动的问题，我先沿“唤醒词检测 → 建立连接 → 进入聆听 → 云端应答”检查日志，确认停在哪一步，不再改触摸参数。
+
+
+===== [1683|10-08 21:25:28] agentMessage =====
+你刚才是叫“圣诞小熊”来启动对话吗？叫名字时，玩偶是否正在播放触摸语音或音乐？
+- 叫圣诞小熊，玩偶当时安静
+- 叫圣诞小熊，正在播放本地语音/音乐
+- 叫旧名字，或通过摇晃启动
+
+[1689|10-08 21:25:41] $ "C:\\Users\\26922\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\native\\powershell\\pwsh.exe" -Command "@'
+from pathlib import Path
+import sys
+sys.stdout.reconfigure(encoding='utf-8')
+p=Path(r'C:\\AITOY\\_tmp\\touch-tune-20261008\\bear-touch045-live.log');s=p.read_text(encoding='utf-8',errors='replace')
+keys=['Wake word detected','STATE:','CustomWakeWord','Failed','Error','ERROR','websocket','WebSocket','voice wake','suppressed','connecting','listening']
+print('\\n'.join(l for l 
+   -> 
+
+
+
+===== [1694|10-08 21:25:43] userMessage =====
+<send_user_message_question_reply>
+[{"questionItemId":"[\"request_user_input_async\",\"call_48df39247462400d8eb1840913f95469\",0]","question":"你刚才是叫“圣诞小熊”来启动对话吗？叫名字时，玩偶是否正在播放触摸语音或音乐？","answer":"叫圣诞小熊，玩偶当时安静"}]
+</send_user_message_question_reply>

@@ -1,0 +1,35 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + PowerShell + cmd）。任务：**优化测试菜单 UI**（用户嫌 45 个角色的清单太杂乱），并改两个默认行为。**只改 UI/显示与输入映射，不动内部逻辑**。
+
+## 用户原话与要求
+"可以给每一个角色一个编号，比如圣诞组 a 开头，万圣组 b 开头，是同一个产品的就用一样的第二位数字，比如都是圣诞老人就是 a-1-1，a-1-2 这样，这样我输入的时候也快一点，然后排列也可以一个一行，其实就是把测试菜单的 ui 优化一下，不用改内部的东西。"
+
+## 你要做的
+1. **设计编号表**（写进报告，供用户核对）：
+   - 组字母：**a = 圣诞组**（圣诞老人/小孩/小熊/麋鹿/鸭子/精灵/帽子/雪人/兔子/饼干/圣诞树/胡须 + 小矮人？→ 由你判断新角色归组，标注理由）；**b = 万圣组**（万圣幽灵/南瓜怪/骷髅怪）
+   - 第二位 = **产品号**（同一产品/同一基础角色的多个 SKU 用同一个数字）；第三位 = **变体号**
+   - 例：`a-1-1` = 圣诞老人（基础），`a-1-2` = santa_r05（立式摆件），`a-1-3` = santa_r27（雪橇款）…依此类推；**45 个角色每个都要有号**，且**每个号唯一**
+   - 基础 15 角色也要给号（它们仍然是真源，不能消失）
+2. **改 `C:\AITOY\tools\list-roles.ps1`**：输出改成**一个角色一行**，格式建议 `a-1-1  santa(圣诞老人)  [基础]`、`a-1-2  santa_r05(圣诞老人·立式摆件)  [SKU]`（保持脚本原有编码与换行；它被菜单与其它脚本调用，**不要破坏它原有的"角色清单"用途**——如果它有别的调用方依赖原格式，加一个开关参数控制新格式，默认给菜单用新格式）
+3. **改 `C:\AITOY\ESP-Spot测试菜单.bat`**：角色输入**接受编号**（如 `a-1-2`）**同时保留接受 slug**（如 `santa_r05`）；把编号→slug 的映射写在 .bat 里（或读一个映射文件），并在提示里给出"输编号更快"的示例。**保持 GBK + CRLF**（改完用字节检查证明），中文不能乱。
+4. **菜单第 6 项（音色试听）并入默认**：现在是默认只跑 21 槽；改成**默认把新角色也跑上**（`make-voice-audition-volc.ps1` 的 `-Round 5`（30 槽）/`-Round 6`（9 槽）——先读脚本确认这几轮的正确用法，能一次跑完就一次跑完，不能就顺序跑并打清楚提示）；**不要编造候选**。
+5. **`C:\AITOY\doll-test-21.ps1` 的退出默认改成"不刷"**：现在 `Restore-Production` 默认答复是 "Y"（会把板子刷回 `santa zh`）→ 改成**默认 No**（回车即不刷），并在提示里写清"要刷回生产固件请输入 Y"。
+
+## 验证（原始证据）
+1. `powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\tools\list-roles.ps1` 输出（应为 45 行、每行一个角色、带编号）
+2. 编号表：**45 行**（编号 | slug | 中文名 | 组 | 类型）
+3. 菜单的编号输入验证：用 `cmd //c` 跑一次"输入 a-1-2 / santa_r05 / 乱码 x-9-9"的分支测试（**不要真烧录**），贴三种输入的结果
+4. 第 6 项与 doll-test 的改动前后原文
+5. `.bat` 的编码证明（`python` 用 gbk 严格解码通过、utf-8 解码失败、无裸 LF）
+6. 所有改过的 .ps1 做 AST 语法自检
+
+## 硬约束
+- **不动内部数据**：不改 `voices.json`/`lines.json`/音频/资源包/固件/云端/DB；只改显示与输入映射
+- **不烧录、不碰 COM5**（另有一个代理正在烧板子，**不要抢串口**）
+- `.bat` 保持 GBK+CRLF；`.ps1` 保持各自原有编码与换行
+- 不编造数据
+
+assistant: I'll start by exploring the relevant files to understand the current state before designing the plan.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.

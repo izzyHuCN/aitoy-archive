@@ -1,0 +1,42 @@
+DRYRUN_AT 2026-10-16 00:53:18 CST
+REAL /opt/xiaozhi/docker-compose.cloud.yml lines=205 sha=00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58
+LITERALS mount_send=[      - ./patches/sendAudioHandle.py:/opt/xiaozhi-esp32-server/core/handle/sendAudioHandle.py:ro]
+LITERALS mount_rate=[      - ./patches/audioRateController.py:/opt/xiaozhi-esp32-server/core/utils/audioRateController.py:ro]
+LITERALS route_mark=[aitoy_music_route.py:/opt/xiaozhi-esp32-server/patches/aitoy_music_route.py:ro]
+LITERALS note_mark=[# [17]]
+EDIT_PY lines=49 sha=31e3dda48042df51d72de0816bd537b9e0a6df3ba6cdc1219e804b8744745d52
+RUN1 COMPOSE_EDIT mode=insert total_lines=211
+AFTER1 lines=210 sha=b688e38deb172b0d41515c46d404d052f0c625ab3d59f3754f79b38670834c70
+RUN2 COMPOSE_EDIT mode=insert total_lines=211
+AFTER2 lines=210 sha=b688e38deb172b0d41515c46d404d052f0c625ab3d59f3754f79b38670834c70
+IDEMPOTENT_OK
+MOUNT_LINES_BEGIN
+33:# [15] 音乐点播候选（2026-10-15 准备，**开关默认 0 = 关闭**）：patches/aitoy_music_route.py 以 :ro 挂载；
+38:#      patches/sendAudioHandle.py 覆盖 core/handle/sendAudioHandle.py（上游 9b9dba36… ⇒ 5bb3f075…），
+39:#      patches/audioRateController.py 覆盖 core/utils/audioRateController.py（上游 f0869f1f… ⇒ 338cca5f…）；
+46:#      patches/aitoy_music_route.py。
+111:      - ./patches/aitoy_music_route.py:/opt/xiaozhi-esp32-server/patches/aitoy_music_route.py:ro
+112:      - ./patches/sendAudioHandle.py:/opt/xiaozhi-esp32-server/core/handle/sendAudioHandle.py:ro
+113:      - ./patches/audioRateController.py:/opt/xiaozhi-esp32-server/core/utils/audioRateController.py:ro
+MOUNT_LINES_END
+NOTE_LINES_BEGIN
+44:# [17] 统一部署（B9 核心两件 + B7 音乐路由；宿主件在 /opt/xiaozhi/patches/）：
+NOTE_LINES_END
+DIFF_BEGIN
+--- /tmp/b9-dryrun/compose.orig.yml	2026-10-16 00:35:30.504781854 +0800
++++ /tmp/b9-dryrun/compose.yml	2026-10-16 00:53:18.939977056 +0800
+@@ -41,6 +41,11 @@
+ #      无开关、无 env（TTS 全路径生效，与音乐路由开关无关）。
+ #      回滚：删本两条 mount 行后 docker compose up -d xiaozhi-esp32-server；或 sudo -n cp -a
+ #      /opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-003422 /opt/xiaozhi/docker-compose.cloud.yml 后重建。
++# [17] 统一部署（B9 核心两件 + B7 音乐路由；宿主件在 /opt/xiaozhi/patches/）：
++#      三条 :ro 挂载 —— core/handle/sendAudioHandle.py、core/utils/audioRateController.py、
++#      patches/aitoy_music_route.py。
++#      回滚：sudo -n bash /tmp/final-deploy/_host_final_deploy.sh rollback
++#      （或删两条 core mount 行 + 还原本文件备份 + 还原本路由件 + docker compose up -d --no-deps xiaozhi-esp32-server）。
+ services:
+   xiaozhi-esp32-server:
+     image: ghcr.nju.edu.cn/xinnan-tech/xiaozhi-esp32-server:server_latest
+DIFF_END diff_rc=1
+DRYRUN_COMPOSE_CONFIG_OK
+DRYRUN_DONE

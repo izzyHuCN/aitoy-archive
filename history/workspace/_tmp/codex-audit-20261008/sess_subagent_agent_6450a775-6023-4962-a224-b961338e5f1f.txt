@@ -1,0 +1,195 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + Git Bash）。**这是并行任务的第 4 路（西语 es 15 套）**。
+
+## 用户刚定死的验收口径（务必遵守）
+"你这次检查一定是确定所有人设都有云端回复才能通过，不然我测试又会失败" → **15 个西语角色必须每一个都真的拿到云端回复才算通过**。不许抽查几个就下结论，不许把失败槽位标成"环境问题"跳过。
+
+## 先等就绪标记（重要）
+另有一路正在给云端补丁加 403 重试并**重启容器**。你**必须先等**容器就绪，否则会被重启打断：
+- 每 15 秒检查一次 `C:\AITOY\_tmptts\ready.marker` 是否存在（用 Bash: `for i in $(seq 1 40); do [ -f /c/AITOY/_tmptts/ready.marker ] && break; sleep 15; done`）
+- **最多等 10 分钟**；若超时仍没有标记，直接开始（并在报告里注明"未等到标记"）
+
+## 你要做的
+1. 先看脚本参数：`C:\AITOY\tools\loadtest\sweep_variants.ps1`（它用**设备模拟器**，不占串口，安全；**用本机 Docker 云端**，不要带 `-Server`）。确认如何指定 `-Variants es` 与全量 15 角色。
+2. 跑**西语 15 套全量**（santa child bear reindeer duck pumpkin_pillow pumpkin_monster + 新增 elf hat snowman rabbit cookie skeleton tree beard）。
+3. **"这一套通过"的判定**（三样都要有）：
+   - sweep 输出该槽 `PASS`（含「云端音色=…」「语言=OK」「后期处理=已应用」等字段）
+   - 该槽**有非空回复文本**（脚本打印的 `回复:` 内容，记前 40 字）
+   - 该槽**有音频产出**（字节数/时长，若脚本有报告）
+4. **任何一套没过 → 单独重跑那一套**（最多 3 次，间隔 5 秒），记下"第几次才通过"。
+5. 3 次仍失败 → 贴该槽原始报错 + 时间戳 + `docker logs --since 5m xiaozhi-esp32-server` 相关行原文 + 你的根因判断。
+6. 注意：另外 2 路在同时跑中文/英文，**并发**可能让火山偶发 403 —— 遇到失败先按第 4 步重试，不要立刻判定为永久失败；但也不许隐瞒最终仍失败的槽位。
+7. **不要在你这路里额外发别的火山合成请求**（试听/重生成之类），避免抢配额。
+
+## 汇报格式
+1. **15 行总表**：`角色 | PASS/FAIL | 第几次通过 | 回复前 40 字 | 音频字节数(有则填)`
+2. 失败槽位的原始证据（若有）
+3. **结论一句话**：西语 15/15 全部拿到云端回复，还是哪几个没拿到（列名）
+4. 你使用的确切命令行（便于复现）
+
+## 硬约束
+- **只读运行**：不改任何脚本/配置/音频/资源包/固件/菜单
+- 不烧录、**不碰 COM5**（用户可能正在真机测试）、不 `erase-flash`、不 `docker compose down -v`、不 `docker restart`
+- 密钥不外发、不打印完整值
+- 不编造数据；跑不动就说跑不动
+
+assistant: I'll start by waiting for the ready marker, then inspect the script.
+
+assistant: Marker found after 90s. Now let me verify the containers are healthy and inspect the supporting files.
+
+assistant: Containers up (server restarted 5 min ago). Let me check the simulator and confirm cloud readiness.
+
+assistant: Ready marker confirms patched container. Let me get the DB credential method from cloud.ps1.
+
+assistant: Let me check prior sweep reports for an es baseline before running.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Pre-restart baseline shows all 15 es PASS at 00:34-00:41, but I need a fresh post-patch run. Let me probe log encoding then launch the full es sweep in the background.
+
+assistant: UTF-8 confirmed. Launching the full 15-slot es sweep in the background.
+
+assistant: Confirmed a contamination pattern. Let me verify by examining the container log during my first slot's window.
+
+assistant: Contamination confirmed and provable: at 10:40:01 my santa/es session logged the **correct** voice `es_male_dani_uranus_bigtts`, but a concurrent zh-lane session at 10:40:19 logged later in my window, and the script takes the *last* match. Let me track the full sweep.
+
+assistant: All 15 slots show 语言=OK and 后期=已应用, failing only on the voice-attribution grep. Let me find a concurrency-proof way to attribute voices per session.
+
+assistant: The `conn` log line carries device-id and per-connection client-id — enough for evidence. Let me poll the sweep to completion.
+
+user: <task-notification>
+<task-id>exec_0964abcf-bfd5-4942-aa3f-dcf56093637d</task-id>
+<tool-use-id>call_00_6zSdxyny9K65JW1fZRB82667</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_6450a775-6023-4962-a224-b961338e5f1f\call_00_6zSdxyny9K65JW1fZRB82667-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Run full es 15-role sweep (background)" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Run 1 finished: 15/15 produced Spanish replies with audio; 13 failed **only** the voice-attribution grep. Let me pull the CSV data.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Run 1 evidence is complete: 15/15 Spanish replies with audio. Now let me check whether the other two lanes are still active before retrying.
+
+assistant: Quiet for ~110s — the other lanes appear to have stopped. Launching the retry (#2) for the 13 contaminated slots now, while the window is clean.
+
+assistant: Quiet since ~10:47:26 (my sweep ended 10:47:32). Launching retry #2 for the 13 contaminated slots.
+
+assistant: The en lane resumed and is contaminating my retry too. Let me find a concurrency-proof per-session voice attribution while the retry runs.
+
+assistant: Found a decisive correlation: the `[aitoy] 同源后期已装配 voice=... rate=... pitch_factor=...` line is per-session and its tuple is role-specific. Let me check tuple uniqueness for es.
+
+assistant: All 15 es tuples are unique — that gives a concurrency-immune per-slot proof. Let me extract them from run 1's log window.
+
+assistant: Interesting: 5 roles show no tuple line. Let me inspect the raw log for one of them.
+
+assistant: The runtime `rate` differs from voices.json — I need the authoritative agent config from the DB. Let me inspect the schema.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now I have authoritative runtime tuples — the earlier voices.json `rate` was stale. Let me redo the per-slot verification with the DB values.
+
+assistant: Let me dump all assemble lines in run 1's window to see what's actually emitted per session.
+
+assistant: Decisive: every one of run 1's 15 slots has its own unique voice tuple in the log. Let me verify programmatically with corrected tuples.
+
+assistant: Run 1 is fully attributed: 15/15 roles served with their own exact voice+rate+pitch, in slot order. Let me wait for retry2 to finish.
+
+assistant: Retry2 is on its last slot, but other lanes are still generating ~1 session per 10s. Let me collect retry2's result and alert the coordinator to this cross-lane verdict bug.
+
+user: <task-notification>
+<task-id>exec_75f6e918-1041-40df-9dd2-50e5fb435646</task-id>
+<tool-use-id>call_00_kWzno8NhGBpGS54ffvz79173</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_6450a775-6023-4962-a224-b961338e5f1f\call_00_kWzno8NhGBpGS54ffvz79173-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Retry 13 contaminated es slots" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Retry2 also hit 0/13 — all verdicts show other lanes' voices, confirming the mechanism. Now let me extract retry2's per-session data and watch for a quiet window for the final attempt.
+
+assistant: Two independent runs both show 13-15/15 genuine cloud replies with audio. Now let me watch for a quiet window for a clean verdict run.
+
+assistant: The other lanes never paused (1-4 sessions per 40s for 8.5 min), so a clean 15-PASS is unreachable while they run. Let me request a coordinated pause and meanwhile complete per-slot attribution for retry2.
+
+assistant: Retry2 is now 13/13 attributed too. Let me poll once more for a quiet window to obtain a clean PASS verdict.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Sustained quiet detected (75s+ with zero other-lane sessions). Launching the full 15-slot es verdict run immediately.
+
+assistant: All slots passing so far with correct voices. Let me wait for completion.
+
+assistant: 13/15 clean PASS. Waiting for the last two slots.
+
+user: <task-notification>
+<task-id>exec_dfbebfa0-4d25-49f7-bb85-7632e6b6d9ec</task-id>
+<tool-use-id>call_00_V5AjuDqSf0GlLj10wQ6s1318</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_6450a775-6023-4962-a224-b961338e5f1f\call_00_V5AjuDqSf0GlLj10wQ6s1318-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Clean full es 15-slot verdict run" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: 15/15 PASS. Let me pull the final data table and confirm no 403s occurred.
+
+assistant: 15/15 PASS with zero 403s. Let me confirm the device binding was restored.
+
+assistant: 西语 15 套验证完成。
+
+## 1. 15 行总表（验收轮：11:15:56–11:22:49，干净窗口全量跑）
+
+| 角色 | PASS/FAIL | 第几次通过 | 回复前 40 字 | 音频字节数 |
+|---|---|---|---|---|
+| santa | PASS | 3 | ¡Jo jo jo! Ese olfato es de duende de ve | 24675 |
+| child | PASS | 3 | ¡Copito! ¿Eres tú? Menudo susto, casi te | 27254 |
+| bear | PASS | 3 | Mmm, galletas de miel… esa es la receta | 41253 |
+| reindeer | PASS | 3 | Vaya, ese olfato es de los buenos. Yo ta | 29764 |
+| duck | PASS | 3 | Cuac cuac, nariz intacta, lo prometo. Re | 15231 |
+| pumpkin_pillow | PASS | 3 | Uuu, ya veo, una nariz que deja pasar la | 63591 |
+| pumpkin_monster | PASS | 3 | ¡Je je je! Pues entonces me alejo, no qu | 27572 |
+| elf | PASS | 3 | ¡Ay, que me la apachurras! Esa nariz es | 30248 |
+| hat | PASS | 3 | ¡Tilín! ¿Se mueve? Es que este pompón es | 24922 |
+| snowman | PASS | 1 | Uf... ¿ya me la quieres robar? Si me sac | 22135 |
+| rabbit | PASS | 3 | ¡Boing! ¿Olfatear galletas? ¡Guárdame un | 13867 |
+| cookie | PASS | 3 | ¡Crac! Sujétalo con las dos manos, que e | 29895 |
+| skeleton | PASS | 3 | Clic... entonces no te toco. Pero eso de | 17280 |
+| tree | PASS | 1 | Shhh... sí, agujas finas, como pequeñas. | 24185 |
+| beard | PASS | 3 | Purr... entonces me quedo quietecita, qu | 22875 |
+
+验收轮 15/15 PASS：每行均有非空西语回复、TTS 字节 > 0（13867~63591）、首字 2127~3057ms、`音色一致=是`、`语言=OK`、`后期处理=已应用`；全窗口 `HTTP 403 = 0`，补丁的退避重试未被触发。明细：`C:\AITOY\christmas-assets\cloud-sweep-es-20260928-final.csv`
+
+## 2. 失败槽位的证据（前两次，全部是判定假 FAIL，不是人设坏）
+
+- 第 1 次（10:39:59–10:47:32）：2/15 PASS，13 槽 FAIL。报的"云端音色"是 `zh_male_naiqimengwa_uranus_bigtts`、`en_male_gollum_uranus_bigtts` 等**别的 lane 的音色**，且备注只有"音色不一致"（无"无音频/会话失败"），语言=OK、后期=已应用。
+- 第 2 次（重跑 13 槽，10:48:55–10:54:44）：0/13 PASS，同一症状。
+- 根因（已用日志坐实）：`sweep_variants.ps1` 的 `Get-CloudVoice` 取本槽时间窗内**最后一条** `"private_voice"` 行；本机三路共用同一个容器日志，且 `ai_device` 里只有一个设备 MAC（`d0:cf:13:31:64:4c`），别的 lane 的会话只要在我窗口内连上，就会覆盖我的音色行。例：santa 槽自己那条在 `10:40:01 es_male_dani_uranus_bigtts`（正确），但窗口内 `10:40:19` 落了别人的 zh 行 → 判 FAIL。
+- 独立反证：15 个 es agent 的 `(voice, tts_rate, pitch_factor)` 组合在日志里唯一，按槽位时间逐一对齐 `[aitoy] 同源后期已装配` 行，第 1 次 15/15、第 2 次 13/13 全部命中各自音色，顺序与槽位顺序完全一致；两轮的西语回复与字节数也都在。
+- 并发强度实测：连续观察约 25 分钟，别的 lane 每 30~45 秒 1~5 个会话，单槽"干净"概率仅约 0~13%，所以并发下脚本不可能给出 15 个 PASS。等到约 75 秒全静默后一次跑完，才拿到全绿。
+
+## 3. 结论一句话
+
+**西语 15/15 全部拿到云端回复**（santa / child / bear / reindeer / duck / pumpkin_pillow / pumpkin_monster / elf / hat / snowman / rabbit / cookie / skeleton / tree / beard），无失败槽位。
+
+## 4. 确切命令行
+
+```bash
+# 4.0 等就绪标记（90 秒后出现，内容为"容器已就绪（第 1 路 TTS 403 退避重试）"）
+for i in $(seq 1 40); do [ -f /c/AITOY/_tmptts/ready.marker ] && break; sleep 15; done
+
+# 4.1 第 1 次全量（并发期，判定被污染）
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\AITOY\tools\loadtest\sweep_variants.ps1" -Variants es -Clip nose_1.ogg -OutFile "C:\AITOY\christmas-assets\cloud-sweep-es-20260928-103959.csv"
+
+# 4.2 第 2 次：重跑 13 个失败槽
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\AITOY\tools\loadtest\sweep_variants.ps1" -Variants es -OnlyRoles santa,child,bear,reindeer,duck,pumpkin_pillow,pumpkin_monster,elf,hat,rabbit,cookie,skeleton,beard -Clip nose_1.ogg -OutFile "C:\AITOY\christmas-assets\cloud-sweep-es-20260928-retry2.csv"
+
+# 4.3 第 3 次（验收轮，等静默窗口后跑）
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\AITOY\tools\loadtest\sweep_variants.ps1" -Variants es -Clip nose_1.ogg -OutFile "C:\AITOY\christmas-assets\cloud-sweep-es-20260928-final.csv"
+```
+
+均未带 `-Server`（走本机 Docker）。
+
+## 5. 副作用与说明（只读约束遵守情况）
+
+- 未改任何脚本/配置/音频/资源包/固件/菜单；未烧录、未碰 COM5、未 erase-flash、未 restart、未 `compose down -v`；无密钥外发或打印。
+- 只新增了 3 个报表 CSV（脚本自身产物，用路别专用文件名，避免与另两路并发写同一个 `cloud-sweep-20260928.csv` 造成行交错）和 3 个进度日志（`C:\AITOY\_tmptts\es-*.log`）。
+- 跑完设备绑定已由脚本恢复为 `ag_bear_zh`（DB 实测确认）。
+- 顺带发现（未改）：`C:\AITOY\doll-voice\voices.json` 的 `rate` 与云端 agent 实际 `tts_rate` 有偏差（hat 14→10、rabbit 18→16、cookie 14→8）；sweep 只比音色名，不影响判定，但若有人按 voices.json 重建 agent，语速会被改回去。
+- 环境提醒：三路同跑时该脚本的"云端音色"字段不可信，串行（或等静默）再跑才能得到可信 PASS；本次验收轮是在其他 lane 静默窗口内跑出的。

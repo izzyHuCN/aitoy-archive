@@ -1,0 +1,46 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + cmd + PowerShell）。任务：**把刚加的"第 15 项 玩偶触摸测试"从写死 COM5 改成自动识别串口**（用户新板子枚举在 COM7，刚才因此烧录失败）。
+
+## 现状与失败原文
+- 用户跑 `ESP-Spot测试菜单.bat` 第 15 项 → `[1/4] build-test.bat flash` → esptool 报：
+  `A fatal error occurred: Could not open COM5, the port is busy or doesn't exist. (FileNotFoundError(2, '系统找不到指定的文件。'))`
+- 实测当前系统串口：**只有 COM7**（`USB\VID_303A&PID_1001&MI_00` = ESP32-S3 原生 USB 串口），项目自带 `C:\AITOY\list-ports.ps1` 也输出 `COM7`；无进程占用
+
+## 你要做的
+1. **`C:\AITOY\build-test.bat`（GBK + CRLF）**：支持指定端口并自动兜底
+   - 用法：`build-test.bat`（只编）/ `build-test.bat flash`（编+烧，**端口自动识别**）/ `build-test.bat flash COM7`（显式指定）
+   - 自动识别优先用项目现成的逻辑：先看 `tools\check-com-port.ps1` / `list-ports.ps1` 里有没有现成的"找 ESP32-S3 端口"函数可复用（**优先复用，别重造**）；没有就用一条 PowerShell 取 `Win32_PnPEntity` 里 `DeviceID` 含 `VID_303A` 且名字含 `(COM` 的那个口
+   - **识别不到端口时**：不要直接开烧，打印中文提示（"没找到板子：确认 USB 插好/不是纯充电线，或用 `list-ports.ps1` 看端口；也可显式传端口 `build-test.bat flash COM7`"）并 `exit /b 2`
+   - 打印最终用的是哪个端口（例如 `使用串口 COM7`），方便用户核对
+2. **`C:\AITOY\ESP-Spot测试菜单.bat` 第 15 项（GBK + CRLF）**：
+   - 让 `[1/4]` 与 `[2/4]` 用**同一个自动识别出的端口**（`flash-assets.bat santa zh <端口>` 本来就吃端口参数）
+   - 说明页里把"板子插 COM5"改成"板子插 USB（自动识别端口；也可显式指定）"，并把失败提示里的"COM5"字样一并改掉
+   - **不得打乱现有 1~14 与 0 的编号与行为**
+3. **验证（不要真烧板子！）**
+   - 语法/编码：两个 `.bat` 均为 **GBK 严格解码可过 + 无裸 LF + CRLF**（贴证明）
+   - **端口识别函数实测**：单独跑你写的那段识别逻辑（或菜单里的函数），应输出 `COM7`（贴命令与输出）
+   - **干跑**：把第 15 项里两条真正烧录的 `call` 临时替换成 `echo`（用**副本**，跑完删除），确认流程能走到端口识别、能正确把端口传给两条命令、且无语法错误（贴输出）
+   - **找不到端口的路径**：模拟一次（例如传一个不存在的端口 `COM99`，或临时改识别条件让它返回空）→ 应看到中文提示 + 非零退出，且**不执行烧录**（贴输出）
+   - `C:\AITOY\doll-voice\` 素材、`voices.json`、`packs\`、四个生产 bin 一律不许改动（贴 mtime 核对结论）
+
+## 汇报
+1. 改动：文件:行 + 改前/改后原文（两个 .bat 各自）
+2. 端口识别实测输出（应为 COM7）
+3. 干跑输出 + 找不到端口时的输出
+4. 编码证明（GBK/CRLF/无裸 LF）
+5. 一句话结论 + 用户现在该怎么操作（重跑第 15 项还是先跑别的）
+
+## 硬约束
+- **不烧录、不碰 COM5/COM7 的真机写入**（用户马上自己烧）；不 `erase-flash`
+- 不改固件源码/素材/资源包/云端；不改 `doll-voice\` 下任何文件
+- `.bat` 必须 **GBK + CRLF**；`.ps1` 保持各自编码与换行
+- 不编造数据
+
+assistant: I'll start by exploring the project structure and the relevant files.
+
+assistant: Note: `check-com-port.ps1` and `list-ports.ps1` are in the root, not `tools\`. Let me read all relevant files.
+
+assistant: Now let me search for existing port-detection logic and read the menu + flash-assets.
+
+assistant: No reusable finder exists — `check-com-port.ps1` is a diagnostic printer, `list-ports.ps1` returns all ports. Now the menu and flash-assets.
+
+assistant: Let me read the menu file (25KB) and check port-detection notes.

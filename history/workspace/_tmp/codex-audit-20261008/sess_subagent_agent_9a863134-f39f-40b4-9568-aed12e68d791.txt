@@ -1,0 +1,101 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。任务：用现成脚本重新生成下列 7 个槽位的语音音频。
+
+**绝对不要修改任何文件**（不改脚本、不改 voices.json / lines.json / 任何配置），只运行脚本。
+
+## 你负责的槽位（只跑这些，别碰别的）
+bear-es, reindeer-zh, reindeer-en, reindeer-es, duck-zh, duck-en, duck-es
+
+## 怎么跑（重要：每次只跑一个槽位，避免命令超时）
+对每个槽位依次执行：
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only <槽位名> -OutCsv 'C:\AITOY\doll-voice\_regen-P2.csv'
+```
+（单个槽位约 2~5 分钟；Bash 单次调用上限 10 分钟，所以**必须一个槽位一条命令**。）
+
+- 如果某个槽位输出里含 `FAIL`：等 60 秒，对**那个槽位**再跑一次（同样命令），最多重试 2 轮。
+- 每个槽位跑完，用 `tail -3` 之类看它的输出行。
+
+## 汇报（最后一条消息里给我）
+1. 7 个槽位各自的成果行原文（形如 `[1] bear-es ...  OK  10 段 94.9 KB 最长 4.82s 超6秒 0`）
+2. 哪些槽位 FAIL 过、重试后是否成功
+3. 汇总行（`汇总：N 套，失败 M 套` 原文）
+
+不要跑 verify-packs、不要烧录、不要动 docker、不要改任何文件。
+
+assistant: I'll start by exploring the project structure and the script to understand what I'm working with.
+
+assistant: Let me check `voices.json` to confirm the slot names and understand the setup.
+
+assistant: Environment confirmed — all 7 slot names are valid roles in `voices.json`. Let me set up progress tracking and start running.
+
+assistant: Now running slot 1 of 7: **bear-es** (this may take 2-5 minutes).
+
+assistant: bear-es succeeded. Running slot 2: **reindeer-zh**.
+
+assistant: reindeer-zh succeeded. Running slot 3: **reindeer-en**.
+
+assistant: reindeer-en succeeded. Running slot 4: **reindeer-es**.
+
+assistant: reindeer-es succeeded (status OK, though 1 clip exceeds 6s). Running slot 5: **duck-zh**.
+
+assistant: duck-zh succeeded. Running slot 6: **duck-en**.
+
+assistant: duck-en succeeded. Running final slot 7: **duck-es**.
+
+assistant: All 7 slots completed with no FAILs. Let me verify the written output artifacts (read-only check).
+
+assistant: The `packs/*.bin` files are from yesterday (pack building is a separate step I was told not to run). Let me confirm where the regenerated audio itself landed and that it is fresh.
+
+assistant: 全部 7 个槽位跑完，**0 个 FAIL，无需重试**。未修改任何文件。
+
+## 1. 七个槽位的成果行（原文）
+
+```
+[1] bear-es ...  OK  10 段 106.1 KB 最长 5.91s 超6秒 0
+[1] reindeer-zh ...  OK  10 段 79.3 KB 最长 4.70s 超6秒 0
+[1] reindeer-en ...  OK  10 段 83.3 KB 最长 4.11s 超6秒 0
+[1] reindeer-es ...  OK  10 段 89.0 KB 最长 6.41s 超6秒 1
+[1] duck-zh ...  OK  10 段 88.4 KB 最长 3.52s 超6秒 0
+[1] duck-en ...  OK  10 段 118.9 KB 最长 5.01s 超6秒 0
+[1] duck-es ...  OK  10 段 72.4 KB 最长 3.55s 超6秒 0
+```
+
+注意 `reindeer-es` 有一句 **超 6 秒 1 段**（最长 6.41s），脚本按自身判定规则仍记为 OK（10 段齐全、exit 0）。这是唯一一个超标槽位。
+
+## 2. FAIL 情况
+
+无。7 个槽位全部一次通过，两轮重试机制未启用。
+
+## 3. 汇总行原文
+
+每次调用 `-Only` 只覆盖一个槽位，因此是 **7 次独立运行、各自一行汇总**，每次都完全一致：
+
+```
+汇总：1 套，失败 0 套
+  明细：C:\AITOY\doll-voice\_regen-P2.csv
+```
+
+**没有一条 7 套的合并汇总行** —— `regen-all-volc.ps1` 每次都用 `Export-Csv` 覆盖写 `-OutCsv`，所以 `C:\AITOY\doll-voice\_regen-P2.csv` 最后只剩最后一次（duck-es）那一行：
+
+```
+"槽位","片段","总字节","最长秒","超6秒","状态","备注"
+"duck-es","10","74164","3.55","0","OK",""
+```
+
+这是脚本自带的覆盖行为，我没有改动它（也没动其它配置）。如果要 7 行齐全的 CSV，需要一次性 `-Only bear-es,reindeer-zh,reindeer-en,reindeer-es,duck-zh,duck-en,duck-es` 跑一遍——但那样单次会超过你给的 10 分钟命令上限，所以按你的要求逐槽位跑了。
+
+## 旁证（只读核验）
+
+音频实际落在 `<Role>/<Lang>/ogg/*.ogg`，7 个目录**每个都是 10 个文件、无一陈旧**，目录时间戳与各次运行一一对应：
+
+| 槽位 | 片段 | 目录大小 | 最新片段时间 |
+|---|---|---|---|
+| bear-es | 10 | 132 KB | 09-27 15:44:27 |
+| reindeer-zh | 10 | 112 KB | 09-27 15:46:13 |
+| reindeer-en | 10 | 108 KB | 09-27 15:49:00 |
+| reindeer-es | 10 | 112 KB | 09-27 15:52:03 |
+| duck-zh | 10 | 116 KB | 09-27 15:53:53 |
+| duck-en | 10 | 140 KB | 09-27 15:56:29 |
+| duck-es | 10 | 100 KB | 09-27 15:59:06 |
+
+提醒：`packs/` 里的 `*-assets.bin` 仍是 09-26 22:53 的旧包 —— 本任务只重生语音片段，打包/校验/烧录按你的指示均未执行，需要时再单独跑 `build-all-packs.ps1`。

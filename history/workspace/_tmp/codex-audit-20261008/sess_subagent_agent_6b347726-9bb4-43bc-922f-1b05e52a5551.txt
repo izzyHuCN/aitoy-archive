@@ -1,0 +1,206 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + PowerShell 5.1）。任务：**给 21 套"复用型"SKU 的英文语言包合成 14 条新触摸词音频**（`boot`/`wake` 从基线**逐字节复制**，不重渲染）。
+
+## 21 套（slug ← 基线角色）
+`santa_r05←santa`、`santa_r27←santa`、`santa_r30←santa`、`elf_r06←elf`、`elf_r12←elf`、`reindeer_r07←reindeer`、`bear_r08←bear`、`tree_r09←tree`、`tree_r21←tree`、`snowman_r15←snowman`、`snowman_r22←snowman`、`snowman_r28←snowman`、`beard_r17←beard`、`beard_r19←beard`、`beard_r20←beard`、`beard_r29←beard`、`hat_r29←hat`、`pumpkin_r23←pumpkin_monster`、`skeleton_r24←skeleton`、`cookie_r25←cookie`、`rabbit_r26←rabbit`
+
+## 现成条件
+- 每套的 `C:\AITOY\doll-voice\<slug>\en\lines.json` 已写好（16 键）
+- `make-pack-tts.ps1` 支持 `-OnlyKeys`
+- 基线目录 `C:\AITOY\doll-voice\<基线角色>\en\ogg\` 里有 `boot.ogg`/`wake.ogg`
+
+## 每套的步骤（**串行**）
+1. 建目录 `<slug>\en\ogg\`
+2. **复制**基线 `en\ogg\boot.ogg` 与 `wake.ogg`（**不重渲染**），核对 MD5 与基线一致
+3. **复制 BGM**：先看清 BGM 的真实存放布局（`doll-voice\<角色>\bgm\` 或 `<角色>\<语言>\bgm\`，以现有 15 套实际为准），把基线角色那 3 首 `bgm_*.ogg` 复制到新 slug 的同样相对位置
+4. 合成 14 条：`powershell -NoProfile -ExecutionPolicy Bypass -File "C:\AITOY\doll-voice\make-pack-tts.ps1" -Role <slug> -Lang en -OnlyKeys nose_1,nose_long,hat_1,belly_1,belly_2,belly_3,belly_4,neck_1,hand_1,hand_2,foot_1,foot_2,head_1,head_2`
+5. 核验：退出码 0；`tail_bad=0`；逐条"有效语音" ≤6.0s（超的列角色/键/秒数）；`<slug>\en\ogg\` 恰 16 个 ogg
+6. 失败 → 间隔 10 秒重试该套（最多 3 次）；仍失败贴原始报错继续
+
+## 汇报
+1. **21 行表**：`slug | 14 条是否全渲 | over_6s 的键与秒数 | exit | 重试 | boot/wake MD5 是否等于基线`
+2. BGM 复制布局说明（实际路径 + 文件数）
+3. 失败/超时原始输出（若有）
+4. 一句话结论
+
+## 硬约束
+- **不改任何 `lines.json`**、不改 `voices.json`、不打包、不跑 `-Install`、不烧录、不碰 COM5、不动 docker、不碰云端
+- **不要动** 9 个新角色目录与 15 套基线目录；也不要动 zh/es
+- 不编造数据
+
+assistant: I'll start by exploring the project structure to understand the layout and BGM conventions.
+
+assistant: Let me examine the TTS script and the existing directory structures.
+
+assistant: Let me inspect the BGM layout and the new slug directories.
+
+assistant: Docker stack is up. Let me check how the packer locates BGM, and compute baseline MD5s.
+
+assistant: BGM layout confirmed: `<slug>/bgm/bgm_1.ogg` (role-level). Let me verify the volc key path works.
+
+assistant: BGM layout confirmed. Let me check an existing regen log format for reliable parsing.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: A prior similar task left artifacts in temp. Let me inspect that proven approach.
+
+assistant: Found a proven driver from the identical zh task. I'll adapt it for `en` in a fresh temp dir.
+
+assistant: Let me add a filter param for smoke-testing, then validate on one slug before the full run.
+
+assistant: Now a smoke test on one slug to validate the whole chain.
+
+assistant: Two problems found: log capture empty, and boot/wake MD5 changed after render. Let me investigate precisely.
+
+assistant: Full 16-clip render happened (boot/wake were re-rendered) — `-OnlyKeys` was not honored. Let me test parameter binding non-destructively with a bogus key.
+
+assistant: `-OnlyKeys` binding works when passed directly. Let me reproduce the exact call shape from `run-one.ps1` with diagnostics.
+
+assistant: Let me check the zh task's verify script for the intended approach, and run my diagnostic.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: layout, BGM location, voices.json entries, prerequisites
+2. [in_progress] Write serial driver script (copy boot/wake + BGM, render 14 keys, verify, retry x3)
+3. [pending] Run 21 SKUs serially in background
+4. [pending] Verify each slug: exit 0, tail_bad=0, <=6.0s per clip, 16 ogg
+5. [pending] Final report table + BGM layout + conclusion]
+
+assistant: The "proven" zh driver was actually a sibling agent's fresh (unverified) script. Let me test the task's exact command directly with a bash-level redirect.
+
+assistant: The task's exact command works perfectly (`部分渲染`, `clips=14`, `tail_bad=0`). The wrapper script was the culprit. Let me confirm boot/wake are untouched, then build a bash driver using the exact command.
+
+assistant: Root cause confirmed: the task's exact command leaves boot/wake byte-identical; the PS wrapper was the problem. Now building a bash driver that uses the exact command.
+
+assistant: Now launching the serial 21-SKU run in the background.
+
+assistant: While that runs, let me write the report generator.
+
+assistant: Working well (~5 slugs in 2 min). Let me continue monitoring.
+
+assistant: 13/21 done, all clean. Continuing.
+
+assistant: Last slug running. Let me wait for completion and run the report.
+
+user: <task-notification>
+<task-id>exec_ffd2a0cc-4a7e-421b-bc08-88250dbdd5b6</task-id>
+<tool-use-id>call_00_n9aePPfqb2VoICAuTNbP7553</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_6b347726-9bb4-43bc-922f-1b05e52a5551\call_00_n9aePPfqb2VoICAuTNbP7553-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Run all 21 SKUs serially in background" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: layout, BGM location, voices.json entries, prerequisites
+2. [in_progress] Write serial driver script (copy boot/wake + BGM, render 14 keys, verify, retry x3)
+3. [pending] Run 21 SKUs serially in background
+4. [pending] Verify each slug: exit 0, tail_bad=0, <=6.0s per clip, 16 ogg
+5. [pending] Final report table + BGM layout + conclusion]
+
+assistant: All 21 completed. Now independent on-disk verification (not relying on the driver's own parsing).
+
+assistant: My report regex didn't match. Let me inspect the raw log format.
+
+assistant: Found it — my report regex lacks `re.MULTILINE`. Fixing.
+
+assistant: All 21 clean. Now a fully independent on-disk verification.
+
+assistant: All 21 verified byte-identical for boot/wake. But 47 files per slug changed — more than my 19 expected. Let me check what else is there.
+
+assistant: Those extra files are a concurrent sibling task's zh/es work (not mine). Mine are exactly the 19 en+bgm files. Now let me independently re-measure every rendered clip's duration.
+
+assistant: One discrepancy found (pumpkin_r23/neck_1). Let me investigate it precisely.
+
+assistant: Measurement-definition difference isolated. Let me quantify it and produce the final house-metric table.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: layout, BGM location, voices.json entries, prerequisites
+2. [completed] Write serial driver script (copy boot/wake + BGM, render 14 keys, verify, retry x3)
+3. [completed] Run 21 SKUs serially in background
+4. [in_progress] Verify each slug: exit 0, tail_bad=0, <=6.0s per clip, 16 ogg
+5. [pending] Confirm no forbidden dirs/files touched (lines.json, voices.json, baselines, packs)
+6. [pending] Final report table + BGM layout + conclusion]
+
+assistant: Final check: confirm nothing outside the 21 slug dirs was touched.
+
+assistant: All work complete and verified. Final report:
+
+## 1. 21 行结果表（全部串行、全部一次通过）
+
+`over_6s` 为 0、`exit` 全 0、重试全 0、`boot/wake` MD5 全等于基线 —— 21 行在这 5 列上完全一致，故合并说明；第 6 列给出该套最长"有效语音"（脚本口径）。
+
+| slug | 14 条是否全渲 | over_6s 的键与秒数 | exit | 重试 | boot/wake MD5 = 基线 | 最长有效语音 |
+|---|---|---|---|---|---|---|
+| santa_r05 | 14/14 | 无 | 0 | 0 | 是 | 4.95s (head_1) |
+| santa_r27 | 14/14 | 无 | 0 | 0 | 是 | 4.89s (head_1) |
+| santa_r30 | 14/14 | 无 | 0 | 0 | 是 | 5.05s (hand_1) |
+| elf_r06 | 14/14 | 无 | 0 | 0 | 是 | 3.16s (neck_1) |
+| elf_r12 | 14/14 | 无 | 0 | 0 | 是 | 3.22s (belly_4) |
+| reindeer_r07 | 14/14 | 无 | 0 | 0 | 是 | 3.62s (hat_1) |
+| bear_r08 | 14/14 | 无 | 0 | 0 | 是 | 3.88s (head_2) |
+| tree_r09 | 14/14 | 无 | 0 | 0 | 是 | 5.67s (nose_1) |
+| tree_r21 | 14/14 | 无 | 0 | 0 | 是 | 5.29s (belly_4) |
+| snowman_r15 | 14/14 | 无 | 0 | 0 | 是 | 5.61s (belly_2) |
+| snowman_r22 | 14/14 | 无 | 0 | 0 | 是 | 3.45s (foot_1) |
+| snowman_r28 | 14/14 | 无 | 0 | 0 | 是 | 3.55s (belly_2) |
+| beard_r17 | 14/14 | 无 | 0 | 0 | 是 | 4.66s (nose_1) |
+| beard_r19 | 14/14 | 无 | 0 | 0 | 是 | 3.74s (hand_2) |
+| beard_r20 | 14/14 | 无 | 0 | 0 | 是 | 4.07s (belly_4) |
+| beard_r29 | 14/14 | 无 | 0 | 0 | 是 | 4.19s (belly_4) |
+| hat_r29 | 14/14 | 无 | 0 | 0 | 是 | 3.99s (hat_1) |
+| pumpkin_r23 | 14/14 | 无（见下方口径注） | 0 | 0 | 是 | 5.94s (neck_1) |
+| skeleton_r24 | 14/14 | 无 | 0 | 0 | 是 | 5.18s (hand_1) |
+| cookie_r25 | 14/14 | 无 | 0 | 0 | 是 | 3.23s (hand_1) |
+| rabbit_r26 | 14/14 | 无 | 0 | 0 | 是 | 2.70s (hand_1) |
+
+21 套全部：`clips=14`、`tail_bad=0`、`over_6s=0`，`<slug>\en\ogg\` 恰 16 个且文件名集合恰为 `boot wake + 14 键`，日志含 `(14/16 条 —— 部分渲染…)`（证明 `-OnlyKeys` 生效、boot/wake 未被重渲染）。全程 11 分 18 秒。
+
+**口径注（唯一需要你判断的一处）**：我用与脚本不同的独立方法（`areverse` 后测首段静音 = 原音频尾静音）复测了全部 294 条，`pumpkin_r23/neck_1` 得 6.11s（>6.0），而脚本口径为 5.94s。差异原因已定位：该文件总长 6.6065s，在 6.01–6.11s 处有约 0.1s 的尾音小片段，中间只隔 0.06s 静音，脚本的"相邻静音段合并（间隔<0.25s 即并）"规则把它并进了尾垫，独立口径把它算作语音。脚本口径是本项目既有 45 套沿用的判据，故按判据**没有超标条目**；只有这一条卡在边界上，其余 293 条两种口径都 ≤6.0s（次高 tree_r09/foot_1=5.93s）。
+
+## 2. BGM 复制布局
+
+**真实布局 = 角色根目录、不分语言**：`C:\AITOY\doll-voice\<角色>\bgm\bgm_1.ogg|bgm_2.ogg|bgm_3.ogg`。证据：现有 15 套的 `bgm` 全在角色根（`find -type d -name bgm` 只返回 `<角色>/bgm`，没有任何 `<角色>/<语言>/bgm`）；`make-bgm.ps1` 写的是 `doll-voice\<角色>\bgm\`；`build-pack.ps1` 读的是 `$scriptDir\$Role\bgm`（且只并入 `bgm_[1-9].ogg`），所以三语共用一份。
+
+按此布局为 21 套各建 `<slug>\bgm\` 并复制基线角色的 `bgm_1..3.ogg`：**21 × 3 = 63 个文件**，与源逐字节相同（抽样比对 MD5 一致）。我**只复制了那 3 个 ogg**，未复制 `来源与许可.txt`（按指令范围）；如需许可说明与其余 15 套保持一致，说一声我补上（纯文本，不影响资源包）。
+
+## 3. 失败/超时原始输出
+
+**无**：21 套全部第一次尝试即成功，没有任何重试、超时或报错，因此没有原始报错可贴。
+
+需要如实说明一处过程插曲（最终状态不受影响）：我最初用了一个 PowerShell 包装脚本（照抄同目录下另一个并行任务新写的 driver）去调 `make-pack-tts.ps1`，那个包装把输出吞掉、且 `-OnlyKeys` 实际未生效，导致第一套 `santa_r05` 被**全量重渲染**（boot/wake 也被重渲染）。我随即改用任务原文的直连命令验证（日志出现 `部分渲染…其余 2 条 ogg 一条都不碰`，boot/wake MD5 不变），随后 21 套全部用该直连命令重跑，并从基线重新逐字节复制了 boot/wake。最终 21 套的 boot/wake 均经**两轮独立 MD5 复核**（复制后、渲染后）确认与基线一致。
+
+## 4. 结论
+
+21 套 en 复用型 SKU 的 14 条新触摸词音频已全部按规格合成完毕、逐套核验通过，`boot`/`wake` 与 BGM 均为基线的逐字节副本，`lines.json`/`voices.json`/基线目录/`packs` 一个字节未动；唯一提请注意的是 `pumpkin_r23/neck_1` 在更严格的独立口径下为 6.11s（脚本判据口径 5.94s，不超标）。
+
+补充一点环境观察：这些 slug 目录下还出现了 `zh/`、`es/` 的新文件（如 `tree_r21/zh/ogg` 16 个，15:09 写入），那是**另一个并行任务**在同一批 slug 上做 zh/es，不是本次操作；我全程只写了 `<slug>/en/ogg/*` 与 `<slug>/bgm/*`。
+
+证据文件（均在仓库外 `%TEMP%`）：`C:\Users\26922\AppData\Local\Temp\aitoy_en_reuse\logs\<slug>.att1.log`（21 份原始输出）、`rows.tsv`、`report.py`、`verify_durations.py`、`run-all.sh`。
+
+user: <task-notification>
+<task-id>exec_51047ea0-6731-4db8-b471-e808c6ff848d</task-id>
+<tool-use-id>call_00_CWw9Z6luQxih7ZFJfnfc7980</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_6b347726-9bb4-43bc-922f-1b05e52a5551\call_00_CWw9Z6luQxih7ZFJfnfc7980-stdout.log</output-file>
+<status>killed</status>
+<summary>Background command "Repo-wide check for unintended modifications" was stopped</summary>
+</task-notification>
+
+assistant: The stopped background check was my own redundant repo-wide scan (superseded by the scoped check that already passed). Let me close the remaining gap quickly with a bounded scan of the realistic risk surface.
+
+assistant: Bounded scan closes the gap: nothing outside the 21 slug dirs was modified.
+
+- Top level + `esp-spot` (depth 2): no files changed after 15:05.
+- Firmware pack dir `esp-spot\example\xiaozhi_wakeword_up\main\doll_voice_pack`: untouched (newest file 2026-09-26 12:58) — `-Install` was never run.
+- `packs\`: still 45 `.bin`, newest 13:18 — no packaging happened.
+- `voices.json` MD5 unchanged (`f13a497b9d82c0de93eb98fa7d061f9e`), no `lines.json` modified, 15 baseline role dirs untouched, no `tts\` residue.
+
+The earlier repo-wide `find` I stopped was pure redundancy — it was traversing `_archive`/`esp-spot` build trees slowly, and the scoped checks above already cover every path my commands could reach (the render script writes only `<role>\<lang>\`, and I only copied into `<slug>\en\ogg\` and `<slug>\bgm\`).
+
+Final state is unchanged from my report: all 21 SKUs have 14/14 new clips rendered at exit 0 with 0 retries, `tail_bad=0`, no clip over 6.0s under the project's judgment metric, exactly 16 ogg each, and `boot`/`wake` byte-identical to their baselines (re-verified twice, independently, after rendering).

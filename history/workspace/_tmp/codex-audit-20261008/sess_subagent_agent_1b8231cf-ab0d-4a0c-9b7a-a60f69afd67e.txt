@@ -1,0 +1,461 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + PowerShell 5.1）。任务两件：**① 逐款复核 30 个新 SKU 的"云端对话"是否真的用了本款人设；② 统计最近 3h/24h 的云端调用量，给用户对火山额度消耗的实测数字。** 现在不是计划模式，可直接执行。
+
+## 背景与关键洞察（前一轮踏勘结论，直接用）
+- 30 个新角色 slug：`santa_r05 santa_r27 santa_r30 elf_r06 elf_r12 reindeer_r07 bear_r08 tree_r09 tree_r21 snowman_r15 snowman_r22 snowman_r28 beard_r17 beard_r19 beard_r20 beard_r29 hat_r29 pumpkin_r23 skeleton_r24 cookie_r25 rabbit_r26 gnome_r10 gnome_r11 gnome_r13 gnome_r16 gnome_r19 gnome_r20 mouse_r18 kangaroo_r18 elf_elder_r14`
+- **已有验证的盲点**：此前 90/90 的 sweep 用"人设首行签名"归属会话，而同族 SKU（6 个 gnome / 4 个 santa / 5 个 beard / 3 个 snowman）**首行完全相同** → 只能证明"有回复、音色对"，**证不了"喂给模型的是本款人设"**。这正是用户"感觉有一部分角色云端对话没做好"最可能的原因。
+- **可用的新判据**：设备会话的日志行 `异步获取差异化配置成功` 的 `"prompt"` 字段**含完整 system_prompt**（含每款的 `【本款说明】`/`【This product】`/`【Este producto】`）→ 可逐款核对"喂进去的设定是不是这一款"。
+- 工具：`C:\AITOY\tools\loadtest\sweep_variants.ps1`（设备模拟器，不占串口；**必须串行**；本机 Docker，不加 `-Server`）；判定已修好（按人设签名归属）
+
+## 任务 ①：逐款复核
+1. **zh 全量 30 套**逐套跑（串行；每套默认 `nose_1.ogg`），CSV 写 `christmas-assets\cloud-persona-audit-zh.csv`，日志写 `tools\loadtest\logs\persona-audit-zh-<ts>.log`
+2. **逐款人设核对（核心）**：对该窗口内所有 `异步获取差异化配置成功` 行，解析 `"prompt"`：
+   - 本款会话的 prompt 是否含**本款**的 `【本款说明】` 原文（逐字比对 `doll-voice\<slug>\<lang>\persona.txt` 末行）
+   - **同族互串检查**：窗口内 gnome 应出现 6 段互不相同的说明、santa 4 段、beard 5 段、snowman 3 段；若某族只出现一种 → 说明智能体没更新到本款
+3. **"像不像本角色"判定**：回复是否自称本角色、是否体现本款特征（基础 30 行表：`角色 | PASS | 前 40 字 | 本款说明命中(是/否) | 像不像本角色(是/否/不确定) | 备注`）
+4. 对**没体现本款特征**的角色，换一条"更能体现本款"的台词补跑一次（读该套 `zh\lines.json` 挑那条正文点到本款特征的，如 `beard_r20` 用提到"黄光/锥子"的那条）
+5. **en/es 各抽 6 套**（`gnome_r10 mouse_r18 kangaroo_r18 elf_elder_r14 santa_r27 tree_r21`），同样判定
+6. 异常（空回复/像别的角色/答非所问）→ 单独重跑一次确认；仍异常则贴：sweep 原始行 + `docker logs --since 5m` 相关行 + 该 agent 的 `system_prompt` 前 200 字，并给根因三分（本款说明缺失或写串 / prompt 正确但模型跑偏 / 链路抖动）
+7. **收尾**：跑时用 `-RestoreAgent <跑前绑定>` 还原绑定（先只读查 `ai_device.agent_id` 记下原值）；**若发现串口烧录正在进行**（COM5 被占 / `_flash-*.log` 正在写），先等 5 分钟再开始
+
+## 任务 ②：额度消耗实测（给用户对账用）
+从容器日志统计并给出原始数字：
+- 窗口 `3h` 与 `24h`：`句子语音生成成功` 行数（= TTS 合成句子数）、`识别到文本` 行数（= ASR 识别次数）、以及 **TTS 文本总字符数**（把 `句子语音生成成功：` 后面的文本长度累加，这是 TTS 计费口径）
+- 另外统计 `listen消息` 的 `state":"start"` 次数（= 会话次数）
+- 用一句话给出"消耗最大的三个来源"及各自量级（结合已知活动：批量 sweep、音频合成、玩偶自激循环、用户手动测试）
+- **不要碰用户账号**：只读本机日志，不做任何退订/停用操作
+
+## 汇报
+1. zh 30 行表 + en/es 各 6 行表
+2. **逐款人设核对结果**（同族是否互串；哪些套的 prompt 不含本款说明）
+3. 异常槽位的原始证据与根因
+4. **额度消耗实测表**（3h/24h × 句数/ASR次数/字符数/会话数）+ 三大来源判断
+5. 一句话结论：哪几套"云端对话没做好"（列名 + 症状）；若都正常也明确说
+
+## 硬约束
+- **只读运行**：不改脚本/配置/音频/资源包/固件/菜单/DB（绑定切换用脚本参数并还原）
+- **不烧录、不碰 COM5**、不 `docker restart`、不 `docker compose down -v`
+- 跑测期间不额外发火山合成请求
+- 不编造数据
+
+assistant: I'll start by understanding the environment and checking constraints before running anything.
+
+assistant: Docker is up. First, checking the hard constraint — is serial flashing in progress?
+
+assistant: No process holds COM5, but serial logs were touched at 17:43. Let me check if anything is still writing and read the sweep script.
+
+assistant: No flashing in progress (logs stopped 14 min ago, COM5 free). Now let me inspect log formats, the device binding, and persona files.
+
+assistant: Now let me get the current device binding (read-only) and survey the persona files.
+
+assistant: Original binding: `ag_rabbit_r26_zh`. Now let me examine persona structure — first lines and the `【本款说明】` lines for same-family slugs.
+
+assistant: Confirmed the blind spot: same-family first lines are byte-identical, only `【本款说明】` differs. Let me check voices.json and device_sim for these slugs.
+
+assistant: Let me verify the DB agent prompts directly — this is the crux (does each agent carry its own `【本款说明】`).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Column is `id`, not `agent_id`. Let me set up tracking and query correctly.
+
+assistant: DB zh prompts carry distinct per-SKU notes. Let me verify en/es markers and check the full 30 zh list.
+
+assistant: All 90 files have distinct per-SKU notes. Now the strongest check: does each DB agent's `system_prompt` byte-match its own `persona.txt`?
+
+assistant: Windows Python can't see the Git Bash `/tmp` path. Let me use a Windows temp path.
+
+assistant: Two bugs: missing `ag_` prefix and MySQL's TO_BASE64 line-wraps at 76 chars. Let me redo.
+
+assistant: Static check is conclusive: **all 90 DB prompts byte-match their own persona.txt**. So the blind spot was tooling-only. Now let me understand the device simulator before running.
+
+assistant: `--clip` lets me pick any line key. Let me check how prior audit logs were captured, then start the zh sweep.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Preflight: confirm no flashing, record original binding ag_rabbit_r26_zh
+2. [in_progress] Read-only DB check: does each of 30 agents carry its own 【本款说明】
+3. [pending] Run zh sweep for 30 slots (serial), CSV + log capture
+4. [pending] Per-SKU prompt audit: parse 异步获取差异化配置成功 prompts, family cross-talk check
+5. [pending] Re-run slots not showing product-specific traits with a better line
+6. [pending] en/es sample 6 slots each, same audit
+7. [pending] Quota stats: 3h/24h TTS sentences, ASR count, TTS chars, session starts
+8. [pending] Restore binding to ag_rabbit_r26_zh]
+
+assistant: The previous log already hints replies track per-SKU traits. Now launching the zh 30-slot sweep (serial, background) with the original binding restored afterward.
+
+assistant: While that runs, let me snapshot the quota baseline (read-only) before the audit run inflates the recent window.
+
+assistant: Let me examine the exact log line formats so the numbers are accurate.
+
+assistant: Now let me write the analysis, including per-hour distribution and source attribution.
+
+assistant: The `差异化配置` line displays as mojibake through shell pipes. Let me verify byte-level reality with Python before trusting any parsing.
+
+assistant: File is valid UTF-8 — the mojibake was a shell-pipe display artifact. I'll parse in Python only. Now the quota stats.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Preflight: confirm no flashing, record original binding ag_rabbit_r26_zh
+2. [in_progress] Read-only DB check: does each of 30 agents carry its own 【本款说明】
+3. [pending] Run zh sweep for 30 slots (serial), CSV + log capture
+4. [pending] Per-SKU prompt audit: parse 异步获取差异化配置成功 prompts, family cross-talk check
+5. [pending] Re-run slots not showing product-specific traits with a better line
+6. [pending] en/es sample 6 slots each, same audit
+7. [pending] Quota stats: 3h/24h TTS sentences, ASR count, TTS chars, session starts
+8. [pending] Restore binding to ag_rabbit_r26_zh]
+
+assistant: Baseline captured. Let me check sweep progress and add per-hour attribution.
+
+assistant: Sweep is progressing (slot 2/30), and slot 1's reply already matches santa_r05's own note. Let me dig into MAC-based source attribution.
+
+assistant: Key finding: **all 24h traffic is from a single device-id `d0:cf:13:31:64:4c`** — the shared test MAC (sim and real doll are indistinguishable). Let me quantify source clusters and self-loop volume.
+
+assistant: 24 self-hearing ASR events (~5% of ASR). Now let me correlate config lines with known activity clusters, and check whether the delivery-audio synthesis went through this container.
+
+assistant: Quoting is fighting me. Let me write the analysis script to a temp file instead.
+
+assistant: Sweep at 3/30. Let me verify the frozen quota dump contains no audit traffic (clean cutoff).
+
+assistant: Important: there are additional log lines carrying the prompt. Let me enumerate all line types that expose persona text.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Preflight: confirm no flashing, record original binding ag_rabbit_r26_zh
+2. [in_progress] Read-only DB check: does each of 30 agents carry its own 【本款说明】
+3. [pending] Run zh sweep for 30 slots (serial), CSV + log capture
+4. [pending] Per-SKU prompt audit: parse 异步获取差异化配置成功 prompts, family cross-talk check
+5. [pending] Re-run slots not showing product-specific traits with a better line
+6. [pending] en/es sample 6 slots each, same audit
+7. [pending] Quota stats: 3h/24h TTS sentences, ASR count, TTS chars, session starts
+8. [pending] Restore binding to ag_rabbit_r26_zh]
+
+assistant: Per session there are exactly 3 prompt-bearing lines — and 438 sessions in 24h. Let me update tracking and build the note-based matcher.
+
+assistant: Matcher is unambiguous (90 distinct notes, 0 substring collisions). Let me correct the family counts the task quoted.
+
+assistant: Confirmed: family counts quoted in the brief included the legacy dirs. Audited SKUs are santa 3, beard 4, snowman 3, gnome 6. Checking sweep progress.
+
+assistant: Sweep is at 4/30. Let me check whether connection nonces can link prompt lines to sessions — that would make attribution exact.
+
+assistant: Only 2 nonces (per-process, not per-session), so I'll use sequence alignment. Let me write the audit analyzer.
+
+assistant: Let me validate the analyzer against the 3h dump before the audit completes.
+
+assistant: The analyzer works (96/96 exact prompt==persona). Two fixes needed, plus let me investigate those `NOTE_NOT_FOUND` lines — likely legacy family-level agents.
+
+assistant: Significant lead: `ag_cookie_es` (4744 chars, no note) matches those NOTE_NOT_FOUND sessions — a session bound to a **legacy family-level agent**. Let me check all device bindings.
+
+assistant: Only one device row, and it's currently `ag_tree_r09_zh` (sweep at slot 5). The legacy sessions came from the previous run's restore target. Let me build a complete session inventory over 24h.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Preflight: confirm no flashing, record original binding ag_rabbit_r26_zh
+2. [completed] Read-only DB check: does each of 30 agents carry its own 【本款说明】
+3. [in_progress] Run zh sweep for 30 slots (serial), CSV + log capture
+4. [in_progress] Build note-based matcher (unique per-SKU note line, verify no substring collisions)
+5. [pending] Per-SKU prompt audit: parse prompts, family cross-talk check
+6. [pending] Re-run slots not showing product-specific traits with a better line
+7. [pending] en/es sample 6 slots each, same audit
+8. [pending] Quota stats: 3h/24h TTS sentences, ASR count, TTS chars, session starts
+9. [pending] Restore binding to ag_rabbit_r26_zh]
+
+assistant: Major finding: **298/438 (68%) of 24h sessions were served by legacy family-level agents with no `【本款说明】`**. Let me find what binds those.
+
+assistant: Root cause confirmed: `prep-group.ps1:302` builds `ag_<Role>_<Lang>` — so family-level role names bind legacy agents. Let me check sweep progress.
+
+assistant: ~2 slots/min, so ~15 min total. Meanwhile let me attribute the 3h window to sources with time buckets.
+
+assistant: The 3h window is fully explained. Let me run the 24h bucketing and check whether the delivery-audio packs went through this container.
+
+assistant: 1727 files × 3 languages = 5181 delivery audio files — far more than the 629 TTS sentences in 24h. Let me find how they were rendered.
+
+assistant: Crucial: the delivery packs use **edge-tts** (free), not volc. Let me confirm the engine and pack size.
+
+assistant: `regen-all-volc.ps1` + `volc_tts.py` — an offline volc batch. Let me size it and check if it ran recently.
+
+assistant: `_regen-*.csv` last written 09-28 00:18 — the offline volc regen ran overnight inside the 24h window. Let me size it.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Preflight: confirm no flashing, record original binding ag_rabbit_r26_zh
+2. [completed] Read-only DB check: does each of 30 agents carry its own 【本款说明】
+3. [in_progress] Run zh sweep for 30 slots (serial), CSV + log capture
+4. [in_progress] Build note-based matcher (unique per-SKU note line, verify no substring collisions)
+5. [pending] Per-SKU prompt audit: parse prompts, family cross-talk check
+6. [pending] Re-run slots not showing product-specific traits with a better line
+7. [pending] en/es sample 6 slots each, same audit
+8. [pending] Quota stats: 3h/24h TTS sentences, ASR count, TTS chars, session starts
+9. [pending] Restore binding to ag_rabbit_r26_zh]
+
+assistant: Let me size the offline regen accurately and check sweep progress.
+
+assistant: Sweep at 8/30. Let me pre-compute, for each SKU, which `lines.json` entry best showcases its product features (for step 4).
+
+assistant: Candidate clips are ready. Let me check sweep progress.
+
+assistant: Sweep is progressing steadily. Let me wait and poll.
+
+user: <task-notification>
+<task-id>exec_e4b9130e-7be0-4671-a6f1-002fcd81a7c9</task-id>
+<tool-use-id>call_00_ET_7Sr4mQc8GmMN5jQaS8Ra9431</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_1b8231cf-ab0d-4a0c-9b7a-a60f69afd67e\call_00_ET_7Sr4mQc8GmMN5jQaS8Ra9431-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Run zh 30-slot persona audit sweep" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: zh sweep complete: **30/30 PASS** (bear_r08 and tree_r09 needed a retry). Now let me dump and audit the zh-phase prompts.
+
+assistant: **36/36 sessions used SKU-level agents, zero legacy.** Now the exact prompt-vs-persona check and family cross-talk test.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Preflight: confirm no flashing, record original binding ag_rabbit_r26_zh
+2. [completed] Read-only DB check: does each of 30 agents carry its own 【本款说明】
+3. [in_progress] Run zh sweep for 30 slots (serial), CSV + log capture
+4. [in_progress] Build note-based matcher (unique per-SKU note line, verify no substring collisions)
+5. [pending] Per-SKU prompt audit: parse prompts, family cross-talk check
+6. [pending] Re-run slots not showing product-specific traits with a better line
+7. [pending] en/es sample 6 slots each, same audit
+8. [pending] Quota stats: 3h/24h TTS sentences, ASR count, TTS chars, session starts
+9. [pending] Restore binding to ag_rabbit_r26_zh]
+
+assistant: Definitive zh result: **36/36 prompts byte-identical to their own persona.txt; all 6 gnome / 3 santa / 4 beard / 3 snowman distinct notes present — zero cross-talk.** Let me read the CSV.
+
+assistant: Let me line up each reply against its own note to judge behavioral fidelity.
+
+assistant: Very high fidelity. Let me programmatically separate slots whose replies show a SKU-unique token from those that don't.
+
+assistant: The token screen is a crude heuristic (it missed gnome_r13's verbatim "三十六/三十/十九"), so I'll hand-pick clips. Let me print the lines for the genuinely weak slots.
+
+assistant: I can group the re-runs by clip. Let me verify those ogg files exist first.
+
+assistant: All clips exist. Running the 5 grouped re-runs with product-specific lines.
+
+assistant: Re-checks running. Meanwhile let me compute the audit's own consumption from its window dump.
+
+assistant: Audit cost is small (53 sentences / 2026 chars). Let me check re-check progress.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Preflight: confirm no flashing, record original binding ag_rabbit_r26_zh
+2. [completed] Read-only DB check: does each of 30 agents carry its own 【本款说明】
+3. [in_progress] Run zh sweep for 30 slots (serial), CSV + log capture
+4. [in_progress] Build note-based matcher (unique per-SKU note line, verify no substring collisions)
+5. [pending] Per-SKU prompt audit: parse prompts, family cross-talk check
+6. [pending] Re-run slots not showing product-specific traits with a better line
+7. [pending] en/es sample 6 slots each, same audit
+8. [pending] Quota stats: 3h/24h TTS sentences, ASR count, TTS chars, session starts
+9. [pending] Restore binding to ag_rabbit_r26_zh]
+
+user: <task-notification>
+<task-id>exec_e218053d-675b-4554-a96c-f82ddfb05347</task-id>
+<tool-use-id>call_00_GDv8fpn7zq24qe1W3mAo1979</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_1b8231cf-ab0d-4a0c-9b7a-a60f69afd67e\call_00_GDv8fpn7zq24qe1W3mAo1979-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Run grouped re-checks with product-specific clips" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Re-checks done: **15/15 PASS**. Let me audit that window and read the improved replies.
+
+assistant: All 15 re-checks: exact prompt match, no cross-talk. Let me read the new replies.
+
+assistant: Re-checks now clearly show SKU features (14/15 explicit; gnome_r10 partial via "门边"). Now the en/es 6-slot samples.
+
+assistant: Let me sharpen the source attribution with a per-hour SKU-vs-legacy breakdown.
+
+assistant: Clear split now. Let me verify how many lines a volc pack regen synthesizes (for the offline estimate).
+
+assistant: Let me get the real offline count from the regen CSVs' clip column.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Preflight: confirm no flashing, record original binding ag_rabbit_r26_zh
+2. [completed] Read-only DB check: 90 agents' prompts byte-match own persona.txt
+3. [completed] zh sweep 30 slots: 30/30 PASS, CSV written
+4. [completed] zh prompt audit: 36/36 exact match, zero family cross-talk
+5. [in_progress] Re-run 15 weak slots with product-specific clips
+6. [pending] Re-audit recheck window prompts
+7. [pending] en/es sample 6 slots each, same audit
+8. [completed] Quota stats 3h/24h + top-3 sources
+9. [pending] Restore binding to ag_rabbit_r26_zh and verify]
+
+assistant: Offline regen in 24h: **370 clips** (separate consumer). Let me verify the clip count maps to TTS calls, and check en/es progress.
+
+assistant: All packs are 16 lines, so `片段` is the rendered-clip count (370 volc calls offline in 24h). Waiting for en/es.
+
+user: <task-notification>
+<task-id>exec_e6342bc5-23a1-4b70-9555-966889886c0e</task-id>
+<tool-use-id>call_00_LQK6nrW41PtRWHLJOLaU8681</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_1b8231cf-ab0d-4a0c-9b7a-a60f69afd67e\call_00_LQK6nrW41PtRWHLJOLaU8681-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Run en and es 6-slot sample sweeps" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: en/es done: **6/6 each PASS**, binding restored to `ag_rabbit_r26_zh`. Let me audit those windows.
+
+assistant: 12/12 exact prompt match, no cross-talk. Let me read the en/es replies.
+
+assistant: Let me compute the total audit-period consumption and verify all deliverables exist.
+
+assistant: Final integrity check.
+
+assistant: Important: flash logs appear at 17:58–18:00 — a flash ran **concurrently** with my sweep (started by another process, not me). Let me investigate whether it contaminated the audit.
+
+assistant: Let me check whether that flash finished and whether COM5 is currently free.
+
+assistant: Both flashes completed OK (`EXITCODE=0`) and COM5 is free. The flash overlapped only 17:59–18:00 of my run and used COM5, not the WebSocket path. Let me generate the final table data.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Preflight: confirm no flashing, record original binding ag_rabbit_r26_zh
+2. [completed] Read-only DB check: 90 agents' prompts byte-match own persona.txt
+3. [completed] zh sweep 30 slots: 30/30 PASS, CSV written
+4. [completed] zh prompt audit: 36/36 exact match, zero family cross-talk
+5. [in_progress] Re-run 15 weak slots with product-specific clips
+6. [pending] Re-audit recheck window prompts
+7. [pending] en/es sample 6 slots each, same audit
+8. [completed] Quota stats 3h/24h + top-3 sources
+9. [pending] Restore binding to ag_rabbit_r26_zh and verify]
+
+assistant: All verified. Final state: binding restored to `ag_rabbit_r26_zh`, containers untouched. Report follows.
+
+---
+
+# ① 逐款复核
+
+## 1. 静态铁证（先于跑测）：90/90 逐字节一致
+
+把 DB 里 90 个 `ai_agent.system_prompt`（30 款 × zh/en/es）base64 取回，与 `doll-voice\<slug>\<lang>\persona.txt` 逐字节比对：
+
+- **90/90 完全一致**（含 en 的 `【This product】`、es 的 `【Este producto】`），无一款缺失或串味。
+- DB 共 135 个 agent = 90 个 SKU 级 + **45 个旧"家族级"agent（`ag_<家族>_<语言>`，无 `【本款说明】`）**——这就是下面所有问题的根源。
+- 用 `【本款说明】` 行做归属判据：90 段说明**互不子串（0 冲突）**，判据本身可靠。
+
+## 2. zh 全量 30 套（`-Variants zh`，串行，默认 nose_1.ogg）
+
+CSV：`C:\AITOY\christmas-assets\cloud-persona-audit-zh.csv`（30 行）；日志：`C:\AITOY\tools\loadtest\logs\persona-audit-zh-20260928-175905.log`。**30/30 PASS**。
+
+| 角色 | PASS | 前40字 | 本款说明命中 | 像不像本角色 | 备注 |
+|---|---|---|---|---|---|
+| santa_r05 | PASS | 咦，红鼻子？那你们家是不是还有一辆雪橇、八只驯鹿？我这儿正好有六个穿高锥帽、拿小 | 是 | 是 | 首试 FAIL 空回复，重试过 |
+| elf_r06 | PASS | 哎哟，戳到啦？我这软乎乎的脸，一戳就陷进去。吊着的精灵晃两下还行，鼻子可是钉子缝 | 是 | 是 | |
+| reindeer_r07 | PASS | 哎？我鼻子怎么啦，你一说我都不敢动了——我的红鼻子是不是又亮得晃眼。 雪地？这 | 是 | 是 | 已用 hat_1 补跑 |
+| bear_r08 | PASS | 嗯，浅棕的鼻子，毛茸茸的，闻起来大概还有点姜饼的味道。咱们这个玩偶有两个颜色，米 | 是 | 是 | 首试 FAIL 空回复，重试过 |
+| tree_r09 | PASS | 沙沙……我没戳你呀，是你自己碰到我的枝子了。 沙沙……那根枝子也是我身上的呀， | 是 | 是 | 首试 FAIL 空回复，重试过；已用 hat_1 补跑 |
+| elf_r12 | PASS | 看吧看吧，我就在这儿呢——不过你这么盯着，我缎带都要打歪了。要不我给你派个活儿？ | 是 | 是 | 已用 hat_1 补跑 |
+| snowman_r15 | PASS | 哦，原来是自己插上去的——那更得轻着点，胡萝卜尖端削平了没？削平了好插，也不容易 | 是 | 是 | 已用 belly_1 补跑 |
+| beard_r17 | PASS | 嗯，我们没有身体，也没有眼睛。就四个帽子，加一把胡子，其中一个还偷偷戴了橙色鹿角 | 是 | 是 | 同族 beard |
+| beard_r19 | PASS | 对喽，六个一串，尖帽子白胡子，排排坐着像一小队雪人。挂树上一个，门边一个，风一吹 | 是 | 是 | 同族 beard |
+| beard_r20 | PASS | 对，下半身是黄锥子，里头还透着光呢。六个排一排，像一小串灯，呼噜呼噜……看着就暖 | 是 | 是 | 同族 beard |
+| tree_r21 | PASS | 沙沙……红鼻子呀，那咱俩是一样的，我脸上也挂着一个。你是想让我摸摸你的鼻子，还是 | 是 | 是 | |
+| snowman_r22 | PASS | 呼——好，不戳不戳，鼻子是胡萝卜做的，一戳就歪。那咱们就安安静静站着，你摸摸围巾 | 是 | 是 | 同族 snowman |
+| pumpkin_r23 | PASS | 咦？布冯？那个守门的布冯吗？你的大白眼里藏着个意大利门将，这我可真没料到。 | 是 | 是 | ASR 串成"布冯"，模型顺着接 |
+| skeleton_r24 | PASS | 咔哒……嗯，我知道。我这脸上，也没鼻子。就两个小窟窿，看着像，其实闻不到。不过没 | 是 | 是 | 已用 belly_1 补跑 |
+| cookie_r25 | PASS | 说得我都想挺起胸脯了，我就是这样的姜饼人，扁扁的、香香的，一块姜饼味儿的圣诞饼干 | 是 | 是 | 已用 belly_2 补跑 |
+| rabbit_r26 | PASS | 咦，好，不碰不碰。我的鼻子是粉色的那种小圆球，一碰就想蹦。你怎么突然说这个呀？ | 是 | 是 | 已用 belly_3 补跑 |
+| santa_r27 | PASS | 对喽，鲁道夫那个红鼻子，就是这么亮起来的。它其实是1939年才被加进驯鹿队伍里的 | 是 | 是 | 已用 belly_2 补跑 |
+| snowman_r28 | PASS | 对，圆球一个，圆滚滚的；鼻子是胡萝卜，一冷就更硬，你笑我我就哼一声。 | 是 | 是 | 已用 belly_3 补跑 |
+| beard_r29 | PASS | 是啊，我们没有身体，也没有眼睛……可你看，光从帽檐底下漏出来，白胡子一亮一亮的， | 是 | 是 | 同族 beard |
+| hat_r29 | PASS | 戳它一下它就弹回来，像在跟你玩呢。不过轻点戳呀，绒球里的线松了，我可就要秃顶啦。 | 是 | 是 | 已用 hat_1 补跑 |
+| santa_r30 | PASS | 鼻子一亮，音乐一响，我就扭起来啦——叮叮当，左三下，右三下，绿球球举高高！要不我 | 是 | 是 | 同族 santa |
+| gnome_r10 | PASS | 摸到啦，毛茸茸的一大把。眼睛也在后面藏着呢，看得见你就够了。 | 是 | 是 | 同族 gnome；补跑后仍偏弱（只点到"门边"） |
+| mouse_r18 | PASS | 好，不碰，爪子收到背后。你是说我别碰你鼻子，还是别碰我自己的？我这鼻子小，一碰就 | 是 | 是 | 已用 hat_1 补跑 |
+| kangaroo_r18 | PASS | 好，不碰不碰。我这前爪就搁在袋子边上。你是怕我碰你的鼻子，还是鼻子正不舒服？ | 是 | 是 | 已用 belly_2 补跑 |
+| elf_elder_r14 | PASS | 那是老伙计才有的胡子，雪落在上面不化，说明外头真冷。 | 是 | 是 | 已用 belly_4 补跑 |
+| gnome_r11 | PASS | 慢慢来，不碰就不碰，鼻子归你管，我只管糖。 面团要揉到不粘手，糖霜得等饼干凉透 | 是 | 是 | 同族 gnome |
+| gnome_r13 | PASS | 对，灰毛胡，又长又密，把脸都盖住了。眼睛就藏在胡子后头，看得见你就够了。慢慢来， | 是 | 是 | 同族 gnome（报出 36/30/19 三个尺寸）|
+| gnome_r16 | PASS | 对，大胡子把脸盖得严严实实，就露个尖帽子在外头。看不见眼睛也不打紧，看得见你就够 | 是 | 是 | 同族 gnome；已用 belly_1 补跑 |
+| gnome_r19 | PASS | 对，鼻子就在胡子底下，平常你只看得见白花花一片，其实底下藏着一个小小的鼻尖，雪一 | 是 | 是 | 同族 gnome（"一根绳子拴着六个"）|
+| gnome_r20 | PASS | 慢慢来，别碰鼻子，我懂你意思。黄光是从锥身里透出来的，不是画上去的，天一黑就自己 | 是 | 是 | 同族 gnome |
+
+## 3. en/es 各 6 套
+
+CSV：`cloud-persona-audit-en.csv` / `-es.csv`；日志：`tools\loadtest\logs\persona-audit-enes-20260928.log`。**各 6/6 PASS**。
+
+| 角色 | PASS | 前40字 | 本款说明命中 | 像不像本角色 |
+|---|---|---|---|---|
+| tree_r21/en | PASS | Shhh... careful of what, little one? I a | 是 | 是 |
+| santa_r27/en | PASS | Santa's nose does get chilly up there! M | 是 | 是 |
+| gnome_r10/en | PASS | Hmm, your nose is under the beard? Then | 是 | 是 |
+| mouse_r18/en | PASS | Smelled it too, did you? A crumb of ched | 是 | 是 |
+| kangaroo_r18/en | PASS | Anno sounds like someone with a very goo | 是 | 是 |
+| elf_elder_r14/en | PASS | Snow in the beard, and the nose still fi | 是 | 是 |
+| tree_r21/es | PASS | Shhh... sí, tu nariz roja es una bolita | 是 | 是 |
+| santa_r27/es | PASS | Ese pinito verde que tienes delante de l | 是 | 是 |
+| gnome_r10/es | PASS | Vaya, entonces igual que yo. Mi barba bl | 是 | 是 |
+| mouse_r18/es | PASS | ¡Chu! Pues con esa nariz ya eres casi de | 是 | 是 |
+| kangaroo_r18/es | PASS | Pues aquí huele a mango y a cereza, que | 是 | 是 |
+| elf_elder_r14/es | PASS | Vaya, entonces eres de los que se asoman | 是 | 是 |
+
+## 4. 逐款人设核对结果（核心，回答"有没有串味"）
+
+解析窗口内全部 `异步获取差异化配置成功` 行的 `"prompt"` 字段：
+
+| 窗口 | 配置行 | 逐字节 == 本款 persona.txt | 同族互串 | 旧家族级 agent |
+|---|---|---|---|---|
+| zh 全量 | 36 | **36/36** | **无** | 0 |
+| zh 补跑 | 15 | **15/15** | 无 | 0 |
+| en/es 抽样 | 12 | **12/12** | 无 | 0 |
+
+同族互串检查（窗口内应出现的**互不相同**说明段数）：gnome **6/6**、santa **3/3**、beard **4/4**、snowman **3/3**、elf 2/2、tree 2/2 —— **全部到齐，一段都没少、没有互相顶替**。（注：任务书写的"4 santa / 5 beard"是把旧的 `santa`/`beard` 家族目录也算进去了；30 个新 SKU 里 santa=3、beard=4、snowman=3、gnome=6。）
+
+**结论：新判据证明 30 款喂进去的就是本款人设，此前"首行签名"的盲点已排除——不是串味。**
+
+## 5. 异常槽位原始证据与根因
+
+| 槽位 | 现象 | 原始证据 | 根因三分 |
+|---|---|---|---|
+| bear_r08 / tree_r09（zh） | 首试空回复 | sweep 原始行 `结果 FAIL …` + `回复: `（空），第 2 次尝试 PASS | **链路抖动**（换绑后首个会话冷启动，与上一轮 santa_r05 同型）；非人设问题 |
+| 15 个槽位（zh） | 首试回复**不体现本款特征**（鼻子类默认台词带偏） | `nose_1` = "别碰鼻子/别戳"，模型顺着鼻子答；prompt 本身正确 | **prompt 正确但未被触发**；换本款台词（hat_1/belly_1..4）补跑后 15/15 体现本款特征 |
+| 2 个会话 17:30 / 17:34 | 用了**旧家族级** `ag_cookie_es`（4744 字符，无 `【本款说明】`） | 日志 prompt 与 `ag_cookie_es` 逐字节相同 | **上一轮跑测 `-RestoreAgent ag_cookie_es` 遗留绑定**；不是 30 款 SKU 的缺陷 |
+| 自激/自听 | 24 次 ASR 文本 ≈ 刚播的 TTS 句子 | 例 00:18:58 ASR `Crunch.` ← 前一句 TTS `Crunch, I'm right here…` | 真机自听（占 505 次 ASR 的 4.8%） |
+
+## 6. 一个必须说明的现场情况
+
+**17:58–18:00 有另一个进程在烧录**（不是我发起的）：`_flash-fw-planB-…-175820.log`（固件，console-cn）与 `_flash-assets-rabbit_r26-zh-…-175954.log`（资源包 @COM5），两者 `EXITCODE=0` 已成功结束。我 17:57:39 的预检时这些文件还不存在，且我的跑测只走 WebSocket/8000、不碰 COM5，**没有抢串口**。唯一风险是 `flash-assets` 的"烧完自动切绑定到 ag_rabbit_r26_zh"与我的换绑竞争 —— 实测未发生污染：17:59:09 起 36 条配置行与 sweep 槽位**逐条对齐**（santa_r05 → elf_r06 → reindeer_r07 → …），全部本款命中。
+
+---
+
+# ② 额度消耗实测
+
+统计口径：本机容器 `xiaozhi-esp32-server` 日志；**截止 2026-09-28 17:59:11（本次审计开始前冻结）**，不再含本轮跑测。
+
+| 窗口 | `句子语音生成成功`（TTS 句数） | TTS 文本字符数（原样/去 emoji 空白） | `识别到文本`（ASR 次数） | `listen state=start`（会话数） | 配置行（会话） |
+|---|---|---|---|---|---|
+| **3h**（15:00–17:59） | **127** | **12,738 / 12,488** | **100** | **109** | 98 |
+| **24h**（09-27 18:00–09-28 17:59） | **629** | **55,877 / 54,650** | **505** | **546** | 438 |
+
+本轮审计自身新增（17:59–18:34，30+15+12 套）：**TTS 90 句 / 4,952 字符 / ASR 88 次 / 66 会话**。
+
+**消耗最大的三个来源**
+
+1. **隔夜+上午跑的"旧家族级 agent"自动流程**（09-27 20:00 – 09-28 13:00）：**约 502 句（占 24h 的 ~80%）**、298 个会话；全部绑在 `ag_<家族>_<语言>` 上（10:00 与 11:00 两个钟点各 128/135 句，是全天峰值）。
+2. **下午的 SKU 级 90 套 sweep**（09-28 15:48–16:45 的 zh/en/es 三轮）+ 少量 prep：**127 句 / 12,738 字符**、96 个 SKU 会话 —— 正好等于 3h 窗口全部。
+3. **离线语音包重生成（容器外，另一条计费腿）**：`regen-all-volc.ps1 → make-pack-tts.ps1 -Engine volc → volc_tts.py`；`doll-voice\_regen-*.csv` 记录 **24h 内 370 个片段**（18 个批次文件，最后一次 09-28 00:18），全期记录 1,050 个。这部分**不进容器日志**，只看容器会严重低估火山消耗。
+
+附注：交付音频包 1,727×3 个文件是 **edge-tts（免费）**产出，不烧火山额度；24h 内 68% 的会话跑在旧家族级 agent 上，这既是最可能的"没做好"观感来源，也是最该省的额度。
+
+---
+
+# 一句话结论
+
+**30 款新 SKU 的"云端对话"本身没有一款是坏的**——zh 30/30、en/es 12/12 全 PASS，喂进模型的 prompt 共 63 次逐字节等于本款人设、六大同族零互串；真正的问题在**绑定与验证口径**：过去 24h 有 68% 的会话（298/438）跑在 45 个旧"家族级"agent 上（无 `【本款说明】`，是上一轮 `-RestoreAgent ag_cookie_es` 之类遗留绑定的产物），加上 15 个槽位用默认鼻子台词触发不出本款特征——这两点合起来就是"感觉有一部分角色云端对话没做好"的最可能原因；建议把所有正式验收/交付固件的绑定统一指向 `ag_<slug>_<lang>`（现 DB 唯一设备行已是 `ag_rabbit_r26_zh`），验收台词优先选点到本款特征的那条。
+
+**交付物**：`C:\AITOY\christmas-assets\cloud-persona-audit-zh.csv`、`-zh-recheck.csv`、`-en.csv`、`-es.csv`；日志 `C:\AITOY\tools\loadtest\logs\persona-audit-zh-20260928-175905.log`、`-zh-recheck-20260928.log`、`-enes-20260928.log`。全程只读，绑定已还原为 `ag_rabbit_r26_zh`，容器未重启、未碰 COM5、未改任何脚本/配置/音频/DB。

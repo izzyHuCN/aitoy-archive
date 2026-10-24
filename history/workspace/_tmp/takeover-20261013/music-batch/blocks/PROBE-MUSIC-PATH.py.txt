@@ -1,0 +1,545 @@
+# ---------------------------------------------------------------------------
+# B6 新媒体路径容器探针（mode=music-path）
+#
+# 这一段的定位：把负责人执行单 §4「容器门禁必须覆盖新媒体路径」逐条做成可复跑的
+# 断言，全部在**真框架 + 真发送侧 + 真限速器**里跑（不替换 sendAudio、不绕过 ARC）：
+#   S1 >30s 多段连续播放：每段都被 provider 读走、没有一段被提前删掉、**整曲帧到 WS**
+#      （2026-10-15 门禁实测：模块「入队完」比设备侧「收完帧」早 60 秒以上 —— 两个时刻
+#      分别记进 NOTES，断言只落在用户能听见的那件事上）
+#   S2 暂停保偏移（zh）：**播放中**（≥120 帧真到线）发口令 → playing=False /
+#      resume.offset_ms>0 / 母本仍在
+#   S3 同曲续播：不重新选歌、offset 续上、续播点被摘掉
+#   S4 彻底停止（en 显式）：续播点被丢弃、母本被删、设备侧 stop 真的下发
+#   S4b 语言=es：西语词形与英语口令都接受（用户 2026-10-15 口径），中文不接
+#   S5 换曲：重新选歌、新 sid 接管、旧 sid 的帧停住
+#   S8 语言接受范围矩阵（判定层）+ 无音乐上下文不接管
+#   S9 背压分层：provider 音频队列 / provider 文本队列 / ARC 队列 / before_stop（峰值落证据）
+#
+# 观察方式全部是被动包装（不改进交付逻辑）：
+#   module._write_wav_slice  -> SEG_WRITE（这一段真的写了哪个段文件）
+#   module._safe_unlink      -> UNLINK（删的是谁、删之前 provider 读完没有）
+#   provider._process_audio_file_stream -> READ_BEGIN/READ_END（provider 真的读了这个文件）
+#   module._wait_for_room    -> WAIT_ROOM（模块有没有因为自己的积压判据被节流）
+#   module._say              -> SAY（对用户说的是暂停还是停止）
+#   module._note_playback_end-> PLAYBACK_END（曲终只收尾一次）
+#   module._deliver_track-> DELIVER_BEGIN/END（交付循环入参：sid + offset_ms；
+#     B7 之下 route/handler 是 fire-and-forget，续播带没带偏移只能从这里判）
+# 采样器每 50ms 记一次分层积压，并记录 music 状态切换点（投完 != 听完）。
+# ---------------------------------------------------------------------------
+async def run_music_path(args, helper, module, conn, provider, state, base, sender):
+    CHECK = []
+    NOTES = {}
+    WIRE = {}
+    READ_DONE = set()
+    SELECTIONS = []
+    SAMPLES = []
+    SAVED = []
+    STOP = {"now": False}
+
+    def patch(obj, name, value):
+        SAVED.append((obj, name, getattr(obj, name)))
+        setattr(obj, name, value)
+
+    def restore():
+        for obj, name, original in reversed(SAVED):
+            setattr(obj, name, original)
+
+    def check(ok, label, detail=""):
+        CHECK.append((bool(ok), label, str(detail)))
+        print("MUSIC_PATH_CHECK ok=%d %s %s" % (1 if ok else 0, label, detail), flush=True)
+
+    def rows(kind, start=0):
+        return [e for e in list(EVENTS)[start:] if e.get("kind") == kind]
+
+    def mark():
+        return len(EVENTS)
+
+    def frames(sid=None):
+        out = []
+        for e in list(EVENTS):
+            if e.get("kind") != "WS_OPUS":
+                continue
+            if sid is not None and e.get("source_sid") != sid:
+                continue
+            out.append(e)
+        return out
+
+    def encoded(sid=None):
+        # ENCODED_FRAME 的 sid 在字段 sid（只有 WS_OPUS 用 source_sid）。2026-10-15 门禁
+        # 因过滤错字段把 encoded 恒算成 0，别再混这两个字段。
+        out = []
+        for e in list(EVENTS):
+            if e.get("kind") != "ENCODED_FRAME":
+                continue
+            if sid is not None and e.get("sid") != sid:
+                continue
+            out.append(e)
+        return out
+
+    def deliveries(sid=None):
+        # 交付循环的入参是「这一次到底从哪儿开始放」的唯一可靠来源：B7 之下
+        # _handle_play/_handle_resume 都是 fire-and-forget（state["task"] =
+        # asyncio.create_task(...)），handler 返回那一刻 state["music"] 可能还没建
+        # 起来（intro 闸门 + 后台任务启动），拿它判「续播带没带偏移」必然误报。
+        out = [e for e in list(EVENTS) if e.get("kind") == "DELIVER_BEGIN"]
+        return [e for e in out if sid is None or e.get("sid") == sid]
+
+    def stops_sent():
+        return len([e for e in list(EVENTS) if e.get("kind") == "WS_JSON"
+                    and isinstance(e.get("message"), dict)
+                    and e["message"].get("state") == "stop"])
+
+    async def wait_for(pred, timeout, interval=0.05):
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            if pred():
+                return True
+            await asyncio.sleep(interval)
+        return False
+
+    def set_language(language):
+        conn.config = {"selected_module": {"TTS": "Z"}, "TTS": {"Z": {"language": language}}}
+
+    def music_dir():
+        return Path(os.environ[module.ENV_DIR])
+
+    def wavs():
+        try:
+            return sorted(p.name for p in music_dir().glob("*.wav"))
+        except Exception:
+            return []
+
+    def bump():
+        conn._aitoy_lighting_generation += 1
+
+    async def start_track(seconds):
+        TRACK_SECONDS[0] = int(seconds)
+        call = {"sent": False, "turn": module._new_turn(conn)}
+        module._TURN_CTX.set(call["turn"])
+        accepted = await module._handle_play(
+            conn, helper.CUE_TEXT, state, helper.AGENT, helper.MOOD, call, genre=None)
+        if not accepted or state.get("task") is None:
+            raise AssertionError("music-path: _handle_play did not start a real task")
+        return state["task"]
+
+    # ---- 被动包装 --------------------------------------------------------
+    write_orig = module._write_wav_slice
+
+    def write_slice(src, dst, *a, **k):
+        out = write_orig(src, dst, *a, **k)
+        event("SEG_WRITE", path=Path(str(dst)).name)
+        return out
+
+    unlink_orig = module._safe_unlink
+
+    def safe_unlink(path, *a, **k):
+        name = Path(str(path)).name
+        event("UNLINK", path=name, read_done=name in READ_DONE)
+        return unlink_orig(path, *a, **k)
+
+    wait_orig = module._wait_for_room
+
+    async def wait_room(*a, **k):
+        try:
+            before = module._queued_ms(conn, provider)
+        except Exception:
+            before = None
+        t0 = time.monotonic()
+        out = await wait_orig(*a, **k)
+        event("WAIT_ROOM", queued_ms=before, slept_ms=round((time.monotonic() - t0) * 1000.0, 1))
+        return out
+
+    say_orig = module._say
+
+    async def say(conn_, tts_, sid_, text_, *a, **k):
+        event("SAY", sid=sid_, text=text_, final=bool(k.get("final")))
+        return await say_orig(conn_, tts_, sid_, text_, *a, **k)
+
+    end_orig = module._note_playback_end
+
+    def note_end(state_, **k):
+        event("PLAYBACK_END", reason=k.get("reason"), sid=k.get("sid"),
+              actual_s=k.get("actual_seconds"))
+        return end_orig(state_, **k)
+
+    probe_orig = module.probe_play
+
+    async def probe_count(*a, **k):
+        SELECTIONS.append(time.monotonic())
+        result = await probe_orig(*a, **k)
+        if not isinstance(result, dict) or not result.get("track"):
+            # 夹具第 1 次点播固定回 all_recent（边界探针用它练拒绝路径）；
+            # 本探针要的是真实交付，所以把这一次拒绝记录后重选一次。
+            event("SELECTION_REFUSED", reason=(result or {}).get("reason"))
+            result = await probe_orig(*a, **k)
+        if isinstance(result, dict) and result.get("track"):
+            result["track"]["duration"] = TRACK_SECONDS[0]
+        return result
+
+    deliver_orig = module._deliver_track
+
+    async def deliver_probe(*a, **k):
+        sid_ = a[3] if len(a) > 3 else k.get("sid")
+        off = int(k.get("offset_ms") or 0)
+        event("DELIVER_BEGIN", sid=sid_, offset_ms=off)
+        try:
+            return await deliver_orig(*a, **k)
+        finally:
+            event("DELIVER_END", sid=sid_, offset_ms=off)
+
+    stream_orig = provider._process_audio_file_stream
+
+    def file_stream(tts_file, callback=None, *a, **k):
+        name = Path(str(tts_file)).name
+        event("READ_BEGIN", path=name)
+        try:
+            return stream_orig(tts_file, callback, *a, **k)
+        finally:
+            READ_DONE.add(name)
+            event("READ_END", path=name)
+
+    patch(module, "_write_wav_slice", write_slice)
+    patch(module, "_safe_unlink", safe_unlink)
+    patch(module, "_wait_for_room", wait_room)
+    patch(module, "_say", say)
+    patch(module, "_note_playback_end", note_end)
+    patch(module, "probe_play", probe_count)
+    patch(module, "_deliver_track", deliver_probe)
+    patch(provider, "_process_audio_file_stream", file_stream)
+
+    async def sampler():
+        seen = None
+        while not STOP["now"]:
+            arc = getattr(conn, "audio_rate_controller", None)
+            try:
+                arc_q = len(getattr(arc, "queue", []) or [])
+            except Exception:
+                arc_q = -1
+            cur = state.get("music") or {}
+            row = {"t": round(time.monotonic(), 3),
+                   "provider_q": provider.tts_audio_queue.qsize(),
+                   "text_q": provider.tts_text_queue.qsize(),
+                   "arc_q": arc_q,
+                   "before_stop": len(provider.before_stop_play_files),
+                   "pushed_ms": cur.get("pushed_ms"),
+                   "ws_file": len(frames()),
+                   "playing": bool(state.get("playing"))}
+            try:
+                row["queued_ms"] = module._queued_ms(conn, provider)
+            except Exception:
+                row["queued_ms"] = None
+            SAMPLES.append(row)
+            sid_now = cur.get("sid")
+            if seen is not None and sid_now != seen:
+                event("MUSIC_STATE_CHANGE", was=seen, now=sid_now,
+                      pushed_ms=row["pushed_ms"], ws_file=row["ws_file"],
+                      provider_q=row["provider_q"], arc_q=arc_q)
+            seen = sid_now
+            await asyncio.sleep(0.05)
+
+    sampler_task = asyncio.ensure_future(sampler())
+    try:
+        set_language("zh")
+        check(bool(module.enabled()), "S0 the music route is enabled in this container")
+        check((module._mac(conn) or "") == module.TARGET_MAC, "S0 the synthetic device matches TARGET_MAC")
+        NOTES["segment_seconds"] = module.segment_seconds()
+        NOTES["prefetch_segments"] = module.prefetch_segments()
+        NOTES["max_seconds"] = module.max_seconds()
+
+        # ---------------- S1 长曲多段：整曲、逐段读、不提前删 ----------------
+        m1 = mark()
+        await start_track(65)
+        got = await wait_for(lambda: len(frames()) >= 5, 40)
+        check(got, "S1 first FILE frames reached the device ws")
+        sid1 = state.get("queued_for")
+        NOTES["s1_sid"] = sid1
+        check(bool(sid1), "S1 the delivery recorded queued_for")
+        await wait_for(lambda: len(frames(sid1)) >= 60, 60)
+        live = len(frames(sid1))
+        prov_max = max([r["provider_q"] for r in SAMPLES] or [0])
+        arc_max = max([r["arc_q"] for r in SAMPLES] or [0])
+        waits = [e for e in list(EVENTS) if e.get("kind") == "WAIT_ROOM"]
+        slept = [e for e in waits if (e.get("slept_ms") or 0) > 0]
+        text_max = max([r.get("text_q", 0) for r in SAMPLES] or [0])
+        back = {"provider_q_max": prov_max, "provider_text_q_max": text_max, "arc_q_max": arc_max,
+                "wait_for_room_calls": len(waits), "wait_for_room_slept": len(slept),
+                "queued_ms_max": max([e.get("queued_ms") or 0 for e in waits] or [0]),
+                "slept_ms_max": max([e.get("slept_ms") or 0 for e in waits] or [0]),
+                "before_stop_max": max([r["before_stop"] for r in SAMPLES] or [0])}
+        print("MUSIC_PATH_BACKPRESSURE " + json.dumps(back, sort_keys=True), flush=True)
+        NOTES["s1_live_frames_before_conclusion"] = live
+        # 「被节流」在真装置里**不是**合格判据：模块每次进闸读到的是 queued=0（整曲先入队、
+        # 管道后填充），所以 slept 只落证据、不断言。背压的真实证据是分层积压峰值
+        # （provider 音频队列 / provider 文本队列 / ARC 队列 / before_stop）。
+        NOTES["s9_slept_calls"] = len(slept)
+        NOTES["s9_slept_ms_max"] = back["slept_ms_max"]
+        check(len(waits) >= 1, "S9 the module consulted its own backlog while delivering")
+        check(any(e.get("queued_ms") is not None for e in waits),
+              "S9 the module's backlog gauge was readable, not unknown",
+              "queued_ms_max=%s" % back["queued_ms_max"])
+        check(arc_max > 0, "S9 the real rate controller held a real backlog", "arc_q_max=%s" % arc_max)
+        # 交付「入队完」与设备侧「收完帧」是两个不同的时刻（2026-10-15 门禁实测：前者比后者
+        # 早 60 秒以上，而暂停功能依赖的正是「设备还在放时模块仍持有交付记录」）。两个时刻
+        # 都记进 NOTES，断言只落在**用户能听见的那件事**上：整曲帧真的到线。
+        t_live = time.monotonic()
+        expect1 = int(65000 / 60) + 1
+        enq = await wait_for(lambda: state.get("music") is None, 90)
+        NOTES["s1_enqueue_done"] = bool(enq)
+        NOTES["s1_enqueue_seconds"] = round(time.monotonic() - t_live, 3)
+        NOTES["s1_playing_at_enqueue_done"] = bool(state.get("playing"))
+        drained = await wait_for(lambda: len(frames(sid1)) >= expect1 - 5, 300)
+        NOTES["s1_drain_seconds"] = round(time.monotonic() - t_live, 3)
+        # 到线判据必须等「编码器不再领先于线路」：2026-10-15 门禁里 1086 帧的最后 32 帧是在
+        # 第一次快照之后约 1.9s 才到线的（ws=1054 / encoded=1086 的假失败正是这么来的）。
+        caught = await wait_for(lambda: len(encoded(sid1)) > 0 and
+                                len(frames(sid1)) >= len(encoded(sid1)) - 3, 90)
+        NOTES["s1_ws_caught_up"] = bool(caught)
+        done = await wait_for(lambda: state.get("task") is None or state["task"].done(), 60)
+        NOTES["s1_task_done_after_drain"] = bool(done)
+        ws1 = frames(sid1)
+        if len(ws1) >= 2:
+            NOTES["s1_ws_span_s"] = round(float(ws1[-1]["t"]) - float(ws1[0]["t"]), 2)
+        enc1 = encoded(sid1)
+        NOTES["s1_ws_frames"] = len(ws1)
+        NOTES["s1_encoded_frames"] = len(enc1)
+        check(drained, "S1 the whole 65s track reached the device ws",
+              "ws=%d expected~%d" % (len(ws1), expect1))
+        check(abs(len(ws1) - len(enc1)) <= 3, "S1 every encoded frame reached the wire",
+              "ws=%d encoded=%d" % (len(ws1), len(enc1)))
+        check(state.get("first_sent_for") == sid1, "S1 the first FILE frame was confirmed on the wire",
+              "first_sent_for=%s" % state.get("first_sent_for"))
+        wrote = [e["path"] for e in rows("SEG_WRITE", m1)]
+        seg_names = [n for n in wrote if ".seg" in n]
+        NOTES["s1_segments"] = len(seg_names)
+        check(len(seg_names) >= 9, "S1 the track really was sliced into many segments",
+              "segments=%d" % len(seg_names))
+        unread = [n for n in seg_names if n not in READ_DONE]
+        check(not unread, "S1 every segment file was streamed by the provider", "unread=%s" % unread)
+        bad = [e["path"] for e in rows("UNLINK", m1) if ".seg" in e["path"] and not e["read_done"]]
+        check(not bad, "S1 no segment was deleted before the provider read it", "deleted_unread=%s" % bad)
+        left = [n for n in wavs() if ".seg" in n]
+        check(not left, "S1 no segment file was left behind", "left=%s" % left)
+        check(not (state.get("files") or set()), "S1 the delivery file set is empty at the end",
+              "files=%s" % sorted(state.get("files") or []))
+        check(state.get("release_failed_for") is None, "S1 the release watchdog never failed open",
+              "release_failed_for=%s" % state.get("release_failed_for"))
+
+        # ---------------- S2 zh 暂停保偏移 ----------------------------------
+        set_language("zh")
+        prev_sid = state.get("queued_for")
+        await start_track(24)
+        # 必须等**这一首**的帧真的到线（增量判据）。绝对计数（len(frames()) >= 25）在上一首
+        # 的 1084 帧面前立刻成立，等于没等 —— 2026-10-15 门禁就是因此抢跑：探针在上一首还在
+        # 放的时候就发了新点播，_open_reply 换掉 conn.sentence_id，把上一首剩下的帧全判成
+        # 陈旧句子丢掉。120 帧 = 7.2 秒真的发出去，此时用户「正在听」才是真实暂停场景。
+        got = await wait_for(lambda: (state.get("queued_for") not in (None, prev_sid)
+                                      and len(frames(state.get("queued_for"))) >= 120), 90)
+        check(got, "S2 the next track was live on the wire before the pause command",
+              "sid=%s frames=%d" % (state.get("queued_for"), len(frames(state.get("queued_for")))))
+        sid2 = state.get("queued_for")
+        NOTES["s2_sid"] = sid2
+        NOTES["s2_frames_before_pause"] = len(frames(sid2))
+        n_before = len(frames(sid2))
+        bump()
+        accepted = await module.route_music_command(conn, "暂停一下")
+        check(accepted is True, "S2 the zh pause command was consumed by the music route")
+        rec = state.get("resume")
+        check(state.get("playing") is False, "S2 playback ended at the pause")
+        check(state.get("music") is None, "S2 the in-flight music state was cleared")
+        check(isinstance(rec, dict), "S2 a resume point was recorded", "resume=%s" % bool(rec))
+        off2 = int((rec or {}).get("offset_ms") or 0)
+        NOTES["s2_offset_ms"] = off2
+        check(off2 > 0, "S2 the pause kept a real offset, not the beginning", "offset_ms=%s" % off2)
+        master2 = (rec or {}).get("master")
+        check(bool(master2) and Path(str(master2)).exists(), "S2 the paused master file was kept",
+              "master=%s" % Path(str(master2)).name if master2 else "master=None")
+        check(any(e.get("text") == module.PAUSED_ZH for e in rows("SAY")),
+              "S2 the module told the user it paused (not that it stopped)")
+        await asyncio.sleep(1.5)
+        n_after = len(frames(sid2))
+        base_frames = len(frames())
+        NOTES["s2_total_frames_at_pause"] = base_frames
+        check(n_after - n_before <= 5, "S2 the paused audio stopped leaving for the device",
+              "frames %d -> %d" % (n_before, n_after))
+
+        # ---------------- S3 zh 同曲续播：不重选、offset 续上 ----------------
+        sel_before = len(SELECTIONS)
+        n_deliver = len(deliveries())
+        bump()
+        accepted = await module.route_music_command(conn, "继续放")
+        check(accepted is True, "S3 the zh resume command was consumed")
+        check(state.get("resume") is None, "S3 the resume point was taken, not left dangling")
+        check(state.get("playing") is True, "S3 playback restarted")
+        check(len(SELECTIONS) == sel_before, "S3 resuming did NOT re-select a track",
+              "selections=%d" % len(SELECTIONS))
+        # 续播同样是 fire-and-forget：上面那次 route 返回时交付还没开始，
+        # 所以 offset 从交付循环的入参取，并且要等这一次交付真的起来。
+        started = await wait_for(lambda: len(deliveries()) > n_deliver, 30)
+        resumed = deliveries()[-1] if len(deliveries()) > n_deliver else {}
+        off3 = int(resumed.get("offset_ms") or 0)
+        NOTES["s3_offset_ms"] = resumed.get("offset_ms", None)
+        check(started, "S3 the resumed delivery started",
+              "deliveries %d -> %d" % (n_deliver, len(deliveries())))
+        check(off3 > 0, "S3 the resumed delivery kept the offset",
+              "offset_ms=%s" % resumed.get("offset_ms"))
+        check(off3 == NOTES.get("s2_offset_ms"),
+              "S3 the resumed delivery used exactly the offset the pause recorded",
+              "pause=%s resume=%s" % (NOTES.get("s2_offset_ms"), off3))
+        sid3 = state.get("queued_for") or sid2
+        NOTES["s3_sid"] = sid3
+        NOTES["s3_frames_before_resume"] = base_frames
+        again = await wait_for(lambda: len(frames()) >= base_frames + 30, 90)
+        check(again, "S3 the resumed audio reached the device ws again",
+              "frames %d -> %d" % (base_frames, len(frames())))
+
+        # ---------------- S4 en 显式停止：丢弃续播点与母本 -------------------
+        # 先让续播真的放起来（同一首、新 sid、帧继续到线），再走「暂停 → 显式停」。
+        live4 = await wait_for(lambda: state.get("playing") and len(frames()) >= base_frames + 90, 90)
+        check(live4, "S4 the resumed track was live before the explicit-stop pair",
+              "playing=%s frames=%d" % (bool(state.get("playing")), len(frames())))
+        bump()
+        accepted = await module.route_music_command(conn, "暂停一下")
+        check(accepted is True, "S4 the pause before the explicit stop was consumed")
+        rec4 = state.get("resume")
+        check(isinstance(rec4, dict) and Path(str((rec4 or {}).get("master"))).exists(),
+              "S4 a resumable point existed before the explicit stop")
+        set_language("en")
+        stops_before = stops_sent()
+        bump()
+        accepted = await module.route_music_command(conn, "stop the music")
+        check(accepted is True, "S4 the explicit en stop command was consumed")
+        check(state.get("resume") is None, "S4 the explicit stop discarded the resume point")
+        check(not Path(str((rec4 or {}).get("master"))).exists(),
+              "S4 the explicit stop discarded the master file")
+        check(state.get("playing") is False, "S4 playback ended")
+        stops_after = stops_sent()
+        check(stops_after > stops_before, "S4 a device-side stop was really sent",
+              "stops %d -> %d" % (stops_before, stops_after))
+        check(any(e.get("text") == module.STOPPED_ZH for e in rows("SAY")),
+              "S4 the module told the user it stopped")
+
+        # ---------------- S4b language=es：西语 + 英语，都不接中文 -----------
+        set_language("es")
+        prev_sid4 = state.get("queued_for")
+        await start_track(20)
+        got = await wait_for(lambda: (state.get("queued_for") not in (None, prev_sid4)
+                                      and len(frames(state.get("queued_for"))) >= 60), 90)
+        check(got, "S4b the es track was live on the wire before the es pause word",
+              "sid=%s frames=%d" % (state.get("queued_for"), len(frames(state.get("queued_for")))))
+        sid4 = state.get("queued_for")
+        NOTES["s4b_sid"] = sid4
+        bump()
+        accepted = await module.route_music_command(conn, "para")
+        check(accepted is True, "S4b the es bare stop word paused (agreed rule: bare stop = pause)")
+        check(state.get("playing") is False and isinstance(state.get("resume"), dict),
+              "S4b the es bare stop kept a resume point")
+        bump()
+        accepted = await module.route_music_command(conn, "stop playing")
+        check(accepted is True, "S4b es also accepts an English explicit stop (user ruling 2026-10-15)")
+        check(state.get("resume") is None, "S4b the English explicit stop discarded the resume point")
+        bump()
+        accepted = await module.route_music_command(conn, "暂停")
+        check(accepted is False, "S4b es does not take a Chinese command")
+
+        # ---------------- S5 en next：换曲、新 sid 接管 ---------------------
+        set_language("zh")
+        prev_sid5 = state.get("queued_for")
+        await start_track(24)
+        got = await wait_for(lambda: (state.get("queued_for") not in (None, prev_sid5)
+                                      and len(frames(state.get("queued_for"))) >= 120), 90)
+        check(got, "S5 the track was live on the wire before the next command",
+              "sid=%s frames=%d" % (state.get("queued_for"), len(frames(state.get("queued_for")))))
+        sid5 = state.get("queued_for")
+        old5 = len(frames(sid5))
+        sel = len(SELECTIONS)
+        set_language("en")
+        bump()
+        accepted = await module.route_music_command(conn, "next")
+        check(accepted is True, "S5 the en next command was consumed")
+        # 换曲也是 fire-and-forget：选择和后台任务的 sid 都在 route 返回之后才出现，
+        # 必须等它们出现再判（旧写法拿命令瞬间的快照比，把真发生了的换曲误报成没换）。
+        switched = await wait_for(lambda: len(SELECTIONS) > sel
+                                  and state.get("queued_for") not in (None, sid5), 60)
+        check(switched, "S5 next selected a new track",
+              "selections %d -> %d sid %s -> %s"
+              % (sel, len(SELECTIONS), sid5, state.get("queued_for")))
+        sid6 = state.get("queued_for")
+        NOTES["s5_old_sid"] = sid5
+        NOTES["s5_new_sid"] = sid6
+        check(bool(sid6) and sid6 != sid5, "S5 the new track owns a new delivery sid",
+              "old=%s new=%s" % (sid5, sid6))
+        grew = await wait_for(lambda: len(frames(sid6)) >= 30, 90)
+        check(grew, "S5 the new track reached the device ws")
+        # 旧曲尾巴：设备侧已经握着的那一段会继续走完（管道深度决定，B6/B7 实测同量级），
+        # 这里等它真正停住并如实量下来，而不是拿命令瞬间的快照配一个 5 帧死阈值。
+        tail0 = len(frames(sid5))
+
+        async def frozen():
+            last = len(frames(sid5))
+            while True:
+                await asyncio.sleep(0.5)
+                now = len(frames(sid5))
+                if now == last:
+                    return True
+                last = now
+
+        await asyncio.wait_for(frozen(), timeout=30)
+        NOTES["s5_old_tail_frames"] = len(frames(sid5)) - tail0
+        NOTES["s5_old_tail_total_frames"] = len(frames(sid5)) - old5
+        check(len(frames(sid5)) - old5 <= 60, "S5 the old track stopped leaving for the device",
+              "old frames %d -> %d (tail after the new track started: %d)"
+              % (old5, len(frames(sid5)), NOTES["s5_old_tail_frames"]))
+        set_language("zh")
+
+        # ---------------- S8 语言接受范围矩阵 ------------------------------
+        cases = [("zh", "暂停一下", "pause"), ("zh", "停止播放", "stop"),
+                 ("zh", "继续放", "resume"), ("zh", "换一首", "next"),
+                 ("en", "stop", "pause"), ("en", "stop the music", "stop"),
+                 ("en", "go on", "resume"), ("en", "next", "next"),
+                 ("es", "pausa", "pause"), ("es", "para", "pause"),
+                 ("es", "para la musica", "stop"), ("es", "continua", "resume"),
+                 ("es", "siguiente", "next"), ("es", "stop", "pause"),
+                 ("es", "go on", "resume"), ("es", "stop playing", "stop")]
+        badw = []
+        for language, text, want in cases:
+            kind, suppressed = module.match_music_command(text, language)
+            if kind != want or suppressed:
+                badw.append("%s:%s=%s/%s" % (language, text, kind, suppressed))
+        check(not badw, "S8 every own-language command shape is recognised", "bad=%s" % badw)
+        foreign = [("zh", "stop"), ("zh", "next"), ("zh", "para"), ("en", "pausa"),
+                   ("en", "para la musica"), ("en", "换一首"), ("es", "暂停"), ("es", "停止播放")]
+        badf = [("%s:%s" % (l, t)) for l, t in foreign
+                if module.match_music_command(t, l)[0] is not None]
+        check(not badf, "S8 no language takes another language's words", "bad=%s" % badf)
+        badn = []
+        for l, t in (("zh", "不要换一首"), ("en", "do not stop"), ("es", "no pares")):
+            kind, suppressed = module.match_music_command(t, l)
+            if kind is not None and not suppressed:
+                badn.append("%s:%s=%s" % (l, t, kind))
+        check(not badn, "S8 a negated utterance is never turned into an action", "bad=%s" % badn)
+        bump()
+        accepted = await module.route_music_command(conn, "stop the music")
+        check(accepted is False, "S8 without music context the route leaves the chat alone")
+    finally:
+        STOP["now"] = True
+        sampler_task.cancel()
+        await asyncio.gather(sampler_task, return_exceptions=True)
+        WIRE.update({"ws_file_frames": len(frames()), "encoded_frames": len(encoded()),
+                     "read_files": sorted(READ_DONE), "selections": len(SELECTIONS),
+                     "samples": len(SAMPLES),
+                     "deliveries": [[e.get("sid"), e.get("offset_ms")] for e in deliveries()]})
+        changes = [e for e in list(EVENTS) if e.get("kind") == "MUSIC_STATE_CHANGE"]
+        if changes:
+            NOTES["state_changes"] = [{k: e.get(k) for k in ("was", "now", "pushed_ms", "ws_file")}
+                                      for e in changes]
+        try:
+            print("MUSIC_PATH_NOTES " + json.dumps(NOTES, sort_keys=True, default=str), flush=True)
+            print("MUSIC_PATH_WIRE " + json.dumps(WIRE, sort_keys=True, default=str), flush=True)
+        finally:
+            restore()
+        failures = [c for c in CHECK if not c[0]]
+        print("MUSIC_PATH_CHECKS=%d FAILURES=%d" % (len(CHECK), len(failures)), flush=True)
+        print("MUSIC_PATH_RESULT=%s" % ("FAIL" if failures else "PASS"), flush=True)
+        if failures:
+            raise AssertionError("music-path probe assertions failed: " + "; ".join(
+                "%s (%s)" % (label, detail) for _ok, label, detail in failures[:6]))

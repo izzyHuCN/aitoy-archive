@@ -1,0 +1,184 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + cmd + PowerShell）。任务：**把全项目"写死 COM5 的地方全部改成自动识别串口"**，同时保留显式指定端口的用法。用户新板子枚举在 **COM7**，所有写死 COM5 的入口现在都会烧录失败。
+
+## 已实测现状（直接用）
+- 当前系统只有 **COM7**（`Win32_PnPEntity`：`DeviceID` 含 `VID_303A&PID_1001&MI_00`、`Name` 含 `(COM7)`）；`C:\AITOY\list-ports.ps1` 输出 `COM7`
+- 失败原文：`esptool.py --chip esp32s3 -p COM5 …` → `Could not open COM5, the port is busy or doesn't exist. (FileNotFoundError(2, …))`
+- 已有可复用脚本：`list-ports.ps1`、`tools\check-com-port.ps1`、`tools\free-serial-port.ps1` —— **优先复用其探测逻辑，别重造**
+
+## 第一步：出清单（要给用户看）
+全项目 grep（忽略大小写）`COM5`，覆盖 `*.bat`/`*.cmd`/`*.ps1`/`*.py`/`*.md`，表格：`文件:行 | 用途（烧固件/烧包/抓串口/监视器/文档）| 是否要改 | 处置`。区分：①真正开串口的（必改）②默认参数值（改自动识别）③文档注释（只改文案）。
+
+## 第二步：共享端口探测（只做一处）
+在 `C:\AITOY\tools\` 新增/扩展（如 `find-com-port.ps1`，编码与同目录脚本一致）：
+1. 优先 `VID_303A` 且名字含 `(COM\d+)` 的设备
+2. 退一步：全系统**只有一个** `(COM\d+)` 设备时用它
+3. 都没有/无法判断 → **不猜**：中文提示（"没找到板子：确认 USB 插好、不是纯充电线；用 `list-ports.ps1` 看端口；也可显式指定 `-Port COMx`"）+ 非零退出
+4. 输出契约：**给机器读的那一行只放端口名**（便于 `.bat` 用 `for /f` 抓），人看的提示走 stderr 或前缀区分
+
+## 第三步：改掉写死处（保持每处原有编码与换行）
+至少覆盖：`build-test.bat`（`build-test.bat` 只编 / `build-test.bat flash [COMx]` **默认自动识别**）、`ESP-Spot测试菜单.bat`（所有会烧录/抓串口的项，**把识别出的端口传给下游**；说明页与失败提示里的 COM5 文案一并改）、`flash-assets.bat`（端口参数缺省时自动识别，显式传入仍优先）、`tools\loadtest\prep-group.ps1`、`doll-test-21.ps1`、`tools\serial-monitor.ps1`、`tools\free-serial-port.ps1`、`tools\check-alignment.ps1`、`tools\check-com-port.ps1`（`-Port` 默认改自动识别，**显式 `-Port` 必须继续有效**）。**不许打乱测试菜单现有编号与行为。**
+
+## 第四步：验证（**绝对不要真烧任何东西**）
+1. 端口识别实测：跑新脚本 → 输出 `COM7`（贴原文）
+2. **干跑**：对"菜单第 15 项"与"菜单第 1 项"做副本干跑（把真正执行的 `call`/`idf.py -p` 临时换成 `echo`，跑完删副本）→ 能看到识别出的端口被正确传给下游且无语法错误（贴输出）
+3. **找不到端口路径**：显式传 `COM99` 或临时让它返回空 → 中文提示 + 非零退出 + **零写入**（贴输出）
+4. **显式优先**：显式端口的调用路径能看出用的是传入值而非自动值
+5. 编码/语法：改过的 `.bat` → GBK 严格解码通过 + 无裸 LF + CRLF；改过的 `.ps1` → AST 0 错误 + 原有 BOM/换行不变；`tools\ps1-bom-check.ps1` 跑一遍贴结果
+6. 零副作用：`doll-voice\`、`packs\`、四个生产 bin、`voices.json`、`santa-zh-assets.bin`、云端 的 mtime 未变（贴结论）
+
+## 汇报
+1. 写死 COM5 的完整清单（文件:行 + 用途 + 处置）
+2. 探测脚本的输出契约（机器怎么读、人怎么看）
+3. 每处改动改前/改后原文
+4. 上面 6 项验证原始输出
+5. 一句话结论 + 用户现在怎么操作（重跑第 15 项？还是先跑探测确认端口？）
+
+## 硬约束
+- **不烧录、不写串口**；不 `erase-flash`；不改固件源码/素材/资源包/云端/DB/`doll-voice\`
+- `.bat` 必须 **GBK + CRLF**；`.ps1` 保持各自编码与换行
+- 不编造数据
+
+assistant: I'll start by exploring the project structure and finding all hardcoded COM5 references.
+
+assistant: Let me get the complete picture including subdirectories.
+
+assistant: `grep` is silently skipping some GBK files. Let me redo the scan with `-a` globally.
+
+assistant: Now let me read the test menu file, the core file to modify.
+
+assistant: Now let me read the remaining scripts that need modification.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now let me verify the actual current port state and file encodings.
+
+assistant: COM7 confirmed with VID_303A. Let me set up a task list and verify encodings.
+
+assistant: `list-ports.ps1` outputs COM7. Now let me capture the exact encoding/BOM/line-ending baseline for every file I'll touch.
+
+assistant: Baseline captured. Let me verify the PowerShell dot-source idiom works before designing the shared script.
+
+assistant: The `-File` path works (exit 7). Let me verify dot-source mode with a proper Windows path.
+
+assistant: Let me test Chinese output on stderr from cmd context (the critical rendering question).
+
+assistant: Critical finding: `Write-Host` output IS captured by `for /f` (would corrupt the port value). Let me verify stderr encoding bytes.
+
+assistant: Contract verified: Chinese encodes as GBK on both streams, `Write-Host` leaks into stdout, `[Console]::Error` does not. Let me check for variable-name collisions before writing.
+
+assistant: No collisions. Now let me create the shared detection script.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Build full COM5 inventory table (file:line + purpose + action)
+2. [pending] Create tools\find-com-port.ps1 (shared auto-detect, machine-readable stdout contract)
+3. [pending] Patch build-test.bat (auto port, explicit override preserved)
+4. [pending] Patch ESP-Spot测试菜单.bat (pass detected port downstream, fix wording)
+5. [pending] Patch flash-assets.bat (auto port when arg omitted)
+6. [pending] Patch .ps1 defaults (prep-group, doll-test-21, serial-monitor, free-serial-port, check-alignment, capture-serial, check-com-port)
+7. [pending] Patch remaining hardcoded bat files (build-console, build-lang-en, monitor-idf55, flash-idf55, run-test, flash-when-ready, esp-idf-cmd)
+8. [pending] Update active docs COM5 wording
+9. [pending] Verify: detection, dry-run menu #15/#1, no-port path, explicit precedence, encoding, zero side effects]
+
+assistant: Now let me test the detection script and its failure path.
+
+assistant: Detection works. Now let me test the failure/ambiguity logic paths with a mock harness.
+
+assistant: Detection logic is correct across all branches. Now let me patch the files. Since `.bat` files are GBK, I'll patch via PowerShell with explicit encoding to guarantee byte fidelity.
+
+assistant: Let me examine the remaining files and find all callers before patching.
+
+assistant: Let me check the project's own self-check tool and the remaining auto-detect sites.
+
+assistant: The earlier mojibake was just Bash output decoding — files are clean UTF-8. Let me read prep-group's flow to find the right insertion point.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Build full COM5 inventory table (file:line + purpose + action)
+2. [pending] Create tools\find-com-port.ps1 (shared auto-detect, machine-readable stdout contract)
+3. [pending] Patch build-test.bat (auto port, explicit override preserved)
+4. [pending] Patch ESP-Spot测试菜单.bat (pass detected port downstream, fix wording)
+5. [pending] Patch flash-assets.bat (auto port when arg omitted)
+6. [pending] Patch .ps1 defaults (prep-group, doll-test-21, serial-monitor, free-serial-port, check-alignment, capture-serial, check-com-port)
+7. [pending] Patch remaining hardcoded bat files (build-console, build-lang-en, monitor-idf55, flash-idf55, run-test, flash-when-ready, esp-idf-cmd)
+8. [pending] Update active docs COM5 wording
+9. [pending] Verify: detection, dry-run menu #15/#1, no-port path, explicit precedence, encoding, zero side effects]
+
+assistant: Now let me write the .ps1 patcher with exact byte-preserving encodings.
+
+assistant: The heredoc got truncated. Let me write the patcher with the Write tool instead.
+
+assistant: 19/22 applied. The 3 failures are `capture-serial.ps1` (CRLF file, my old-strings were LF). Let me fix with newline-aware matching.
+
+assistant: Let me verify the patched .ps1 files (AST + encoding).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Build full COM5 inventory table (file:line + purpose + action)
+2. [pending] Create tools\find-com-port.ps1 (shared auto-detect, machine-readable stdout contract)
+3. [pending] Patch build-test.bat (auto port, explicit override preserved)
+4. [pending] Patch ESP-Spot测试菜单.bat (pass detected port downstream, fix wording)
+5. [pending] Patch flash-assets.bat (auto port when arg omitted)
+6. [pending] Patch .ps1 defaults (prep-group, doll-test-21, serial-monitor, free-serial-port, check-alignment, capture-serial, check-com-port)
+7. [pending] Patch remaining hardcoded bat files (build-console, build-lang-en, monitor-idf55, flash-idf55, run-test, flash-when-ready, esp-idf-cmd)
+8. [pending] Update active docs COM5 wording
+9. [pending] Verify: detection, dry-run menu #15/#1, no-port path, explicit precedence, encoding, zero side effects]
+
+assistant: All 7 .ps1 files are clean (BOM preserved, AST 0 errors). Now the .bat patcher.
+
+assistant: Variable collision (`$f` was reused by the loop). Re-running with a distinct name.
+
+assistant: One file left. Let me inspect its exact bytes.
+
+assistant: Line 23 differs subtly. Let me patch that file by line index instead.
+
+assistant: All .bat files patched. Let me verify encodings comprehensively.
+
+assistant: All .bat files verified. Let me check remaining COM5 references and set up the dry-run harness.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Build full COM5 inventory table (file:line + purpose + action)
+2. [pending] Create tools\find-com-port.ps1 (shared auto-detect, machine-readable stdout contract)
+3. [pending] Patch build-test.bat (auto port, explicit override preserved)
+4. [pending] Patch ESP-Spot测试菜单.bat (pass detected port downstream, fix wording)
+5. [pending] Patch flash-assets.bat (auto port when arg omitted)
+6. [pending] Patch .ps1 defaults (prep-group, doll-test-21, serial-monitor, free-serial-port, check-alignment, capture-serial, check-com-port)
+7. [pending] Patch remaining hardcoded bat files (build-console, build-lang-en, monitor-idf55, flash-idf55, run-test, flash-when-ready, esp-idf-cmd)
+8. [pending] Update active docs COM5 wording
+9. [pending] Verify: detection, dry-run menu #15/#1, no-port path, explicit precedence, encoding, zero side effects]
+
+assistant: build-test artifacts exist. Let me create the dry-run copies.
+
+assistant: `rd` collides with PowerShell's built-in Remove-Item alias — my helper function silently resolved to it. Let me check the file state immediately.
+
+assistant: Found it — my own debug command's `Rd` function resolved to PowerShell's `rd` alias (Remove-Item) and silently deleted `build-test.bat`. I have a pre-patch backup. Restoring now.
+
+assistant: Restored and re-patched. Let me verify the file content is correct.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Build full COM5 inventory table (file:line + purpose + action)
+2. [completed] Create tools\find-com-port.ps1 (shared auto-detect, machine-readable stdout contract)
+3. [completed] Patch all .bat files (build-test, menu, flash-assets, build-console, build-lang-en, monitor-idf55, flash-idf55, run-test, flash-when-ready, esp-idf-cmd, run-doll-ai)
+4. [completed] Patch .ps1 defaults (prep-group, doll-test-21, serial-monitor, free-serial-port, check-alignment, capture-serial)
+5. [in_progress] Verify: detection, dry-run menu #15/#1, no-port path, explicit precedence, encoding, zero side effects
+6. [pending] Update active docs COM5 wording]
+
+assistant: All files intact. Let me recreate the dry-run copies with safe function names.
+
+assistant: Dry-run copies ready. Now TEST: menu item #15 dry run.
+
+assistant: Menu #15 dry run is perfect. Now menu item #1 dry run.
+
+assistant: Input file needs CRLF for cmd. Retrying.

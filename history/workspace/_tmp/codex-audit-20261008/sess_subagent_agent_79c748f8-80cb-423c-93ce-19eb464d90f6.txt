@@ -1,0 +1,174 @@
+user: 你在 C:\AITOY（Windows + Git Bash）。任务：**在 `C:\AITOY\app\` 下写 3 份技术文档 + 1 份数据文件**。只写这些文件，不动其它目录。
+
+## 已完成勘察（结论可直接用，别重复勘察；需要细节可去对应文件核对）
+### 云端现状
+- 服务：语音服务容器 `xiaozhi-esp32-server`（**8000** 设备 WS `/xiaozhi/v1/`；容器内 8003 为 Java）、智控台 `xiaozhi-esp32-server-web`（**8002**，nginx → Java，`context-path=/xiaozhi`）、MySQL、Redis（仅内网）
+- **App 可直接用的接口**（前缀 `http://<host>:8002/xiaozhi`）：
+  - 账号：`/user/login`、`/user/register`、`/user/captcha`、`/user/pub-config`、`/user/info`、`/user/change-password`、`/user/retrieve-password`、`/user/smsVerification`
+  - 智能体：`/agent/list`、`/agent/all`、`/agent/{id}`、`/agent/{id}/sessions`、`/agent/{id}/chat-history/{sessionId}`、`/agent/{id}/chat-history/user`、`/agent/{id}/chat-history/audio`、`/agent/saveMemory/{macAddress}`、`/agent/play/{uuid}`
+  - 设备：`/device/bind/{agentId}`、`/device/bind/{agentId}/{deviceCode}`、`/device/unbind`、`/device/manual-add`、`/device/update/{id}`、`/device/address-book/{macAddress}`、`/device/tools/list/{deviceId}`、`/device/tools/call/{deviceId}`
+  - 对话历史：`/agent/chat-history`、`/agent/chat-history/report`、`/agent/chat-history/download/{uuid}/current|previous`
+  - OTA：`/ota/`（头 `Device-Id`、`Client-Id`）
+  - 鉴权：Shiro + `Authorization: Bearer <token>`；匿名白名单含 `/ota/**`、`/user/login|register|captcha|pub-config|retrieve-password|smsVerification`、`/agent/chat-history/report`、`/agent/chat-history/download/**`、`/agent/play/**` 等
+- **缺口（必须写进文档）**：① 无 HTTPS/反代（8000/8002 明文直连）② **没有"按 MAC/UUID 查设备与绑定状态、查绑定验证码"的 App 友好接口** ③ **对话历史开关是关的**（`ai_agent.chat_history_conf = 0`，`ai_agent_chat_history` 表 0 行）④ 无记忆/压缩服务（Python 侧 `Memory: nomem`）⑤ 设备端无 token/证书（仅声明 MAC）
+- **绑定流程实测**：设备 `GET /ota/`（头 `Device-Id`=MAC）→ 响应带 `activation.{code,message,challenge,timeout_ms}` → **无屏设备用数字音 OGG_0..9 把验证码念出来** → 用户/App 调 `/device/bind/{agentId}/{deviceCode}` 完成绑定
+- `ai_device` 字段：`id, user_id, mac_address, last_connected_at, auto_update, board, alias, agent_id, app_version, sort, creator, create_date, updater, update_date`；当前只有 1 行测试设备：`dev_d0cf1331644c / d0:cf:13:31:64:4c / board=esp-spot / agent_id=ag_gnome_r10_en / user_id=NULL`
+### 固件现状（`C:\AITOY\esp-spot\example\xiaozhi_wakeword_up`）
+- **唯一实装配网 = SoftAP 网页**：入口 `main\boards\common\wifi_board.cc:34-46`（`SetSsidPrefix("Xiaozhi")` → `WifiConfigurationAp::Start()`）；SSID `Xiaozhi-XXXX`（MAC 后 2 字节，`managed_components\78__esp-wifi-connect\wifi_configuration_ap.cc:109-120`）；网页 `http://192.168.4.1`（同文件 :123-126）
+- **无 BLE**（`sdkconfig:833 # CONFIG_BT_ENABLED is not set`，全库 grep `blufi|esp_ble|nimble` 无命中）；**无二维码**；**无 mDNS**；声波配网有代码（`main\boards\common\afsk_demod.cc`）但**未启用**
+- 设备身份：`Device-Id` = MAC（`main\ota.cc:58`）、`Client-Id` = **NVS 首次开机随机 UUIDv4**（`main\ota.cc:59` + `main\boards\common\board.cc:17-22`），App 无法预知
+- OTA 地址**编译期写死**：`sdkconfig.console:605` / `.console-en:605` = `http://192.168.0.104:8002/xiaozhi/ota/`
+### 参考实现（`C:\JoPark-AI-toy`，可作为 BLE 与记忆的范本）
+- **Blufi BLE 配网**：`ai-plush-toy\firmware\main\blufi_prov.c:42`（广播名 `"Jopark-" + 6 位`）、`:75`（DH 密钥协商 + AES-128-CFB）、`:7-8`（收到 SSID/密码落 NVS）；WiFi 失败退避与重进配网 `wifi_manager.c:84-93,116`
+- **记忆体系**：会话内硬截 10 轮（`cloud\app\pipeline.py:39,202`）、跨会话 100 字滚动摘要（`cloud\app\post_pipeline.py:50-54`）、记忆块 = 画像 + 滚动摘要 + taboo 置顶 + 相关 Top5、整体截 800 字（`cloud\app\memory.py:231-276`，`MAX_BLOCK_CHARS=800` :41）、结构化记忆白名单 `birthday/hobby/mood/wish/habit/taboo/other`（`post_pipeline.py:40-47`）、触发点 60s 静默/告别词/20 轮/断连（`post_pipeline.py:2,194,210`）
+### 产品数据
+- `doll-voice\voices.json`（45 角色 × 3 语 = 135 槽，每槽有 name/wake/wake_display/lang_code）
+- 选品对照表：`选品-人设对照表_30套_20260928.csv`（26 行型号：品类/代表选品/货号/规格/造型/复用来源/备注）
+- **编号表**：跑 `powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\tools\list-roles.ps1 -Numbered` 得到（`a-1-1`…`b-3-2`，a=圣诞组/b=万圣组）
+- 产品图：`_archive\sku-imgs\row05..row30.png`（300×224，**仅占位**）
+
+## 要写的文件（都在 `C:\AITOY\app\`）
+1. **`02_接口清单.md`** —— 逐个列：**已存在可直接用**（路径、方法、鉴权、请求/响应示例、错误码）｜**必须新增**（写清为什么需要 + 建议的路径与字段设计，例如 `GET /device/status?mac=`、`POST /device/bind-code`、打开 `chat_history_conf`、新增记忆摘要接口）｜**联调地址与切换**（本地 Docker `http://<本机IP>:8002/xiaozhi` 注意 IP 会变；云服务器替换 baseUrl 的步骤）｜**安全提醒**（明文 HTTP、`/config/**` 匿名、需 HTTPS 与设备 token）
+2. **`03_固件改动_BLE配网.md`** —— 目标：App 打开就能蓝牙发现玩偶并配网。写清：**要新增什么**（BLE 广播含设备短码/MAC、Blufi 式协商与加密、接收 SSID/密码写 NVS、配网成功回报、失败退避）｜**改哪些文件**（现固件的 `wifi_board.cc` / `wifi_configuration_ap.cc` / `sdkconfig` 的 `CONFIG_BT_ENABLED` 与组件依赖）｜**参考实现**（JoPark 的 `blufi_prov.c` 具体做法）｜**协议约定**（BLE 服务 UUID、广播名字格式、自定义 GATT 特征与帧格式、超时）｜**验收判据**（用 nRF Connect / 手机 App 能扫到并配网成功、失败可见）｜**风险**（Flash 占用、内存、与现 SoftAP 并存策略、产线贴码兜底方案）
+3. **`04_产品目录.md`** —— App 商品目录结构：**产品线 → 型号 → 人设/SKU**；两条产品线（机器狗 / 毛绒玩偶）；玩偶的 26 个型号 ← 选品对照表；每个型号对应的**编号、中文名、唤醒词、一句话介绍（从 persona.txt 提炼，不要编造）、对应的云端 agent id**；机器狗部分标注"待工程与协议确认"
+4. **`data/products.json`** —— 同上的**机器可读版**：`{ "productLines": [ { "id": "doll", "name": "AI 毛绒玩偶", "models": [ { "modelId": "...", "code": "a-1-2", "name": "...", "wake": "...", "agents": {"zh": "ag_santa_r05_zh", "en": "...", "es": "..."}, "image": "assets/products/row05.png", "desc": "..." } ] }, { "id": "dog", ... } ] }`。**数据必须由脚本从 `voices.json` + 选品表 + `list-roles.ps1 -Numbered` 生成**（可以写一次性脚本到 `%TEMP%`，不要留在仓库），生成后自检：型号数=26（玩偶）、每型号 3 个 agent id 且都能在 voices.json 里找到、编号唯一
+
+## 汇报
+1. 4 个文件的路径 + 行数；`products.json` 的型号数与自检结果
+2. `02_接口清单.md` 里"已存在接口"与"必须新增"各自的条数
+3. `03_固件改动` 的验收判据原文
+4. 一句话结论：接手 AI 按这三份文档能否直接开工（缺什么就写缺什么）
+
+## 硬约束
+- 只写这 4 个文件；**不要动** `README.md`/`00`/`01`/`05`/`06`（另一路在写）与脚手架/素材（第三路在写）
+- 不编造接口：没核实的路径要标"待核"；产品介绍必须来自 `persona.txt` 等真实文件
+- 不改现有工程/素材/云端/固件；不烧录、不碰 COM5、不动 docker、不联网
+
+assistant: I'll start by verifying the key data sources I need for the product catalog and API docs.
+
+assistant: The `app` directory doesn't exist yet. Let me gather the key data files.
+
+assistant: Now let me get the numbered role list and inspect voices.json structure.
+
+assistant: Now let me find the agent ID naming convention and the persona.txt files.
+
+assistant: Let me find the authoritative slug → agent ID mapping.
+
+assistant: Now let me check the product images and the 21-agent operations doc.
+
+assistant: Console encoding garbles Chinese; let me use Python instead.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now let me verify agent IDs for all three languages and check the dog product line.
+
+assistant: Now let me verify the cloud API details from the console source.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Gather product data: CSV + voices.json + list-roles + persona.txt + agent ids
+2. [pending] Generate data/products.json via temp script with self-checks
+3. [pending] Write 04_产品目录.md
+4. [pending] Write 02_接口清单.md (existing/new/联调/安全)
+5. [pending] Write 03_固件改动_BLE配网.md]
+
+assistant: I have all the data. Now let me write the generator script.
+
+assistant: The heredoc failed. Let me use the Write tool for the temp script instead.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Gather product data: CSV + voices.json + list-roles + persona.txt + agent ids
+2. [pending] Generate data/products.json via temp script with self-checks
+3. [pending] Write 04_产品目录.md
+4. [pending] Write 02_接口清单.md (existing/new/联调/安全)
+5. [pending] Write 03_固件改动_BLE配网.md]
+
+assistant: Now let me write the fresh generator script.
+
+assistant: The column is `变体`, not `目标`. Let me fix.
+
+assistant: All self-checks pass. Let me verify the generated output.
+
+assistant: All data verified. Now let me generate the product catalog markdown tables.
+
+assistant: Now let me write the product catalog document.
+
+assistant: Now let me write the API inventory document.
+
+assistant: Now let me gather the firmware specifics for the BLE doc.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Gather product data: CSV + voices.json + list-roles + persona.txt + agent ids
+2. [completed] Generate data/products.json via temp script with self-checks
+3. [in_progress] Write 04_产品目录.md
+4. [pending] Write 02_接口清单.md (existing/new/联调/安全)
+5. [pending] Write 03_固件改动_BLE配网.md]
+
+assistant: I have all the firmware details. Now let me write the BLE provisioning document.
+
+assistant: Now let me verify all four files and run final checks.
+
+assistant: All four files created. Let me cross-check the image paths and clean up the temp script.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Gather product data: CSV + voices.json + list-roles + persona.txt + agent ids
+2. [completed] Generate data/products.json via temp script with self-checks
+3. [in_progress] Write 04_产品目录.md
+4. [pending] Write 02_接口清单.md (existing/new/联调/安全)
+5. [pending] Write 03_固件改动_BLE配网.md]
+
+assistant: All four files are intact and complete.
+
+## 汇报
+
+### 1. 文件路径 + 行数 + products.json 自检
+
+| 文件 | 行数 | 大小 |
+|---|---|---|
+| `C:\AITOY\app\02_接口清单.md` | 755 | 34,913 B |
+| `C:\AITOY\app\03_固件改动_BLE配网.md` | 695 | 40,900 B |
+| `C:\AITOY\app\04_产品目录.md` | 243 | 16,937 B |
+| `C:\AITOY\app\data\products.json` | 1,295 | 50,297 B |
+
+**products.json 自检结果（全部 PASS）**：玩偶线型号数 = **26**；SKU = **30**（26 型号中 4 个"一图两做"各有 A/B 两个 SKU）；每型号 3 个 agent（zh/en/es）→ **90 个 agent id**，去重后仍 90 且**全部可回查 `voices.json` 的 slug**；型号编号 + 30 个 SKU 编号**均唯一**；每型号/SKU 的 `desc` 非空；26 个图片路径互不重复且**全部在磁盘上存在**（第三路已落地 `assets/products/row05..30.png`）。
+
+数据由临时脚本从 `voices.json` + 选品表 + `list-roles.ps1 -Numbered` + `persona.txt【本款说明】` + `cloud-sweep-sku90-*.csv` 生成，脚本已从 `%TEMP%` 删除。
+
+### 2. `02_接口清单.md` 条数
+
+- **已存在可直接用：30 条** —— 账号 8 + 智能体 9 + 设备 8 + 对话历史 4 + OTA 1
+- **必须新增：10 条** —— 接口 6（`GET /device/status`、`GET /device/bind-code`、`POST /device/bind`、`PUT /agent/{id}/chat-history-conf`、`GET /agent/{id}/memory/{macAddress}`、`DELETE /agent/{id}/chat-history`）+ 配置/基础设施 4（打开 `chat_history_conf`、设备 token+`auth.enabled`、HTTPS 反代、`/config/**` 收口）
+
+**诚实性处理**：路径与用途为已核实的写成 `✅`；报文形状未逐字段实测的一律标 `⚠️ 报文待核` 并附可粘的 `curl`，**没有编造字段**。
+
+### 3. `03_固件改动` 验收判据原文（§7，29 条，摘核心）
+
+> **V1** nRF Connect 扫描能看到广播名 **`AIToy-XXXXXX`**，且 `XXXXXX` = 该板 MAC 后 3 字节大写 hex（例：MAC `d0:cf:13:31:64:4c` → 必须出现 `AIToy-133164`）
+> **V4** 展开广播包，能看到厂商自定义数据（AD type 0xFF），从里面能正确读出 6 字节 MAC（与 `Device-Id` 一致）
+> **V8** App 连上后能走完 DH 协商…协商后收到的数据是密文（用 nRF Connect 裸看 `0xFF02` 数据是乱码 = 加密生效）
+> **V10** App 发送正确 SSID + 密码后，**≤ 30 秒内**收到 `{"t":"done","ip":"...","rssi":...}`，且 `ip` 是路由器网段内的地址（不是 `192.168.4.x`）
+> **V11** 设备串口打印 **`WIFI GOT_IP ip=<上一步的同一个 IP>`**（与 App 收到的 `ip` 字段逐字符一致）
+> **V16** 密码填错：App 收到 `{"t":"fail","reason":"auth"}`（不是超时/静默），设备语音/串口有明确错误提示，且设备仍在广播（App 能立刻重试，不用重启娃娃）
+> **V21** 超时必有终态：任何一次配网尝试，**≤ 120 秒内** App 一定收到 `done` 或 `fail`；不允许"一直转圈"
+> **V22** SoftAP 配网仍可用：连 `AIToy-XXXX` 热点 → 浏览器开 `192.168.4.1` → 配网页能打开、能配网成功（两种配网方式并存、互不破坏）
+> **V25** 音频不卡：BLE 广播中 + 同时播放语音，无爆音、无卡顿、无丢字
+> **V29** 体积不超：`idf.py size` 后 app 分区占用 < 100%，且留 ≥ 200 KB 余量
+
+### 4. 一句话结论
+
+**能直接开工，但有 2 件事必须先花 1 小时量、别先承诺排期**：① **在 `build-console-en` 上实开 BT 编译量体积** —— 实测英文构建已占 **2,922,016 / 4,128,768 B = 70.8%，只剩 1.15 MB**，而 `assets` 分区结束地址正好是 `0x1000000`，**16 MB flash 已分完，app 分区扩不了、只能省**；② **确认厂家自定义数据（MAC）能否与 BluFi 组件的广播参数共存** —— 组件会改写广播（自定义名被强制改成 `BLUFI_DEVICE` 这件事已证明）。
+
+其余部分都有可照抄的范本（`C:\JoPark-AI-toy\...\blufi_prov.c`，含 DH+AES 移植清单、分两帧累积写 NVS、逐级判状态关蓝牙）和逐条验收判据，不需再调研。文档中另记录两处实机源码坑：`wifi_board.cc:68` 的 `while(true)` 死循环（BLE 必须跑独立 task）、`Client-Id` 是 NVS 随机 UUIDv4（App 无法预知，故云端接口必须支持 `?mac=`）。
+
+**未触碰**另一路在写的 `README.md`/`00`/`01`/`05`/`06` 与第三路的 `assets/`、`flutter_app/`；未改工程/固件/云端，未烧录、未动 COM5/docker、未联网。

@@ -1,0 +1,29 @@
+== R26 ENV PLUMBING PROBE  2026-10-16 02:44:30 CST  host=iZ7xv11mdnfom15jxy272gZ
+-- [1] container state
+STATE status=running health=healthy restarts=0
+-- [2] container env keys ^AITOY_MUSIC (non-secret config)
+ENV AITOY_MUSIC=1
+ENV AITOY_MUSIC_AGENT=ag_rabbit_r26_zh
+ENV AITOY_MUSIC_DIR=/opt/xiaozhi-esp32-server/data/aitoy_music
+ENV AITOY_MUSIC_LEDGER=/opt/xiaozhi-esp32-server/data/aitoy_music_ledger.jsonl
+ENV AITOY_MUSIC_LICENSE_ALLOW=by,by-sa
+-- [3] explicit MAX_SECONDS present?
+COUNT_MAX_SECONDS=0
+-- [4] host dotenv ^AITOY_MUSIC (non-secret config)
+DOTENV AITOY_MUSIC=1
+DOTENV AITOY_MUSIC_AGENT=ag_rabbit_r26_zh
+DOTENV AITOY_MUSIC_LICENSE_ALLOW=by,by-sa
+-- [5] live payload shas (container paths)
+SHA 96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df  /opt/xiaozhi-esp32-server/patches/aitoy_music_route.py
+SHA 5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3  /opt/xiaozhi-esp32-server/core/handle/sendAudioHandle.py
+SHA 338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68  /opt/xiaozhi-esp32-server/core/utils/audioRateController.py
+-- [6] live max_seconds() text sha (sed range, compare with local audited slice)
+FNSHA 4f4876d4d9f407a21c191b6977ec190c5300495174ff2ac7c4f32ce9e06ac18e  -
+-- [7] env name constant in live file
+NAME 157:ENV_MAX_SECONDS = "AITOY_MUSIC_MAX_SECONDS"
+-- [8] effective clamp via container python (mirrors audited body)
+EFFECTIVE raw=None max_seconds=300.0
+-- [9] single call site of max_seconds() in live file
+CALL 3408:        await trim_to_wav(state, raw, wav, seconds=max_seconds(),
+CALL 3588:def max_seconds() -> float:
+== PROBE DONE

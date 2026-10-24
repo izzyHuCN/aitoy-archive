@@ -1,0 +1,49 @@
+SRC_BEFORE 12792 00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58
+COPY 12792 00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58
+== check（对副本；容器值只读）==
+TIER_CHECK file=/tmp/r31/live.yml bytes=12792 sha=00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58
+TIER_CHECK_LINE absent var=AITOY_MUSIC_MAX_SECONDS
+TIER_CHECK_NOTE absent # [17]
+TIER_ENVFILE absent key=AITOY_MUSIC_MAX_SECONDS
+TIER_CHECK_ORIGINAL absent /tmp/final-deploy/tier-original.live.yml
+TIER_CONTAINER AITOY_MUSIC_MAX_SECONDS=UNSET
+R31_STEP CHECK rc=0
+== set 300（真 docker compose config -q，--env-file /opt/xiaozhi/.env）==
+TIER_APPLY_OK tier=300 anchor=AITOY_MUSIC_ old=- file=/tmp/r31/t300.yml bytes=12856 sha=0d9a405df8568015943c041f50b9c5cf746cbf8a686c4cabf9c251c4daee4bc2 backup=/tmp/r31/bak/tier-backup-20261016-031047/t300.yml original=/tmp/r31/bak/tier-original.t300.yml
+TIER_HINT recreate_needed=1（compose 改了，要重建容器才生效：窗口里的 `go` 会做；手工是 sudo -n docker compose -f /tmp/r31/t300.yml up -d --force-recreate --no-deps xiaozhi-esp32-server）
+R31_STEP SET_300 rc=0
+  字节 12856 0d9a405df8568015943c041f50b9c5cf746cbf8a686c4cabf9c251c4daee4bc2
+== set 240（真 docker compose config -q，--env-file /opt/xiaozhi/.env）==
+TIER_APPLY_OK tier=240 anchor=AITOY_MUSIC_ old=- file=/tmp/r31/t240.yml bytes=12856 sha=17717a20d70c54ce2a70575f40cbe20bb395813b1ee01840fe7261d799fdcc51 backup=/tmp/r31/bak/tier-backup-20261016-031047/t240.yml original=/tmp/r31/bak/tier-original.t240.yml
+TIER_HINT recreate_needed=1（compose 改了，要重建容器才生效：窗口里的 `go` 会做；手工是 sudo -n docker compose -f /tmp/r31/t240.yml up -d --force-recreate --no-deps xiaozhi-esp32-server）
+R31_STEP SET_240 rc=0
+  字节 12856 17717a20d70c54ce2a70575f40cbe20bb395813b1ee01840fe7261d799fdcc51
+== set 180（真 docker compose config -q，--env-file /opt/xiaozhi/.env）==
+TIER_APPLY_OK tier=180 anchor=AITOY_MUSIC_ old=- file=/tmp/r31/t180.yml bytes=12856 sha=c47ec5821eee2b38ae46d571007249cc6badfb30b9878132da7a0bde80b70b76 backup=/tmp/r31/bak/tier-backup-20261016-031047/t180.yml original=/tmp/r31/bak/tier-original.t180.yml
+TIER_HINT recreate_needed=1（compose 改了，要重建容器才生效：窗口里的 `go` 会做；手工是 sudo -n docker compose -f /tmp/r31/t180.yml up -d --force-recreate --no-deps xiaozhi-esp32-server）
+R31_STEP SET_180 rc=0
+  字节 12856 c47ec5821eee2b38ae46d571007249cc6badfb30b9878132da7a0bde80b70b76
+== 幂等：再 set 300 ==
+TIER_NOOP tier=300 file=/tmp/r31/t300.yml bytes=12856 sha=0d9a405df8568015943c041f50b9c5cf746cbf8a686c4cabf9c251c4daee4bc2
+R31_STEP SET_300_AGAIN rc=0
+== 顺序替换：t240 再 set 300 ==
+TIER_APPLY_OK tier=300 anchor=replace old=${AITOY_MUSIC_MAX_SECONDS:-240} file=/tmp/r31/t240.yml bytes=12856 sha=0d9a405df8568015943c041f50b9c5cf746cbf8a686c4cabf9c251c4daee4bc2 backup=/tmp/r31/bak/tier-backup-20261016-031047/t240.yml original=/tmp/r31/bak/tier-original.t240.yml
+TIER_HINT recreate_needed=1（compose 改了，要重建容器才生效：窗口里的 `go` 会做；手工是 sudo -n docker compose -f /tmp/r31/t240.yml up -d --force-recreate --no-deps xiaozhi-esp32-server）
+R31_STEP SET_300_ON_240 rc=0
+  字节 12856 0d9a405df8568015943c041f50b9c5cf746cbf8a686c4cabf9c251c4daee4bc2
+== 撤回：t180 回到原件 ==
+TIER_REVERT_OK file=/tmp/r31/t180.yml bytes=12792 sha=00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58 from=/tmp/r31/bak/tier-original.t180.yml via=tier-original replaced_old=${AITOY_MUSIC_MAX_SECONDS:-180}
+R31_STEP REVERT_180 rc=0
+  字节 12792 00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58
+== 反例：锚点缺失（删掉所有 - AITOY_* 行）==
+TIER_FAIL_ANCHOR_MISSING no `- AITOY_MUSIC_*` or `- AITOY_*` line in /tmp/r31/noanchor.yml（文件未改）
+R31_STEP NOANCHOR_SET rc=3
+  字节 11684 1af29e76532c2d2547e332cbfe3588b5d0b3d91039704c312db589b90a21763e
+== 反例：档位非法 ==
+TIER_FAIL_USAGE set 需要 180|240|300
+R31_STEP BAD_TIER rc=2
+== .env 键位（只报有无/行数，永不回显值）==
+ENVFILE bytes=587 key_hits=0
+== 生产文件复核（应与 SRC_BEFORE 相同）==
+SRC_AFTER 12792 00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58
+R31_HOST_DONE

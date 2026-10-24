@@ -1,0 +1,45 @@
+user: Explore C:\AITOY\xiaozhi-server (a deployment of the open-source xiaozhi-esp32-server: Python websocket voice server + MySQL + Redis + Java console) and find every fact that bears on CONCURRENT DEVICE CAPACITY and horizontal scaling. Search breadth: very thorough. Do not edit anything; read-only.
+
+Report on:
+1. Process/worker model: how the server is started (docker-compose.yml command, uvicorn/gunicorn workers, single process?), which Python app entrypoint runs, and whether sessions are stateful in-process (e.g. per-connection objects, websocket loops) or externalized to Redis. Quote the relevant compose/service definitions and any worker count settings.
+2. Any concurrency, pool-size, timeout or connection-limit settings in data/.config.yaml and elsewhere (e.g. max_connections, worker counts, `enable_websocket_ping`, MySQL/Redis pool sizes, tmp audio cleanup, VAD/ASR/TTS stream timeouts). List the exact keys with their current values.
+3. Deployment/scale documentation shipped in the repo: look for docs/README files about 部署, 并发, 性能, 集群, 负载均衡, 多机, k8s, pm2, docker swarm, or "how many devices per server" style guidance. Quote any concrete numbers (e.g. "1 core supports N concurrent sessions", recommended specs, tested device counts).
+4. Resource-heavy steps per active conversation: which modules decode/encode audio in Python (Opus decode? VAD? resampling?), and whether ASR/TTS are cloud calls (Volcengine doubao) or local models, plus whether audio is buffered to disk (tmp dir) or memory. This determines per-session CPU/memory cost — report the code paths briefly with file:line.
+5. What the upstream project says about the number of simultaneous conversations supported and any known bottlenecks (search the whole repo including README_cn, docs folders, docker configs, and any Chinese documentation).
+6. Whether there is any built-in load-testing or benchmark tooling in the repo (scripts, test folders, tools for simulated clients).
+
+Report exact file paths with line numbers and quote concrete values/numbers you find. If something is not documented, say so explicitly rather than guessing.
+
+assistant: I'll start by exploring the overall structure of the xiaozhi-server deployment.
+
+assistant: This appears to be a deployment directory rather than a full upstream clone. Let me examine everything present.
+
+assistant: Only 14 files — this is a deployment overlay, not the upstream source. Let me check the compose file fully and search for the upstream source elsewhere.
+
+assistant: No upstream source clone locally, and the compose has no MySQL/Redis/Java console. Let me read the config files and search the wider repo for concurrency/deployment docs.
+
+assistant: Now let me examine the docs and the config template, plus search for MySQL/Redis/console references.
+
+assistant: The cloud migration doc is highly relevant. Let me check the other project docs and search for any load testing tools or upstream docs.
+
+assistant: Let me read the capacity sections of the project docs and check for the MySQL/Redis/console deployment details.
+
+assistant: Let me diff the template vs deployed config for capacity-relevant keys and check the handover doc's deployment section.
+
+assistant: No max_connections/worker/pool keys exist in either config. Now let me verify the upstream entrypoint and docs (the repo here has no source tree).
+
+assistant: Let me locate the correct upstream paths.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: gh works. Let me map the upstream repo structure and find concurrency-relevant files.
+
+assistant: Let me pull the upstream key files that bear on concurrency.
+
+assistant: Key finding: single-process `python app.py` with `ping_interval=None`. Let me get the deployment docs, FAQ, and app.py.
+
+assistant: Upstream README has concrete specs and a performance-test reference. Let me extract those sections plus the perf-test repo.
+
+assistant: Now let me trace the per-session CPU/memory code paths in the upstream source.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.

@@ -1,0 +1,108 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + PowerShell 5.1）。任务：**给 9 个新角色的中文语言包合成全部 16 条音频**，并**统一负责这 9 个角色的 BGM 复制**（另两路做 en/es，不给 BGM 重复劳动）。
+
+## 9 个 slug
+`gnome_r10 / gnome_r11 / gnome_r13 / gnome_r16 / gnome_r19 / gnome_r20 / mouse_r18 / kangaroo_r18 / elf_elder_r14`
+
+## 现成条件
+- 每套 `C:\AITOY\doll-voice\<slug>\zh\lines.json` 已写好（16 键）、`persona.txt` 已写好；`voices.json` 里 9 个槽的音色/语速**已定稿**
+- `make-pack-tts.ps1` 无 `-OnlyKeys` 时渲染 `lines.json` 全部键
+
+## 步骤（**串行**，别并发抢火山配额）
+1. **BGM 复制（你做，且只你做）**：BGM 布局是**角色级** `doll-voice\<角色>\bgm\bgm_{1,2,3}.ogg`。为 9 个 slug 各建 `<slug>\bgm\` 并复制：
+   - `gnome_*`（6 套）← `beard\bgm\`
+   - `mouse_r18` ← `duck\bgm\`
+   - `kangaroo_r18` ← `child\bgm\`
+   - `elf_elder_r14` ← `santa\bgm\`
+   复制后核对每套 3 个文件、MD5 与源相同
+2. **合成 16 条**：`powershell -NoProfile -ExecutionPolicy Bypass -File "C:\AITOY\doll-voice\make-pack-tts.ps1" -Role <slug> -Lang zh`
+3. 核验：退出码 0；`clips=16`；`tail_bad=0`；**逐条"有效语音" ≤6.0s**（超的把 角色/键/秒数 列出来）；`<slug>\zh\ogg\` 恰 16 个 ogg
+4. 失败（throw/超时/403）→ 间隔 10 秒重试该套，最多 3 次；仍失败贴原始报错继续下一套
+
+## 汇报
+1. **9 行表**：`slug | clips | over_6s 的键与秒数 | exit | 重试 | 最长有效语音`
+2. BGM 复制清单（9 套 × 3 文件，源→目标 + MD5 核对结论）
+3. 失败/超时原始输出（若有）
+4. 一句话结论
+
+## 硬约束
+- **不改任何 `lines.json` / `persona.txt` / `voices.json`**；不打包、不跑 `-Install`、不烧录、不碰 COM5、不动 docker、不碰云端
+- 不要动 21 套复用型 SKU 与 15 套基线目录；**不要碰 en/es**（另两路在做）
+- 不编造数据
+
+assistant: I'll start by exploring the project structure to understand the setup before running anything.
+
+assistant: Now let me inspect the 9 slug directories and the BGM source directories.
+
+assistant: AITOY_VOLC_KEY is not set. Let me check how prior runs obtained the key.
+
+assistant: Docker stack is up; the script's built-in key path is a read-only SELECT. Let me verify the TTS leg's dependencies and start the BGM copies.
+
+assistant: Now the BGM copies (9 sets × 3 files) with MD5 verification.
+
+assistant: BGM done (all 3 files per set, all MD5 MATCH). Now let me verify the volc key path works (read-only, no key printed).
+
+assistant: Key retrieval works (36 chars). Now let me run the first set to calibrate timing.
+
+assistant: First set clean: 16 clips, max 4.27s, exit 0, 50s. Now the next four gnome sets serially.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Four more clean. Now the final batch.
+
+assistant: All 9 sets complete with exit 0. Now independent verification (file counts, key-name match, and a fresh per-clip effective-speech measurement).
+
+assistant: Now final cross-checks: retries in logs, untouched inputs, bgm intactness, and codec params of a sample.
+
+assistant: Opus reports 48 kHz (its fixed internal rate); let me confirm the real encoded rate/frame size matches an already-approved pack.
+
+assistant: All 9 zh packs are synthesized and verified. Report below.
+
+## 1. Per-slug results (16 clips each, serial runs, no concurrency)
+
+| slug | clips | over_6s keys & secs | exit | retries | longest effective speech |
+|---|---|---|---|---|---|
+| gnome_r10 | 16 | none | 0 | 0 | 4.27s (boot) |
+| gnome_r11 | 16 | none | 0 | 0 | 3.49s (boot) |
+| gnome_r13 | 16 | none | 0 | 0 | 3.88s (hand_2) |
+| gnome_r16 | 16 | none | 0 | 0 | 3.41s (belly_3) |
+| gnome_r19 | 16 | none | 0 | 0 | 3.67s (boot) |
+| gnome_r20 | 16 | none | 0 | 0 | 3.67s (hand_1) |
+| mouse_r18 | 16 | none | 0 | 0 | 3.96s (wake) |
+| kangaroo_r18 | 16 | none | 0 | 0 | 3.30s (boot) |
+| elf_elder_r14 | 16 | none | 0 | 0 | 4.52s (nose_1) |
+
+All 9: `clips=16`, `tail_bad=0`, `pad=0.50s`, `over_6s=0`; 0.51–0.96s minimum tail padding. Voice configs used: gnome_* `zh_male_liufei_uranus_bigtts` (-6, pitch 1.0), mouse_r18 `saturn_zh_female_tiaopigongzhu_tob` (+8, pitch 1.06), kangaroo_r18 `saturn_zh_male_shuanglangshaonian_tob` (+6, pitch 1.04), elf_elder_r14 `zh_male_yizhipiannan_uranus_bigtts` (-6, pitch 1.0).
+
+Verification was redone independently of the script's own output (fresh `ffprobe` duration + `silencedetect=-45dB` tail parse, replicating "有效语音 = total − tail silence"): longest clip across all 9 packs = **4.52s**, nothing over 6.0s, no tail under 0.35s, every `ogg/` has exactly 16 `.ogg` whose stems match all 16 non-`_` `lines.json` keys exactly (no missing, no extras). Sample codec check: `OpusHead` v1 / mono / 16000 Hz input rate, 80 packets in 4.8065s = 60ms frames — byte-format identical to already-approved packs (`beard/zh/ogg/boot.ogg`, `duck/zh/ogg/boot.ogg` also read 1/1/16000).
+
+## 2. BGM copy list (9 sets × 3 files, all MD5-matched)
+
+| slug | source | target | bgm_1 / bgm_2 / bgm_3 MD5 |
+|---|---|---|---|
+| gnome_r10 | `beard\bgm\` | `gnome_r10\bgm\` | D8E8CD45FC6B0E6869295881EF72C146 / 1419B0B243F685343617060DF8564040 / EEB738DBA32641A5500F1609F82EB7E1 |
+| gnome_r11 | `beard\bgm\` | `gnome_r11\bgm\` | same 3 hashes |
+| gnome_r13 | `beard\bgm\` | `gnome_r13\bgm\` | same 3 hashes |
+| gnome_r16 | `beard\bgm\` | `gnome_r16\bgm\` | same 3 hashes |
+| gnome_r19 | `beard\bgm\` | `gnome_r19\bgm\` | same 3 hashes |
+| gnome_r20 | `beard\bgm\` | `gnome_r20\bgm\` | same 3 hashes |
+| mouse_r18 | `duck\bgm\` | `mouse_r18\bgm\` | AC9DAD7F3295991B041B56458D6BFF8F / D24F932A1048537D3469A0F75D248C78 / AA97CE487DF52450E76508EDFE0F3282 |
+| kangaroo_r18 | `child\bgm\` | `kangaroo_r18\bgm\` | 3BCE1A4DFBC4BF1985100C1BA337534F / 348D8BACEC738A1D20EC5A0697173319 / D1AA6FF19EE1FA8E850B669E40D269E4 |
+| elf_elder_r14 | `santa\bgm\` | `elf_elder_r14\bgm\` | B29EBB9AB884F1ACBF1128915B39389E / FFF7E5CCD3659D3A6AB0D637FCDA7E6C / 76EB0012F9134CD01C91E1A7BFB9A5D1 |
+
+Conclusion: **27/27 files MATCH source MD5**, each of the 9 `bgm\` dirs holds exactly 3 files, and a full re-verify after all TTS runs still gives 27 matched / 0 mismatched. Two notes for the coordinator: (a) each source `bgm\` dir also contains a `来源与许可.txt` that I deliberately did **not** copy, because the spec required exactly 3 files per set — say the word if the license text should ride along; (b) `beard` and `santa` have coincidentally equal byte sizes for bgm_1/bgm_3 (89784/90403) but different content/MD5 — beard-derived and santa-derived packs are genuinely different audio, not a copy mistake.
+
+## 3. Failures / raw error output
+
+**None.** No throw, no timeout, no 403, zero retries (no `retry` and no `[拆段修复]` lines in any of the 9 logs), so the 10s/3-attempt retry path was never used. The only non-clean log line in the whole run was the pipeline's built-in loudness recovery, which is normal behavior, not a failure:
+
+```
+gnome_r11.log:  [响度补偿] foot_2 -20.7 → -18.6 LUFS
+```
+
+Environment note: `AITOY_VOLC_KEY` was not set in the environment, so the runs used `make-pack-tts.ps1`'s own built-in key path — one read-only `docker exec xiaozhi-esp32-server-db mysql SELECT` of `TTS_HuoshanApiKey` per invocation. No container was started/stopped/reconfigured, and the key was never printed or written to disk.
+
+## 4. Conclusion
+
+All 9 new-character zh packs are complete and independently verified (144/144 clips, 16 per slug, 0 over 6.0s, 0 short tails, 0 missing keys), and the BGM set is in place and hash-clean for all 9 slugs — safe to hand off for listening review/packaging; nothing was installed, packaged, flashed, or run against COM5, and no `lines.json` / `persona.txt` / `voices.json` was modified (input mtimes still 2026-09-28 15:32, `voices.json` 15:27; `en`/`es` dirs and the 21 SKU / 15 baseline sets untouched; scratch `tts\` dirs auto-removed).
+
+Paths: packs at `C:\AITOY\doll-voice\<slug>\zh\ogg\` (16 `.ogg`), BGM at `C:\AITOY\doll-voice\<slug>\bgm\`; full per-run logs at `C:\Users\26922\AppData\Local\Temp\aitoy-zh-logs\<slug>.log`, verification script at `C:\Users\26922\AppData\Local\Temp\aitoy-zh-logs\verify_zh.py` (outside the repo, so the project tree stays clean).

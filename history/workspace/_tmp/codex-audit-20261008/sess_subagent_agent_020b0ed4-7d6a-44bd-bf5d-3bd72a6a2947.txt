@@ -1,0 +1,199 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows）。任务：**把项目里所有文档更新到当前状态（2026-09-28 晚）——重点是几个 .md 文件**。只改文档与点名注释，不改代码/素材/数据。
+
+## 当前事实（权威口径，直接用；要细节就去对应文件核对）
+- **规模**：**45 角色 × 中/英/西 = 135 套**。45 = **15 基础角色**（santa/child/bear/reindeer/duck/pumpkin_pillow/pumpkin_monster/elf/hat/snowman/rabbit/cookie/skeleton/tree/beard）+ **30 SKU 角色**（21 复用型：`santa_r05/r27/r30 elf_r06/r12 reindeer_r07 bear_r08 tree_r09/r21 snowman_r15/r22/r28 beard_r17/r19/r20/r29 hat_r29 pumpkin_r23 skeleton_r24 cookie_r25 rabbit_r26`；9 新角色：`gnome_r10/r11/r13/r16/r19/r20 mouse_r18 kangaroo_r18 elf_elder_r14`）
+- **每套 16 条语音**：`boot, wake, nose_1, nose_long, hat_1, belly_1..4, neck_1, hand_1, hand_2, foot_1, foot_2, head_1, head_2`（手/脚/头 各 2 条，**无独立引脚**，供硬件选型；引脚真相：鼻子 IO3、帽子 IO9、肚子 IO13、脖子 IO14、第 5 触点音乐 IO7）+ **3 首 BGM**（角色级、三语共用，135 个文件里只有 45 个不同内容）
+- **真源**：`doll-voice\voices.json`（135 槽）；配方 `xiaozhi-server\patches\voice_fx.json`（106 条）
+- **验收状态**：135 个资源包（每包 19 ogg）；`verify-packs` `clips checked: 2160` + structure 2160/2160；`check-consistency` 135 槽全一致；云端 **135 个 `ag_<role>_<lang>`**；新 90 槽 **sweep 90/90** 有云端回复；30 款 prompt 逐字节等于本款 persona（63/63）
+- **固件**：4 变体；**方案 B 已烧 console-cn 并真机验证通过**（本地音频播放期间不上行；串口成对 `local clip playing -> upstream muted` / `finished -> upstream resumed`；本地台词不再进云端 ASR）
+- **测试菜单**：角色**编号化**（`a-1-1`…`b-3-2`，a=圣诞组/b=万圣组；第二位产品号、第三位变体号），**输编号或 slug 都认**、一行一个；第 6 项试听默认三轮（21+30+9 槽）；`doll-test-21.ps1` 退出**默认不刷回**
+- **交付物**：三语交付 zip（各约 60 MB / 45 角色 855 音频）、`硬件选型_音频清单_20260928.xlsx`（3 sheet：逐条 2295 行 / 每套小计 135 / 按角色汇总 45）、`BGM全量_20260928.zip`（26.7 MB）、`选品-人设对照表_30套_20260928.csv`、`christmas-assets\cloud-persona-audit-*.csv`
+- **新坑（必须写进坑清单）**：① `show-pack.py` 正则 `[a-z_]` 不含数字 → `rNN` 角色不可见、预检假报 90 处不一致（已改 `[a-z0-9_]`，`tools\check-consistency.ps1` 同款）；② 配方键 `(voice,rate)` 但 `pitch` 整槽共享 → 克隆 SKU 必须调 **edge rate** 否则抛冲突；③ 交付脚本曾"先删后读"，中途报错会毁好包（已改成先算清单再删）；④ `verify-packs` 结构校验一次性传 720+ 路径撞 Windows 命令行上限（已分批 ≤100）；⑤ **计划模式下恢复旧子代理仍只读**，只能重新派发；⑥ **自激循环**（本地台词被自己麦克风送上云→云端当孩子说话→回 TTS）是火山额度隐性消耗源，方案 B 已切断；⑦ 同角色不同 SKU **共用唤醒词** → 对齐自检对 SKU 套只能报"无法唯一确定"（设计使然）；⑧ 烧完固件**必须再烧资源包**（实测 `idf.py flash` 会自带写一个 build 默认包）
+- **额度口径**：按量计费实例"运行中"通常不产生费用，费用在调用量；本机 24h 实测 629 TTS 句 / 55,877 字符 / 505 次 ASR
+
+## 要更新的文件（逐个先读现状再改）
+1. **`ESP-Spot玩偶_交接文档_20260926.md`** → 出 **v3**（标题/日期改 2026-09-28；所有"21/45 套、15 角色、10 条语音"改当前口径；**新增「2026-09-28 扩产」章节**：SKU 分类与 slug 表、16 条结构、编号化菜单、方案 B、云端 135 智能体、交付物清单、上面 8 个新坑；原文过期数字逐处修正；"危险操作"章节补充）
+2. **`ESP-Spot开发指南.md`**、**`doll-voice\README.md`**、**`christmas-assets\README.md`**、**`音频体积核算_20260926.md`**（改成指向新选型表或写入最新实测口径）、**`新角色设计稿_20260927.md`**、**`下一步任务_新增8角色_提示词.md`**：全部对齐当前口径（过期的标注"已完成，见 v3"）
+3. **`21套验收清单.md`**：用 `doll-voice\make-checklist.ps1` 重新生成（会自动出 135 套），并把脚本里的默认输出名/注释统一成"135 套验收清单"
+4. **过期的注释/文案**（改前列出，改后贴原文）：`make-delivery-all.bat` 头注释"7 roles x 10 clips"、`doll-voice\build-pack.ps1` 的"10 段触摸/唤醒音频"等
+5. **其他 .md**：`ESP-Spot玩偶_服务器规模方案.md`、`ESP-Spot玩偶_十万台架构设计.md` 等里若有"21/45 套"口径也一并核对（改不动就说清哪些是历史设计稿）
+
+## 汇报
+1. **逐文件改动清单**（关键处贴改前/改后）
+2. v3 交接文档的章节标题列表 + 它现在的"阅读顺序"建议（一句话：新人先读哪几份）
+3. 保留为历史稿的文档清单（并注明原因）
+4. 一句话结论
+
+## 硬约束
+- 只改文档与点名注释；不动 `voices.json`/`lines.json`/音频/资源包/固件/云端/DB/菜单逻辑
+- 保持每个文件原有编码与换行（`.bat` 是 **GBK+CRLF**；`.ps1` 各自不同；`.md` 多为 UTF-8）
+- 不编造数据：数字以文件/实测为准，拿不准就标注"待核"
+
+assistant: I'll start by exploring the project structure and reading the current state of all documentation files.
+
+assistant: Let me read the key documents and check encodings.
+
+assistant: The handover doc already appears to be at v3 (mtime 20:08 today). Let me audit all target files against ground truth before changing anything.
+
+assistant: Much of the work appears already done (files touched 20:08-20:11 tonight). Let me check the current time and grep for remaining stale references.
+
+assistant: Now 20:12 — files were touched 1-4 minutes ago. Let me verify what's actually been done vs. still stale.
+
+assistant: Item 4 (named comments) is NOT done yet, and item 5 is unverified. Let me read the remaining docs.
+
+assistant: Let me check the remaining flagged files with context.
+
+assistant: Now let me read the remaining docs needing review, plus the checklist generator.
+
+assistant: A sibling agent finished items 1-3 at 20:11 and stopped. Let me verify the checklist and set up my remaining work.
+
+assistant: Checklist verified (135 sets, 135 wake blocks; script aligned). Now item 4 — the named comments. Let me inspect them with encodings.
+
+assistant: Let me do a comprehensive sweep for remaining stale strings across all project scripts/docs.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Verify 135套验收清单.md coverage + make-checklist.ps1 naming
+2. [pending] Item 4: fix named stale comments in .bat/.ps1 (make-delivery-all.bat, build-pack.ps1, prep-group.ps1, check-echo.ps1, make-pack-tts.ps1)
+3. [pending] Item 5: align remaining .md (自建侧完整版说明, 服务器规模方案, 云端迁移执行方案, loadtest/README, deploy/*, doll-product/*, 音色与BGM定稿, 小智控制台操作单)
+4. [pending] Handover v3: add pit #8 (flash assets after firmware) so §4.7 has all 8 pits; sync 7->8 references
+5. [pending] Enforce encodings (GBK+CRLF .bat, UTF-8+BOM .ps1, UTF-8 .md) + run selfcheck/BOM checks]
+
+assistant: Now let me apply the script edits (item 4), preserving each file's exact encoding and line endings.
+
+assistant: The .bat patch aborted safely (no write). Let me redo it with simpler patterns and handle the ASCII .bat files.
+
+assistant: Let me clean up the duplicated line and read the docs I still need.
+
+assistant: Now applying the doc edits (item 5). Batch A — cloud/server docs.
+
+assistant: Escape-sequence issue. Let me redo with raw strings.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Verify 135套验收清单.md coverage + make-checklist.ps1 naming
+2. [in_progress] Item 4: fix named stale comments in .bat/.ps1 (make-delivery-all.bat, build-pack.ps1, prep-group.ps1, check-echo.ps1, make-pack-tts.ps1, build-all-packs.bat, make-all-packs.bat, doll-test-21.bat, check-alignment.ps1, export-local.ps1)
+3. [pending] Item 5: align remaining .md (自建侧完整版说明, 服务器规模方案, 云端迁移执行方案, loadtest/README, deploy/*, doll-product/*, 音色与BGM定稿, 小智控制台操作单, 火山探测)
+4. [pending] Handover v3: add pit #8 (flash assets after firmware) so §4.7 has all 8 pits; sync 7->8 references
+5. [pending] Enforce encodings (GBK+CRLF .bat, UTF-8+BOM .ps1, UTF-8 .md) + run selfcheck/BOM checks]
+
+assistant: Now the handover v3 pit list (add pit #8) and its cross-references.
+
+assistant: Let me verify the edits and do a final sweep for leftovers.
+
+assistant: All remaining hits are legitimate history. Let me verify two numbers I spotted and check a few claims.
+
+assistant: Two factual gaps found. Let me fix them and add a reading-order line.
+
+assistant: Now let me run the project's own integrity checks and verify encodings.
+
+assistant: Let me spot-check the formatting of the larger edited sections.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Verify 135套验收清单.md coverage + make-checklist.ps1 naming
+2. [completed] Item 4: fix named stale comments in .bat/.ps1 (10 files)
+3. [in_progress] Item 5: align remaining .md (done: 云端迁移/自建侧/规模方案/loadtest/deploy/doll-voice README; todo: doll-product×3, 音色定稿 banner, 小智操作单 banner, 火山探测, 设计稿, 下一步任务)
+4. [pending] Handover v3: add pit #8 (flash assets after firmware) so §4.7 has all 8 pits; sync 7->8 references
+5. [pending] Enforce encodings (GBK+CRLF .bat, UTF-8+BOM .ps1, UTF-8 .md) + run selfcheck/BOM checks]
+
+assistant: Final verification: section list of v3 and one last stale-claim sweep.
+
+assistant: Two remaining stale mentions inside a named script comment. Let me fix those.
+
+assistant: Final safety check: confirm only docs/comments changed, no code/assets/data.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Verify 135套验收清单.md coverage + make-checklist.ps1 naming
+2. [completed] Item 4: fix named stale comments in .bat/.ps1 (10 files)
+3. [completed] Item 5: align remaining .md (18 files incl. doll-product×3, banners, 火山探测, 设计稿, 下一步任务)
+4. [completed] Handover v3: add pit #8 so §4.7 has all 8 pits; sync 7->8 references; reading order
+5. [in_progress] Enforce encodings + run selfcheck/BOM checks + final sweep]
+
+assistant: 文档更新完成。全部改动限于文档与注释，未触碰 `voices.json`/`lines.json`/音频/资源包/固件/云端/DB/菜单逻辑（已用 mtime 复核：`doll-voice/packs`、135 个 `lines.json`、2160 个 ogg、`doll_voice.cc`、`voice_fx.json`、测试菜单均为 3 小时前或更早）。
+
+## 0. 先说状态：一半是核验，一半是我补的
+
+并行代理在 20:08–20:11 已完成接手文档 v3、开发指南、两个 README、`135套验收清单.md` + `make-checklist.ps1`、`音频体积核算`、两个历史过程稿。**我没有重写它们，而是逐条核验口径**（135 套计数、菜单编号、方案 B、交付物、坑清单），并补完剩余的**点名注释（第 4 项）、其他 .md（第 5 项）、第 8 个坑、以及 2 处事实错误**。共改动 **28 个文件**。
+
+## 1. 逐文件改动清单（关键处贴改前/改后）
+
+### 1a. 点名注释（第 4 项，10 个文件）
+
+| 文件 | 改前 | 改后 |
+|---|---|---|
+| `make-delivery-all.bat`（GBK+CRLF）| `Each package = 7 roles x 10 clips (production .ogg)` / `edge-tts is not byte-reproducible` | `Each package = 45 roles x 19 audio per language (16 clips + 3 BGM),` / `volc TTS is not byte-reproducible` |
+| `doll-voice\build-pack.ps1` | `= 该语言 10 段触摸/唤醒音频 + …BGM`；`只打 10 段语音（行为与以前一致）` | `= 该语言本套 lines.json 的全部触摸/唤醒音频（现役 16 段）+ …BGM`；`只打本套 ogg\ 的全部语音（现役 16 段）` |
+| `tools\loadtest\prep-group.ps1` | `[OK] 资源包已烧（含唤醒词与 10 段触摸语音）` | `…（含唤醒词与本套 16 段触摸语音）` |
+| `doll-voice\check-echo.ps1` | `小结：10 段里有 {0} 段检出回声峰值` | `小结：本套语音里有 {0} 段检出回声峰值`（去掉写死的段数） |
+| `doll-voice\make-pack-tts.ps1` | `与现役 21 套的处理保持一致`；`以免 45 套已定稿音频全部失效`；`45 套已通过人耳审核的音频` | 全部 → `135 套` |
+| `doll-voice\build-all-packs.bat` | `all 7 roles x zh/en/es`；`the 10 ogg clips` | `(no args) original 7 roles…`；`the 16 ogg clips` + 新增 `Legacy wrapper: …exit code is always 0. Prefer build-all-packs.ps1 (all 45 roles x 3 langs = 135 packs).` |
+| `doll-voice\make-all-packs.bat` | `with the edge-tts engine`；`rebuild every role, zh/en/es` | `(legacy wrapper; current engine = volc, edge is only the fallback)…use regen-all-volc.ps1`；`rebuild the original 7 roles…` |
+| `doll-test-21.bat` | `REM 21-variant acceptance runner` | `REM 135-variant acceptance runner (file name keeps "21" on purpose)` |
+| `tools\check-alignment.ps1` | `voice pack: N/10 clips present` | `voice pack: N/N clips present（N = 该套 lines.json 条数，现役 16）` |
+| `deploy\export-local.ps1` | `导出数据库（含 21 个智能体、…）` | `导出数据库（含 135 个智能体、45 角色 × 中/英/西；另含设备绑定、模型与音色配置）` |
+
+### 1b. 文档（第 1/2/5 项）
+
+| 文件 | 关键改动 |
+|---|---|
+| `ESP-Spot玩偶_交接文档_20260926.md`（v3）| **§4.7 补齐第 8 个坑**（烧完固件必补烧资源包，`10/16 clips`/14435 vs 5469 判据）；`7 条新坑`→`8 条`（§4.7 标题、顶栏、§7 标题、§12）；§6 危险操作行加 `坑清单 §4.7 #8`；新增**新人阅读顺序**一行；zip 体积改为磁盘实测 |
+| `ESP-Spot开发指南.md` | `§4.7 本轮 7 条新坑`→`8 条`（2 处）；其余口径核验无误 |
+| `ESP-Spot玩偶_自建侧完整版说明.md` | 顶栏加**现役口径（135 智能体 / 火山 2.0 / 西语 45 走百炼）**；`21 个智能体`→`135`；`.103`→`.104`；§6 标题 `当前唯一阻塞`→`已解决`；`7 个 *_es`/`14 套`→`45/90`；seed SQL `21 套`→`135 套` |
+| `ESP-Spot玩偶_云端迁移执行方案.md` | `ai_agent 行数应为 21`→`135`（2 处）；`期望 21/21 PASS`→`135/135`；`voice pack: 10/10`→`16/16 clips present`；Phase 5 `21 智能体重灌`→`135` |
+| `ESP-Spot玩偶_服务器规模方案.md` | 前置事实改为**火山 2.0 现役 + 135 套**，并写入**额度口径**（实例运行中通常不计费、费用在调用量、本机 24h 629 句/55,877 字符/505 次 ASR）；§2.1/§3/§6 标注"EdgeTTS 免费"是旧口径、现役合计 ≈41 元/台/月；失效文档改指 `_archive\老文档\…` |
+| `christmas-assets\README.md` | **事实修正**：`120 套新增后不再是 21` → `套数从 21 增到 135（新增 114 套）` |
+| `christmas-assets\小智控制台_21智能体操作单.md` | 顶部加**历史操作单横幅**（只覆盖小智官方线 21 套时代；自建线现役 135；别承诺音色一致） |
+| `音色与BGM定稿_20260926.md` | 顶部加**已过时横幅**（21 槽记录，现役 135 槽以 `voices.json` 为准） |
+| `新角色设计稿_20260927.md` | §2 标题与表后注明"**当时 10 段**；现役每套 16 段（补 hand/foot/head 六键）"；`现有 21 套`→标注（当时） |
+| `下一步任务_新增8角色_提示词.md` | §0 标注"任务书原文；实际落点 45 角色 × 3 语 = 135 套、每套 16 段"；`§7.1/§7.2/§7.3`→**§8.1/§8.2/§8.3**（3 处，v3 位移） |
+| `火山探测_20260926\README.md` | §三标题标注"当时 7 角色口径"；补 2026-09-27 西语扩池 8→11 |
+| `doll-voice\README.md` | `§6.1 本地语音包（现役，edge-tts）`→`（现役 = 火山；edge 为回滚腿）`；线路 B 表现役音色 `EdgeTTS / 21 个智能体`→`火山 2.0 / 135 个`；`§7 人设文案（21 套…）`→`135 套`；`21 套都写了底线`→`135 套`；2026-09-23 的"21 套一致"改标为旧核对 + 现役 `check-consistency` 135 槽全一致 |
+| `tools\loadtest\README.md` | 结论 2：`21 个智能体 / EdgeTTS / 21/21 PASS`→`135 个 / 火山 2.0 / cloud-sweep-45-final + sku90 30+30+30 PASS` |
+| `deploy\README.md`、`deploy\上云第一步_买服务器.md` | `重灌 21 个智能体`/`down -v 删 21 个`/`db.sql 含 21 个智能体`→`135` |
+| `doll-product\README.md` | 待办：`已完成 21 套`→`已完成并扩到 45 角色 × 3 语 = 135 套`；`仍待做`→`✅ 火山全量、135 智能体、135 包`；**仍待做 = 135 套逐套真机验收** |
+| `doll-product\技术选型与成本对比_内部.md` | 顶部加**2026-09-28 再修订**（TTS 已切回火山，EdgeTTS 仅回滚；135 套；现役 ≈41 元/月；额度口径）；TTS 行改成火山现役 + EdgeTTS 回滚腿两行；删除"21 个角色用 Edge 音色"的表述 |
+| `doll-product\内部报价与成本表.md` | 同上加再修订横幅与现役成本行；"声音复刻可省"改为**复用火山已授权池（39/27/11）**；`约 10 条`→`16 条`；§七 第 7 条 EdgeTTS 风险条改为"已切火山，EdgeTTS 留作回滚" |
+
+### 1c. 两处实测修正（不编造，按磁盘字节）
+- 交接 §3.5 zip：`60.34/60.02/59.11 MB` → **`60.50/60.19/59.28 MiB`（20:12 磁盘实测）**，并注明打包日志那份是重压前的、以实测为准。
+- 交接 §3.5/§4.6 `BGM全量_20260928\（≈28 MB）` → **27.0 MiB / 28.3 MB（实测）**，并补清单末列"内容是否唯一"。
+
+### 1d. 核验结果（未改，确认已达标）
+`135套验收清单.md`（**135 个编号套 + 135 个唤醒词块**，末行"另有 0 套尚未开工"）｜`make-checklist.ps1`（默认 `-OutFile C:\AITOY\135套验收清单.md`，头注释 "all 135 doll variants"）｜根的 `21套验收清单.md` 已不存在（归档为 `_archive\老文档\21套验收清单_旧-21套时代-20260928归档.md`）。
+
+### 1e. 工程自检
+`tools\ps1-bom-check.ps1` → **41 个含中文 .ps1 全部有 BOM、0 缺失**；`python tools\selfcheck.py` → **全部就位**；`.bat` 保持 GBK/ASCII + CRLF；被改 .md 保持原编码与换行（交接/`doll-voice\README`/`火山探测`/deploy/loadtest/doll-product 为 LF，开发指南/自建侧/音色定稿/小智操作单/清单为 CRLF）。
+
+## 2. v3 章节标题 + 阅读顺序
+
+**章节**：`0 五分钟上手`｜`1 硬件真相`｜`2 四个固件变体 + 两个 Kconfig`｜`3 全部配置信息`（`3.1 密钥` / `3.2 地址与端口` / `3.3 语音链路（现役=火山）` / `3.4 BGM` / `3.5 交付件`）｜`4【2026-09-28 扩产】30 个 SKU 人设 / 45 角色 / 135 套`（`4.1 规模与构成` / `4.2 每套 16 段语音（结构+引脚）` / `4.3 编号化测试菜单` / `4.4 固件方案 B：本地播放期间不上行` / `4.5 云端 135 智能体 + 90 槽 sweep` / `4.6 交付物清单` / `4.7 本轮新踩的 8 个坑`）｜`5 老坑速览（12 条）`｜`6 危险操作清单`｜`7 本会话踩的坑（26 条 + §4.7 的 8 条）`｜`8 下一步任务`（`8.1 任务 A ✅ 已完成` / `8.2 换·加 BGM 流程` / `8.3 新增角色·SKU 全流程` / `8.4 任务 B 上云迁移`）｜`9 目录与资产`｜`10 待拍板小事`｜`11 命令速查`｜`12 一句话交接`
+
+**新人阅读顺序（已写进文档顶栏）**：本文 §0 + §11 → `ESP-Spot开发指南.md`（菜单怎么点）→ `135套验收清单.md`（逐套判据）→ 要动语音/素材再看 `doll-voice\README.md` → 要上云看 `ESP-Spot玩偶_云端迁移执行方案.md`。
+
+## 3. 保留为历史稿的文档（及原因）
+
+| 文档 | 处理 |
+|---|---|
+| `音色与BGM定稿_20260926.md` | 21 槽决策记录 → 加"已过时"横幅，现役看 `voices.json` |
+| `音频体积核算_20260926.md` | 旧体积口径 → 顶栏指向 `硬件选型_音频清单_20260928.xlsx` |
+| `新角色设计稿_20260927.md`、`下一步任务_新增8角色_提示词.md` | 2026-09-27 过程稿 → 顶栏"已完成，见 v3 §4"，正文标注"当时" |
+| `christmas-assets\小智控制台_21智能体操作单.md` | 21 套 / 小智官方演示线操作单 → 加历史横幅，小智线与本地包天生不同源 |
+| `火山探测_20260926\README.md`、`火山探测_20260927\` | 带日期的探测快照 → 只标注"当时 7 角色口径" |
+| `_archive\老文档\ESP-Spot玩偶_十万台架构设计.md` | **已归档的历史设计稿**（含一处"21 套语音包当压测音频源"），不再改正文；现役 `服务器规模方案.md` 已注明"结论仍有效"并指其为归档 |
+| `_archive\老文档\*`（含 21 套清单、白天版交接、20260923 交接等） | 全部保留原样，历史存档 |
+| `.zcode\plans\plan-sess_*.md` | 会话计划文件，非项目文档，未动 |
+
+**待核一处**：任务口径写的交付物 `BGM全量_20260928.zip`（26.7 MB）**在磁盘上不存在** —— 桌面 `总\` 下只有目录 `BGM全量_20260928\`（227 文件，27.0 MiB / 28.3 MB，含 `00_说明.txt`+`01_清单.csv`(135 行)+`02_ogg原文件\`+`03_mp3试听\`）；我没有编造 zip 数字，文档按实测目录写。
+
+## 4. 一句话结论
+项目文档已全部对齐 2026-09-28 晚口径（**45 角色 × 中/英/西 = 135 套、每套 16 条语音 + 3 首 BGM、方案 B 已真机验证、云端 135 智能体、8 条新坑**），28 个文件改动全部限于文档与点名注释，编码/换行与工程自检（BOM 41/41、selfcheck 全绿）均通过。

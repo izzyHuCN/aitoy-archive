@@ -1,0 +1,168 @@
+=== host date: 2026-10-13T12:51:47+08:00 ===
+--- full ai_agent dump -> /tmp/b3-agents-full.tsv ---
+152 /tmp/b3-agents-full.tsv
+--- huoshan voice rows -> /tmp/b3-voices-huo.tsv ---
+63 /tmp/b3-voices-huo.tsv
+--- schema (show create) ---
+mysql: [Warning] Using a password on the command line interface can be insecure.
+ai_agent	CREATE TABLE `ai_agent` (\n  `id` varchar(32) NOT NULL COMMENT '智能体唯一标识',\n  `user_id` bigint DEFAULT NULL COMMENT '所属用户 ID',\n  `agent_code` varchar(36) DEFAULT NULL COMMENT '智能体编码',\n  `agent_name` varchar(64) DEFAULT NULL COMMENT '智能体名称',\n  `asr_model_id` varchar(32) DEFAULT NULL COMMENT '语音识别模型标识',\n  `vad_model_id` varchar(64) DEFAULT NULL COMMENT '语音活动检测标识',\n  `llm_model_id` varchar(32) DEFAULT NULL COMMENT '大语言模型标识',\n  `slm_model_id` varchar(255) DEFAULT NULL COMMENT '小模型ID',\n  `vllm_model_id` varchar(32) DEFAULT 'VLLM_ChatGLMVLLM' COMMENT '视觉模型标识',\n  `tts_model_id` varchar(32) DEFAULT NULL COMMENT '语音合成模型标识',\n  `tts_voice_id` varchar(32) DEFAULT NULL COMMENT '音色标识',\n  `tts_language` varchar(50) DEFAULT NULL COMMENT '音色语言',\n  `tts_volume` int DEFAULT NULL COMMENT 'TTS音量',\n  `tts_rate` int DEFAULT NULL COMMENT 'TTS语速',\n  `tts_pitch` int DEFAULT NULL COMMENT 'TTS音调',\n  `mem_model_id` varchar(32) DEFAULT NULL COMMENT '记忆模型标识',\n  `intent_model_id` varchar(32) DEFAULT NULL COMMENT '意图模型标识',\n  `system_prompt` text COMMENT '角色设定参数',\n  `summary_memory` text COMMENT '总结记忆',\n  `chat_history_conf` tinyint NOT NULL DEFAULT '0' COMMENT '聊天记录配置（0不记录 1仅记录文本 2记录文本和语音）',\n  `lang_code` varchar(10) DEFAULT NULL COMMENT '语言编码',\n  `language` varchar(10) DEFAULT NULL COMMENT '交互语种',\n  `sort` int unsigned DEFAULT '0' COMMENT '排序权重',\n  `creator` bigint DEFAULT NULL COMMENT '创建者 ID',\n  `created_at` datetime DEFAULT NULL COMMENT '创建时间',\n  `updater` bigint DEFAULT NULL COMMENT '更新者 ID',\n  `updated_at` datetime DEFAULT NULL COMMENT '更新时间',\n  PRIMARY KEY (`id`),\n  KEY `idx_ai_agent_user_id` (`user_id`) COMMENT '创建用户的索引，用于快速查找用户下的智能体信息'\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='智能体配置表'
+mysql: [Warning] Using a password on the command line interface can be insecure.
+ai_tts_voice	CREATE TABLE `ai_tts_voice` (\n  `id` varchar(32) NOT NULL COMMENT '主键',\n  `tts_model_id` varchar(32) DEFAULT NULL COMMENT '对应 TTS 模型主键',\n  `name` varchar(20) DEFAULT NULL COMMENT '音色名称',\n  `tts_voice` varchar(50) DEFAULT NULL COMMENT '音色编码',\n  `languages` varchar(50) DEFAULT NULL COMMENT '语言',\n  `voice_demo` varchar(500) DEFAULT NULL COMMENT '音色 Demo',\n  `remark` varchar(255) DEFAULT NULL COMMENT '备注',\n  `reference_audio` varchar(500) DEFAULT NULL COMMENT '参考音频路径',\n  `reference_text` varchar(500) DEFAULT NULL COMMENT '参考文本',\n  `sort` int unsigned DEFAULT '0' COMMENT '排序',\n  `creator` bigint DEFAULT NULL COMMENT '创建者',\n  `create_date` datetime DEFAULT NULL COMMENT '创建时间',\n  `updater` bigint DEFAULT NULL COMMENT '更新者',\n  `update_date` datetime DEFAULT NULL COMMENT '更新时间',\n  PRIMARY KEY (`id`),\n  KEY `idx_ai_tts_voice_tts_model_id` (`tts_model_id`) COMMENT '创建 TTS 模型主键的索引，用于快速查找对应模型的音色信息'\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='TTS 音色表'
+--- duplicate tts_voice strings in pool ---
+mysql: [Warning] Using a password on the command line interface can be insecure.
+zh_female_wanwanxiaohe_moon_bigtts	4
+es-MX-DaliaNeural	4
+	4
+es-MX-JorgeNeural	3
+zh_female_peiqi_uranus_bigtts	2
+multi_male_wanqudashu_moon_bigtts	2
+zh_male_zhubajie_uranus_bigtts	2
+zh_male_tangseng_uranus_bigtts	2
+zh_female_shuangkuaisisi_moon_bigtts	2
+zh_male_wennuanahu_moon_bigtts	2
+zh_male_shaonianzixin_moon_bigtts	2
+zh_female_linjianvhai_moon_bigtts	2
+zh_male_yuanboxiaoshu_moon_bigtts	2
+zh_male_yangguangqingnian_moon_bigtts	2
+zh_male_jingqiangkanye_moon_bigtts	2
+zh_female_wanqudashu_moon_bigtts	2
+zh_female_daimengchuanmei_moon_bigtts	2
+zh_male_guozhoudege_moon_bigtts	2
+zh_male_beijingxiaoye_moon_bigtts	2
+zh_male_haoyuxiaoge_moon_bigtts	2
+zh_male_guangxiyuanzhou_moon_bigtts	2
+zh_female_meituojieer_moon_bigtts	2
+zh_male_yuzhouzixuan_moon_bigtts	2
+multi_male_jingqiangkanye_moon_bigtts	2
+multi_female_shuangkuaisisi_moon_bigtts	2
+multi_female_gaolengyujie_moon_bigtts	2
+zh_male_taocheng_uranus_bigtts	2
+en-US-GuyNeural	2
+en-US-JennyNeural	2
+saturn_zh_female_keainvsheng_tob	2
+saturn_zh_female_tiaopigongzhu_tob	2
+saturn_zh_male_shuanglangshaonian_tob	2
+saturn_zh_male_tiancaitongzhuo_tob	2
+zh_male_dayi_uranus_bigtts	2
+zh_female_jitangnv_uranus_bigtts	2
+zh_female_meilinvyou_uranus_bigtts	2
+zh_female_liuchangnv_uranus_bigtts	2
+zh_male_ruyayichen_uranus_bigtts	2
+zh_male_xuanyijieshuo_uranus_bigtts	2
+zh_male_liufei_uranus_bigtts	2
+zh_female_tianmeixiaoyuan_uranus_bigtts	2
+zh_female_tianmeitaozi_uranus_bigtts	2
+zh_male_shaonianzixin_uranus_bigtts	2
+zh_male_wennuanahu_uranus_bigtts	2
+zh_male_naiqimengwa_uranus_bigtts	2
+en_male_tim_uranus_bigtts	2
+en_female_dacey_uranus_bigtts	2
+en_female_stokie_uranus_bigtts	2
+zh_male_baqiqingshu_uranus_bigtts	2
+--- agents: distinct sort ---
+mysql: [Warning] Using a password on the command line interface can be insecure.
+50	150
+999	2
+--- agents: id vs agent_code mismatch ---
+mysql: [Warning] Using a password on the command line interface can be insecure.
+0
+--- agents: distinct model/template columns ---
+mysql: [Warning] Using a password on the command line interface can be insecure.
+ASR_DoubaoStreamASRApiKey	VAD_SileroVAD	LLM_DeepSeekLLM	VLLM_ChatGLMVLLM	TTS_HuoshanApiKey	0	en-US	en	50
+ASR_Qwen3Flash	VAD_SileroVAD	LLM_DeepSeekLLM	VLLM_ChatGLMVLLM	TTS_HuoshanApiKey	0	es-MX	es	50
+ASR_DoubaoStreamASRApiKey	VAD_SileroVAD	LLM_DeepSeekLLM	VLLM_ChatGLMVLLM	TTS_HuoshanApiKey	0	zh-CN	zh	44
+ASR_DoubaoStreamASRApiKey	VAD_SileroVAD	LLM_DeepSeekLLM	VLLM_ChatGLMVLLM	TTS_HuoshanApiKey	1	zh-CN	zh	6
+MEM_CLEAN_ASR	VAD_SileroVAD	MEM_CLEAN_LLM	VLLM_ChatGLMVLLM	MEM_CLEAN_TTS	1	zh-CN	zh	1
+MEM_ASR_noauth	VAD_SileroVAD	MEM_LLM_HANG	VLLM_ChatGLMVLLM	MEM_TTS_UNREACHABLE	1	zh-CN	zh	1
+--- halloween volc voices already in pool? ---
+mysql: [Warning] Using a password on the command line interface can be insecure.
+TTS_HSDSTTS_V2_0016	刘飞	zh_male_liufei_uranus_bigtts
+TTS_HSDSTTS_V2_0028	婆婆	zh_female_popo_uranus_bigtts
+TTS_HSDSTTS_V2_0031	Tim	en_male_tim_uranus_bigtts
+TTS_HSDSTTS_V2_0032	Dacey	en_female_dacey_uranus_bigtts
+TTS_HSDSTTS_V2_0035	霸气青叔	zh_male_baqiqingshu_uranus_bigtts
+TTS_HSDSTTS_V2_0036	悬疑解说	zh_male_xuanyijieshuo_uranus_bigtts
+TTS_HSDSTTS_V2_0039	猪八戒	zh_male_zhubajie_uranus_bigtts
+TTS_HSDSTTS_V2_0040	唐僧	zh_male_tangseng_uranus_bigtts
+REDACTED	dani(volc)	es_male_dani_uranus_bigtts
+TTS_HuoshanApiKey_0013	gollum(volc)	en_male_gollum_uranus_bigtts
+TTS_HuoshanApiKey_0015	xuanyijieshuo(volc)	zh_male_xuanyijieshuo_uranus_bigtts
+TTS_HuoshanApiKey_0016	bv065(volc)	mx_female_bv065_uranus_bigtts
+TTS_HuoshanApiKey_0017	zhubajie(volc)	zh_male_zhubajie_uranus_bigtts
+TTS_HuoshanApiKey_0018	bv165narrator(volc)	mx_male_bv165narrator_uranus_bigtts
+TTS_HuoshanApiKey_0026	marcus(volc)	en_male_marcus_uranus_bigtts
+TTS_HuoshanApiKey_0027	marcelo(volc)	mx_male_marcelo_uranus_bigtts
+TTS_HuoshanApiKey_0030	bv166narrator(volc)	mx_female_bv166narrator_uranus_bigtts
+TTS_HuoshanApiKey_0032	dacey(volc)	en_female_dacey_uranus_bigtts
+REDACTED	tangseng(volc)	zh_male_tangseng_uranus_bigtts
+TTS_HuoshanApiKey_0035	knightley(volc)	en_male_knightley_uranus_bigtts
+TTS_HuoshanApiKey_0043	baqiqingshu(volc)	zh_male_baqiqingshu_uranus_bigtts
+TTS_HuoshanApiKey_0045	liufei(volc)	zh_male_liufei_uranus_bigtts
+TTS_HuoshanApiKey_0052	tim(volc)	en_male_tim_uranus_bigtts
+REDACTED	fernando-martinez(vo	en_male_fernando-martinez_uranus_bigtts
+--- voice pool: max sort + count by sort ---
+mysql: [Warning] Using a password on the command line interface can be insecure.
+1	21
+2	8
+3	8
+4	8
+5	8
+6	10
+7	8
+8	11
+9	8
+10	8
+11	7
+12	7
+13	8
+14	7
+15	6
+16	6
+17	6
+18	5
+19	5
+20	5
+21	4
+22	4
+23	4
+24	4
+25	4
+26	4
+27	3
+28	3
+29	3
+30	3
+31	3
+32	3
+33	3
+34	3
+35	3
+36	3
+37	3
+38	2
+39	2
+40	2
+41	1
+42	1
+43	1
+44	1
+45	1
+200	17
+210	63
+--- agent system_prompt lengths (top 8 by length) ---
+mysql: [Warning] Using a password on the command line interface can be insecure.
+ag_santa_r05_es	6218
+ag_santa_r27_es	6204
+ag_santa_r30_es	6197
+ag_santa_es	6051
+ag_santa_r05_en	5925
+ag_santa_r30_en	5911
+ag_santa_r27_en	5885
+ag_santa_en	5729
+--- device: agent binding for the 5 real boards ---
+mysql: [Warning] Using a password on the command line interface can be insecure.
+d0:cf:13:31:65:38	d0:cf:13:31:65:38	NULL	ag_bear_r08_zh	esp-spot	2.0.5
+dev_d0cf133163d4	d0:cf:13:31:63:d4	NULL	ag_gnome_r10_es	esp-spot	2.0.5
+dev_d0cf13316448	d0:cf:13:31:64:48	NULL	ag_santa_r05_zh	esp-spot	2.0.5
+dev_d0cf1331644c	d0:cf:13:31:64:4c	测试板 ESP-Spot	ag_skeleton_r31_en	esp-spot	2.0.5
+dev_d0cf133164f4	d0:cf:13:31:64:f4	NULL	ag_bear_r08_zh	esp-spot	2.0.5

@@ -1,0 +1,187 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + PowerShell 5.1 + ffmpeg）。任务：**给 45 套人设重新生成"人耳审听"试听包（现在每套 16 条语音，含新增的手/脚/头）**。
+
+## 现成工具（别自己造）
+`C:\AITOY\tools\make-slot-audition.ps1`：把一套人设的语音按**固件顺序**连播成一条 mp3（片段间 0.4s 静音、重编码拼接），并输出 `清单.csv`。它已改成**按该套 `lines.json` 动态取键**（首选顺序 `boot, wake, nose_1, nose_long, hat_1, belly_1..4, neck_1, hand_1, hand_2, foot_1, foot_2, head_1, head_2`），所以现在每套应是 **16 句**。
+
+## 你要做的
+1. 先读脚本参数（`-Only` / `-Out` 等），然后**全量生成 45 套**：
+   - 输出目录：`C:\AITOY\音频试听_45套_16条_20260928\`（**新目录**，不要覆盖旧的 `音频试听_45套\`）
+   - 命令形如：`powershell -NoProfile -ExecutionPolicy Bypass -File "C:\AITOY\tools\make-slot-audition.ps1" -Out "C:\AITOY\音频试听_45套_16条_20260928"`
+2. 核验（原始证据）：
+   - **45 个 mp3** 全部生成、每个 >0 字节
+   - 每套**恰好 16 句**（清单.csv 里每槽 16 行；或脚本输出 `N 段`）
+   - **没有"缺"标记**（脚本对缺失键会打 `[缺]`；一条都不能有）
+   - 抽查 3 套（例如 `santa-zh`、`pumpkin_pillow-en`、`tree-es`）用 ffprobe 报**总时长**，并与"16 条语音时长之和 + 15×0.4s 间隔"大致吻合（±5s 内）
+   - 新部位那 6 句**确实在连播里**（可对 `清单.csv` 检查每槽最后的键是 `hand_1..head_2`）
+3. 顺带把旧目录 `C:\AITOY\音频试听_45套\`（10 条版本）**留着不要动**，但在报告里说明它与新目录的区别，避免用户听错。
+
+## 汇报
+1. 命令原文 + 脚本输出末尾原文
+2. **45 行表**：`角色-语言 | mp3 路径 | 句数 | mp3 时长(秒) | mp3 字节`（时长用 ffprobe 实测）
+3. 抽查 3 套的"时长吻合"验算原文
+4. 一句话结论 + **该听哪个目录、每套的顺序是什么**（写清 16 句的播放顺序，方便用户对着听）
+
+## 硬约束
+- **只读素材 + 只写新试听目录**：不改 `doll-voice\` 下任何文件、不改 `lines.json`/`voices.json`、不打包、不烧录、不碰 COM5、不动 docker、不碰云端
+- 不覆盖旧的试听目录
+- 不编造数据：缺句/失败如实报
+
+assistant: I'll start by exploring the project structure and reading the audition script.
+
+assistant: Script is clear. Now let me inspect the source data structure.
+
+assistant: Chinese paths need PowerShell for reliable handling. Let me check the directories and role/slot inventory.
+
+assistant: No `音频试听_45套` in root. Let me locate the old audition directory and verify the 6 new clip keys exist in ogg folders.
+
+assistant: Old audition dir doesn't exist under C:\AITOY. Let me check a few other likely locations before concluding.
+
+assistant: All 45 slots have exactly 16 ogg files. Now let me verify the target dir is new and ffmpeg is available, then run the full generation.
+
+assistant: ffmpeg/ffprobe present, target dir new, and the old 10-line dir does not exist anywhere. Running the full 45-slot generation now.
+
+assistant: All 45 slots generated at 16 段 with zero `[缺]` lines. Now the verification pass.
+
+assistant: PowerShell 5.1 read my UTF-8 script as ANSI. Re-writing with a BOM.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: All checks pass. Now the detailed 3-slot duration reconciliation with verbatim ffprobe output.
+
+assistant: 全部完成并核验通过。
+
+## 1. 命令原文 + 脚本输出
+
+**命令（原文）**
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\AITOY\tools\make-slot-audition.ps1" -Out "C:\AITOY\音频试听_45套_16条_20260928"
+```
+脚本参数已读：`-Root`(默认 `C:\AITOY\doll-voice`)、`-Out`(默认旧目录，已用 `-Out` 覆盖为新目录)、`-Only`、`-Gap`(0.4)、`-Force`。
+
+**脚本输出末尾原文**
+```
+[43] beard-zh       16 段  合计 78.8s
+[44] beard-en       16 段  合计 64.8s
+[45] beard-es       16 段  合计 67.2s
+
+共 45 套 → C:\AITOY\音频试听_45套_16条_20260928
+```
+全程**没有一条 `[缺]` 行**，45 套全部 `16 段`。
+
+## 2. 45 行表（ffprobe 实测）
+
+| 角色-语言 | mp3 路径 | 句数 | 时长(秒) | 字节 |
+|---|---|---|---|---|
+| bear-en | C:\AITOY\音频试听_45套_16条_20260928\bear-en.mp3 | 16 | 68.63 | 412388 |
+| bear-es | C:\AITOY\音频试听_45套_16条_20260928\bear-es.mp3 | 16 | 70.26 | 422108 |
+| bear-zh | C:\AITOY\音频试听_45套_16条_20260928\bear-zh.mp3 | 16 | 68.41 | 411092 |
+| beard-en | C:\AITOY\音频试听_45套_16条_20260928\beard-en.mp3 | 16 | 64.81 | 389492 |
+| beard-es | C:\AITOY\音频试听_45套_16条_20260928\beard-es.mp3 | 16 | 67.16 | 403532 |
+| beard-zh | C:\AITOY\音频试听_45套_16条_20260928\beard-zh.mp3 | 16 | 78.80 | 473516 |
+| child-en | C:\AITOY\音频试听_45套_16条_20260928\child-en.mp3 | 16 | 68.77 | 413252 |
+| child-es | C:\AITOY\音频试听_45套_16条_20260928\child-es.mp3 | 16 | 64.93 | 390140 |
+| child-zh | C:\AITOY\音频试听_45套_16条_20260928\child-zh.mp3 | 16 | 94.52 | 567692 |
+| cookie-en | C:\AITOY\音频试听_45套_16条_20260928\cookie-en.mp3 | 16 | 61.21 | 367892 |
+| cookie-es | C:\AITOY\音频试听_45套_16条_20260928\cookie-es.mp3 | 16 | 66.61 | 400292 |
+| cookie-zh | C:\AITOY\音频试听_45套_16条_20260928\cookie-zh.mp3 | 16 | 59.63 | 358388 |
+| duck-en | C:\AITOY\音频试听_45套_16条_20260928\duck-en.mp3 | 16 | 80.67 | 484748 |
+| duck-es | C:\AITOY\音频试听_45套_16条_20260928\duck-es.mp3 | 16 | 57.32 | 344564 |
+| duck-zh | C:\AITOY\音频试听_45套_16条_20260928\duck-zh.mp3 | 16 | 69.30 | 416492 |
+| elf-en | C:\AITOY\音频试听_45套_16条_20260928\elf-en.mp3 | 16 | 60.75 | 365084 |
+| elf-es | C:\AITOY\音频试听_45套_16条_20260928\elf-es.mp3 | 16 | 67.93 | 408284 |
+| elf-zh | C:\AITOY\音频试听_45套_16条_20260928\elf-zh.mp3 | 16 | 64.74 | 389060 |
+| hat-en | C:\AITOY\音频试听_45套_16条_20260928\hat-en.mp3 | 16 | 63.61 | 382364 |
+| hat-es | C:\AITOY\音频试听_45套_16条_20260928\hat-es.mp3 | 16 | 64.59 | 388196 |
+| hat-zh | C:\AITOY\音频试听_45套_16条_20260928\hat-zh.mp3 | 16 | 71.46 | 429452 |
+| pumpkin_monster-en | C:\AITOY\音频试听_45套_16条_20260928\pumpkin_monster-en.mp3 | 16 | 94.58 | 568124 |
+| pumpkin_monster-es | C:\AITOY\音频试听_45套_16条_20260928\pumpkin_monster-es.mp3 | 16 | 70.85 | 425780 |
+| pumpkin_monster-zh | C:\AITOY\音频试听_45套_16条_20260928\pumpkin_monster-zh.mp3 | 16 | 84.61 | 508292 |
+| pumpkin_pillow-en | C:\AITOY\音频试听_45套_16条_20260928\pumpkin_pillow-en.mp3 | 16 | 115.94 | 696212 |
+| pumpkin_pillow-es | C:\AITOY\音频试听_45套_16条_20260928\pumpkin_pillow-es.mp3 | 16 | 104.75 | 629036 |
+| pumpkin_pillow-zh | C:\AITOY\音频试听_45套_16条_20260928\pumpkin_pillow-zh.mp3 | 16 | 113.32 | 680444 |
+| rabbit-en | C:\AITOY\音频试听_45套_16条_20260928\rabbit-en.mp3 | 16 | 54.90 | 330092 |
+| rabbit-es | C:\AITOY\音频试听_45套_16条_20260928\rabbit-es.mp3 | 16 | 62.70 | 376748 |
+| rabbit-zh | C:\AITOY\音频试听_45套_16条_20260928\rabbit-zh.mp3 | 16 | 60.80 | 365516 |
+| reindeer-en | C:\AITOY\音频试听_45套_16条_20260928\reindeer-en.mp3 | 16 | 59.70 | 358820 |
+| reindeer-es | C:\AITOY\音频试听_45套_16条_20260928\reindeer-es.mp3 | 16 | 58.76 | 353204 |
+| reindeer-zh | C:\AITOY\音频试听_45套_16条_20260928\reindeer-zh.mp3 | 16 | 72.73 | 437012 |
+| santa-en | C:\AITOY\音频试听_45套_16条_20260928\santa-en.mp3 | 16 | 71.31 | 428588 |
+| santa-es | C:\AITOY\音频试听_45套_16条_20260928\santa-es.mp3 | 16 | 63.51 | 381716 |
+| santa-zh | C:\AITOY\音频试听_45套_16条_20260928\santa-zh.mp3 | 16 | 92.60 | 556244 |
+| skeleton-en | C:\AITOY\音频试听_45套_16条_20260928\skeleton-en.mp3 | 16 | 90.80 | 545444 |
+| skeleton-es | C:\AITOY\音频试听_45套_16条_20260928\skeleton-es.mp3 | 16 | 69.80 | 419516 |
+| skeleton-zh | C:\AITOY\音频试听_45套_16条_20260928\skeleton-zh.mp3 | 16 | 89.19 | 535724 |
+| snowman-en | C:\AITOY\音频试听_45套_16条_20260928\snowman-en.mp3 | 16 | 70.28 | 422324 |
+| snowman-es | C:\AITOY\音频试听_45套_16条_20260928\snowman-es.mp3 | 16 | 77.65 | 466604 |
+| snowman-zh | C:\AITOY\音频试听_45套_16条_20260928\snowman-zh.mp3 | 16 | 74.69 | 448676 |
+| tree-en | C:\AITOY\音频试听_45套_16条_20260928\tree-en.mp3 | 16 | 82.02 | 492740 |
+| tree-es | C:\AITOY\音频试听_45套_16条_20260928\tree-es.mp3 | 16 | 76.79 | 461420 |
+| tree-zh | C:\AITOY\音频试听_45套_16条_20260928\tree-zh.mp3 | 16 | 96.97 | 582380 |
+
+核验汇总（全量，非抽样）：mp3 **45/45**、0 字节文件 **0**；`清单.csv` 共 **720 行 = 45 槽 × 16 句**，无一句数≠16 的槽位，**含"缺"的行数 = 0**；45 套的实际片段序列与期望 16 键序列**完全一致（顺序不一致 0 套）**，每套末 6 键均为 `hand_1,hand_2,foot_1,foot_2,head_1,head_2`，即新增手/脚/头 6 句确实在连播里。伴随 `清单.csv`(67584 字节) 一并输出，目录内共 46 个条目（45 mp3 + 1 csv），无杂项。
+
+## 3. 抽查 3 套"时长吻合"验算原文
+
+```
+################ santa-zh ################
+   1. boot       ffprobe=  6.75s    11. hand_1     ffprobe=  5.05s
+   2. wake       ffprobe=  3.10s    12. hand_2     ffprobe=  5.48s
+   3. nose_1     ffprobe=  5.07s    13. foot_1     ffprobe=  5.26s
+   4. nose_long  ffprobe=  6.13s    14. foot_2     ffprobe=  4.83s
+   5. hat_1      ffprobe=  6.53s    15. head_1     ffprobe=  4.64s
+   6. belly_1    ffprobe=  5.67s    16. head_2     ffprobe=  5.26s
+   7. belly_2    ffprobe=  6.13s
+   8. belly_3    ffprobe=  5.67s
+   9. belly_4    ffprobe=  4.61s
+  10. neck_1     ffprobe=  5.91s
+  片段时长之和(16句) = 86.09s
+  15 个间隔 x 0.4s    = 6.00s
+  期望总时长          = 92.09s
+  ffprobe 实测总时长  = 92.60s
+  差值                = 0.51s  (命中 ±5s 内)
+
+################ pumpkin_pillow-en ################
+  16 句片段时长之和 = 109.42s ；15 x 0.4s = 6.00s ；期望 = 115.42s
+  ffprobe 实测总时长 = 115.94s ；差值 = 0.52s  (命中 ±5s 内)
+  （16 句逐条：boot 7.21 / wake 5.98 / nose_1 5.98 / nose_long 6.22 / hat_1 5.98 /
+    belly_1 7.50 / belly_2 6.49 / belly_3 7.50 / belly_4 6.49 / neck_1 6.97 /
+    hand_1 7.71 / hand_2 5.98 / foot_1 7.69 / foot_2 7.71 / head_1 6.99 / head_2 7.02）
+
+################ tree-es ################
+  16 句片段时长之和 = 70.28s ；15 x 0.4s = 6.00s ；期望 = 76.28s
+  ffprobe 实测总时长 = 76.79s ；差值 = 0.51s  (命中 ±5s 内)
+  （16 句逐条：boot 5.69 / wake 4.54 / nose_1 2.89 / nose_long 2.89 / hat_1 4.54 /
+    belly_1 3.85 / belly_2 3.63 / belly_3 5.48 / belly_4 3.34 / neck_1 3.63 /
+    hand_1 5.24 / hand_2 3.82 / foot_1 5.48 / foot_2 6.15 / head_1 5.02 / head_2 4.09）
+```
+三套差值均为 **+0.5s 左右**，远在 ±5s 内。这个一致的正偏差不是漏句：31 个 mp3 片段（16 句 + 15 段静音）拼接时每段各带约 0.026s 的 mp3 编码器延迟/填充，累计约 +0.5s，属正常现象。
+
+## 4. 结论 + 该听哪个 / 播放顺序
+
+**一句话结论**：45 套 16 条试听包已全部重新生成到新目录，45/45 mp3 非空、每套恰好 16 句、零缺句，抽查时长与"16 句和 + 15×0.4s"吻合（差 ~0.5s），手/脚/头 6 句均已包含在连播尾部。
+
+**听新目录**：`C:\AITOY\音频试听_45套_16条_20260928\`（**16 条版本，本次生成**）。
+
+**关于旧目录（重要，如实说明）**：任务里要求"留着的"旧 10 条目录 `C:\AITOY\音频试听_45套\` **在当前机器上不存在** —— 我对 `C:\AITOY` 做了递归搜索（含 `*音频试听*` / `*抽听*` 目录名、`清单.csv` 文件名）以及桌面/下载/文档三个位置，均未找到；项目里现存的相关目录只有 `C:\AITOY\火山语音抽听_20260926`（火山音色抽听，不是本次的整套试听包）和 `C:\AITOY\_archive\过程数据\音色试听{,2,3}`。因此不存在"两个目录混淆听错"的风险，也没有覆盖掉任何旧目录（脚本默认 `-Out` 指向旧路径、且旧路径不存在时不会自动删除任何东西）。若你记得旧包在别处（U 盘/另一台机器），请告知我再核对。
+
+**每套 16 句播放顺序（= 固件播放顺序，段间 0.4s 静音）**：
+1. `boot` — 开机
+2. `wake` — 唤醒应答
+3. `nose_1` — 鼻子（短）
+4. `nose_long` — 鼻子（长按）
+5. `hat_1` — 帽子
+6. `belly_1` — 肚子 1
+7. `belly_2` — 肚子 2
+8. `belly_3` — 肚子 3
+9. `belly_4` — 肚子 4
+10. `neck_1` — 脖子
+11. `hand_1` — 手 1 ← 新增
+12. `hand_2` — 手 2 ← 新增
+13. `foot_1` — 脚 1 ← 新增
+14. `foot_2` — 脚 2 ← 新增
+15. `head_1` — 头 1 ← 新增
+16. `head_2` — 头 2 ← 新增
+
+对照方式：打开 `C:\AITOY\音频试听_45套_16条_20260928\清单.csv`（720 行，列 `槽位/显示名/序号/片段/时长秒/台词`），按"槽位"筛一套，序号 1–16 即上表顺序，台词列可直接对听。后 6 句（手/脚/头）就是每套录音的最后 6 段。
+
+**硬约束遵守情况**：未改动 `C:\AITOY\doll-voice\` 下任何文件（脚本本身只读素材），未碰 `lines.json`/`voices.json`、未打包/烧录、未碰 COM5、未动 docker、未碰云端；未覆盖旧试听目录。仅在项目外临时目录写了两个校验脚本（`C:\Users\26922\AppData\Local\Temp\verify-audition.ps1`、`spot-check.ps1`），不属于项目文件。

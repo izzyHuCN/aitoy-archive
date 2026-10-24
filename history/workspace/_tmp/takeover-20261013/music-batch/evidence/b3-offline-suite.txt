@@ -1,0 +1,48 @@
+[T1 install idempotent]
+[T2 delegation]
+[T3 uninstall restores]
+[T4 uninstall restores own attr]
+[T4b uninstall keeps foreign layer]
+[T5 install rollback]
+[T6 first frame = real ws send]
+[T7 other file not tagged]
+[T8 failed send not counted]
+[T9 subtitle clear after send]
+[T10 revoke + reaper]
+[T11 _bound never unbounded]
+[T12 watchdog happy + never-finish]
+[T13 teardown active]
+[T14 teardown announce confirmed]
+[T15 supersede hooks]
+[T16 intro gate bounded]
+[T17 settle guard bounded]
+[T18 purge released audio]
+[T19 intro late withholds music]
+[T20 ownership re-check after cancel wait]
+[T21 overall deadline on the abnormal path]
+
+CHECKS=148 FAILURES=0
+RESULT=PASS
+[aitoy music] watch install failed: 'Slotted' object has no attribute '_process_audio_file_stream'
+[aitoy music] watch: duplicate sentence_start sid=sid-a (同一句二次上屏)
+[aitoy music] watch: sentence_start arrived AFTER its pending was revoked sid=sid-a (字幕丢失签名)
+[aitoy music] release watchdog timeout sid=sid-z bound=0.2s released=False
+[aitoy music] release watchdog gave up sid=sid-a waited=0.0s cancel_sent=True revoked=1 frames_dropped=0 purged=False/False stop=send_tts_message
+[aitoy music] release teardown: announcement NOT confirmed as spoken (display fallback=True) sid=8894a397a6d14f628b38efb2d9a9f03f
+[aitoy music] send_tts_message(stop) not settled in 0.3s; raw json fallback
+[aitoy music] release watchdog gave up sid=sid-b waited=0.297s cancel_sent=True revoked=0 frames_dropped=0 purged=False/False stop=raw_json
+[aitoy music] release teardown: announcement NOT confirmed as spoken (display fallback=True) sid=8fca6aa2d0a041d280d6d59d0ec16bde
+[aitoy music] release watchdog gave up sid=sid-a waited=0.0s cancel_sent=True revoked=0 frames_dropped=0 purged=False/False stop=send_tts_message
+[aitoy music] intro subtitle NOT confirmed in 0.2s; music will be withheld sid=sid-late
+[aitoy music] settle watchdog timeout sid=sid-z bound=0.2s cause=settle stops_seen=0
+[aitoy music] settle watchdog gave up sid=sid-z waited=0.203s cancel_sent=True revoked=0 frames_dropped=0 purged=False/False stop=send_tts_message
+[aitoy music] release teardown: announcement NOT confirmed as spoken (display fallback=True) sid=8531a72c963d478eb11ce962507e24ad
+[aitoy music] settle watchdog unavailable (no release watch); device stop cannot be confirmed sid=sid-none cause=settle
+[aitoy music] purge released audio failed sid=sid-c why=test err=stop boom
+[aitoy music] intro watchdog gave up sid=sid-a waited=0.0s cancel_sent=True revoked=0 frames_dropped=0 purged=False/False stop=send_tts_message
+[aitoy music] release teardown: announcement NOT confirmed as spoken (display fallback=True) sid=ffbca485a4ff44f493a15a3882ec6c33
+[aitoy music] cancel_session not acked within bound sid=sid-old
+[aitoy music] cancel_session not acked within bound sid=sid-hang
+[aitoy music] send_tts_message(stop) not settled in 0.2s; raw json fallback
+[aitoy music] release watchdog gave up sid=sid-hang waited=0.406s cancel_sent=False revoked=1 frames_dropped=0 purged=False/False stop=raw_json
+[aitoy music] release teardown: announcement NOT confirmed as spoken (display fallback=True) sid=cdb9dda780464470bdfb6ef0f105727a

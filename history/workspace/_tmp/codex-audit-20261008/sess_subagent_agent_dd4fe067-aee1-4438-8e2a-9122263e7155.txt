@@ -1,0 +1,138 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。任务：**重出三语交付音频件 + 重打三个 zip**（45 套全部定稿，含新 8 角色与新的单向流式音频）。
+
+## 背景
+- 交付脚本：`C:\AITOY\doll-voice\make-delivery-audio.ps1`（参数 `-Lang zh|en|es`、`-Mp3` 另出 mp3 试听副本、`-Force` 允许覆盖已存在目录）
+- 它是**按 voices.json 动态遍历全部 15 个角色**的（每个角色拷 10 段 ogg 白名单 + 该角色 `bgm\bgm_1..3.ogg` + `来源与许可.txt` + `音频清单.csv` + `README.md`）
+- 产出目录：`C:\AITOY\交付素材_方案一_{中文,英文,西语}音频\`（**已存在旧版**，所以必须带 `-Force`；脚本拒绝把素材目录当输出，安全）
+- 三个旧 zip 在 `C:\AITOY\` 根目录：`交付素材_方案一_{中文,英文,西语}音频.zip`（若不存在就在报告里说明）
+
+## 怎么做（每语言约 5~10 分钟，单条命令上限 10 分钟 → 一语言一条命令）
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/make-delivery-audio.ps1' -Lang zh -Mp3 -Force
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/make-delivery-audio.ps1' -Lang en -Mp3 -Force
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/make-delivery-audio.ps1' -Lang es -Mp3 -Force
+```
+（若要保留旧的 zip 作为回滚，可先备份；不强求。）
+
+## 三个 zip 重打
+用 PowerShell 的 `Compress-Archive -Force`：
+```
+powershell -NoProfile -Command "Compress-Archive -Path 'C:\AITOY\交付素材_方案一_中文音频\*' -DestinationPath 'C:\AITOY\交付素材_方案一_中文音频.zip' -Force"
+```
+（en/es 同理；中文名按实际目录名写：`交付素材_方案一_英文音频`、`交付素材_方案一_西语音频`）
+
+## 汇报（数字必须来自实测）
+1. 每语言：脚本结尾的汇总原文（段数 / 总时长 / 总 MB / mp3 个数）
+2. 每语言：角色目录个数（应为 **15**）、每角色的 ogg 个数（应为 10）、`<角色>\bgm\` 的 ogg 个数（应为 3）、`音频清单.csv` 行数
+3. 抽查 3 个新角色（如 `圣诞帽子`、`骷髅怪`、`圣诞精灵`）的目录确实存在且文件齐全（贴 `ls` 输出）
+4. 三个 zip 的路径与**字节数/MB**
+5. 任何失败：贴原始错误，不要自己改脚本或素材
+
+## 硬约束
+- 不改任何脚本/voices.json/`doll-voice\` 下的素材（只读它们，写 `交付素材_*` 目录与三个 zip）
+- 不烧录、不动 docker、不跑 regen
+- 不编造数据
+
+assistant: I'll start by inspecting the delivery script and current state of the delivery directories.
+
+assistant: Let me check the rest of the root and the source material structure.
+
+assistant: No zips at root yet. Let me verify with PowerShell and inspect voices.json for the 15 roles.
+
+assistant: Confirmed 15 roles, old delivery dir has only 7 role folders (stale), no zips. Let me quickly verify source completeness and tooling before the ~30 min of regeneration.
+
+assistant: All 45 source sets are complete (15 roles × 3 langs × 10 ogg + 3 bgm each), ffmpeg/ffprobe present. Let me set up tracking and run the regeneration.
+
+assistant: Running 中文 (zh) regeneration now.
+
+assistant: 中文 done: 15 roles / 195 clips / 2018.5 s / 5.4 MB / 195 mp3. Now 英文.
+
+assistant: 英文 done. Now 西语.
+
+assistant: All three regenerated. Now verifying structure across all three.
+
+assistant: All three verified clean (0 anomalies). Now the spot-check on the three new roles, plus confirming the Spanish accented directory names are intact on disk.
+
+assistant: Source files all intact, accents preserved. Let me cross-check the README totals, then repack the zips.
+
+assistant: CSV filter used the wrong column value (zh package's "名称(该语言)" holds the Chinese name). Let me re-query correctly and then build the zips.
+
+assistant: All verified: 13 rows per role (10 ogg + 3 bgm), 195 total. Now repacking the three zips.
+
+assistant: All three zips built. Let me verify zip integrity and contents match the directories.
+
+assistant: Entry separator is backslash, so my split didn't count role folders. Let me re-verify top-level folders properly.
+
+assistant: All three zips verified (15 role folders, 27 entries each, 407 total, 0 zero-byte). Final check that the source tree stayed read-only.
+
+assistant: 三语交付件已全部重出，三个 zip 已重打。全部数字来自实测，无失败项。
+
+## 1. 每语言脚本结尾汇总原文
+
+```
+中文：输出目录: C:\AITOY\交付素材_方案一_中文音频
+      角色 15 个 / 片段 195 段 / 总时长 2,018.5 秒 / 共 5.4 MB / mp3 195 个
+      清单: C:\AITOY\交付素材_方案一_中文音频\音频清单.csv
+
+英文：输出目录: C:\AITOY\交付素材_方案一_英文音频
+      角色 15 个 / 片段 195 段 / 总时长 1,976.4 秒 / 共 5.4 MB / mp3 195 个
+      清单: C:\AITOY\交付素材_方案一_英文音频\音频清单.csv
+
+西语：输出目录: C:\AITOY\交付素材_方案一_西语音频
+      角色 15 个 / 片段 195 段 / 总时长 1,916.7 秒 / 共 5.2 MB / mp3 195 个
+      清单: C:\AITOY\交付素材_方案一_西语音频\音频清单.csv
+```
+（脚本的「MB」只统计 ogg+bgm ogg 原件；195 段 = 15×13，即 10 段台词 ogg + 3 首 bgm）
+
+## 2. 每语言结构核对（三语言结果完全一致）
+
+| 项 | 期望 | 实测 |
+|---|---|---|
+| 角色目录个数 | 15 | **15**（三语言均为 15） |
+| 每角色 `*.ogg` | 10 | **10**（15/15 角色全部 10） |
+| 每角色 `bgm\*.ogg` | 3 | **3**（15/15 角色全部 3） |
+| 每角色 `bgm\来源与许可.txt` | 有 | **有**（15/15） |
+| `音频清单.csv` 数据行 | 195 | **195**（+1 表头 = 196 行） |
+| 每角色 `mp3\*.mp3` / `bgm\mp3\*.mp3` | 10 / 3 | **10 / 3** |
+| 异常角色数 | 0 | **0**（三语言均 0） |
+
+根文件每包为 `README.md` + `音频清单.csv` 两个。旧目录此前只有 7 个角色（陈旧版），已整体重写为 15 个角色。
+
+## 3. 新角色抽查（`ls` 实测，中文包）
+
+`C:\AITOY\交付素材_方案一_中文音频\圣诞帽子\` — 10 个 ogg 齐全：
+```
+belly_1.ogg 8478 | belly_2.ogg 8831 | belly_3.ogg 9336 | belly_4.ogg 10288
+boot.ogg 11768 | hat_1.ogg 7642 | neck_1.ogg 10268 | nose_1.ogg 8787
+nose_long.ogg 10414 | wake.ogg 9864
+bgm\bgm_1.ogg 89784 | bgm\bgm_2.ogg 88254 | bgm\bgm_3.ogg 90435 | bgm\来源与许可.txt 551
+```
+`...\骷髅怪\`：`boot.ogg 13278 / wake.ogg 10973 / nose_1.ogg 12574 / nose_long.ogg 15592 / hat_1.ogg 12941 / belly_1..4 11614,12754,8850,12861 / neck_1.ogg 11739` + `bgm\bgm_1..3.ogg 85226,88417,88418` + `来源与许可.txt 528`
+
+`...\圣诞精灵\`：`boot.ogg 10411 / wake.ogg 8145 / nose_1.ogg 7743 / nose_long.ogg 7493 / hat_1.ogg 8487 / belly_1..4 6935,7116,10327,9838 / neck_1.ogg 8302` + `bgm\bgm_1..3.ogg 89784,90645,88515` + `来源与许可.txt 518`
+
+CSV 抽查这三角色各 13 行（10 台词 + 3 bgm），b gm 时长实测 30.01 s/首，唤醒词分别为 `sheng dan mao zi` / `ku lou guai` / `sheng dan jing ling`。
+
+**45 套交叉核对（8 个新角色 × 3 语言，ogg 数应 10）** — 全部通过：
+```
+elf 圣诞精灵=10/10/10   hat 圣诞帽子=10/10/10   snowman 圣诞雪人=10/10/10
+rabbit 圣诞兔子=10/10/10 cookie 圣诞饼干=10/10/10 skeleton 骷髅怪=10/10/10
+tree 圣诞树=10/10/10    beard 圣诞胡须=10/10/10        (中文/英文/西语)
+```
+
+## 4. 三个 zip（`Compress-Archive -Force` 重打，zip 内为目录内容平铺）
+
+| 路径 | 字节数 | MB |
+|---|---|---|
+| `C:\AITOY\交付素材_方案一_中文音频.zip` | 17,695,165 | 16.88 |
+| `C:\AITOY\交付素材_方案一_英文音频.zip` | 17,420,478 | 16.61 |
+| `C:\AITOY\交付素材_方案一_西语音频.zip` | 16,859,214 | 16.08 |
+
+每个 zip 内实测：条目 407 = 15 角色 ×（10 ogg + 10 mp3 + 3 bgm ogg + 3 bgm mp3 + 1 许可 txt） + README.md + 音频清单.csv；15 个顶层角色目录、每角色均 27 条目、`.ogg` 195 / `.mp3` 195 / `来源与许可.txt` 15、**零字节条目 0**。
+
+## 5. 失败与约束遵守
+
+- **无失败**，无任何警告输出，脚本未做任何修改。
+- 关于回滚备份：运行前 `C:\AITOY\` 根目录下**不存在**任何 `交付素材_方案一_*.zip`（已用 `Get-ChildItem -Filter '*.zip'` 确认），因此三个 zip 属新建而非覆盖，无反滚压力。
+- 硬约束遵守：对 `C:\AITOY\doll-voice\` 做递归快照比对，本次运行时间之后被改动的文件数 = **0**（脚本只读取素材与 `voices.json`）。未烧录、未动 docker、未跑 regen。
+- 西语含变音符目录名在磁盘上完好（`Muñeco de Nieve`、`Niño de Navidad`、`Árbol de Navidad`、`Papá Noel`），仅 Bash 控制台 codepage 曾把 `ñ` 显示为 `?`。

@@ -1,0 +1,202 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows）。任务：**为 9 个"新角色"SKU 写英文人设与全部 16 条语音文案**（新角色，`boot`/`wake` 也要新写）。
+
+## 9 套（slug ← 造型来源）
+| slug | 造型（见 `C:\AITOY\选品-人设对照表_30套_20260928.csv`） | 人设基调 |
+|---|---|---|
+| gnome_r10 | 北欧侏儒，高锥条纹帽+白胡遮脸无眼，拄滑雪杖，33×15×20 | **gnome 一族**：住在角落/雪里的小地精，胡子盖住眼睛但知道糖藏哪儿，慢悠悠、滑稽 |
+| gnome_r11 | 红帽侏儒，捧姜饼人 | 同上（爱做点心） |
+| gnome_r13 | 3 只侏儒摆件，点纹尖帽+灰毛胡+手套，带灯 | 同上（会发光的那款） |
+| gnome_r16 | 2 只侏儒挂件，大胡子遮脸、针织帽、小靴 | 同上（被挂在包上） |
+| gnome_r19 | 6 件套挂饰，上排毛衣身+手套 | 同上（六兄弟一组） |
+| gnome_r20 | 6 件套挂饰，下排黄光锥形身体 | 同上（会发光的那六个） |
+| mouse_r18 | 2 只毛绒小鼠（一只圣诞帽、一只厨师帽围裙），21×10×10 | **mouse**：机灵、小声、爱藏零食；厨师款爱做点心 |
+| kangaroo_r18 | 同上产品，按袋鼠写（育儿袋、弹跳） | **kangaroo**：活泼、爱跳、口袋里装着宝贝 |
+| elf_elder_r14 | 发光玩偶，34×17×8，用户指定：**圣诞精灵·老人版**（长胡须+鹿角的老精灵） | **elder elf**：资历最老、胡子里结着雪、鹿角挂铃铛，慢而慈祥 |
+
+## 每套要产出的文件
+`C:\AITOY\doll-voice\<slug>\en\lines.json`（16 个语音键 + `_comment`）与 `persona.txt`（人设，照 `C:\AITOY\doll-voice\elf\en\persona.txt` / `santa\en\persona.txt` 的风格与长度）
+
+**lines.json 键顺序固定**：`_comment, boot, wake, nose_1, nose_long, hat_1, belly_1, belly_2, belly_3, belly_4, neck_1, hand_1, hand_2, foot_1, foot_2, head_1, head_2`
+- `boot`（开机问候）、`wake`（唤醒应答）**新写**
+- 其余 14 条按部位写：nose(short/long)、hat、belly×4、neck、hand×2、foot×2、head×2
+- **侏儒 6 套共用同一世界观**，但每套 16 条要体现各自款式（ski pole / gingerbread / glowing / hanging / six brothers / yellow glow），**6 套之间不许重复句**
+
+## 硬性要求
+1. 长度：**每句 8~14 个英文单词**；简单词（面向儿童）、第一人称口语
+2. **时长闸门**：单条"有效语音"必须 ≤6 秒。**禁止 "Puff.../Shhh.../Click..." 这类拟声词+省略号开头**；全篇**不要用省略号**
+3. 语气锚点：gnome=slow+cheeky+hiding sweets；mouse=small+squeaky+hiding snacks；kangaroo=bouncy+pocket full of treasures；elder elf=kind+slow+beard full of snow/antlers with bells
+4. 不要括号、emoji、引号包台词；不要复述现有 15 套基线句的梗
+5. `persona.txt`：who you are / where you live / your temper / how you play with the child / catchphrases / what not to do，末尾加一行 `【This product】…`
+
+## 汇报
+1. **9 行表**：`slug | boot | wake | 抽 4 句（nose_1/belly_1/hand_1/head_1）| 文件路径`
+2. 校验证据：JSON 可解析（Python + PowerShell 各一次）、17 键、键序正确、**144 条无全局重复**、词数区间、无省略号/拟声词开头（脚本断言）
+3. 一句话结论
+
+## 硬约束
+- **只新建 9 个 `<slug>\en\` 目录**；**不许改**其它已有目录（含 21 套复用型 SKU 的 en 文件、15 套基线）
+- 不合成音频、不打包、不改 `voices.json`、不烧录、不碰 COM5、不动 docker、不碰云端
+- 格式：UTF-8 无 BOM、LF、2 空格缩进、末尾换行
+- 不编造数据
+
+assistant: I'll start by exploring the existing structure to understand the patterns I need to follow.
+
+assistant: Let me examine the reference files directly.
+
+assistant: Now let me read the lines.json reference files.
+
+assistant: Let me check the README and any existing validation tooling.
+
+assistant: Let me check the 16-key format in the reuse SKUs and validation tooling.
+
+assistant: Let me check for any existing gnome/mouse/kangaroo references in project docs and the delivery spec.
+
+assistant: Found key design docs. Let me read them.
+
+assistant: The "9 slots" audition folder matches our 9 SKUs. Let me read it.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me read the voices.json entries for these 9 SKUs and the audition README.
+
+assistant: Let me read the audition README for the 9 SKUs' flavor details.
+
+assistant: Let me verify tooling availability and how lines.json is consumed.
+
+assistant: Let me scan the existing corpus for overused signature phrases to avoid.
+
+assistant: I have what I need. Two design decisions materially change the 144 lines and 9 personas, so let me confirm them.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: 研究已完成，方案已定稿。由于当前会话没有 ExitPlanMode 工具，我在此直接给出完整方案，等你点头后执行。
+
+---
+
+## 方案：9 个新角色 × 16 条英文语音 + 人设
+
+### 0. 关键事实（已核实，非推测）
+
+| 事实 | 证据 |
+|---|---|
+| 9 个目录全部不存在 | `doll-voice\` 下现有 36 个 `*/en/`，无 `gnome*` / `mouse*` / `kangaroo*` / `elf_elder*` |
+| 键序与 16 键已落地于 21 套复用型 SKU | `doll-voice\elf_r06\en\lines.json` = `_comment` + 16 键，与要求一致 |
+| `lines.json` 的键由构建脚本自动读取，加部位不用改脚本 | `make-pack-tts.ps1`："期望条数 = 非 `_` 开头的键…加新部位不用改本脚本" |
+| 6 秒闸门 = 总长 − 末尾静音（尾垫 0.5 s 不占预算） | `verify-packs.ps1`：`$MaxSeconds = 6.0`，`$speech = $secs - $tail` |
+| **侏儒英文语速 -14%，与 beard 同音色同语速** | `voices.json`：gnome_r10/r11/r13/r16/r19/r20 en = `en_male_cowboy-bob` `speech_rate -14`；`beard` en 同样 -14 |
+| beard 现役通过闸门的句子只有 6–9 词；elf（+12%）为 8–11 词 | `beard/en/lines.json`、`elf_r06/en/lines.json` → 支持你选的"按角色分档" |
+| 产品名/唤醒词已定，不改 voices.json | `voices.json`：`Christmas Gnome` / `· Gingerbread` / `· Dotted Hat` / `· Hanging` / `· Sweater` / `· Yellow Glow` / `Christmas Mouse` / `Christmas Kangaroo` / `Christmas Elf Elder` |
+| `elf_elder_r14` 音色=圣诞老人的（`en_male_father-christmas`，-6%），属定稿 | `voices.json` + `voices.json` 顶部 `_todo` 明确"属定稿口径、不是占位" |
+| 试听台词（音色选定用）不能拿来当 boot | `音色试听10_新角色9槽_20260928\README.md` §"每个槽位的试听台词" → 我按你的要求**重写新词**，仅保留同一身份（胡子盖眼、闻得到姜饼） |
+
+### 1. 只新建这 18 个文件（无其它任何改动）
+
+```
+C:\AITOY\doll-voice\gnome_r10\en\{lines.json,persona.txt}
+C:\AITOY\doll-voice\gnome_r11\en\{lines.json,persona.txt}
+C:\AITOY\doll-voice\gnome_r13\en\{lines.json,persona.txt}
+C:\AITOY\doll-voice\gnome_r16\en\{lines.json,persona.txt}
+C:\AITOY\doll-voice\gnome_r19\en\{lines.json,persona.txt}
+C:\AITOY\doll-voice\gnome_r20\en\{lines.json,persona.txt}
+C:\AITOY\doll-voice\mouse_r18\en\{lines.json,persona.txt}
+C:\AITOY\doll-voice\kangaroo_r18\en\{lines.json,persona.txt}
+C:\AITOY\doll-voice\elf_elder_r14\en\{lines.json,persona.txt}
+```
+不写 `persona-short.txt`（你只点了 2 个文件），不写任何脚本文件（校验走 stdin heredoc / 一次性命令）。
+
+### 2. `lines.json` 规格
+
+- 17 键，**严格按你给的顺序**：`_comment, boot, wake, nose_1, nose_long, hat_1, belly_1..4, neck_1, hand_1, hand_2, foot_1, foot_2, head_1, head_2`
+- `_comment` 沿用现有 SKU 体例：`"Christmas Gnome - English touch voice pack. Keys are the file names the firmware looks up (main/doll_voice.cc). <音色基调>; about 4-5 s per clip, inside the 6 s budget. SKU gnome_r10: this pack is for <本品造型英述>."`
+- UTF-8 无 BOM、LF、2 空格缩进、末尾换行（写完用 Python 以 `newline='\n'` + `ensure_ascii=False` 重写归一，杜绝 Write 工具带来的 CRLF/BOM）
+
+### 3. 144 条的内容设计（每套 16 条都咬住自己款式）
+
+**侏儒一族共用世界观**：北角门后与台阶雪里的地精一家；白胡子垂下来盖住眼睛，看不见却什么都闻得到，家里糖藏哪儿门儿清；动作慢、计数慢、从不着急，滑稽而不刻薄。
+
+| slug | 16 条必须反复咬住的款式特征（差异化细节） |
+|---|---|
+| gnome_r10 | 家里**最高那只**（33 cm）：高锥条纹帽像座塔、拄滑雪杖点地找台阶、一步一数、守在门边看家 |
+| gnome_r11 | **做点心的那只**：雪花纹红帽、怀里捧着姜饼小人、胡子上沾糖霜、守着温炉子、把最漂亮那块留给孩子 |
+| gnome_r13 | **会发光的三只**：点纹尖帽、灰毛胡、两只手都戴针织手套、夜里轻轻亮起来、三只一起数雪花 |
+| gnome_r16 | **挂在包上的两只**：针织帽、小靴子悬着不沾地、跟着走路一荡一荡、替你守着拉链和小口袋 |
+| gnome_r19 | **六兄弟·毛衣款**：上排六只排成一排、身体是针织毛衣没有腿、手套缝在袖口、轮流当排头、六只一起低声哼 |
+| gnome_r20 | **六兄弟·黄光锥款**：下排六只、身体是会发黄光的锥子、夜里点亮树的底排像六盏小灯、光把小手烘暖 |
+
+其余 3 套：
+
+| slug | 基调锚点 |
+|---|---|
+| mouse_r18 | 小、小声、藏零食：住在墙里，一只戴圣诞帽、一只戴厨师帽围裙；帽子里藏饼干渣、腮帮子鼓鼓、一小口一小口、躲进你的口袋 |
+| kangaroo_r18 | 活泼、爱跳、口袋装满宝贝：大耳朵、大脚、尾巴保持平衡、育儿袋里装着松果/丝带/糖果棒和你丢的小东西；跳上台阶去圣诞树（另提一句南半球夏天过圣诞，取自 santa 人设既有事实，非编造） |
+| elf_elder_r14 | 资历最老、慢而慈祥：工坊里最老的精灵、鹿角挂着小铃铛、胡子里结着雪、记得每一个圣诞、手慢但从不打结、替小精灵系丝带、守着炉边的暖座 |
+
+### 4. 硬性闸门（写成断言脚本跑，两类校验各一次）
+
+1. **词数**（按你选的"按角色分档"，全部落在 8~14 内）：侏儒 6 套 **9–11 词**、`elf_elder` **9–11**、`mouse` **9–12**、`kangaroo` **9–12**
+2. **无省略号**：`...` 与 `…` 在 18 个文件里出现次数必须为 0（含 `_comment`）
+3. **无拟声词开头**：首词黑名单 `Puff/Shhh/Click/Squeak/Purr/Jingle/Ho/Ding/He` 全部为 0 → 我做到**全篇零拟声词**，两种读法都过
+4. **不复述基线梗**：禁 `He he, that tickles`（已在 5 套出现）、`Purr`（beard 全族）、`Jingle!`（elf 全族）、`Ho ho ho`、`Merry Christmas` 结尾、`wrapping is ninety-nine percent done`、`My little bell`；`gnome_r16/r19/r20` 是挂件，须避开 `elf_r06` 与 `beard_r19` 的挂件句
+5. **形式**：无括号、无引号包裹、无 emoji（全 ASCII 校验）、无撇号/缩写（与现役 36 套一致：写 `it is`/`do not`）、句末只用 `.` 或 `!`
+6. **JSON**：Python `json.loads` + PowerShell `ConvertFrom-Json` 各跑一次；键数 17、键序逐字匹配；**144 条全局无重复**（精确 + 归一化小写去标点双重判定）；并与现有 36 套 en 台词做交叉查重（附加项，应为 0）
+7. **字节**：无 BOM（前三字节 ≠ `EF BB BF`）、无 `\r`、末尾有换行
+
+### 5. `persona.txt`（按你选的"角色向中长版"）
+
+约 12–18 行 / 600–900 词，英文，空行分隔，elf 式方括号段落：开头 who you are 段 → `[How you talk]` → `[Where you live]` → `[Your temper]` → `[The family]`（含 `〔child's name〕` 等占位模板，与 elf/santa 同制式）→ `[How you play with the child]` → `[Catchphrases]` → `[Christmas things to know]`（短版）→ `[Questions children ask]` → `[What not to do]` → 末行 `【This product】…`。
+
+- 侏儒 6 份**共用世界观但逐份独立行文**（不整段复制），任何"不许重复句"的读法都过
+- 圣诞常识只写 elf/santa 人设里已存在的既定事实（圣尼古拉斯四世纪、1823 年诗、鲁道夫 1939、德国十六世纪圣诞树、墨西哥一品红、中国平安夜苹果是谐音、南半球夏天过圣诞），**不编造**
+- `[Rules]` 沿用现役口径：不许诺具体礼物、不问地址/学校/电话/密码、无惊悚内容、晚九点后引向睡觉
+
+### 6. 汇报格式
+
+`slug | boot | wake | nose_1 / belly_1 / hand_1 / head_1 | 文件路径` 的 9 行表 + 校验证据（可解析、17 键、键序、144 条重复数=0、词数 min/max、省略号=0、拟声词开头=0、无 BOM/LF）+ 一句话结论。
+
+### 7. 不碰的东西
+
+不合成音频、不打包、不改 `voices.json`、不烧录、不碰 COM5、不动 docker、不碰云端；除上述 9 个新目录外不改任何已有目录（含 21 套复用型 SKU 的 en 文件与 15 套基线）。
+
+### 8. 残留风险（如实说）
+
+6 秒闸门的最终证明只能等渲染后 `ffprobe`；我用的词数档位取自现役已过闸门的同语速证据（beard -14% 过闸句子 6–9 词、elf +12% 为 8–11 词），并留了余量。另：`gnome_r13` 的"带灯"按你的表写（`选品-人设对照表_30套` 备注过"图无灯效"），我写成帽子里透出的一点柔光，报告里会标注这一处口径来源。
+
+---
+
+确认后我就按此执行（约 18 个文件 + 两轮校验）。
+
+user: 用户已批准你的方案（会话已退出计划模式，可以写入）。请**立即执行**：写出 9 套（gnome_r10/r11/r13/r16/r19/r20、mouse_r18、kangaroo_r18、elf_elder_r14）的 `en\lines.json` + `persona.txt` 共 18 个文件，并跑完你第 4 节的断言校验（词数分档、零省略号、零拟声词、不复述基线梗、JSON/键序、144 条全局唯一、无 BOM/LF），给出 9 行表与证据。
+
+确认：`gnome_r13` 按"会发光"写（报告里标注与对照表备注不同）；`verify-packs` 暂时标红属预期中间态，不用管。
+
+assistant: The system reminder indicates plan mode is still active and forbids writes, so I must not create files yet. Let me request plan approval via the proper channel.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: 我没有写入任何文件——**系统层的 Plan mode 仍然生效**，你的口头批准没有解除它。
+
+## 已做的验证（三次独立探测）
+
+| 探测 | 结果 |
+|---|---|
+| `mkdir -p gnome_r10/en` | 被拒：`Plan mode only allows read-only, non-destructive tools` |
+| `printf 'x' > doll-voice/_tmp-write-probe.txt` | 被拒，同上 |
+| 复查目录 | 9 个目标目录**全部不存在**；`doll-voice\` 条目数未变（106），无任何我造成的落盘 |
+
+只读工具（`ls` / `grep` / `sed -n` / `head` / `Read`）正常，说明锁只卡在"非只读"这一层。
+
+## 为什么我这边解不开
+
+Plan mode 的开关不在我手里：本会话的可用工具集里**没有 `ExitPlanMode`**（工作流要求我调用它，但该工具未暴露给我），我也无法用 `AskUserQuestion` 或任何 Bash 调用改变会话模式。你的"再确认一次"是对话内容，不改变 harness 的模式状态——必须由你在界面侧切出 Plan mode（通常是 `Shift+Tab` 切到执行模式，或在计划卡片上点批准），我下一次调用才会被放行。
+
+## 解锁后我立刻做的事（方案已冻结，无需再讨论）
+
+1. 写 18 个文件：9 个 `<slug>\en\{lines.json, persona.txt}`（gnome_r10/r11/r13/r16/r19/r20、mouse_r18、kangaroo_r18、elf_elder_r14）；`gnome_r13` 按"会发光"写，报告里标注与对照表"图无灯效"备注的口径差异。
+2. 用 Python 以 `newline='\n'` + `ensure_ascii=False` 归一所有文件（UTF-8 无 BOM / LF / 2 空格缩进 / 末尾换行）。
+3. 跑断言：17 键 + 键序逐字匹配；144 条全局唯一（精确 + 归一化双重判定）+ 与现有 36 套 en 台词交叉查重；词数分档（gnome 6 套与 elf_elder 9–11、mouse/kangaroo 9–12，全落在 8–14 内）；省略号 `...`/`…` 计数为 0；拟声词开头为 0（全篇零拟声词）；无括号/引号/emoji/撇号；无 BOM、无 `\r`。
+4. PowerShell 再解析一次 9 个 `lines.json`（`ConvertFrom-Json`，各 17 键）。
+5. 给你 9 行表（`slug | boot | wake | nose_1/belly_1/hand_1/head_1 | 路径`）+ 证据 + 一句话结论。
+
+不合成音频、不打包、不改 `voices.json`、不烧录、不碰 COM5 / docker / 云端；除这 9 个新目录外不写任何别的路径（含不新建校验脚本文件，断言走一次性命令）。
+
+**请切出 Plan mode 后回一句"继续"，我立即落盘并出报告。**

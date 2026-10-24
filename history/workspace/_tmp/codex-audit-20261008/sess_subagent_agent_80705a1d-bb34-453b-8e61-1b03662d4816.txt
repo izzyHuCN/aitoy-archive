@@ -1,0 +1,144 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + Git Bash）。**这是并行任务的第 1 路**：另外 3 路正在等你的"容器已就绪"标记，再开始跑全量 45 套云端回复验证。所以**你要尽快完成并写标记**。
+
+## 背景（已确诊，别重新论证）
+容器日志偶发 `[core.providers.tts.REDACTED]-ERROR-建立连接失败: server rejected WebSocket connection: HTTP 403` → 那段时间设备说话没声音。同一时刻 `doll-voice\volc_tts.py` 直连同一把 Key 能成功、DeepSeek 直连 HTTP 200 正常 → **不是 Key 失效、不是大模型欠费**，是火山 `REDACTED` 资源在并发/瞬时限流下拒新连接。
+
+## 你要做的
+1. 改 `C:\AITOY\xiaozhi-server\patches\REDACTED.py`：在**建立 WebSocket 连接**那一步（打 `建立连接失败` 日志的位置）加退避重试：
+   - 命中 403 / 握手失败 → 按 **0.6s / 1.5s / 3s** 退避重试，最多重试 **3 次**（共 4 次尝试）
+   - 每次重试打日志：`[aitoy] 火山 TTS 握手被拒（403），0.6s 后重试（第 2/4 次）`
+   - 4 次都失败才走原来的报错路径（保留原 ERROR 文案）
+   - **其它行为一律不动**：音色/语速/pitch/回声/ws 复用/单向双向既有逻辑
+   - "启动会话"若是另一处，也要覆盖
+2. `docker restart xiaozhi-esp32-server`（等 30~60 秒）。**禁止 `docker compose down -v`**（会删 MySQL 数据卷）。
+3. 冒烟：跑 1 套云端合成确认活着，例如
+   `powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/tools/loadtest/sweep_variants.ps1' -Variants zh -OnlyRoles elf -Clip boot.ogg`
+   （先看脚本 `C:\AITOY\tools\loadtest\sweep_variants.ps1` 的真实参数名再用；它用设备模拟器，不占串口）
+4. **成功后就绪标记**：创建 `C:\AITOY\_tmptts\ready.marker`（目录不存在就建），文件内容写你的完成时间与冒烟结论。**只要容器能用就立刻写标记**，不要等你自己跑完 45 套。
+5. 写标记后，**继续帮第 2 路**：把 403 计数基线记下来 `docker logs --since 60m xiaozhi-esp32-server 2>&1 | grep -c "HTTP 403"`。
+
+## 汇报（原始证据优先）
+1. 改动位置 + 改前/改后代码原文
+2. 重启时间点 + 冒烟结果原文（PASS/FAIL 与 `回复:` 片段）
+3. 403 基线计数
+4. 就绪标记是否已写（路径 + 时间）
+5. 若重试逻辑在你冒烟过程中被触发过，贴出 `[aitoy]` 日志原文
+
+## 硬约束
+- 只改 `xiaozhi-server\patches\REDACTED.py`
+- **不动** `doll-voice\` 下任何东西、voices.json、音频、资源包、固件、测试菜单、`tools\` 下脚本
+- 不烧录、**不碰 COM5**、不 `erase-flash`、不 `docker compose down -v`
+- 密钥不外发、不打印完整值
+- 不编造数据
+
+assistant: I'll start by examining the target file and the load test script.
+
+assistant: The retry logic appears already present in the file. Let me verify whether it's actually deployed in the container and check for other connection points.
+
+assistant: Patch is already applied (MD5 matches container copy) and container is up 3 min. Let me verify the other connection points and container state.
+
+assistant: Retry code is live (bind-mounted, container restarted 10:33:58 after file mtime 10:33:50), and a smoke run at 10:36 succeeded. Let me verify remaining details and re-run smoke for raw evidence.
+
+assistant: 403 baseline is 15 (last 60m), 0 since restart. Now running the smoke test with a role/clip validity check in parallel.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Smoke PASS. Writing the readiness marker immediately.
+
+assistant: Container is ready, marker written. Final report below.
+
+## 1. 改动位置 + 改前/改后代码
+
+**接手时的实际状态（重要，如实说明）**：我拿到任务时该改动**已经落盘**——`C:\AITOY\xiaozhi-server\patches\REDACTED.py` mtime = `2026-09-28 10:33:50`，容器 `StartedAt = 2026-09-28T02:33:58Z`（= 10:33:58 CST），文件 mtime 早于容器启动 8 秒。我核对内容无误后没有重写（避免无谓 diff）。
+
+文件：`C:\AITOY\xiaozhi-server\patches\REDACTED.py`
+挂载：`C:\AITOY\xiaozhi-server\patches\REDACTED.py -> /opt/xiaozhi-esp32-server/core/providers/tts/REDACTED.py (ro)`
+**MD5 双向一致：`72eb57a2d7e0c10ec32f6b904005657c`**（host 与容器内实测同值）
+
+**改前**（上游 `huoshan_double_stream.py:242`，一次性放弃）：
+```python
+self.ws = await websockets.connect(
+    self.ws_url, additional_headers=ws_header, max_size=1000000000
+)
+logger.bind(tag=TAG).debug("WebSocket连接建立成功")
+...
+except Exception as e:
+    logger.bind(tag=TAG).error(f"建立连接失败: {str(e)}")
+```
+
+**改后**（patch 文件 `:61` / `:163-200` / `:225`）：
+```python
+AITOY_HANDSHAKE_RETRY_DELAYS = (0.6, 1.5, 3.0)
+...
+async def _aitoy_connect_with_retry(self, ws_header):
+    delays = tuple(AITOY_HANDSHAKE_RETRY_DELAYS or ())
+    total = len(delays) + 1  # 首次 + len(delays) 次重试
+    last_exc = None
+    last_reason = "未知"
+    for attempt in range(1, total + 1):
+        if attempt > 1:
+            delay = delays[attempt - 2]
+            logger.bind(tag=TAG).warning(
+                f"[aitoy] 火山 TTS 握手被拒（{last_reason}），"
+                f"{_fmt_delay(delay)}s 后重试（第 {attempt}/{total} 次）"
+            )
+            await asyncio.sleep(delay)
+        try:
+            ws = await websockets.connect(
+                self.ws_url, additional_headers=ws_header, max_size=1000000000
+            )
+        except Exception as exc:  # 含 403 与其它握手/网络失败
+            last_exc = exc
+            last_reason = _reject_reason(exc)
+            logger.bind(tag=TAG).warning(
+                f"[aitoy] 火山 TTS 握手失败（{last_reason}：{exc}）——第 {attempt}/{total} 次尝试"
+            )
+            continue
+        ...
+        return ws
+    raise last_exc
+```
+（`:225` 处 `self.ws = await self._aitoy_connect_with_retry(ws_header)`；`:233-236` 保留原 ERROR 路径 `建立连接失败: {str(e)}` 与 `self.ws=None; raise`。最坏等待 0.6+1.5+3=5.1s < `tts_timeout=15`。）
+
+**关于"启动会话"是否另一处——查清了，不必改**：
+- `启动会话失败`（`huoshan_double_stream.py:427`，`start_session`）和 `启动TTS会话失败`（`:324`）**不是独立连接点**，它们是 `await self._ensure_connection()` 抛出后的下游日志（同一次 403 会连打三条：`建立连接失败` → `启动会话失败` → `启动TTS会话失败`）。重试生效后它们自然不再出现。
+- 全库唯一的另一处 `websockets.connect` 在 `to_tts()`（`:767`，非流式"生成音频及测试场景"），**全库无调用方**（仅 `tests/test_tts.py:62` 断言其存在），也不打 `建立连接失败`。按"其它行为一律不动"未动它。
+
+## 2. 重启时间点 + 冒烟结果
+
+重启：`docker restart` 完成于 **2026-09-28 10:33:58 CST**（`docker inspect` → `2026-09-28T02:33:58.250237668Z running`；未用 `down -v`）。
+
+冒烟（本机 Docker，10:38:12 起，未占串口）：
+```
+[语音目标] ws://127.0.0.1:8000/xiaozhi/v1/   报表标记: local
+  [1/1] elf/zh  绑定 -> ag_elf_zh
+        结果 PASS  云端音色=saturn_zh_female_keainvsheng_tob  语言=OK  后期=已应用
+        回复: 嘿，这话该我说才对——我才是住在毛绒玩偶里那个圣诞精灵，工坊流水线手最快的一号选手。那你呢，是叮当还是老木匠派来的？报上名号，我好去核对名单。  口气不小啊，敢跟我抢"手最快"这块招牌。行，那咱们比比——你说说，一个方盒子要用多少纸才算刚好？答对了，我就服你。
+        滤镜: pitch=1.0
+  恢复绑定 -> ag_bear_zh
+  目标 local：共 1 套，通过 1 套
+```
+服务端同刻实证（非客户端自报）：
+```
+260928 10:38:26[core.providers.tts.huoshan_double_stream]-INFO-句子语音生成成功： 😏 嘿，这话该我说才对——…
+260928 10:38:26[core.handle.sendAudioHandle]-INFO-发送音频消息: SentenceType.FIRST, 😏 嘿，…
+260928 10:38:32[core.handle.sendAudioHandle]-INFO-发送音频消息: SentenceType.LAST, None
+```
+（`-Variants zh -OnlyRoles elf -Clip boot.ogg` 参数名与脚本 param 块一致，无需改动脚本。）
+
+## 3. 403 基线计数
+
+`docker logs --since 60m xiaozhi-esp32-server 2>&1 | grep -c "HTTP 403"` = **15**
+
+⚠️ 给第 2 路的解读要点：**15 是"日志行数"不是"事故次数"**。每次 403 会连打 3 行，所以 15 行 = **5 次事故**：
+`09:42:43`（1 次，重启前旧代码）、`10:09:54`、`10:10:04`、`10:10:53`、`10:31:09`。**最新一次 10:31:09 也在重启(10:33:58)之前**；重启后计数 **0**（`--since 5m`）。
+
+## 4. 就绪标记
+
+已写：**`C:\AITOY\_tmptts\ready.marker`**，mtime **2026-09-28 10:38**（1605 字节），内含容器启动时间、MD5、冒烟 PASS 原文、403 基线。后 3 路可以开工。
+
+## 5. 重试逻辑是否被触发
+
+**冒烟全程未被触发**——重启后日志无任何 `[aitoy] 火山 TTS 握手被拒`/`握手失败`/`HTTP 403`；命中的是正常路径 `[aitoy] 语速用火山原生标度：speech_rate=12` + `[aitoy] 同源后期已装配 voice=saturn_zh_female_keainvsheng_tob`。因此本路**无 `[aitoy]` 重试日志可贴**（不编造）。重试逻辑的静态正确性依据是 MD5 一致 + mtime 早于容器启动，即运行中的确实是含 `_aitoy_connect_with_retry` 的代码。
+
+未触碰：`doll-voice\`、`voices.json`、音频、资源包、固件、测试菜单、`tools\` 下脚本、COM5；未烧录、未 `docker compose down -v`；密钥仅以 `***` 出现。

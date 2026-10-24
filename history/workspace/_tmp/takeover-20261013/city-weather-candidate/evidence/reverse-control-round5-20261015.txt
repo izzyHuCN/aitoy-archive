@@ -1,0 +1,173 @@
+# date: 2026-10-15 (Asia/Shanghai)
+# 反向对照：同一批测试指向 PREV-R5（改动前真实字节 d29a05b5…）
+
+$ _r5_prev_run.py selftest_city_weather.py patches/aitoy_city_weather.py.PREV-R5
+# exit=0
+[_r5_prev_run] selftest_city_weather.py -> MOD_PATH=patches/aitoy_city_weather.py.PREV-R5
+PASS  a01_current
+PASS  a02_bare
+PASS  a03_ruhe
+PASS  a04_real_local_rain
+PASS  a05_rain_3
+PASS  a06_five_days
+PASS  a07_recent_days
+PASS  a08_tomorrow
+PASS  a09_day2
+PASS  a10_today
+PASS  a11_beijing
+PASS  a12_seven_days
+PASS  a13_local_words
+PASS  a14b_three_days_noun
+PASS  a14c_five_days_noun
+PASS  a14_too_far
+PASS  b01_hypothesis
+PASS  b02_quote
+PASS  b03_news_quote
+PASS  b04_negation
+PASS  b05_chitchat
+PASS  b06_lighting
+PASS  b07_tools
+PASS  b08_news
+PASS  b09_gift
+PASS  b10_whatever
+PASS  b11_en_reserved
+PASS  b12_es_reserved
+PASS  c01_shenzhen
+PASS  c02_shenzhen_rain
+PASS  c03_hangzhou
+PASS  c04_correction_without_ctx
+PASS  d01_correction_city
+PASS  d02_bare_city
+PASS  d03_correction_unknown
+PASS  d04_followup
+PASS  d05_expired
+PASS  d06_no_ctx_followup
+PASS  e01_fetch_ok
+PASS  e02_cache_hit
+PASS  e03_local_fetch
+PASS  e04_city_mismatch
+PASS  e05_timeout
+PASS  e06_error
+PASS  e07_empty
+PASS  e08_empty_report
+PASS  e09_unavailable
+PASS  e10_lookup_failure_text
+PASS  e11_cities_env
+PASS  f01_date_mapping
+PASS  f02_year_rollover
+PASS  f03_current_format
+PASS  f04_today_format
+PASS  f05_tomorrow_format
+PASS  f06_day2_format
+PASS  f07_rain_no
+PASS  f08_rain_yes
+PASS  f09_five_days_summary
+PASS  f10_local_current
+PASS  f11_too_far
+PASS  f12_unsupported
+PASS  f13_failure_once
+PASS  f14_length_limit
+PASS  f15_no_other_city_data
+PASS  r01_tomorrow_rain_single_day
+PASS  r02_today_rain_single_day
+PASS  r03_day2_rain_single_day
+PASS  r04_mingri_alias
+PASS  r05_houri_alias
+PASS  r06_explicit_window_still_wins
+PASS  r07_undated_rain_defaults_three
+PASS  r08_local_day_words_not_unknown_place
+PASS  r09_plain_day_query_unchanged
+PASS  r10_single_day_rain_format_no_rain
+PASS  r11_single_day_rain_format_rainy
+PASS  r12_today_rain_format
+PASS  r13_day2_rain_format_rainy
+PASS  r14_plain_single_day_unchanged
+PASS  r15_bare_rain_never_hijacks_others
+PASS  r16_unknown_place_still_works
+PASS  g01_switch_off
+PASS  g02_mac_mismatch
+PASS  g03_agent_denied
+PASS  g04_non_weather_no_send
+PASS  g05_send_path_missing_is_safe
+PASS  h01_turn_aborted_during_fetch
+PASS  h02_new_turn_during_fetch
+PASS  h03_close_after_chat_during_fetch
+PASS  h04_valid_turn_still_speaks
+PASS  h05_guard_uses_pre_fetch_turn_id
+PASS  h06_shared_generation_supersedes_without_sentence_change
+PASS  h07_no_shared_generation_degrades_safely
+PASS  m01_multi_day_window_starts_today
+PASS  m02_cross_day_hit_drops_stale_summary
+PASS  m03_same_day_cache_keeps_verbatim_summary
+PASS  m04_tomorrow_after_midnight_is_1015
+PASS  m05_no_positional_fallback_for_today
+PASS  m06_cache_expired_recomputes_dates
+PASS  m07_stale_cache_unparsable_under_today_refetches
+PASS  k01_admin_suffix_equivalence
+PASS  k02_prefix_traps_never_cross_match
+PASS  k03_city_name_forms_normalization
+PASS  k04_parse_prefix_trap_goes_unsupported
+PASS  k05_normal_city_words_still_parse
+PASS  k06_cache_key_uses_city_core
+------------------------------------------------------------
+cases=105 pass=105 fail=0 asserts=208
+
+$ integration_starttochat_city_weather.py   (env AITOY_WEATHER_MOD=patches/aitoy_city_weather.py.PREV-R5)
+# exit=0
+PASS  a_slow_fetch_new_input_discards_old
+PASS  b_two_concurrent_weather_queries
+PASS  c_weather_then_news
+PASS  d_news_then_weather
+PASS  e_plain_chat_falls_through_to_llm_once
+PASS  f1_abort_during_fetch_same_generation
+PASS  f2_stale_abort_from_previous_turn_is_recoverable
+PASS  f3_stale_abort_then_second_abort_during_fetch
+PASS  f4_stale_abort_then_abort_during_stt_await
+PASS  g1_close_after_chat_during_fetch
+PASS  g2_stop_event_during_fetch
+PASS  g3_close_after_chat_before_request
+PASS  h_new_turn_during_stt_await
+PASS  i_valid_request_speaks_normally
+PASS  j1_discarded_turn_writes_no_weather_context
+PASS  j2_news_turn_leaves_no_trace
+PASS  k_board_rain_sentence_single_day
+PASS  l_local_bare_rain_three_days
+------------------------------------------------------------
+cases=18 pass=18 fail=0 asserts=224
+
+$ test_weather_semantics_round5.py   (env AITOY_WEATHER_MOD=patches/aitoy_city_weather.py.PREV-R5)
+# exit=1
+FAIL h01_history_city_named -> AssertionError: 应标记 historical: {'city': None, 'period': 'current', 'days': None, 'rain': False, 'unsupported': True, 'unknown_city': '广州昨天', 'defaulted': False, 'source_text': '广州昨天天气怎么样'}
+FAIL h02_history_no_city -> AssertionError: 「昨天天气怎么样」应标记历史: {'city': None, 'period': 'current', 'days': None, 'rain': False, 'unsupported': True, 'unknown_city': '昨天', 'defaulted': False, 'source_text': '昨天天气怎么样'}
+FAIL h03_qiantian_not_today -> AssertionError: 「前天」应标记历史: {'city': '广州', 'period': 'current', 'days': None, 'rain': False, 'unsupported': False, 'unknown_city': None, 'defaulted': False, 'source_text': '前天广州天气如何'}
+FAIL h04_history_rain_no_forecast -> AssertionError: 历史雨问应标记历史: {'city': '广州', 'period': 'days', 'days': 3, 'rain': True, 'unsupported': False, 'unknown_city': None, 'defaulted': True, 'source_text': '昨天广州下雨了吗'}
+FAIL h05_past_variants -> AssertionError: 昨晚天气怎么样 应标记历史: {'city': None, 'period': 'current', 'days': None, 'rain': False, 'unsupported': True, 'unknown_city': '昨晚', 'defaulted': False, 'source_text': '昨晚天气怎么样'}
+FAIL h06_history_route_answer -> AssertionError: 必须明确说历史未支持: '我现在只查得到广州、江门、北京、上海这几个城市的天气。'
+FAIL h07_history_rain_route_no_data -> AssertionError: 历史雨问不得取数（更不得用未来三天冒充）: [{'location': '广州', 'lang': 'zh_CN'}]
+PASS h08_bare_past_day_not_hijacked
+PASS h09_non_weather_past_not_hijacked
+PASS h10_refuse_and_negation_intact
+PASS h11_mixed_past_future_keeps_future
+FAIL f01_ctx_carry_day -> AssertionError: 同 session 追问应沿用广州: None
+FAIL f02_ctx_carry_rain -> AssertionError: 「那明天会下雨吗」应沿用广州: {'city': None, 'period': 'tomorrow', 'days': None, 'rain': True, 'unsupported': True, 'unknown_city': '那明天', 'defaulted': False, 'source_text': '那明天会下雨吗'}
+FAIL f03_ctx_carry_day2 -> AssertionError: 后天沿用: None
+FAIL f04_ctx_carry_bare_day -> AssertionError: 「明天呢」沿用: None
+PASS f05_no_ctx_no_carry
+FAIL f06_no_ctx_rain_local -> AssertionError: 不得再回城市表: {'city': None, 'period': 'tomorrow', 'days': None, 'rain': True, 'unsupported': True, 'unknown_city': '那明天', 'defaulted': False, 'source_text': '那明天会下雨吗'}
+PASS f07_ttl_expired_no_carry
+FAIL f08_cross_session_isolation -> AssertionError: A 会话沿用自己说过的广州: {'city': None, 'period': 'tomorrow', 'days': None, 'rain': True, 'unsupported': True, 'unknown_city': '那明天', 'defaulted': False, 'source_text': '那明天会下雨吗'}
+FAIL f09_route_carry_over -> AssertionError: 两轮各取数一次: [{'location': '广州', 'lang': 'zh_CN'}]
+FAIL f10_route_history_then_followup -> AssertionError: 历史问之后的追问应命中
+FAIL p01_pronoun_ask_city -> AssertionError: 应标记 pronoun: {'city': None, 'period': 'current', 'days': None, 'rain': False, 'unsupported': True, 'unknown_city': '那里', 'defaulted': False, 'source_text': '那里的天气怎么样'}
+FAIL p02_pronoun_variants -> AssertionError: 那儿天气怎么样 应先问清城市: {'city': None, 'period': 'current', 'days': None, 'rain': False, 'unsupported': True, 'unknown_city': '那儿', 'defaulted': False, 'source_text': '那儿天气怎么样'}
+PASS p03_pronoun_with_city_still_answers
+PASS p04_local_words_stay_local
+PASS p05_pronoun_non_weather_not_hijacked
+FAIL p06_pronoun_route_asks -> AssertionError: 必须先问清哪个城市: '我现在只查得到广州、江门、北京、上海这几个城市的天气。'
+FAIL p07_pronoun_route_after_city -> AssertionError: 应问清哪个城市: '我现在只查得到广州、江门、北京、上海这几个城市的天气。'
+FAIL d01_fmt_history -> AssertionError: 历史播报要说清城市与未支持: '这次广州的天气没查到，等会儿再问我一次吧。'
+FAIL d02_fmt_pronoun -> AssertionError: 指代要问清城市: '这次咱们这儿的天气没查到，等会儿再问我一次吧。'
+PASS d03_interface_not_expanded
+PASS d04_switch_on
+cases=32 pass=11 fail=21 asserts=74
+

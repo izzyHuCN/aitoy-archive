@@ -1,0 +1,46 @@
+CAPTURE_AT 2026-10-16 00:35:21 CST
+--- COMPOSE_NOTES_16 ---
+# [16] 核心两件：LAST 等待可中断 + 在途批次作废（2026-10-16 部署；见 music-batch/CHANGES-B9.md）：
+#      patches/sendAudioHandle.py 覆盖 core/handle/sendAudioHandle.py（上游 9b9dba36… ⇒ 5bb3f075…），
+#      patches/audioRateController.py 覆盖 core/utils/audioRateController.py（上游 f0869f1f… ⇒ 338cca5f…）；
+#      作用：换曲/打断时被取代的 LAST 不再占住唯一播放线程，在途旧代批次当场作废（修 S5 引导迟到 9 s）。
+#      无开关、无 env（TTS 全路径生效，与音乐路由开关无关）。
+#      回滚：删本两条 mount 行后 docker compose up -d xiaozhi-esp32-server；或 sudo -n cp -a
+#      /opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-003422 "$0" 后重建。
+--- COMPOSE_MOUNT_LINES ---
+107:      - ./patches/sendAudioHandle.py:/opt/xiaozhi-esp32-server/core/handle/sendAudioHandle.py:ro
+108:      - ./patches/audioRateController.py:/opt/xiaozhi-esp32-server/core/utils/audioRateController.py:ro
+--- COMPOSE_BACKUPS ---
+-rw-r--r-- 1 root root 11781 Oct 15 22:13 /opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-003422
+-rw-r--r-- 1 root root 11982 Oct 16 00:34 /opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-003506
+--- COMPOSE_CONFIG ---
+COMPOSE_CONFIG_OK
+--- CONTAINER_SHAS ---
+5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3  /opt/xiaozhi-esp32-server/core/handle/sendAudioHandle.py
+338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68  /opt/xiaozhi-esp32-server/core/utils/audioRateController.py
+96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df  /opt/xiaozhi-esp32-server/patches/aitoy_music_route.py
+--- HOST_SHAS ---
+5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3  /opt/xiaozhi/patches/sendAudioHandle.py
+338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68  /opt/xiaozhi/patches/audioRateController.py
+96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df  /opt/xiaozhi/patches/aitoy_music_route.py
+--- IMPORT_CHECK ---
+SUPERSEDE_POLL_INTERVAL 0.05
+cancel_pending_callable True
+--- CONTAINER_STATE ---
+NAMES                        STATUS                    IMAGE
+xiaozhi-esp32-server         Up 53 seconds (healthy)   ghcr.nju.edu.cn/xinnan-tech/xiaozhi-esp32-server:server_latest
+xiaozhi-esp32-server-web     Up 6 hours (healthy)      ghcr.nju.edu.cn/xinnan-tech/xiaozhi-esp32-server:web_latest
+xiaozhi-esp32-server-redis   Up 5 days (healthy)       redis:7-alpine
+xiaozhi-esp32-server-db      Up 5 days (healthy)       mysql:8.0
+RestartCount=0 StartedAt=2026-10-15T16:34:28.072462193Z
+--- LOG_TAIL ---
+261016 00:34:33[0.9.6-00000000000000][__main__]-INFO-Websocket地址是	ws://172.19.0.5:8000/xiaozhi/v1/
+261016 00:34:33[0.9.6-00000000000000][__main__]-INFO-=======上面的地址是websocket协议地址，请勿用浏览器访问=======
+261016 00:34:33[0.9.6-00000000000000][__main__]-INFO-如想测试websocket请启动digital-human模块，打开浏览器交互测试
+261016 00:34:33[0.9.6-00000000000000][__main__]-INFO-=============================================================
+
+[aitoy-mtrim] trimmed=1 rss=1534944->1535000 kB inuse=994.3->994.3 MB freeblk=1.0->0.6 MB heap=994.9 MB
+--- ROUTE_UNTOUCHED ---
+music_route_sha_expect_96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+--- ROLLBACK_CMD ---
+sudo -n cp -a /opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-003422 /opt/xiaozhi/docker-compose.cloud.yml && cd /opt/xiaozhi && sudo -n docker compose -f docker-compose.cloud.yml up -d xiaozhi-esp32-server

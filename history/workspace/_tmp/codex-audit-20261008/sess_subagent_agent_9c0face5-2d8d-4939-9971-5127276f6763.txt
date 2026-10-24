@@ -1,0 +1,356 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + cmd + PowerShell）。用户报：**BGM 会打断触摸词与云端对话**。已定位机理：音乐点回调是"一触发就 `AbortSpeaking` + `StopListening` + 放音乐"，而**噪声是播放时耦合进触摸长线**的（喇叭信号 → 触摸通道），所以它说话时音乐点被耦合触发 → 音乐掐掉对话；第 4 层"播放期屏蔽"只覆盖本地语音（`doll_voice::IsLocalAudioPlaying()`），**云端 TTS 期间不生效**。任务：**把音乐点改成"长按才触发"**（短促耦合尖刺永远达不到时长 → 不再误触与打断）。
+
+## 现状（直接用）
+- 目标板 **`d0:cf:13:31:63:d4`**（端口自动识别，最近 COM10），跑产品档 `cookie_r25`：`IO3=belly(4) IO9=head(2) IO13=hat(1) IO14=foot(2)`、**音乐点 IO7 已开**、阈值 0.05、音量 100、**过滤 `filter=on`**（消隐 300ms / debounce 3 / 冷却 500ms / 突发 250ms / 播放期屏蔽）
+- 音乐点注册与回调在 `main\boards\esp-spot\esp_spot_board_push.cc`（`OnBgmTouch`，约 `:530-560` 区域，触发时调 `PlayRandomBgm()` 并 `AbortSpeaking`/`StopListening`）；**鼻子点已有"短按/长按"双回调写法可参考**（`OnNoseTouch`/`OnNoseLongTouch`，同一 pad 注册两个回调、由组件的长按事件分流）
+- 触摸组件（`components\touch_button\`）支持长按（短/长双回调）；产品档真源 `tools\touch-profiles.txt`（11 列）+ 生成器 `build-test-profile.bat` + 对账 `tools\check-profiles.ps1`
+- **不许动**：`…64:4c`(elf_r06) / `…64:48`(santa_r05) / `…64:f4`(bear_r08)；**老档掩掉构建时间戳后必须仍逐字节相同**（`_tmp\_bin_identity_check.py` + `_tmp\_baseline_bins\`）
+- **Git Bash 调 cmd 必须带 `MSYS_NO_PATHCONV=1`**
+
+## 要做的
+1. **音乐点改"长按"触发**：
+   - 在该 pad 上**只注册长按回调**（短按什么都不做），长按阈值取 **2000ms**（若组件的长按时长可在 Kconfig/参数里配，做成产品档可配；不可配就写死 2000ms 并在报告里说明）
+   - 长按触发后**保持原行为**（`AbortSpeaking` + `StopListening` + `PlayRandomBgm()`）——因为是用户明确操作
+   - 启动日志追加到那行后面（可 grep，例如 `, bgm=hold2s`），生成器/对账同步（新增一条自检串）
+   - **把"短按无效"也打日志**（DEBUG 级即可，例如 `bgm pad short tap ignored`），便于排查
+2. 编 5 个档（santa / bear_teddy / elf / cookie_r25_bgm / cookie_r25）→ 贴自检；**老档掩码后逐字节相同**
+3. **烧固件 + 资源包（两次都要）** + 绑定回读 `ag_cookie_r25_zh`
+4. **验证**：
+   - **静止 ≥300 秒**：`touch: bgm pad` = 0、`play bgm` = 0、`touch:` 事件总数 = 0
+   - **静态证明**：说明"短尖刺（<2s）在结构上不可能触发音乐"（贴关键代码）+ 说明为什么**云端对话期间不会再被 BGM 掐断**
+   - **给用户的自验步骤**：① 短按音乐点 → **不应有任何反应**（不播歌、不打断）② **按住 2 秒** → 放歌 ③ 云端对话中短按音乐点 → 对话不应被掐断 ④ 放着不动 5 分钟 → 无声
+5. 记台账 + 一句话结论
+
+## 汇报
+1. 改动（文件:行 + 关键代码：注册与回调、长按时长、日志串）+ 老档掩码相同证据
+2. 编译自检 + 两次烧录原文 + 绑定回读
+3. 静止 ≥300 秒统计 + 用户自验步骤
+4. 台账行
+5. 一句话结论 + 若长按时长不可配则说明你写死的值与理由
+
+## 硬约束
+- **不 `erase-flash`、不 `docker compose down -v`**；不改 `doll-voice\` 素材/云端；**不改另外三块板的 DB 行与固件**
+- 临时文件只放 `C:\AITOY\_tmp\`；**不在 `C:\AITOY` 之外新建任何文件**
+- 不编造数据：验不到就如实报
+
+assistant: I'll start by exploring the project structure and understanding the current implementation.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now let me look at the touch filter implementation, Kconfig, CMakeLists, and the identity-check tooling.
+
+assistant: Now let me examine the generator and checker scripts.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Recon: read config.h, touch_filter, touch_button, profiles, generator
+2. [pending] Implement bgm pad long-press-only (2000ms) + log strings
+3. [pending] Update touch-profiles.txt + build-test-profile.bat + check-profiles.ps1
+4. [pending] Build 5 profiles + self-checks + old-profile byte-identity
+5. [pending] Flash firmware + assets, verify bind readback
+6. [pending] 300s stationary verification (bgm=0, play bgm=0, touch events=0)
+7. [pending] Ledger + final report]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Recon: read config.h, touch_filter, touch_button, profiles, generator
+2. [pending] Implement bgm pad long-press-only (2000ms) + log strings
+3. [pending] Update touch-profiles.txt + build-test-profile.bat + check-profiles.ps1
+4. [pending] Build 5 profiles + self-checks + old-profile byte-identity
+5. [pending] Flash firmware + assets, verify bind readback
+6. [pending] 300s stationary verification (bgm=0, play bgm=0, touch events=0)
+7. [pending] Ledger + final report]
+
+assistant: I have the full picture now. Let me implement the changes, starting with `config.h`.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Recon: read config.h, touch_filter, touch_button, profiles, generator
+2. [pending] Implement bgm pad long-press-only (2000ms) + log strings
+3. [pending] Update touch-profiles.txt + build-test-profile.bat + check-profiles.ps1
+4. [pending] Build 5 profiles + self-checks + old-profile byte-identity
+5. [pending] Flash firmware + assets, verify bind readback
+6. [pending] 300s stationary verification (bgm=0, play bgm=0, touch events=0)
+7. [pending] Ledger + final report]
+
+assistant: Now the board file changes (3 same-position edits):
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read config.h, touch_filter, touch_button, profiles, generator
+2. [in_progress] Implement bgm pad long-press-only (2000ms) + log strings in config.h/Kconfig/.cc
+3. [pending] Update touch-profiles.txt + build-test-profile.bat + check-profiles.ps1
+4. [pending] Build 5 profiles + self-checks + old-profile byte-identity
+5. [pending] Flash firmware + assets, verify bind readback
+6. [pending] 300s stationary verification (bgm=0, play bgm=0, touch events=0)
+7. [pending] Ledger + final report]
+
+assistant: Now let me apply the coordinated edits to the profiles table and generator:
+
+assistant: The heredoc got truncated. Let me write the script with the Write tool instead.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read config.h, touch_filter, touch_button, profiles, generator
+2. [in_progress] Implement bgm pad long-press-only (2000ms) + log strings in config.h/Kconfig/.cc
+3. [pending] Update touch-profiles.txt + build-test-profile.bat + check-profiles.ps1
+4. [pending] Build 5 profiles + self-checks + old-profile byte-identity
+5. [pending] Flash firmware + assets, verify bind readback
+6. [pending] 300s stationary verification (bgm=0, play bgm=0, touch events=0)
+7. [pending] Ledger + final report]
+
+assistant: Now the generator (.bat, GBK). Let me write that edit script:
+
+assistant: Now the checker script (UTF-8 BOM, LF):
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read config.h, touch_filter, touch_button, profiles, generator
+2. [in_progress] Implement bgm pad long-press-only (2000ms) + log strings in config.h/Kconfig/.cc
+3. [pending] Update touch-profiles.txt + build-test-profile.bat + check-profiles.ps1
+4. [pending] Build 5 profiles + self-checks + old-profile byte-identity
+5. [pending] Flash firmware + assets, verify bind readback
+6. [pending] 300s stationary verification (bgm=0, play bgm=0, touch events=0)
+7. [pending] Ledger + final report]
+
+assistant: Now the critical step — build the changed profile (cookie_r25):
+
+assistant: Found a preprocessor trap (the `#` operator doesn't evaluate arithmetic — the same trap documented for the threshold text). Let me fix it with a literal table:
+
+assistant: All 9 self-checks pass. Now build the other 4 profiles (they must stay byte-identical):
+
+assistant: While the builds run, let me capture the exact code locations for the report:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read config.h, touch_filter, touch_button, profiles, generator
+2. [in_progress] Implement bgm pad long-press-only (2000ms) + log strings in config.h/Kconfig/.cc
+3. [pending] Update touch-profiles.txt + build-test-profile.bat + check-profiles.ps1
+4. [pending] Build 5 profiles + self-checks + old-profile byte-identity
+5. [pending] Flash firmware + assets, verify bind readback
+6. [pending] 300s stationary verification (bgm=0, play bgm=0, touch events=0)
+7. [pending] Ledger + final report]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read config.h, touch_filter, touch_button, profiles, generator
+2. [in_progress] Implement bgm pad long-press-only (2000ms) + log strings in config.h/Kconfig/.cc
+3. [pending] Update touch-profiles.txt + build-test-profile.bat + check-profiles.ps1
+4. [pending] Build 5 profiles + self-checks + old-profile byte-identity
+5. [pending] Flash firmware + assets, verify bind readback
+6. [pending] 300s stationary verification (bgm=0, play bgm=0, touch events=0)
+7. [pending] Ledger + final report]
+
+user: <task-notification>
+<task-id>exec_cf3e97c5-147e-405c-8942-76d02db92fd3</task-id>
+<tool-use-id>call_00_glCL0mNmAnxT6F5ai3L48629</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_9c0face5-2d8d-4939-9971-5127276f6763\call_00_glCL0mNmAnxT6F5ai3L48629-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Build 4 stable profiles" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read config.h, touch_filter, touch_button, profiles, generator
+2. [completed] Implement bgm pad long-press-only (2000ms) + log strings in config.h/Kconfig/.cc
+3. [completed] Update touch-profiles.txt + build-test-profile.bat + check-profiles.ps1
+4. [in_progress] Build 5 profiles + self-checks + old-profile byte-identity
+5. [pending] Flash firmware + assets, verify bind readback
+6. [pending] 300s stationary verification (bgm=0, play bgm=0, touch events=0)
+7. [pending] Ledger + final report]
+
+assistant: All builds done. Now the byte-identity check for all four stable profiles:
+
+assistant: All four are byte-identical (masked). Let me collect the self-check evidence and re-run the checker:
+
+assistant: Let me verify the symbols statically (proof the hold code is in cookie_r25 only):
+
+assistant: Both static proofs are in place. Now flash firmware + assets:
+
+assistant: Now the ≥300 s stationary verification (fresh reset, bootstrap log included):
+
+assistant: The static test FAILED (bgm pad fired 7×). Let me dig into the evidence before concluding:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read config.h, touch_filter, touch_button, profiles, generator
+2. [completed] Implement bgm pad long-press-only (2000ms) + log strings in config.h/Kconfig/.cc
+3. [completed] Update touch-profiles.txt + build-test-profile.bat + check-profiles.ps1
+4. [in_progress] Build 5 profiles + self-checks + old-profile byte-identity
+5. [pending] Flash firmware + assets, verify bind readback
+6. [pending] 300s stationary verification (bgm=0, play bgm=0, touch events=0)
+7. [pending] Ledger + final report]
+
+assistant: Decisive evidence. Let me verify the pattern for all 7 triggers:
+
+assistant: The mechanism is proven: all 7 false triggers fired exactly 2.05 s after the amplifier power-off transient — the floating IO7 pad stays "active" ≥2 s, so the long press escapes layer-1 blanking. Let me check the guard prerequisites:
+
+assistant: Now I'll add the principled guard (layer-1 re-checked at press-down time) to the hold path:
+
+assistant: Now add the compile-time guard in config.h:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read config.h, touch_filter, touch_button, profiles, generator
+2. [completed] Implement bgm pad long-press-only (2000ms) + log strings in config.h/Kconfig/.cc
+3. [completed] Update touch-profiles.txt + build-test-profile.bat + check-profiles.ps1
+4. [in_progress] Build 5 profiles + self-checks + old-profile byte-identity
+5. [pending] Flash firmware + assets, verify bind readback
+6. [pending] 300s stationary verification (bgm=0, play bgm=0, touch events=0)
+7. [pending] Ledger + final report]
+
+assistant: Now the decisive re-test. Starting the 4-profile rebuild in the background while running the 315 s stationary capture:
+
+assistant: CONFIG_NEWLIB_NANO_FORMAT=y explains it (`%lld` unsupported in nano printf). Let me fix my log line (hold-block only, so the 4 old profiles are unaffected):
+
+user: <task-notification>
+<task-id>exec_9f60fbd6-b036-48d0-8f51-5106dab7d7f8</task-id>
+<tool-use-id>call_00_oAViw7R6by50Ixlg4K4L1198</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_9c0face5-2d8d-4939-9971-5127276f6763\call_00_oAViw7R6by50Ixlg4K4L1198-stdout.log</output-file>
+<status>killed</status>
+<summary>Background command "Rebuild 4 stable profiles (after guard edit)" was stopped</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read config.h, touch_filter, touch_button, profiles, generator
+2. [completed] Implement bgm pad long-press-only (2000ms) + log strings in config.h/Kconfig/.cc
+3. [completed] Update touch-profiles.txt + build-test-profile.bat + check-profiles.ps1
+4. [in_progress] Build 5 profiles + self-checks + old-profile byte-identity
+5. [pending] Flash firmware + assets, verify bind readback
+6. [pending] 300s stationary verification (bgm=0, play bgm=0, touch events=0)
+7. [pending] Ledger + final report]
+
+assistant: Now build, flash, and re-verify (sequential to avoid concurrent idf.py):
+
+assistant: Static verification now passes (0 events; 1 transient press suppressed by the guard). Rebuilding the 4 stable profiles with the final source:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read config.h, touch_filter, touch_button, profiles, generator
+2. [completed] Implement bgm pad long-press-only (2000ms) + log strings in config.h/Kconfig/.cc
+3. [completed] Update touch-profiles.txt + build-test-profile.bat + check-profiles.ps1
+4. [in_progress] Build 5 profiles + self-checks + old-profile byte-identity
+5. [pending] Flash firmware + assets, verify bind readback
+6. [pending] 300s stationary verification (bgm=0, play bgm=0, touch events=0)
+7. [pending] Ledger + final report]
+
+user: <task-notification>
+<task-id>exec_ec0b3f72-47ef-48a3-bf61-eb48847ab612</task-id>
+<tool-use-id>call_00_YTjV5klJ8TqXvIioW9yj6057</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_9c0face5-2d8d-4939-9971-5127276f6763\call_00_YTjV5klJ8TqXvIioW9yj6057-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Final rebuild of 4 stable profiles" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: All four rebuilt. Final identity verification on the frozen source:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read config.h, touch_filter, touch_button, profiles, generator
+2. [completed] Implement bgm pad long-press-only (2000ms) + log strings in config.h/Kconfig/.cc
+3. [completed] Update touch-profiles.txt + build-test-profile.bat + check-profiles.ps1
+4. [in_progress] Build 5 profiles + self-checks + old-profile byte-identity
+5. [pending] Flash firmware + assets, verify bind readback
+6. [pending] 300s stationary verification (bgm=0, play bgm=0, touch events=0)
+7. [pending] Ledger + final report]
+
+assistant: 完成。音乐点已改成"长按 2000ms 才触发"，但**第一版（只挂长按）实测就被打脸**，我按数据补了一道闸才过关；全过程如实报在下面。
+
+---
+
+## 1. 改动（文件:行 + 关键代码）
+
+**(a) 注册与回调** — `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\boards\esp-spot\esp_spot_board_push.cc`
+- `:685` 注册改一行（老档展开后逐 token 相同）：`DOLL_BGM_PAD_REGISTER(TOUCH_PAD_BGM_CHANNEL);`
+- `:951-1002` 新增（只在 hold 档编；位置刻意在**本文件最后一个 `__LINE__` 使用点 `:907` 之后**，老档被 `#if` 剪掉时前面行号常量一个不动）：
+
+```c
+static void OnBgmShortTap(void* arg, void* data) {      // :951  短按桩：只记按下时刻 + DEBUG 日志
+    s_bgm_press_down_us = esp_timer_get_time();
+    ESP_LOGD(TAG, "bgm pad short tap ignored (hold %dms to play)", (int)DOLL_BGM_HOLD_MS);
+}
+static void OnBgmHoldPress(void* arg, void* data) {     // :963  长按 -> 第1层按"按下时刻"重判 -> 原回调
+    const int64_t down = s_bgm_press_down_us;
+    const int64_t power = Application::GetInstance().GetAudioService().LastAudioPowerChangeUs();
+    if (power != 0 && down != 0 && (down-power) <= 300000 && (power-down) <= 300000) {
+        ESP_LOGW(TAG, "bgm pad long press ignored: press-down %dms from an audio power switch (transient, not a finger)", ...);
+        return;                                          // 电源瞬变顶起来的假按下，作废
+    }
+    OnBgmTouch(arg, data);                               // 原行为：AbortSpeaking+StopListening+PlayRandomBgm
+}
+iot_button_register_cb(btn, BUTTON_PRESS_DOWN,      NULL, OnBgmShortTap,   this);   // :1001
+iot_button_register_cb(btn, BUTTON_LONG_PRESS_START, NULL, OnBgmHoldPress, this);   // :1002 ← 放歌/接管只挂这里
+```
+`OnBgmTouch`(`:573-583`) 与 `doll_voice::PlayRandomBgm()` **一个字没改**。
+
+**(b) 长按时长 = 2000ms，产品档可配**（真源在 Kconfig，不是写死）：
+- `main\Kconfig.projbuild:31-60` 新增 `ESP_SPOT_BGM_HOLD_MS`（int，默认 0 = 今天行为）；产品档表 `tools\touch-profiles.txt` 第 10 列 `bgm=hold` → 生成器写 `CONFIG_ESP_SPOT_BGM_HOLD_MS=2000`；音乐点用**自己的 button_config**（`long_press_time=(uint16_t)DOLL_BGM_HOLD_MS`，`bgm_cfg` `:987-990`），别的 pad 仍共享 `btn_cfg` 的 2000ms。
+- 编译期守卫：`main\boards\esp-spot\config.h:664-666` `#if DOLL_BGM_HOLD_ONLY && !DOLL_TOUCH_FILTER → #error`（见第 5 节原因）。
+
+**(c) 日志串**：`esp_spot_board_push.cc:695` 追加 `DOLL_BGM_HOLD_TAG` → 产品档开机行变成
+`touch pads ready (profile): IO3=belly(4) IO9=head(2) IO13=hat(1) IO14=foot(2) bgm=IO7 (threshold 0.05), bgm=hold2s`（老档 = 空串，整行一字不差；config.h:622-643 有一张字面量表——`#` 不做算术，`DOLL_TOUCH_STR(MS/1000)` 会印出 `"…/1000s"`，这是踩过的坑）。
+短按无效日志：`bgm pad short tap ignored (hold 2000ms to play)`（DEBUG；产品档 `CONFIG_LOG_MAXIMUM_LEVEL=3` 所以**被编译掉**，.bin 里没有——`bgm pad short tap ignored in cookie_r25 bin: False`，DEBUG 档固件里会打）。
+生成器/对账同步新增自检 9：`build-test-profile.bat` 自检 9 查 `, bgm=hold2s`（hold）/ `#define CONFIG_ESP_SPOT_BGM_HOLD_MS 0` + bin 里无 `, bgm=hold`（on/off）；`tools\check-profiles.ps1` 同款两条。
+
+**老档掩码相同证据**（最终源码重编，`C:\AITOY\_tmp\_bin-identity-bgmgold2.txt`）：
+`santa / bear_teddy / elf / cookie_r25_bgm` 四档 `outside volatile fields: 0 bytes`、`masked equal : True`（EXIT=0）；ELF 符号佐证：只有 cookie_r25 有 `EspSpot::AddBgmPad/OnBgmShortTap/OnBgmHoldPress`（其余 4 档 0 个，`C:\AITOY\_tmp\_hold-symbols.txt`）。没有 erase-flash、没碰 64:4c/64:48/64:f4，没动 doll-voice 与云端素材。
+
+## 2. 编译自检 + 两次烧录 + 绑定回读
+
+- **5 档全编过，各 9 条自检全过**（50 条 OK，见 `_tmp\_hold-selftests-5-final.txt`）：cookie_r25 `… bgm=IO7 (threshold 0.050), bgm=hold2s`（2303776 B）；另四档 `bgm=IO7 (threshold 0.050)`（2302448/2302464 B，与基线同尺寸）。
+- **烧固件**（`_tmp\_flash-cookie_r25-hold4.log`）：保护闸 `MAC = d0:cf:13:31:63:d4（不是受保护那块 d0:cf:13:31:64:4c）`；5 段 `Hash of data verified.`（0x0/0x8000/0xd000/0x20000 app 2303776B/0x800000 generated_assets 覆盖）→ `[OK] 已烧录：产品档 cookie_r25`。
+- **烧资源包**（`_tmp\_flash-assets-cookie_r25-hold4.log`）：`Hash of data verified.` → `[OK] 资源包已写入 cookie_r25 / zh` → `[OK] 云端绑定 = ag_cookie_r25_zh（已回读确认）`。
+- 开机实测：`bgm=hold2s` + `touch filter: on (… playing-guard)` + `voice pack: 16/16 clips` + `3 bgm track(s)` + volume 100。
+
+## 3. 静止 ≥300 秒统计 + 自验步骤
+
+**第一次只挂长按的实测直接失败**（`_tmp\cookie-hold-static-315s.log`）：`touch: bgm pad=7`、`play bgm_=6`；**7/7 次都发生在 `Set output enable to false`（空闲 15 秒关功放）之后 2050~2060ms** —— 即"按下"就在电源瞬变那一刻，+2000ms 正好够长按判定。机理：本板 **IO7 浮空**（没接实体触点），瞬变把它顶起来并**连续 active ≥2 秒**；第 1 层消隐按"事件时刻"判，短按会被挡下、2 秒后才报的长按落在 ±300ms 窗外。（这也解释了上一轮 306 秒为什么是 0：老行为的事件就在窗内被挡掉了。）
+
+**加闸后最终实测**（`_tmp\cookie-hold3-static-315s.log`，-Reset 抓，315 秒）：`touch: bgm pad=0`、`play bgm_=0`、`bgm_*.ogg requested=0`、`esp_spot_s3: touch:` 事件总数 **0**；只有 1 条
+`W (17510) esp_spot_s3: bgm pad long press ignored: press-down -161ms from an audio power switch (transient, not a finger)`（15.45s 关功放那一次瞬变被闸下），其后 ~298 秒完全安静。
+
+**静态证明（短尖刺结构上不可能触发音乐）**：`iot_button` 的 `PRESS_UP_CHECK`（`managed_components\espressif__button\iot_button.c:139-146`）里电平一掉就回 `PRESS_UP`；只有 `ticks >= long_press_ticks`（2000ms/5ms = **400 个连续 tick**，容差 20ms）才发 `BUTTON_LONG_PRESS_START`，而"放歌 + AbortSpeaking + StopListening"**只注册在这个事件上**（`:1001-1002`）→ 毫秒级耦合尖刺永远走不到。**云端对话不再被掐断**：以前是"一触发就 abort"（且第 4 层 `IsLocalAudioPlaying()` 管不到云端 TTS），现在云端 TTS 期间即便有耦合尖刺，也只能走到 `OnBgmShortTap`（只记时刻 + 被编译掉的 DEBUG 日志），**没有任何副作用**。
+
+**给用户的自验步骤**：① 短按音乐点 → 不应有任何反应（不播歌、不打断）；② 按住 2 秒 → 放歌（此时会按原行为接管对话）；③ 云端对话中短按音乐点 → 对话不应被掐断；④ 放着不动 5 分钟 → 无声。（注意：若正有一条本地台词在播，长按会被第 4 层 playing-guard 挡下"讲完再听"，等它播完再按。）
+
+## 4. 台账行
+
+已追加到 `C:\AITOY\批量烧录对账.csv`（第 10 行，9 列格式与旧行一致，UTF-8+BOM+CRLF）：
+`2026-10-03 00:33:44,d0:cf:13:31:63:d4,cookie_r25,zh,产品档cookie_r25(bgm=hold 长按2秒 + filter=on),OK,OK,OK,音乐点改长按档…（含 7/7 次瞬变证据、加闸补救、315 秒复测 0 事件、四老档掩码逐字节相同、两次烧录与绑定回读、%lld 在 NEWLIB_NANO_FORMAT 下印不出来的小坑）`
+
+## 5. 一句话结论 + 长按时长说明
+
+**一句话**：音乐点已改成"长按 2000ms 才触发、短按完全无效"，放歌/接管只挂在长按事件上（短尖刺结构上够不到）；同时按实测补了一道"按下时刻落在音频电源切换 ±300ms 内即判为瞬变假按下"的闸（否则这块**浮空 IO7** 的瞬变会让通道连续 active ≥2 秒、正好喂饱长按判定）—— 加闸后静止 315 秒 `bgm pad=0 / play bgm=0 / touch 总数=0`，五个档全过、四个老档掩码后逐字节相同，固件+资源包已烧、绑定回读 `ag_cookie_r25_zh`。
+
+**长按时长可配**：**不是写死的**——真源是 Kconfig `ESP_SPOT_BGM_HOLD_MS`（0 = 关/老行为），产品档表第 10 列 `bgm=hold` 让生成器写 2000；音乐点有自己的 `button_config_t.long_press_time`（`bgm_cfg`），与四个触点的共享 2000ms 解耦。改数值要三处同步（生成器 BGM_HOLD_MS=2000、`tools\touch-profiles.txt` 说明、`tools\check-profiles.ps1` 的 hold 检查），已写在生成器注释里。
+
+**遗留/注意**：①`CONFIG_NEWLIB_NANO_FORMAT=y` 下 `%lld` 印不出数（日志只剩 `ldms`）→ 闸日志用 `%d`；同文件的 `IMU push ignored (within %lldus window)` 有同款旧疾，但改那行会破坏四个老档的逐字节相同，**没动**。②若将来把 hold 用在别的板子上，必须同时 `filter=on`（config.h 有 `#error` 挡），且 IO7 建议接线——浮空通道靠这道闸兜底，接上实体触点后才是真·防误触。

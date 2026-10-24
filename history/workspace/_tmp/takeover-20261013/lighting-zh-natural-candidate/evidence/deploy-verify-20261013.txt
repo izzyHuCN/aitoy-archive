@@ -1,0 +1,78 @@
+=== 0. 时刻 2026-10-13 23:12:25 CST ===
+=== 1. 启用前只读检查 ===
+  近 5 分钟 conn：1
+  近 5 分钟 listen：10
+  宿主 routing sha：9f1d194f976f292db62bf0df69edac287c8dd78f6d11503c6c42fa3af67f0708
+  容器 routing sha：9f1d194f976f292db62bf0df69edac287c8dd78f6d11503c6c42fa3af67f0708
+xiaozhi-esp32-server|Up 35 minutes (healthy)
+xiaozhi-esp32-server-web|Up 5 hours (healthy)
+xiaozhi-esp32-server-redis|Up 2 days (healthy)
+xiaozhi-esp32-server-db|Up 2 days (healthy)
+
+=== 2. 基线探针（换之前，长句应全 None）===
+    把灯调成蓝色                   zh-CN  -> null
+    请帮我把灯圈调成红色               zh-CN  -> null
+    蓝灯                       zh-CN  -> {"action": "static", "color": "blue"}
+    关灯                       zh-CN  -> {"action": "off"}
+    我不想把灯调成蓝色                zh-CN  -> null
+    如果把灯调成蓝色会怎样              zh-CN  -> null
+    这个蓝灯很好看                  zh-CN  -> null
+    把音乐换成蓝色                  zh-CN  -> null
+    把灯调成蓝色                   en-US  -> null
+    把灯调成蓝色                   es-MX  -> null
+
+=== 3. 备份现役路由文件 ===
+  9f1d194f976f292db62bf0df69edac287c8dd78f6d11503c6c42fa3af67f0708  /opt/xiaozhi/backup/lighting-zh-natural-20261013-231225/aitoy_lighting.py.before
+  BACKUP_DIR=/opt/xiaozhi/backup/lighting-zh-natural-20261013-231225
+  只读对账快照：compose=a9a8832f0b017efd receiveAudioHandle=e9fb72ea9858cb58 audio_capture=4d41994a8990982c
+
+=== 4. 安装候选（校验完整 sha；单文件替换）===
+  候选 sha: 8f6be13eec4d5179ca8aec32ce7d4da1ce74ee8d02d71f83ff3799b5e8c678ef
+  装后宿主 sha：8f6be13eec4d5179ca8aec32ce7d4da1ce74ee8d02d71f83ff3799b5e8c678ef
+  CRLF 计数：0
+
+=== 5. 仅重建 voice ===
+ Container xiaozhi-esp32-server  Starting
+ Container xiaozhi-esp32-server  Started
+  tick1: Up Less than a second (health: starting)
+  tick2: Up 2 seconds (health: starting)
+  tick3: Up 4 seconds (health: starting)
+  tick4: Up 6 seconds (health: starting)
+  tick5: Up 8 seconds (health: starting)
+  tick6: Up 10 seconds (healthy)
+
+=== 6. 换后核对 ===
+  宿主 routing sha：8f6be13eec4d5179ca8aec32ce7d4da1ce74ee8d02d71f83ff3799b5e8c678ef
+  容器 routing sha：8f6be13eec4d5179ca8aec32ce7d4da1ce74ee8d02d71f83ff3799b5e8c678ef
+  容器内纯 parse 探针（不发 ASR/LLM/TTS）：
+    把灯调成蓝色                   zh-CN  -> {"action": "static", "color": "blue"}
+    请帮我把灯圈调成红色               zh-CN  -> {"action": "static", "color": "red"}
+    蓝灯                       zh-CN  -> {"action": "static", "color": "blue"}
+    关灯                       zh-CN  -> {"action": "off"}
+    我不想把灯调成蓝色                zh-CN  -> null
+    如果把灯调成蓝色会怎样              zh-CN  -> null
+    这个蓝灯很好看                  zh-CN  -> null
+    把音乐换成蓝色                  zh-CN  -> null
+    把灯调成蓝色                   en-US  -> null
+    把灯调成蓝色                   es-MX  -> null
+
+=== 7. 未受影响项核对 ===
+    receiveAudioHandle.py        e9fb72ea9858cb58
+    aitoy_audio_capture.py       4d41994a8990982c
+    sitecustomize.py             1893891c3d239cdc
+    REDACTED.py      457fe83695bd972d
+    aitoy_cost_guard.py          12e2468e36501733
+    aitoy_reply_limit.py         101ad4ce4023df19
+    aitoy_wake_words.json        fee7466f39984973
+    connection.py                4419df1d2bb0c882
+    listenMessageHandler.py      89e464233631d455
+  录音 env 命中数：0
+  healthz：200  OTA：200
+xiaozhi-esp32-server|Up 10 seconds (healthy)
+xiaozhi-esp32-server-web|Up 5 hours (healthy)
+xiaozhi-esp32-server-redis|Up 2 days (healthy)
+xiaozhi-esp32-server-db|Up 2 days (healthy)
+  启动异常（Traceback/ImportError，近 3 分钟）：0
+  device d0:cf:13:31:63:d4 -> ag_rabbit_r26_zh
+  param 105=0
+  param 302=60

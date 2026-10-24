@@ -1,0 +1,57 @@
+# 真机实测只读采集证据（2026-10-14 02:00–02:06 +08:00）
+# 采集方式：ssh → sudo -n bash /tmp/_observe_*.sh / _tail_check.sh / _grep_modules.sh（docker logs 只读；grep -v aitoy-mtrim）
+# 约束遵守：本轮未重启、未重建、未改动任何容器内文件（无 docker restart/up/exec 写入）
+
+[1] 模块命中总行数（整段容器日志）
+    aitoy weather = 6 行
+    aitoy news    = 0 行（完全未触发）
+
+[2] 天气命中逐条（容器日志原文）
+261014 02:00:43[aitoy_weather]-INFO-[aitoy weather] city=广州 period=today days=None rain=False cached=False ok=True reason=None answer=广州市今天（10月14日）晴，气温 23~32℃（来源：和风天气） sent=True discarded=null gen=2
+261014 02:01:49[aitoy_weather]-INFO-[aitoy weather] city=广州 period=tomorrow days=None rain=False cached=True ok=True reason=None answer=广州市明天（10月15日）多云，气温 23~32℃（来源：和风天气） sent=True discarded=null gen=4
+261014 02:02:12[aitoy_weather]-INFO-[aitoy weather] city=local period=current days=None rain=False cached=None ok=False reason=unsupported_city answer=我现在只查得到广州、江门、北京、上海这几个城市的天气。 sent=True discarded=null gen=5
+261014 02:03:40[aitoy_weather]-INFO-[aitoy weather] city=local period=days days=3 rain=True cached=False ok=True reason=None answer=江门市未来三天（10月14日–10月16日）晴、晴、晴，没有雨（来源：和风天气） sent=True discarded=null gen=2
+261014 02:03:50[aitoy_weather]-INFO-[aitoy weather] city=广州 period=days days=3 rain=True cached=True ok=True reason=None answer=广州市未来三天（10月14日–10月16日）晴、多云、多云，没有雨（来源：和风天气） sent=True discarded=null gen=3
+261014 02:05:24[aitoy_weather]-INFO-[aitoy weather] city=local period=current days=None rain=False cached=None ok=False reason=unsupported_city answer=我现在只查得到广州、江门、北京、上海这几个城市的天气。 sent=True discarded=null gen=8
+    对应输入：① 广州今天天气怎么样？ ② 广州明天天气怎么样？ ③ 广州昨天天气如何？(异常) ④ 明天会下雨吗？ ⑤ 广州明天会下雨吗？ ⑥ 那你知道那里的天气怎么样吗？(异常)
+    每条模块答案都经真 TTS 出声（句子语音生成成功 + 发送音频消息 SentenceType.FIRST/LAST）。
+    gen 序列（同连接内递增）：2 → 4 → 5 ‖ 新连接 2 → 3 → 8，与 startToChat 入口 +1 的共享世代语义一致。
+
+[3] 新闻未触发的完整链路证据
+261014 02:04:01 识别到文本: 给我播报两条最新的新闻。
+261014 02:04:01 大模型收到用户消息: 给我播报两条最新的新闻。
+261014 02:04:02 句子语音生成成功： 😶 蹦蹦！新闻这块我耳朵不够长，得借个工具去听一听，稍等我一下。
+261014 02:04:32 识别到文本: 给我播报两条最新的新闻。
+261014 02:04:32 大模型收到用户消息: 给我播报两条最新的新闻。
+261014 02:04:33 句子语音生成成功： 😲 蹦蹦！工具好像没接上，新闻我暂时听不到。要不要先聊聊别的？
+    ⇒ 两次都落到 LLM（大模型收到用户消息），模块侧 0 行 ⇒ route_news 返回 False。
+
+[4] 容器内只读验证（docker exec -i python - < /tmp/_news_import_check.py，无写入）
+NEWS_IMPORT_OK callable=True
+WEATHER_IMPORT_OK callable=True
+NPARSE '给我播报两条最新的新闻。' -> None
+NPARSE '给我播报两条新闻' -> None
+NPARSE '我想听新闻' -> None
+NPARSE '播报两条最新的新闻' -> {'kind': 'news', 'category': None, 'count': 2, ...}
+NPARSE '有什么新闻' -> {'kind': 'news', 'category': None, 'count': 2, ...}
+WPARSE '广州昨天天气如何？' -> {'city': None, 'period': 'current', 'unsupported': True, 'unknown_city': '广州昨天', ...}
+WPARSE '广州今天天气怎么样？' -> {'city': '广州', 'period': 'today', 'unsupported': False, ...}
+    ⇒ 模块在真容器里 import 正常（hook 调用链没问题），失败点在 parse_request 词法。
+
+[5] 词法机制（本地同源文件复算，剥掉动词前缀后的残余串）
+    给我播报两条最新的新闻 -> 残余 报两条最新的新闻（_ZH_VERB 匹配掉「给我播」，group2 的「播」吃掉「播报」首字）→ 四个模式全不匹配 → None
+    给我播报两条新闻         -> 残余 报两条新闻 → None
+    我想听新闻               -> 残余 我想听新闻（句首「我」不在动词表里，一个字符都没剥掉）→ None
+    播报两条最新的新闻       -> 残余 两条最新的新闻 → 命中 news count=2 ✓
+    给我两条新闻 / 给我放两条新闻 -> 残余 两条新闻 → 命中 news count=2 ✓
+    有什么新闻 / 今天有什么新闻 / 新闻 / 来两条新闻 -> 命中 ✓
+
+[6] 天气异常根因（本地同源文件复算）
+    广州昨天天气如何？   -> city=None unknown_city='广州昨天' unsupported=True（把「已支持城市+时间词」粘成一个未知地名）
+    广州前天天气怎么样？ -> city=None unknown_city='广州前天' unsupported=True（同类）
+    阳江今天天气怎么样？ -> city=None unknown_city='阳江' unsupported=True（不在白名单，回答城市表是正确语义）
+    那你知道那里的天气怎么样吗？ -> city=None unknown_city='那你知道那里' unsupported=True（指代，模块无上下文，报城市表可接受但措辞不含「没听出是哪个城市」）
+    昨天广州天气怎么样 -> city='广州' period='current'（时间词在句首时能命中，交聊天兜底）
+
+[7] 其它兜底（正常，交 LLM）：呃，广东。/ 广东省陆丰市。/ 请问你知道安徽在哪里吗？/ 那你知道广东陆丰在哪里吗？/ 那你知道汕尾有什么？/ 卧槽，好困啊。
+# END

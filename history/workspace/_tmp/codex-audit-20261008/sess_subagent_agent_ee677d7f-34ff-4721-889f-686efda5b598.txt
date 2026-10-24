@@ -1,0 +1,510 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + cmd + PowerShell）。用户真机测完反馈：**上次调得太猛**——"敏感度提高的地方有点太高了（触点太灵），降低的地方有点太低（摇晃太钝），其实微微调整就好，你一下×2 了太恐怖，加一点点减一点点就好"。
+
+## 要做三件事
+
+### A. 新增"微调档 v1"（这次的主推）
+- **触摸阈值：0.05**（基线 0.06 → 微调档 0.05，只动一小步；**不要再用 0.035/0.020**）
+- **摇晃：只比原来钝一点点**（原来是 0.15g / 40ms / 60dps / 冷却 1s；上次 v2 用 0.30g / 80ms / 40dps / 3s = 太钝）→ 新值建议：
+  - `push_threshold` **0.15 → 0.20 g**
+  - `push_min_hold` **40 → 50 ms**
+  - `push_gyro_gate` **60 → 55 dps**
+  - `IMU_PUSH_COOLDOWN` **1000 → 1500 ms**
+  - `shake_threshold` 1.8 → 2.0 g（只这一项微动），`shake_min_peaks`/`shake_cooldown` 保持旧值
+  - 以上都按你读到的实际参数名与单位落 Kconfig，**每个只动一小步**，并在报告里给"旧值 → v2 → v1"三列对照
+- 产物：`build-test-v1\`（独立目录），入口 `build-test-sens.bat v1`（GBK+CRLF）
+- 档位真源 `C:\AITOY\tools\touch-levels.txt` 加一行 `1|v1|0.050|0.05|7|build-test-v1|sdkconfig.console-test-v1|fine-tune: …`；`tools\check-touch-levels.ps1` 跑通
+
+### B. 菜单第 15 项：**支持自己填阈值**（这样以后微调不用再改代码）
+- 选档菜单加第 4 个选项：**`4 = 自定义阈值`** → 提示"输入 0.030~0.060 之间的小数（例如 0.05）"
+- 输入后：**生成/更新一份 sdkconfig**（复制 `sdkconfig.console-test`，把 `CONFIG_ESP_SPOT_TOUCH_THRESHOLD_MILLI` 改成 `round(值×1000)`；若该行不存在就追加），编到独立目录 **`build-test-custom\`**，然后照原流程烧
+- **把用户填的阈值写进 `_tmp\touch-level.txt`**（供第 16 项验收）
+- **校验输入**：非数字/超范围（<0.005 或 >0.06）→ 中文提示并回到选档，不烧
+- 编号仍是第 15 项（**1~16 与 0 不许打乱**）
+
+### C. 第 16 项的 A1d **改成按"阈值数值"比对**（现在若按档位 id 比，自定义档会误判）
+- 读 `_tmp\touch-level.txt` 里的**期望阈值**（而不是档位 id），与开机日志 `touch sensitivity: threshold=…` 的数值比对（**容差 0.001**）
+- 记录文件里写明"期望阈值 / 实测阈值 / 档位名（v1/v2/v2s/custom/…）"
+- 顺手：**摇晃那行日志**（`motion desense: …`）也记进验收记录，方便你以后核对摇晃参数
+
+## 验证（**不烧录、不碰串口、不动旧板**）
+1. v1 编过：编译原文 + bin 大小 + 分区余量 + bin 内 grep 到 `threshold=0.050` 与 v1 的摇晃参数（贴原文）
+2. **三列对照表**（旧值 / v2 / v1）——这是本次最关键的交付，让用户看到"每个只动一小步"
+3. **自定义阈值的干跑**：模拟输入 `0.05` → 生成 sdkconfig → 编 `build-test-custom` → 自检 bin 里 `threshold=0.050`；再试一个非法输入（`0.5`、`abc`）→ 中文提示且不编不烧（贴输出）
+4. 第 16 项 A1d **离线验 3 种情形**：期望 0.05 实测 0.05 → PASS；期望 0.05 实测 0.06 → FAIL 并指出差异；日志无该行 → 未观察到（贴输出）
+5. **零影响**：`build`/`build-en`/`build-console`/`build-console-en`/`build-test`/`-v0`/`-v2`/`-v2s`/`-s2`/`-s3`/`-s4` 的 bin mtime/size/md5 未变；生产四份 sdkconfig 未变（贴对比）
+6. `.bat` GBK+CRLF；`.ps1` AST 0 错误 + `tools\ps1-bom-check.ps1`；`ai_device` 两行只读回读未变
+
+## 汇报
+1. **旧值 / v2 / v1 三列对照**（触摸阈值 + 摇晃 6~7 个旋钮，逐个列）
+2. v1 编译与自检原文
+3. 自定义阈值入口的用法与干跑输出（含非法输入拦截）
+4. A1d 改动与三种情形验证
+5. 零影响 + 设备未变证据
+6. **用户操作顺序**（第 15 项选 `1` 或选 `4` 填 0.05 → 试 → 第 16 项验收 → 还想微调就再填数）
+7. 一句话结论
+
+## 硬约束
+- **不烧录、不碰串口、不 `erase-flash`**；不改 `doll-voice\`/资源包/云端；**不改旧板任何数据**
+- **临时文件只放 `C:\AITOY\_tmp\`；绝对不在 `C:\AITOY` 之外新建任何文件**
+- `.bat` **GBK + CRLF**；`.ps1` 保持各自编码与换行
+- 不编造数据
+
+assistant: I'll start by exploring the project structure to understand the existing setup.
+
+assistant: Let me read the key files.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now I understand the structure. Let me check one more thing before asking a couple of scoping questions.
+
+assistant: Before I start, three genuine forks I can't resolve from the code — the level table already uses menuid 1 for `base`, so the row you specified (`1|v1|...`) would collide and make `check-touch-levels.ps1` fail on duplicate ids.
+
+assistant: Read the decisions. Now let me read the remaining pieces I need to modify.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Read existing menu items 15/16, build-test-sens.bat, check-touch-levels.ps1, touch-test-verify.ps1
+2. [pending] Find actual param names/units in config.h + Kconfig for touch/shake knobs
+3. [pending] A: add v1 fine-tune level (sdkconfig.console-test-v1 + build-test-v1 + sens bat block + levels table row)
+4. [pending] B: menu item 15 option 4 = custom threshold (validate, gen sdkconfig, build-test-custom, write _tmp/touch-level.txt)
+5. [pending] C: item 16 A1d compare by threshold value with 0.001 tolerance + record motion desense line
+6. [pending] Verify: build v1 + custom dry-run, 3-case offline A1d test, zero-impact snapshots, encodings/AST/BOM]
+
+assistant: Now let me snapshot the zero-impact baseline BEFORE touching anything.
+
+assistant: Baseline captured. Now let me implement. Starting with the firmware's threshold text table.
+
+assistant: Both are CRLF/UTF-8. I'll do file edits with Python to control line endings exactly.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Read existing menu items 15/16, build-test-sens.bat, check-touch-levels.ps1, touch-test-verify.ps1
+2. [pending] Find actual param names/units in config.h + Kconfig for touch/shake knobs
+3. [pending] A: add v1 fine-tune level (sdkconfig.console-test-v1 + build-test-v1 + sens bat block + levels table row)
+4. [pending] B: menu item 15 option 4 = custom threshold (validate, gen sdkconfig, build-test-custom, write _tmp/touch-level.txt)
+5. [pending] C: item 16 A1d compare by threshold value with 0.001 tolerance + record motion desense line
+6. [pending] Verify: build v1 + custom dry-run, 3-case offline A1d test, zero-impact snapshots, encodings/AST/BOM]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Read existing menu items 15/16, build-test-sens.bat, check-touch-levels.ps1, touch-test-verify.ps1
+2. [pending] Find actual param names/units in config.h + Kconfig for touch/shake knobs
+3. [pending] A: add v1 fine-tune level (sdkconfig.console-test-v1 + build-test-v1 + sens bat block + levels table row)
+4. [pending] B: menu item 15 option 4 = custom threshold (validate, gen sdkconfig, build-test-custom, write _tmp/touch-level.txt)
+5. [pending] C: item 16 A1d compare by threshold value with 0.001 tolerance + record motion desense line
+6. [pending] Verify: build v1 + custom dry-run, 3-case offline A1d test, zero-impact snapshots, encodings/AST/BOM]
+
+assistant: Now the burner script `build-test-sens.bat` (GBK+CRLF).
+
+assistant: Now the level table (source of truth) — v1 as menuid 1, base moved to 5.
+
+assistant: Now update the consistency checker to be push-value aware and custom-level aware.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read existing menu items 15/16, build-test-sens.bat, check-touch-levels.ps1, touch-test-verify.ps1
+2. [completed] Find actual param names/units in config.h + Kconfig for touch/shake knobs
+3. [in_progress] A: add v1 fine-tune level (config.h 0.050, sdkconfig.console-test-v1, build-test-v1, sens bat block, levels table row, readout kLevels)
+4. [pending] B: menu item 15 option 4 = custom threshold (validate, gen sdkconfig, build-test-custom, write _tmp/touch-level.txt)
+5. [pending] C: item 16 A1d compare by threshold value with 0.001 tolerance + record motion desense line
+6. [pending] Verify: build v1 + custom dry-run, 3-case offline A1d test, zero-impact snapshots, encodings/AST/BOM]
+
+assistant: Checker passes. Now let me start the v1 build in the background while I edit the menu.
+
+assistant: Let me refine the tag so arbitrary custom values are provable inside the bin, then restart the build.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read existing menu items 15/16, build-test-sens.bat, check-touch-levels.ps1, touch-test-verify.ps1
+2. [completed] Find actual param names/units in config.h + Kconfig for touch/shake knobs
+3. [in_progress] A: add v1 fine-tune level (config.h 0.050, sdkconfig.console-test-v1, build-test-v1, sens bat block, levels table row, readout kLevels)
+4. [pending] B: menu item 15 option 4 = custom threshold (validate, gen sdkconfig, build-test-custom, write _tmp/touch-level.txt)
+5. [pending] C: item 16 A1d compare by threshold value with 0.001 tolerance + record motion desense line
+6. [pending] Verify: build v1 + custom dry-run, 3-case offline A1d test, zero-impact snapshots, encodings/AST/BOM]
+
+user: <task-notification>
+<task-id>exec_62534c60-d1b5-4725-b1b4-16e40d61a6aa</task-id>
+<tool-use-id>call_00_IIARlAA95zTp7cgs5dWy9619</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_ee677d7f-34ff-4721-889f-686efda5b598\call_00_IIARlAA95zTp7cgs5dWy9619-stdout.log</output-file>
+<status>killed</status>
+<summary>Background command "Build v1 firmware (background)" was stopped</summary>
+</task-notification>
+
+user: <task-notification>
+<task-id>exec_ed465c20-891c-4c06-99d2-6329ed5961e5</task-id>
+<tool-use-id>call_00_adNa0nSb615V1sZngBgM7120</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_ee677d7f-34ff-4721-889f-686efda5b598\call_00_adNa0nSb615V1sZngBgM7120-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Rebuild v1 with milli tag" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read existing menu items 15/16, build-test-sens.bat, check-touch-levels.ps1, touch-test-verify.ps1
+2. [completed] Find actual param names/units in config.h + Kconfig for touch/shake knobs
+3. [in_progress] A: add v1 fine-tune level (config.h 0.050, sdkconfig.console-test-v1, build-test-v1, sens bat block, levels table row, readout kLevels)
+4. [pending] B: menu item 15 option 4 = custom threshold (validate, gen sdkconfig, build-test-custom, write _tmp/touch-level.txt)
+5. [pending] C: item 16 A1d compare by threshold value with 0.001 tolerance + record motion desense line
+6. [pending] Verify: build v1 + custom dry-run, 3-case offline A1d test, zero-impact snapshots, encodings/AST/BOM]
+
+assistant: The v1 build finished. Let me check the result.
+
+assistant: Now let me add the `custom` level block to the burner script.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read existing menu items 15/16, build-test-sens.bat, check-touch-levels.ps1, touch-test-verify.ps1
+2. [completed] Find actual param names/units in config.h + Kconfig for touch/shake knobs
+3. [in_progress] A: add v1 fine-tune level (config.h 0.050, sdkconfig.console-test-v1, build-test-v1, sens bat block, levels table row, readout kLevels)
+4. [pending] B: menu item 15 option 4 = custom threshold (validate, gen sdkconfig, build-test-custom, write _tmp/touch-level.txt)
+5. [pending] C: item 16 A1d compare by threshold value with 0.001 tolerance + record motion desense line
+6. [pending] Verify: build v1 + custom dry-run, 3-case offline A1d test, zero-impact snapshots, encodings/AST/BOM]
+
+assistant: Now the menu — the biggest edit (item 15 custom option, defaults, notes).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read existing menu items 15/16, build-test-sens.bat, check-touch-levels.ps1, touch-test-verify.ps1
+2. [completed] Find actual param names/units in config.h + Kconfig for touch/shake knobs
+3. [in_progress] A: add v1 fine-tune level (config.h 0.050, sdkconfig.console-test-v1, build-test-v1, sens bat block, levels table row, readout kLevels)
+4. [pending] B: menu item 15 option 4 = custom threshold (validate, gen sdkconfig, build-test-custom, write _tmp/touch-level.txt)
+5. [pending] C: item 16 A1d compare by threshold value with 0.001 tolerance + record motion desense line
+6. [pending] Verify: build v1 + custom dry-run, 3-case offline A1d test, zero-impact snapshots, encodings/AST/BOM]
+
+assistant: Now part C — the acceptance script's A1d (compare by value, record shake params).
+
+assistant: Docker is up (read-only query OK). Let me build the offline A1d test cases.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read existing menu items 15/16, build-test-sens.bat, check-touch-levels.ps1, touch-test-verify.ps1
+2. [completed] Find actual param names/units in config.h + Kconfig for touch/shake knobs
+3. [in_progress] A: add v1 fine-tune level (config.h 0.050, sdkconfig.console-test-v1, build-test-v1, sens bat block, levels table row, readout kLevels)
+4. [pending] B: menu item 15 option 4 = custom threshold (validate, gen sdkconfig, build-test-custom, write _tmp/touch-level.txt)
+5. [pending] C: item 16 A1d compare by threshold value with 0.001 tolerance + record motion desense line
+6. [pending] Verify: build v1 + custom dry-run, 3-case offline A1d test, zero-impact snapshots, encodings/AST/BOM]
+
+assistant: Paths need quoting in Git Bash. Let me re-run all four cases properly.
+
+assistant: Let me add v1/custom to the batch burner map while the build runs.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read existing menu items 15/16, build-test-sens.bat, check-touch-levels.ps1, touch-test-verify.ps1
+2. [completed] Find actual param names/units in config.h + Kconfig for touch/shake knobs
+3. [in_progress] A: add v1 fine-tune level (config.h 0.050, sdkconfig.console-test-v1, build-test-v1, sens bat block, levels table row, readout kLevels)
+4. [pending] B: menu item 15 option 4 = custom threshold (validate, gen sdkconfig, build-test-custom, write _tmp/touch-level.txt)
+5. [pending] C: item 16 A1d compare by threshold value with 0.001 tolerance + record motion desense line
+6. [pending] Verify: build v1 + custom dry-run, 3-case offline A1d test, zero-impact snapshots, encodings/AST/BOM]
+
+assistant: While the build finishes, let me set up the custom-threshold dry run using the menu's verbatim code.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read existing menu items 15/16, build-test-sens.bat, check-touch-levels.ps1, touch-test-verify.ps1
+2. [completed] Find actual param names/units in config.h + Kconfig for touch/shake knobs
+3. [in_progress] A: add v1 fine-tune level (config.h 0.050, sdkconfig.console-test-v1, build-test-v1, sens bat block, levels table row, readout kLevels)
+4. [pending] B: menu item 15 option 4 = custom threshold (validate, gen sdkconfig, build-test-custom, write _tmp/touch-level.txt)
+5. [pending] C: item 16 A1d compare by threshold value with 0.001 tolerance + record motion desense line
+6. [pending] Verify: build v1 + custom dry-run, 3-case offline A1d test, zero-impact snapshots, encodings/AST/BOM]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read existing menu items 15/16, build-test-sens.bat, check-touch-levels.ps1, touch-test-verify.ps1
+2. [completed] Find actual param names/units in config.h + Kconfig for touch/shake knobs
+3. [in_progress] A: add v1 fine-tune level (config.h 0.050, sdkconfig.console-test-v1, build-test-v1, sens bat block, levels table row, readout kLevels)
+4. [pending] B: menu item 15 option 4 = custom threshold (validate, gen sdkconfig, build-test-custom, write _tmp/touch-level.txt)
+5. [pending] C: item 16 A1d compare by threshold value with 0.001 tolerance + record motion desense line
+6. [pending] Verify: build v1 + custom dry-run, 3-case offline A1d test, zero-impact snapshots, encodings/AST/BOM]
+
+user: <task-notification>
+<task-id>exec_46999f35-f0f1-4123-ac28-7e672f3b7c72</task-id>
+<tool-use-id>call_00_LCdzB6bn7gRew7Oily4I7474</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_ee677d7f-34ff-4721-889f-686efda5b598\call_00_LCdzB6bn7gRew7Oily4I7474-stdout.log</output-file>
+<status>killed</status>
+<summary>Background command "Retry invalid input 0.5" was stopped</summary>
+</task-notification>
+
+assistant: The invalid-input path reveals one hardening need (leftover choice + EOF loops). Let me fix that in the menu.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read existing menu items 15/16, build-test-sens.bat, check-touch-levels.ps1, touch-test-verify.ps1
+2. [completed] Find actual param names/units in config.h + Kconfig for touch/shake knobs
+3. [in_progress] A: add v1 fine-tune level (config.h 0.050, sdkconfig.console-test-v1, build-test-v1, sens bat block, levels table row, readout kLevels)
+4. [pending] B: menu item 15 option 4 = custom threshold (validate, gen sdkconfig, build-test-custom, write _tmp/touch-level.txt)
+5. [pending] C: item 16 A1d compare by threshold value with 0.001 tolerance + record motion desense line
+6. [pending] Verify: build v1 + custom dry-run, 3-case offline A1d test, zero-impact snapshots, encodings/AST/BOM]
+
+user: <task-notification>
+<task-id>exec_d9465807-c7bc-49f3-b999-16e27285bc0a</task-id>
+<tool-use-id>call_00_ET_Ka4HvBPC6JJvWy25jRk77013</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_ee677d7f-34ff-4721-889f-686efda5b598\call_00_ET_Ka4HvBPC6JJvWy25jRk77013-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Rebuild v1 clean" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: The log got clobbered by the killed build's surviving child. Let me check for stray processes and rebuild cleanly.
+
+assistant: While the clean build runs, let me do the encoding/BOM checks and the zero-impact comparison.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read existing menu items 15/16, build-test-sens.bat, check-touch-levels.ps1, touch-test-verify.ps1
+2. [completed] Find actual param names/units in config.h + Kconfig for touch/shake knobs
+3. [in_progress] A: add v1 fine-tune level (config.h 0.050, sdkconfig.console-test-v1, build-test-v1, sens bat block, levels table row, readout kLevels)
+4. [pending] B: menu item 15 option 4 = custom threshold (validate, gen sdkconfig, build-test-custom, write _tmp/touch-level.txt)
+5. [pending] C: item 16 A1d compare by threshold value with 0.001 tolerance + record motion desense line
+6. [pending] Verify: build v1 + custom dry-run, 3-case offline A1d test, zero-impact snapshots, encodings/AST/BOM]
+
+user: <task-notification>
+<task-id>exec_35ae31ef-9609-4b2d-91ac-dd750afa0ff1</task-id>
+<tool-use-id>call_00_WEwYzBYPOmo4jEwyJFOV4377</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_ee677d7f-34ff-4721-889f-686efda5b598\call_00_WEwYzBYPOmo4jEwyJFOV4377-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Clean rebuild v1 with fresh log" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read existing menu items 15/16, build-test-sens.bat, check-touch-levels.ps1, touch-test-verify.ps1
+2. [completed] Find actual param names/units in config.h + Kconfig for touch/shake knobs
+3. [in_progress] A: add v1 fine-tune level (config.h 0.050, sdkconfig.console-test-v1, build-test-v1, sens bat block, levels table row, readout kLevels)
+4. [pending] B: menu item 15 option 4 = custom threshold (validate, gen sdkconfig, build-test-custom, write _tmp/touch-level.txt)
+5. [pending] C: item 16 A1d compare by threshold value with 0.001 tolerance + record motion desense line
+6. [pending] Verify: build v1 + custom dry-run, 3-case offline A1d test, zero-impact snapshots, encodings/AST/BOM]
+
+assistant: v1 built and self-checks passed. Now the bin greps and the custom build.
+
+user: <task-notification>
+<task-id>exec_be18e98d-b42a-43a2-bf2c-6f1d52660d17</task-id>
+<tool-use-id>call_00_fpnCb4fJpLT5uQxApj844162</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_ee677d7f-34ff-4721-889f-686efda5b598\call_00_fpnCb4fJpLT5uQxApj844162-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Build custom firmware in background" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: The custom guard correctly refused a non-custom record. Let me re-run the valid custom flow, then build.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read existing menu items 15/16, build-test-sens.bat, check-touch-levels.ps1, touch-test-verify.ps1
+2. [completed] Find actual param names/units in config.h + Kconfig for touch/shake knobs
+3. [in_progress] A: add v1 fine-tune level (config.h 0.050, sdkconfig.console-test-v1, build-test-v1, sens bat block, levels table row, readout kLevels)
+4. [pending] B: menu item 15 option 4 = custom threshold (validate, gen sdkconfig, build-test-custom, write _tmp/touch-level.txt)
+5. [pending] C: item 16 A1d compare by threshold value with 0.001 tolerance + record motion desense line
+6. [pending] Verify: build v1 + custom dry-run, 3-case offline A1d test, zero-impact snapshots, encodings/AST/BOM]
+
+user: <task-notification>
+<task-id>exec_47d466a7-d57c-47ab-95ab-14536a073182</task-id>
+<tool-use-id>call_00_ET_cdKsU3WPRVZe3jv2bhlM2251</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_ee677d7f-34ff-4721-889f-686efda5b598\call_00_ET_cdKsU3WPRVZe3jv2bhlM2251-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Build custom firmware" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Custom build passed. Let me grep the custom bin and fix the trailing hint for the custom case.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read existing menu items 15/16, build-test-sens.bat, check-touch-levels.ps1, touch-test-verify.ps1
+2. [completed] A: add v1 fine-tune level (config.h 0.050+milli tag, sdkconfig.console-test-v1, build-test-v1 rebuilt, sens bat block, levels table row, readout kLevels)
+3. [completed] B: menu item 15 option 4 = custom threshold (dry-run verified: valid 0.05 + invalid 0.5/abc)
+4. [completed] C: item 16 A1d compare by threshold value (0.001 tol) + record motion desense (4 offline cases verified)
+5. [in_progress] Verify: custom firmware build build-test-custom + bin greps
+6. [pending] Final: zero-impact recheck, checker rerun, ai_device readback, report]
+
+assistant: One last faithful check — run A1d against the exact tag string from the built custom bin.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read existing menu items 15/16, build-test-sens.bat, check-touch-levels.ps1, touch-test-verify.ps1
+2. [completed] A: add v1 fine-tune level (config.h 0.050+milli tag, sdkconfig.console-test-v1, build-test-v1 rebuilt, sens bat block, levels table row, readout kLevels)
+3. [completed] B: menu item 15 option 4 = custom threshold (dry-run verified: valid 0.05 + invalid 0.5/abc)
+4. [completed] C: item 16 A1d compare by threshold value (0.001 tol) + record motion desense (4 offline cases verified)
+5. [in_progress] Verify: custom firmware build build-test-custom + bin greps
+6. [pending] Final: zero-impact recheck, checker rerun, ai_device readback, report]
+
+assistant: One more completeness item: I edited the readout firmware (item 14), so let me verify it still compiles.
+
+user: <task-notification>
+<task-id>exec_f7c91706-c6f1-497e-8a12-1deaf72af9f1</task-id>
+<tool-use-id>call_00_ET_1t2pUeg8KkFBfcrhoCUR5881</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_ee677d7f-34ff-4721-889f-686efda5b598\call_00_ET_1t2pUeg8KkFBfcrhoCUR5881-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Build readout firmware to verify compile" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: All verification complete. Here is the final report.
+
+---
+
+# 交付报告：微调档 v1 + 自定义阈值 + A1d 按数值验收
+
+按你的三个选择落地：**v1 占 1 号、base 挪到 5 号**；**回车默认档 = v1**；**自定义档底子 = `sdkconfig.console-test-v1`**。全程没烧录、没碰串口、没 `erase-flash`、没改 `doll-voice\`/资源包/云端。
+
+## 1. 旧值 / v2 / v1 三列对照（最关键的一张表）
+
+数值来自各档 sdkconfig 原文（旧值 = 生产/基线里没有该符号时 `config.h` 的回退值，我用表格脚本逐行读出来的）：
+
+| 旋钮（Kconfig） | 旧值（生产/基线） | v2（上次，调太猛） | **v1（本次，微调）** | v1 相对旧值 |
+|---|---|---|---|---|
+| `ESP_SPOT_TOUCH_THRESHOLD_MILLI` | 60 = 0.06 | 35 = 0.035 | **50 = 0.050** | 只降 0.01 |
+| `ESP_SPOT_TOUCH_CHARGE_TIMES` | 234 | 468 | **234** | 一个字没动 |
+| `ESP_SPOT_TOUCH_SAMPLE_PERIOD_MS` | 11 | 8 | **11** | 一个字没动 |
+| `ESP_SPOT_PUSH_THRESHOLD_MG` | 150 = 0.15g | 300 = 0.30g | **200 = 0.20g** | +0.05g（不是 ×2） |
+| `ESP_SPOT_PUSH_MIN_HOLD_MS` | 40 | 80 | **50** | +10ms（不是 ×2） |
+| `ESP_SPOT_PUSH_GYRO_GATE_DPS` | 60 | 40 | **55** | −5dps（不是 −20） |
+| `ESP_SPOT_SHAKE_THRESHOLD_MG` | 1800 = 1.8g | 2500 = 2.5g | **2000 = 2.0g** | +0.2g（不是 +0.7） |
+| `ESP_SPOT_SHAKE_MIN_PEAKS` | 3 | 4 | **3** | 保持旧值 |
+| `ESP_SPOT_SHAKE_COOLDOWN_MS` | 600 | 1500 | **600** | 保持旧值 |
+| `ESP_SPOT_IMU_PUSH_COOLDOWN_MS`（板级冷却） | 1000 = 1s | 3000 = 3s | **1500 = 1.5s** | +0.5s（不是 +2s） |
+| `ESP_SPOT_TOUCH_SENS_LEVEL`（纯标签） | 0 | 5 | **7** | 开机日志能认出这一档 |
+
+v1 的 sdkconfig 与 `sdkconfig.console-test` 逐行 diff = **纯新增 40 行**（两个配置块），其余一行没动。
+
+## 2. v1 编译与自检原文
+
+`build-test-sens.bat v1`（只编不烧），原文（`_tmp\_build-v1-clean.log`）：
+
+```
+=== 档v1 阈值0.050（基线0.06 只降一小步）+ 摇晃轻微降敏（本次主推） ===
+=== -DSDKCONFIG=...\sdkconfig.console-test-v1 -B ...\build-test-v1 ===
+自检 1/4：配置里的档位值 ===
+       OK: 阈值 milli=50，档位 level=7
+=== 自检 2/4：bin 里的灵敏度启动串 ===
+       OK: bin 里有 "touch sensitivity: threshold=0.05" 与 "sens level 7"
+=== 自检 3/4：bin 里的测试映射 ===
+       OK: bin 里有 "TOUCH TEST MAPPING" 分支
+=== 自检 4/4：bin 里的摇晃降敏参数 ===
+       OK: bin 里有 "motion desense: push_threshold_mg=200"
+[OK] 产物: ...\build-test-v1\xiaozhi.bin  大小 2301376 字节
+     app 分区 0x3f0000 = 4128768 字节，余 1827392 字节 （44%）
+只编译（没烧）。
+```
+
+bin 内 grep（我自己再验一遍，`build-test-v1\xiaozhi.bin`，md5 `c9809255513ebb1d4ac4d0f5c56094ad`）：
+
+```
+touch sensitivity: threshold=0.050 milli=50 (sens level 7): %.3f charge_times=%d sample_period_ms=%dms
+motion desense: push_threshold_mg=200 push_min_hold_ms=50 push_gyro_gate_dps=55
+                shake_threshold_mg=2000 shake_min_peaks=3 shake_cooldown_ms=600 imu_push_cooldown_ms=1500
+```
+逐串计数：`threshold=0.050` 1、`threshold=0.05` 1（前缀）、`milli=50` 1、`sens level 7` 1、6 个摇晃参数各 1、`TOUCH TEST MAPPING` 1。
+
+**一处我做的设计决定（请知悉）**：开机 TAG 里加了 `milli=<整数>` 这个字段。理由：自定义档填的数（例如 0.045）在 `config.h` 的字面量表里没有，文本只能是 `<unlisted>`，加了 `milli=` 才能让"这份 bin 里到底是几"在文件里可 grep、可自检。纯加法（所有已有 grep 都是前缀匹配，四份生产 sdkconfig 照旧走回退 60），旧 bin 一个字节没重建。
+
+## 3. 自定义阈值入口（第 15 项 4 号）用法与干跑
+
+**用法**：第 15 项 → 输入 `4` → 提示 `请输入自定义阈值（0.030~0.060 之间的小数，例如 0.05）` → 填数。合法则生成 `sdkconfig.console-test-custom`（底子 v1，改 `THRESHOLD_MILLI` 与 `SENS_LEVEL=8`）→ 写 `_tmp\touch-level.txt` → 照原流程编 `build-test-custom\` + 烧。校验不过 → 中文提示 + **回到选档，不生成、不编译、不烧**。
+
+干跑用的不是另写的代码：我把菜单里 `:level_row/:level_load/:level_pick/:level_custom`（第 629~784 行，**156 行原样**）抽进 `_tmp\_dry_custom.bat`，脚本里做了逐行一致性自证。
+
+**合法输入 `0.05`（原文，GBK 转出）**：
+```
+请输入档位编号后回车（1/2/3/5，4=自定义，直接回车=1）: 请输入自定义阈值（0.030~0.060 之间的小数，例如 0.05）:   自定义阈值：0.050（milli=50）
+  正在生成 sdkconfig.console-test-custom（底子 sdkconfig.console-test-v1，只改触摸阈值 + 档位标号）...
+  [OK] 已生成：...\sdkconfig.console-test-custom（CONFIG_ESP_SPOT_TOUCH_THRESHOLD_MILLI=50，SENS_LEVEL=8）
+  自定义档已记录：C:\AITOY\_tmp\touch-level.txt（阈值 0.050；第 16 项按这个**数值**验收，容差 0.001）
+```
+生成的 sdkconfig 与 v1 的 diff 只有 `CONFIG_ESP_SPOT_TOUCH_SENS_LEVEL=7 -> 8`（0.05 正好等于 v1 的阈值）；记录文件含 `threshold=0.050 / threshold_text=0.050 / threshold_milli=50 / sens_level=8 / builddir=build-test-custom / sdkconfig=sdkconfig.console-test-custom`。
+
+编 `build-test-sens.bat custom`（只编不烧）自检原文：
+```
+自检 1/4：OK: 阈值 milli=50，档位 level=8
+自检 2/4：OK: bin 里有 "milli=50 "（自定义档按整数验；阈值文本可能是 "<unlisted>"）
+自检 3/4：OK: bin 里有 "TOUCH TEST MAPPING" 分支
+自检 4/4：OK: bin 里有 "motion desense: push_threshold_mg=200"
+[OK] 产物: ...\build-test-custom\xiaozhi.bin  大小 2301376 字节，余 1827392 字节 （44%）
+```
+bin grep：`touch sensitivity: threshold=0.050 milli=50 (sens level 8)`，摇晃参数与 v1 完全相同。
+
+**非法输入拦截（原文）**：
+```
+########## 非法输入：4|0.5|1| ##########
+  [提示] 输入「0.5」不是 0.005~0.060 之间的小数 —— 不编译、不烧录，回到选档。
+         合法例子：0.05（= v1 那个值）/ 0.045 / 0.055；小数点是英文句点。
+         下限 0.005 很灵、容易误触发；上限 0.060 = 生产基线。
+（回到选档表 → 我喂的下一行 1 → 本次档位：1 号 = v1，未编未烧）
+########## 非法输入：4|abc|1| ##########   → 同样中文提示，未编未烧
+```
+证据：`sdkconfig.console-test-custom` 的 md5 前后都是 `4b35b453314d…`、mtime 仍是 21:33（= 合法那次），**非法输入没有生成/改动任何文件**。另外顺手证到一道闸：拿一份非自定义记录去编 custom，脚本会拒绝 —— `[ERROR] _tmp\touch-level.txt 里没有 threshold_milli= —— 文件被改过？`（退出码 6）。
+
+## 4. 第 16 项 A1d：改成按阈值数值比对
+
+- 期望值 = `_tmp\touch-level.txt` 的 `threshold`（不再比档位号/sens level，**自定义档也能判**）；实测值 = 开机日志 `touch sensitivity: threshold=…` 同一行末尾那个 `%.3f`（编译期真值），**容差 0.001**。
+- 记录里写明「期望阈值 / 实测阈值 / 档位名」+「milli=」+ **把 `motion desense:` 那行 7 个摇晃旋钮抄进验收记录**（不参与 PASS/FAIL）。
+- 离线验（`-BootLog` 喂日志，不抓串口；日志是我按 bin 里那条采样串造的，第 5 例直接用真 bin 的 TAG 原串）：
+
+| 情形 | 输出 |
+|---|---|
+| 期望 0.05 / 实测 0.05（custom） | `[PASS] A1d 期望阈值 = 0.050（档位 custom）＝ 开机日志里的实测阈值（容差 0.001）` |
+| 期望 0.05 / 实测 0.06 | `[FAIL] … -> 实测阈值 0.06 ≠ 期望阈值 0.05（差 0.01，超过容差 0.001）—— 板上烧的固件与第 15 项记录的**不是同一个阈值**…` |
+| 日志无该行 | `[未观察到] A1d … -> 开机日志里没有 'touch sensitivity: threshold=' 这行 …`（退出码 2） |
+| 期望 0.050 / 实测 0.050（v1，真 bin TAG） | `[PASS]` |
+| 附赠：日志行被截断、解析不出数 | `[FAIL] … -> 日志里有那行，但同一行里解析不出数值`（该分支也验到了） |
+
+记录文件里新增的三行（真实输出）：
+```
+- 阈值比对（A1d，按数值，容差 0.001）：期望阈值 **0.050**  ｜  实测阈值 **0.050**  ｜  档位名 **v1**
+- 开机日志里的整数：milli=50（自定义档的 threshold= 文本可能是 <unlisted>，数值看这个与上面那行）
+- 摇晃参数（开机日志 motion desense 原文，7 个旋钮；不参与 PASS/FAIL）：push_threshold_mg=200  push_min_hold_ms=50  push_gyro_gate_dps=55  shake_threshold_mg=2000  shake_min_peaks=3  shake_cooldown_ms=600  imu_push_cooldown_ms=1500
+```
+
+## 5. 零影响 + 设备未变
+
+- 已有 `xiaozhi.bin` **11 份逐个未变**：`build` `d980b0cb…` / `build-en` `958ca9a0…` / `build-console` `d5517c2a…` / `build-console-en` `df07d6c3…` / `build-test` `fabcaa9f…` / `-v0` `efad9517…` / `-v2` `3a5929f0…` / `-v2s` `5051f601…` / `-s2` `567ac1ec…` / `-s3` `7d9c1d8b…` / `-s4` `0cea8d08…`（size + mtime + md5 三样都对得上开工前快照）。
+- sdkconfig：生产四份 + `-v0/-v2/-v2s/-s2/-s3/-s4` + 4 份 `sdkconfig.defaults*` **全部未变**；本次只**新增** `sdkconfig.console-test-v1`（`57d514b7…`）与 `sdkconfig.console-test-custom`（干跑产物 `4b35b453…`）。
+- **工具**：`★ 零影响：变了的已有产物数 = 0`。
+- `ai_device` 只读回读（只有 SELECT）：两行**绑定列逐字未变** —— `dev_d0cf13316448 | d0:cf:13:31:64:48 | ag_santa_zh | esp-spot | 2.0.5`、`dev_d0cf1331644c | d0:cf:13:31:64:4c | ag_santa_zh | esp-spot | 2.0.5`。**如实说明**：第一行的 `update_date/last_connected_at` 从 `15:16:05` 变成 `21:02:09` 是**板子自己重连**（服务器在设备连接时写的），不是我的动作；我全程没写过库。
+- 档案卫生：`.bat` 两份都是 **GBK + CRLF**（`build-test-sens.bat` 351/351、菜单 1042/1042，无孤立 LF）；`.ps1` 保持 UTF-8+BOM/LF；**AST 0 错误**（check-touch-levels / touch-test-verify / batch-flash / find-board-mac / find-com-port / doll-identity 共 7 份 = TOTAL 0）；`ps1-bom-check.ps1` = `fine 60 / missing BOM 3`，那 3 个都是**上一轮会话留在 `_tmp\` 的临时 `_ast_check*.ps1`**（15:27，非产品脚本），产品 `.ps1` 无一缺 BOM。
+- `check-touch-levels.ps1` 最终跑通：`[OK] 档位真源与菜单、build-test-sens.bat、sdkconfig、读数固件全部一致`（退出码 0），其中 `build-test-v1\xiaozhi.bin：有 threshold=0.05 与 sens level 7`、`_tmp\touch-level.txt 是自定义档…不查真源表`。
+
+## 6. 你要做的事（顺序）
+
+1. **第 15 项** → 选档处输入 `1`（v1，回车也行）**或** `4` 再填 `0.05` → 自动编译 + 烧固件 + 烧 santa-zh 包 + 绑 `ag_santa_zh` → 把玩偶装好摸五个点试。
+2. **第 16 项** → 一键验收（会按**阈值数值**判 A1d，并把摇晃参数抄进 `christmas-assets\touch-test-verify-*.md`）。
+3. 还想微调：**再跑第 15 项选 4 填新数**（例如 0.045 / 0.055），不用改代码；每次都能被第 16 项按数值认出来。
+4. 要拿读数选阈值：**第 14 项**（读数表现在是 6 列：`L1=0.060 L2=0.050 L3=0.035 L4=0.015 L5=0.008 L6=0.020`，L2 就是 v1）。
+
+## 7. 结论
+
+一句话：**v1 每个旋钮只挪一小步（触摸 0.06→0.05、摇晃 0.15g→0.20g / 40→50ms / 60→55dps / 1s→1.5s / 1.8g→2.0g，峰数与 shake 冷却不动），已成第 15 项默认档并编好 `build-test-v1\xiaozhi.bin`；第 15 项新增「4 = 自定义阈值」当场填数即编，第 16 项改按阈值数值（容差 0.001）验收并把摇晃参数记档 —— 全程零烧录、旧产物与云端数据零改动。**
+
+需要我知道的两件小事：**（a）** `触摸灵敏度调试.md` 我没动（不在你这次的交付清单里，且 v1 你还没真机验过），要补一节 v1 我可以写；**（b）** 中途一次 v1 编译被上一个被终止构建的残余进程写花了日志，我已删掉半成品目录重编，**权威日志是 `C:\AITOY\_tmp\_build-v1-clean.log`**（乱的那份改名成 `_build-v1-ABORTED-concurrent.log`），bin 与自检结论取自干净那次。

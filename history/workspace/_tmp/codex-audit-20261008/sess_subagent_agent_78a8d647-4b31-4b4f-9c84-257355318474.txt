@@ -1,0 +1,319 @@
+user: Read-only web research task. Use WebFetch/WebSearch only — do NOT modify, install, or write anything.
+
+CONTEXT: A maker is building plush dolls with ESP32-S3 + xiaozhi firmware. They want a demo of a SELF-HOSTED voice stack: 火山引擎/豆包 (Volcengine/Doubao) for ASR + TTS, DeepSeek for the LLM, using the open-source server `xinnan-tech/xiaozhi-esp32-server` (MIT). They will run the demo at home on a Windows PC on the same Wi-Fi as the doll (no cloud VM for the first demo).
+
+Fetch the project's own files (raw.githubusercontent.com URLs work well, e.g. https://raw.githubusercontent.com/xinnan-tech/xiaozhi-esp32-server/main/main/xiaozhi-server/config.yaml and the docs/ folder listing) and report with exact quotes/paths:
+
+1. CONFIG FIELDS I MUST ASK THE USER TO OBTAIN — read the server's config template (config.yaml / config_template.yaml or docs that describe it) and list, for each provider, the EXACT keys needed:
+   a) Doubao/Volcengine streaming ASR (e.g. DoubaoStreamASR / DoubaoStreamASRV2): appid, access_token, cluster, any resource id, model name, etc.
+   b) Doubao/Volcengine TTS (DoubaoTTS / HuoshanDoubleStreamTTS(V2)): appid, access_token, cluster, voice_type/音色 id, speed/volume, etc. Note which TTS variant is recommended for low latency in a toy.
+   c) DeepSeek LLM entry: which config block, endpoint, api_key, model name, and whether it is `type: openai` compatible.
+   Also: where do these live — the yaml file only, or can they be set in the 智控台 panel UI? (The panel path matters because it is friendlier for the user.)
+2. MINIMAL DEPLOYMENT (最简化) — from README/docs: exact steps and prerequisites to run ONLY the server (no panel/DB) on a machine, the docker image name/tag, the config file path it expects, which ports must be reachable from the LAN (WebSocket and OTA), and whether a local ASR model download (e.g. SenseVoiceSmall) is required when ASR/TTS are cloud APIs (i.e. can we skip the big model download?). Quote the 内存/CPU requirements line.
+3. WINDOWS / WSL NOTES — does the project document any Windows support? Is Docker Desktop on Windows workable (x86 image, ports), or is WSL2/Linux required? Any known issues with running it on Windows (paths, docker-compose, network)? Mark uncertain where the docs are silent.
+4. DEVICE ONBOARDING against a self-hosted server — how does a doll get added? Is there an activation code (6-digit) flow like the official platform, an "add device" in the panel, or automatic registration on first connect? What exactly must be configured so the doll is recognised, and how does one assign an agent/角色 (persona + voice) to that device?
+5. SERVER-SIDE OTA ENDPOINTS — confirm the URL path the server serves for the firmware's OTA check/activation (e.g. http://<ip>:8003/xiaozhi/ota/) and what the firmware's OTA response gives the device (websocket url etc.). Quote the doc.
+
+Deliver a structured, copy-pasteable checklist: "what the user must obtain" and "what must be run", with URLs. Mark anything not documented as uncertain — do not invent field names.
+
+assistant: I'll research the xiaozhi-esp32-server repository systematically, fetching its config templates and docs.
+
+assistant: Repository structure confirmed. Now let me fetch the config template and key docs in parallel.
+
+assistant: Let me fetch the ASR/LLM/TTS sections of config.yaml and the README config table.
+
+assistant: Now the minimal deployment doc and OTA/activation flow.
+
+assistant: Now the rest of Deployment.md, docker-compose.yml, and firmware onboarding docs.
+
+assistant: Now let me examine the server source for OTA handling and device onboarding/activation.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me verify TTS provider keys, Windows mentions, and the panel's model-config field names.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Research complete. Here is the structured report, with exact quotes and repo paths.
+
+---
+
+# xiaozhi-esp32-server (xinnan-tech) — self-hosted Doubao ASR/TTS + DeepSeek checklist
+
+Repo: https://github.com/xinnan-tech/xiaozhi-esp32-server (MIT). All quotes below are from `main` branch (fetched 2026-09-22).
+
+## 0. Where config lives (answers part of Q1)
+
+| File | Repo path | Role |
+|---|---|---|
+| Base template | `main/xiaozhi-server/config.yaml` | read-only default; contains every provider block with placeholder values |
+| **User override (must exist)** | `data/.config.yaml` | highest priority |
+| Panel-mode config | `main/xiaozhi-server/config_from_api.yaml` | only when using 智控台 (panel) |
+
+Head of `config.yaml` (exact):
+```
+# 在开发中，请在项目根目录创建data目录，然后在data目录创建名称为【.config.yaml】的空文件
+# 然后你想修改覆盖修改什么配置，就修改【.config.yaml】文件，而不是修改【config.yaml】文件
+# 系统会优先读取【data/.config.yaml】文件的配置，如果【.config.yaml】文件里的配置不存在，系统会自动去读取【config.yaml】文件的配置。
+# 如果你使用了智控台，那么以下所有配置，都不会生效，请在智控台中修改配置
+```
+`main/xiaozhi-server/config/settings.py` hard-fails if the file is missing:
+```python
+raise FileNotFoundError("找不到data/.config.yaml文件，请按教程确认该配置文件是否存在")
+```
+
+So: **yaml-only in the minimal (server-only) deployment; panel-only (all yaml ignored) in the full-module deployment.** The panel equivalent is 智控台 → `模型配置` (page `main/manager-web/src/views/ModelConfig.vue`) → tabs 大语言模型 / 语音识别 / 语音合成, whose fields are driven by `ai_model_provider.fields` rows in MySQL; the device persona + which ASR/TTS/LLM/voice it uses is set on the 角色 (agent) page (`roleConfig.asr`, `roleConfig.tts`, `roleConfig.voiceType` in `main/manager-web/src/i18n/zh_CN.js`). `server.websocket` / `server.ota` / `server.secret` live under 参数管理.
+
+---
+
+## 1. WHAT THE USER MUST OBTAIN (exact keys)
+
+### 1a. Doubao / Volcengine streaming ASR — `main/xiaozhi-server/config.yaml` lines ~397-448
+
+`DoubaoStreamASR` (Doubao big-model streaming, hourly/concurrency billed):
+```yaml
+  DoubaoStreamASR:
+    # 开通地址https://console.volcengine.com/speech/service/10011
+    type: doubao_stream
+    appid: 你的火山引擎语音合成服务appid
+    access_token: 你的火山引擎语音合成服务access_token
+    # 资源ID：小时版 volc.bigasr.sauc.duration，并发版 volc.bigasr.sauc.concurrent
+    resource_id: volc.bigasr.sauc.duration
+    boosting_table_name: （选填）你的热词文件名称
+    correct_table_name: （选填）你的替换词文件名称
+    enable_multilingual: False
+    # language: zh-cn
+    end_window_size: 200
+    output_dir: tmp/
+```
+`DoubaoStreamASRV2` (seed-asr 2.0, cheaper):
+```yaml
+  DoubaoStreamASRV2:
+    # 开通地址：https://console.volcengine.com/speech/service/10038
+    type: doubao_stream
+    appid: ...
+    access_token: ...
+    # 资源ID：小时版 volc.seedasr.sauc.duration，并发版 volc.seedasr.sauc.concurrent
+    resource_id: volc.seedasr.sauc.duration
+```
+Non-stream `DoubaoASR` (per-call billing) uses **`cluster: volcengine_input_common`** + appid + access_token.
+
+Code truth (`core/providers/asr/doubao_stream.py`): `__init__` reads `appid`, `access_token`, `resource_id`, `boosting_table_name`, `correct_table_name`, `output_dir`, `enable_multilingual`, `language`, `end_window_size`, `uid`, `workflow`, `result_type`, `format`, `codec`, `sample_rate`, `bits`, `channel`, `auth_method`, `secret`. Auth headers:
+```python
+"X-Api-App-Key": self.appid,
+"X-Api-Access-Key": self.access_token,
+"X-Api-Resource-Id": self.resource_id,
+```
+Note: **no `cluster` for the streaming type** — migration `202604211700.sql` explicitly removes it ("移除cluster字段，添加resource_id字段"). The old non-stream `DoubaoASR` does use `cluster`.
+
+**Keys to ask the user for:** `appid`, `access_token`, `resource_id` (exact string for hour-based or concurrency-based version, matching the service they enabled). Optional: hot-word / replacement-word file names.
+
+### 1b. Doubao / Volcengine TTS
+
+`DoubaoTTS` (HTTP, non-streaming, type `doubao`) — `config.yaml` ~777-795:
+```yaml
+  DoubaoTTS:
+    type: doubao
+    # 山引擎语音一定要购买花钱，起步价30元，就有100并发了。如果用免费的只有2个并发，会经常报tts错误
+    # 普通音色在这里开通：https://console.volcengine.com/speech/service/8
+    api_url: https://openspeech.bytedance.com/api/v1/tts
+    voice: BV001_streaming
+    output_dir: tmp/
+    authorization: "Bearer;"
+    appid: ...
+    access_token: ...
+    cluster: volcano_tts
+    speed_ratio: 1.0
+    volume_ratio: 1.0
+    pitch_ratio: 1.0
+```
+Code also supports `private_voice` (overrides `voice`) and `format` (default `wav`).
+
+`HuoshanDoubleStreamTTS` (bidirectional streaming, TTS 1.0) — `config.yaml` ~797-835:
+```yaml
+  HuoshanDoubleStreamTTS:
+    type: huoshan_double_stream
+    # 访问 https://console.volcengine.com/speech/service/10007 开通语音合成大模型，购买音色
+    # 资源ID固定为：REDACTED（大模型语音合成及混音）
+    ws_url: wss://openspeech.bytedance.com/api/v3/tts/bidirection
+    appid: ...
+    access_token: ...
+    resource_id: REDACTED
+    speaker: zh_female_wanwanxiaohe_moon_bigtts
+    enable_ws_reuse: True
+    audio_params:
+      speech_rate: 0   # 语速(-50~100)
+      loudness_rate: 0 # 音量(-50~100)
+    additions:
+      post_process:
+        pitch: 0
+```
+`HuoshanDoubleStreamTTSV2` (REDACTED) — `config.yaml` ~838-861: same keys, `resource_id: REDACTED`, `speaker: zh_female_xiaohe_uranus_bigtts`, open at `https://console.volcengine.com/speech/service/10035`.
+
+**Recommended for a low-latency toy:** the README/FAQ 流式配置 table picks `HuoshanDoubleStreamTTS(火山流式)`:
+```
+| TTS(语音合成) | EdgeTTS(微软) | 👍HuoshanDoubleStreamTTS(火山流式) |
+```
+Two operational warnings from the project itself: FAQ #3 "如果用的是火山引擎的豆包 TTS，经常失败时建议使用付费版本，因为测试版本仅支持 2 个并发。" and `DoubaoTTS` comment "如果用免费的只有2个并发，会经常报tts错误". Also 湾湾小何 (`zh_female_wanwanxiaohe_moon_bigtts`) must be purchased separately ("湾湾小何音色在这里开通：https://console.volcengine.com/speech/service/10007").
+
+Panel equivalents (from `202604201719.sql`): provider `huoshan_double_stream`, fields `ws_url, appid, access_token, resource_id, speaker, enable_ws_reuse, audio_params, additions, mix_speaker`; config row `TTS_HSDSTTS_V2` default `resource_id: REDACTED`, `speaker: zh_female_xiaohe_uranus_bigtts`. Voice IDs used by the panel include `zh_female_xiaohe_uranus_bigtts`, `zh_female_vv_uranus_bigtts`, `zh_male_m191_uranus_bigtts`, etc.
+
+### 1c. DeepSeek LLM — `config.yaml` lines 648-654
+```yaml
+  DeepSeekLLM:
+    # 定义LLM API类型
+    type: openai
+    # 可在这里找到你的api key https://platform.deepseek.com/
+    model_name: deepseek-v4-flash
+    url: https://api.deepseek.com
+    api_key: 你的deepseek web key
+```
+`core/providers/llm/openai/openai.py` accepts **either `base_url` or `url`**, and auto-disables thinking for DeepSeek:
+```python
+THINKING_DISABLED_DOMAINS = {
+    ...
+    "deepseek.com": {"thinking": {"type": "disabled"}},
+```
+And you must select it: `selected_module: LLM: DeepSeekLLM` (plus `Intent: function_call` if you want tool/IoT control). Panel seed row: `LLM_DeepSeekLLM` name `DeepSeek`, `{"type":"openai","model_name":"deepseek-chat","base_url":"https://api.deepseek.com","api_key":"REDACTED"}`, later bumped to `deepseek-v4-flash` by `202608061030.sql`.
+
+**Keys to ask the user for:** DeepSeek `api_key` (one key), Doubao `appid` + `access_token` (shared by ASR and TTS if the same Volcengine app), ASR `resource_id`, TTS `resource_id` + `speaker` (音色 ID).
+
+---
+
+## 2. MINIMAL DEPLOYMENT (最简化)
+
+Two documented modes, both in `docs/Deployment.md` (https://raw.githubusercontent.com/xinnan-tech/xiaozhi-esp32-server/main/docs/Deployment.md):
+
+**Mode A — Docker, server only** (`方式一：Docker只运行Server`)
+1. Prereq: Docker. Note at top of doc: from `0.8.2`, "本项目发行的docker镜像只支持`x86架构`" (arm64 needs a local build per `docs/docker-build.md`).
+2. Directory layout:
+```
+xiaozhi-server
+  ├─ docker-compose.yml
+  ├─ data
+    ├─ .config.yaml
+  ├─ models
+     ├─ SenseVoiceSmall
+       ├─ model.pt
+```
+3. Download `main/xiaozhi-server/docker-compose.yml` and `config.yaml` → put config in `data/` renamed `.config.yaml`.
+4. Run `docker compose up -d`, then `docker logs -f xiaozhi-esp32-server`.
+
+Image (exact, `main/xiaozhi-server/docker-compose.yml`):
+```yaml
+    image: ghcr.nju.edu.cn/xinnan-tech/xiaozhi-esp32-server:server_latest
+    container_name: xiaozhi-esp32-server
+    restart: always
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      - TZ=UTC
+    ports:
+      - "8000:8000"   # ws服务端
+      - "8003:8003"   # http服务的端口，用于简单OTA接口(单服务部署)，以及视觉分析接口
+    volumes:
+      - ./data:/opt/xiaozhi-esp32-server/data
+      - ./models/SenseVoiceSmall/model.pt:/opt/xiaozhi-esp32-server/models/SenseVoiceSmall/model.pt
+```
+**LAN-reachable ports: 8000 (WebSocket `/xiaozhi/v1/`) and 8003 (HTTP OTA `/xiaozhi/ota/`).** No 8002 in minimal mode.
+
+**Mode B — source, server only** (`方式二：本地源码只运行Server`): conda env `python=3.10`, `conda install libopus -y`, `conda install ffmpeg -y`, `pip install -r requirements.txt`, `python app.py`. `app.py` calls `check_ffmpeg_installed()` and raises unless `ffmpeg -version` works.
+
+**Resource requirement quote (README, deployment table):**
+> 如果使用`FunASR`要2核4G，如果全API，要2核2G
+(EN `docs/readme/README_en.md`: "2 cores 4GB if using `FunASR`, 2 cores 2GB if all APIs")
+
+**Is the SenseVoiceSmall download skippable with cloud ASR/TTS?**
+- Docs say it is required: "你需要下载语音识别的模型文件，因为本项目的默认语音识别用的是本地离线语音识别方案" (both `Deployment.md` and `Deployment_all.md`), with `model.pt` from https://modelscope.cn/models/iic/SenseVoiceSmall/resolve/master/model.pt (or Baidu netdisk, code `qvna`).
+- Code says it is only used when `selected_module.ASR` is a FunASR/sherpa local type: `core/utils/asr.py` `create_instance()` imports **only** the selected provider module; `core/providers/asr/fun_local.py` is the only place that reads `model_dir` (`models/SenseVoiceSmall`). With `selected_module.ASR: DoubaoStreamASR` or `DoubaoStreamASRV2`, the local model is never loaded.
+- Caveat (uncertain): the compose file bind-mounts `./models/SenseVoiceSmall/model.pt`; if that source path does not exist, Docker's behaviour on the bind mount is not documented by the project. Safer: create the folder (and the file, or drop that volume line).
+- The local **VAD** model is *not* an extra download — `models/snakers4_silero-vad/src/silero_vad/data/silero_vad.onnx` is committed in the repo and therefore inside the image (`Dockerfile-server`: `COPY main/xiaozhi-server .`). It is required (`VAD: SileroVAD`, `core/providers/vad/silero.py` loads the onnx at startup).
+
+---
+
+## 3. WINDOWS / WSL NOTES
+
+Documented Windows support (only these two mentions exist):
+- `docs/Deployment.md` line 121 (source deployment): "重要提示！windows 用户，可以通过安装`Anaconda`来管理环境。安装好`Anaconda`后，在`开始`那里搜索`anaconda`相关的关键词，找到`Anaconda Prompt`，使用管理员身份运行它。"
+- `docs/firmware-build.md`: links a third-party Windows ESP-IDF guide "《Windows搭建 ESP IDF 5.3.2开发环境以及编译小智》".
+
+`app.py` has explicit win32 handling for shutdown: "Windows：await一个永远pending的fut，让 KeyboardInterrupt 冒泡到 asyncio.run…".
+
+**Docker Desktop on Windows is not documented anywhere in the repo (uncertain).** Facts that bear on it:
+- Images are x86_64-only since 0.8.2 (fine for Docker Desktop/WSL2 on x86 PCs).
+- `security_opt: seccomp:unconfined` is a Linux-container option; with the WSL2 backend it is passed through to the WSL2 kernel (external sources report it works; the project is silent).
+- **Biggest practical risk, documented by the project for Docker generally:** the container's own auto-detected IP is wrong. `Deployment.md` "运行状态确认": "但是如果你用docker部署，那么你的日志里给出的接口地址信息就不是真实的接口地址。最正确的方法，是根据电脑的局域网IP来确定你的接口地址。如果你的电脑的局域网IP比如是`192.168.1.25`，那么你的接口地址就是：`ws://192.168.1.25:8000/xiaozhi/v1/`，对应的OTA地址就是：`http://192.168.1.25:8003/xiaozhi/ota/`。" `config.yaml` also says: "所以如果你使用docker部署时，将websocket设置成局域网地址" → set `server.websocket: ws://192.168.1.25:8000/xiaozhi/v1/` explicitly.
+- Windows Firewall must allow inbound 8000/8003 for the doll to reach the PC (not stated in docs; standard Windows behaviour).
+- Source deployment on Windows additionally needs `libopus` + `ffmpeg` and pulls heavy deps (`requirements.txt`: `torch==2.2.2`, `torchaudio==2.2.2`, `funasr==1.2.7`, `modelscope==1.39.1`, `sherpa_onnx==1.12.29`, `opuslib_next==1.1.5`) — Docker is the lighter path for a demo.
+
+---
+
+## 4. DEVICE ONBOARDING
+
+**Minimal (server-only): no activation code, no device database, no panel.**
+`core/api/ota_handler.py` `handle_post` requires only the `device-id` and `client-id` headers ("OTA请求设备ID为空" otherwise) and answers with the websocket URL (plus a token only if auth is enabled). Any MAC is accepted; devices are not persisted. "Adding" the doll = setting your PC's OTA URL on the doll. Persona/voice for that single agent = `prompt:` + `selected_module` in `data/.config.yaml`.
+
+Optional gating (`config.yaml`):
+```yaml
+  auth:
+    enabled: false
+    allowed_devices:
+      - "11:22:33:44:55:66"
+```
+"When different network segmented devices require auth, configure `server.auth_key`" (app.py: auth_key falls back to `manager-api.secret`, else a random UUID at each start).
+
+**Full-module (智控台): 6-digit activation code, exactly like the official platform.**
+- Device POSTs to `http://<pc-ip>:8002/xiaozhi/ota/`. `main/manager-api/.../DeviceServiceImpl.java`: `if (deviceById == null) { // 如果设备不存在，则生成激活码 DeviceReportRespDTO.Activation code = buildActivation(...) }` — the code is `RandomUtil.randomNumbers(6)`, cached in Redis both by MAC and reverse keyed by code, and returned as `activation{code, message (frontend URL + "\n" + code), challenge}`.
+- The user then logs into 智控台 → `设备管理` → 添加设备: `AddDeviceDialog.vue` enforces `/^\d{6}$/` with placeholder `'device.verificationCodePlaceholder': '请输入设备播报的6位数验证码..'` and calls `POST /device/bind/{agentId}/{deviceCode}` → "设备绑定成功" ("device.bindSuccess").
+- So: **create/edit an 角色 (agent) first (persona prompt + ASR/TTS/LLM + 音色), then bind the device to that agent with the 6-digit code the doll announces.** Alternative onboarding exists: `ManualAddDeviceDialog.vue`（手动添加设备: 设备型号 + 固件版本 + Mac 地址, MAC regex `^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$`).
+- Endpoint side note: the panel's `POST /xiaozhi/ota/activate` returns HTTP 202 when the MAC is unknown (used for quick activation polling).
+
+---
+
+## 5. SERVER-SIDE OTA ENDPOINTS
+
+- **Minimal / server-only: `http://<pc-lan-ip>:8003/xiaozhi/ota/`.** Routes registered in `core/http_server.py` only when the panel is *not* used:
+```python
+if not read_config_from_api:
+    # 如果没有开启智控台，只是单模块运行，就需要再添加简单OTA接口，用于下发websocket接口
+    web.get("/xiaozhi/ota/", self.ota_handler.handle_get),
+    web.post("/xiaozhi/ota/", self.ota_handler.handle_post),
+    web.get("/xiaozhi/ota/download/{filename}", self.ota_handler.handle_download),
+```
+GET response text (current code): `f"OTA接口运行正常，向设备发送的websocket地址是：{websocket_url}"`. `docs/firmware-build.md` shows the expected result: "如果显示“OTA接口运行正常，向设备发送的websocket地址是：ws://xxx:8000/xiaozhi/v1/".
+- **Full-module: `http://<pc-lan-ip>:8002/xiaozhi/ota/`** (`manager-api` `application.yml`: `port: 8002`, `servlet: context-path: /xiaozhi`; `OTAController` `@RequestMapping("/ota/")`). `docs/firmware-build.md` expects "OTA接口运行正常，websocket集群数量：X" there.
+- **What the POST returns to the device** (`core/api/ota_handler.py`, minimal mode):
+```python
+return_json = {
+  "server_time": {"timestamp": ms, "timezone_offset": server_config.get("timezone_offset", 8) * 60},
+  "firmware": {"version": device_version, "url": ""},
+}
+...
+return_json["websocket"] = {"url": self._get_websocket_url(local_ip, websocket_port), "token": token}
+# or, if server.mqtt_gateway is set: return_json["mqtt"] = {endpoint, client_id, username, password, publish_topic, subscribe_topic}
+```
+`_get_websocket_url` returns `server.websocket` from the yaml unless it still contains the placeholder "你的". Firmware updates are served from `data/bin/{model}_{version}.bin` via `/xiaozhi/ota/download/{filename}` (`docs/ota-upgrade-guide.md`).
+- **Device side:** either rebuild firmware and change `main/Kconfig.projbuild` `OTA_URL` default `https://api.tenclass.net/xiaozhi/ota/` to your URL (`docs/firmware-build.md`), or use 虾哥's prebuilt 1.6.1+ firmware and paste the OTA URL into the Wi-Fi config page 高级选项 (`docs/firmware-setting.md`: "进入配网模式，在页面顶部，点击“高级选项”，在里面输入你服务器的`ota`地址，点击保存。重启设备").
+
+---
+
+# Copy-paste checklist
+
+**Ask the user to obtain**
+1. Volcengine account → 语音技术 console → create an app → **`appid`** + **`access_token`** (`https://console.volcengine.com/speech/app`).
+2. Streaming ASR enabled + its **`resource_id`**: `volc.bigasr.sauc.duration` (or `.concurrent`) for Doubao streaming, or `volc.seedasr.sauc.duration` / `volc.seedasr.sauc.concurrent` for ASRV2 (开通: `/speech/service/10011` or `/speech/service/10038`).
+3. Streaming TTS enabled + **`resource_id`** `REDACTED` (TTS 1.0, `/speech/service/10007`) or `REDACTED` (TTS 2.0, `/speech/service/10035`), plus the **voice ID** they want (e.g. `zh_female_wanwanxiaohe_moon_bigtts`, `zh_female_xiaohe_uranus_bigtts`).
+4. DeepSeek **`api_key`** from `https://platform.deepseek.com/`.
+5. (Only if they want the 智控台 panel) nothing else — panel stores everything in MySQL; first registered account is the super admin.
+
+**What must be run (minimal demo, Docker)**
+1. Create `xiaozhi-server/data` and `xiaozhi-server/models/SenseVoiceSmall`; (ideally place `model.pt` there, or remove that volume line if ASR is pure cloud).
+2. Get `main/xiaozhi-server/docker-compose.yml` and make `data/.config.yaml` (copy of `config.yaml`, then override only the needed keys).
+3. In `.config.yaml` set: `server.websocket: ws://<PC-LAN-IP>:8000/xiaozhi/v1/`, `selected_module: {VAD: SileroVAD, ASR: DoubaoStreamASR(V2), LLM: DeepSeekLLM, TTS: HuoshanDoubleStreamTTS(V2), Intent: function_call, Memory: mem_local_short}`, and the three provider blocks with the keys from step "obtain".
+4. `docker compose up -d` then `docker logs -f xiaozhi-esp32-server`; expect log lines "OTA接口是 http://<ip>:8003/xiaozhi/ota/" and "Websocket地址是 ws://<ip>:8000/xiaozhi/v1/".
+5. Verify in a browser: `http://<PC-LAN-IP>:8003/xiaozhi/ota/` should print "OTA接口运行正常，向设备发送的websocket地址是：ws://…".
+6. Allow inbound TCP 8000 and 8003 through Windows Firewall; put the doll on the same Wi-Fi; set the OTA URL on the doll (rebuild `OTA_URL`, or 高级选项 in the config portal) and reboot. No activation code is needed in this mode.
+
+Sources (external, used only for the Windows/Docker-Desktop uncertainty): [DeepWiki deployment notes](https://deepwiki.com/xinnan-tech/xiaozhi-esp32-server/7-deployment-and-installation), [CSDN container-IP pitfall](https://blog.csdn.net/weixin_52544290/article/details/149172206), [Zhihu OTA/ws internal-IP writeup](https://zhuanlan.zhihu.com/p/1925541127731282382), [seccomp:unconfined on Docker Desktop WSL2](https://snowluma.github.io/guide/deploy/windows-docker.html), [docker/for-win #13851](https://github.com/docker/for-win/issues/13851).

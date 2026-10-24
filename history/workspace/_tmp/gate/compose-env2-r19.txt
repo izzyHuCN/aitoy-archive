@@ -1,0 +1,69 @@
+--- sha/bytes of compose ---
+00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58  /opt/xiaozhi/docker-compose.cloud.yml
+12792 /opt/xiaozhi/docker-compose.cloud.yml
+--- lines 45..80 ---
+     1	  xiaozhi-esp32-server:
+     2	    image: ghcr.nju.edu.cn/xinnan-tech/xiaozhi-esp32-server:server_latest
+     3	    pull_policy: never   # 固定为本机已验证 digest 的构建
+     4	    container_name: xiaozhi-esp32-server
+     5	    restart: always
+     6	    security_opt:
+     7	      - seccomp:unconfined
+     8	    environment:
+     9	      - TZ=Asia/Shanghai
+    10	      - REDACTED${AITOY_TTS_DAILY_CHAR_CAP:-20000}
+    11	      - AITOY_ASR_DAILY_MS_CAP=${AITOY_ASR_DAILY_MS_CAP:-3600000}
+    12	      - AITOY_LLM_DAILY_REQUEST_CAP=${AITOY_LLM_DAILY_REQUEST_CAP:-300}
+    13	      - REDACTED${AITOY_LLM_DAILY_CHAR_CAP:-3000000}
+    14	      - AITOY_QWEN_ASR_DAILY_MS_CAP=${AITOY_QWEN_ASR_DAILY_MS_CAP:-3600000}
+    15	      - AITOY_MTRIM_INTERVAL=30
+    16	      - AITOY_MTRIM_FLAG=/opt/xiaozhi-esp32-server/data/malloc-trim.enable
+    17	      - AITOY_LOCAL_ROUTE=1
+    18	      - AITOY_LOCAL_ROUTE_AGENT=ag_rabbit_r26_zh
+    19	      - AITOY_CITY_WEATHER=1
+    20	      - AITOY_CITY_WEATHER_AGENT=ag_rabbit_r26_zh
+    21	      - AITOY_NEWS=1
+    22	      - AITOY_NEWS_AGENT=ag_rabbit_r26_zh
+    23	      - AITOY_MUSIC=${AITOY_MUSIC:-0}
+    24	      - AITOY_MUSIC_AGENT=${AITOY_MUSIC_AGENT:-ag_rabbit_r26_zh}
+    25	      - AITOY_MUSIC_LICENSE_ALLOW=${AITOY_MUSIC_LICENSE_ALLOW:-by,by-sa}
+    26	      - AITOY_MUSIC_LEDGER=${AITOY_MUSIC_LEDGER:-/opt/xiaozhi-esp32-server/data/aitoy_music_ledger.jsonl}
+    27	      - AITOY_MUSIC_DIR=${AITOY_MUSIC_DIR:-/opt/xiaozhi-esp32-server/data/aitoy_music}
+    28	      - AITOY_JAMENDO_CLIENT_ID=${AITOY_JAMENDO_CLIENT_ID:-}
+    29	    ports:
+    30	      - "0.0.0.0:8000:8000"    # 设备语音通道 WebSocket，公网入口
+    31	      - "127.0.0.1:8003:8003"  # 视觉/HTTP，仅本机 nginx 访问
+    32	    volumes:
+    33	      - ./data:/opt/xiaozhi-esp32-server/data
+    34	      # 只挂 vosk 子目录，挂整个 ./models 会遮住镜像自带 Silero VAD（真源注释 28-31 行）
+    35	      - ./models/vosk-model-small-es-0.42:/opt/xiaozhi-esp32-server/models/vosk-model-small-es-0.42
+    36	      - ./patches/REDACTED.py:/opt/xiaozhi-esp32-server/core/providers/asr/REDACTED.py:ro
+--- env files present? ---
+-rw------- 1 root root 587 Oct 14 13:36 /opt/xiaozhi/.env
+archive
+backup
+data
+db
+docker-compose.cloud.yml
+docker-compose.cloud.yml.bak.20261016-003422
+docker-compose.cloud.yml.bak.20261016-003506
+docker-compose.cloud.yml.bak.20261016-003530
+dog-ai-backup-20261015T141337Z
+dog-ai-backup-20261015T141357Z
+evidence
+loadtest
+logs
+models
+mysql
+patches
+redis
+scripts
+srcref
+staging
+--- does .env define AITOY_MUSIC_* ? ---
+12:AITOY_JAMENDO_CLIENT_ID=1d6a7706
+13:AITOY_MUSIC=1
+14:AITOY_MUSIC_AGENT=ag_rabbit_r26_zh
+15:AITOY_MUSIC_LICENSE_ALLOW=by,by-sa
+CENV2_DONE
+CENV2_RC=0

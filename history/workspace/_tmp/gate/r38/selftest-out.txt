@@ -1,0 +1,139 @@
+SELFTEST_BEGIN 2026-10-16 03:43:28 CST host=iZ7xv11mdnfom15jxy272gZ who=ecs-user
+--- BEFORE ---
+COMPOSE 12792 00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58
+HOSTPATCH sendAudioHandle.py 14585 5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3
+HOSTPATCH audioRateController.py 8748 338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68
+HOSTPATCH aitoy_music_route.py 192341 96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+CTR state=running health=healthy restarts=0 started=2026-10-15T16:34:28.072462193Z
+BAKS 3 BACKUPDIRS 0 STAGE_TOP 16 WINDOWLOGS 1
+MARKS boot.stamp t0.stamp t1.stamp t2.stamp 
+BEFORE_STAMP  
+ENV size=587 mtime=1791956195
+=== ITEM 01 begin 2026-10-16 03:43:28 ===
+WINDOW_BEGIN mode=dry at=2026-10-16 03:43:28 CST host=iZ7xv11mdnfom15jxy272gZ
+WINDOW_FILES deploy=/tmp/final-deploy/_host_final_deploy.sh check=/tmp/final-deploy/_host_post_deploy_check.sh log=/tmp/final-deploy/window-20261016-034328.log self=/tmp/final-deploy/_host_window_run.sh
+WINDOW_STEP plan begin
+PLAN mode=plan compose=/opt/xiaozhi/docker-compose.cloud.yml hostp=/opt/xiaozhi/patches src=/tmp/final-deploy/patches container=xiaozhi-esp32-server service=xiaozhi-esp32-server
+SRC_SHA_OK
+time="2026-10-16T03:43:28+08:00" level=warning msg="/opt/xiaozhi/docker-compose.cloud.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+COMPOSE_CONFIG_OK
+CURRENT_STATE_KNOWN host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+--- current ---
+HOST send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+CONT send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+HEALTH status=running health=healthy restarts=0
+--- staged ---
+STAGED sendAudioHandle.py sha=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 bytes=14585
+STAGED audioRateController.py sha=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 bytes=8748
+STAGED aitoy_music_route.py sha=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef bytes=271171
+--- target ---
+TARGET send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+--- plan ---
+1) backup compose -> /opt/xiaozhi/docker-compose.cloud.yml.bak.<ts> ; 备份三个宿主件 -> /tmp/final-deploy/backup-<ts>/ ; 记录 PRE_HOST_* 与 PRE_CONT_* 到 /tmp/final-deploy/last-apply.env
+2) compose 保证两条 core mount 行（route 行已在）；需要时插入 # [17] 注记
+3) install 三个宿主件到 /opt/xiaozhi/patches/
+4) sudo -n docker compose -f /opt/xiaozhi/docker-compose.cloud.yml up -d --force-recreate --no-deps xiaozhi-esp32-server
+5) 门禁 healthy（最多 120 s）+ 三件 SHA（宿主/容器）+ import 探针；任一失败进入 auto_rollback
+6) auto_rollback 五步复核（还原 cmp / config -q / force-recreate / healthy / PRE_HOST_*+PRE_CONT_* 全等）后才打 AUTO_ROLLBACK_OK；否则 AUTO_ROLLBACK_FAILED + 退 10 或 11
+7) 成功打 FINAL_DEPLOY_OK
+FINAL_PLAN_DONE
+WINDOW_STEP plan rc=0
+WINDOW_PLAN_OK
+WINDOW_DRY_OK 只读预演结束，生产未被触碰
+WINDOW_GO_HINT 真跑：sudo -n bash /tmp/final-deploy/_host_window_run.sh go
+ITEM01_RC=0
+=== ITEM 01 end 2026-10-16 03:43:28 ===
+=== ITEM 02 begin 2026-10-16 03:43:28 ===
+LISTEN_MARK label=before epoch=1792093408 local=2026-10-16 03:43:28 utc=2026-10-15T19:43:28Z
+ITEM02_RC=0
+=== ITEM 02 end 2026-10-16 03:43:28 ===
+=== ITEM 03 begin 2026-10-16 03:43:28 ===
+2026-10-16 03:43:28
+ITEM03_RC=0
+=== ITEM 03 end 2026-10-16 03:43:28 ===
+=== ITEM 04 begin 2026-10-16 03:43:28 ===
+STAGE_VERIFY_TS 2026-10-16 03:43:28 CST
+STAGE_VERIFY_MAN 9c080f6feaaf44e4686ca7f31464b807de540a9d32cd6e76f8df2962fb86d284 9031
+ROW 1 OK patches/sendAudioHandle.py 14585 mtime=2026-10-16 00:46:05
+ROW 2 OK patches/audioRateController.py 8748 mtime=2026-10-16 00:46:06
+ROW 3 OK patches/aitoy_music_route.py 271171 mtime=2026-10-16 00:46:07
+ROW 4 OK _host_final_deploy.sh 17986 mtime=2026-10-16 01:42:50
+ROW 5 OK _host_post_deploy_check.sh 8446 mtime=2026-10-16 01:13:24
+ROW 6 OK _host_window_run.sh 4808 mtime=2026-10-16 01:24:55
+ROW 7 OK _host_listen_evidence.sh 8279 mtime=2026-10-16 01:08:06
+ROW 8 OK tests/test_b9_shared.py 17303 mtime=2026-10-16 00:47:28
+ROW 9 OK tests/test_b9_cancel.py 10167 mtime=2026-10-16 00:53:10
+ROW 10 OK tests/b7/test_b7_offline.py 42070 mtime=2026-10-16 01:11:58
+ROW 11 OK tests/b7/test_b7_tags.py 15397 mtime=2026-10-16 01:11:58
+ROW 12 OK tests/b7/test_b7_close.py 10523 mtime=2026-10-16 01:11:58
+ROW 13 OK tests/b7/test_b7_media.py 41274 mtime=2026-10-16 01:11:58
+ROW 14 OK tests/b7/test_b7_commands.py 27968 mtime=2026-10-16 01:11:58
+ROW 15 OK LISTEN-KIT-B9B7.md 11215 mtime=2026-10-16 01:08:06
+ROW 16 OK DEPLOY-B9B7.md 31218 mtime=2026-10-16 01:45:08
+ROW 17 OK RECORD-LISTEN-B9B7.md 4343 mtime=2026-10-16 01:08:06
+ROW 18 OK evidence/final-deploy/deploy-script-selftest.txt 5077 mtime=2026-10-16 01:16:05
+ROW 19 OK evidence/final-deploy/shared-suite-container.txt 4220 mtime=2026-10-16 01:16:05
+ROW 20 OK evidence/final-deploy/final-plan-server.txt 2868 mtime=2026-10-16 01:16:05
+ROW 21 OK evidence/final-deploy/compose-dryrun-real.txt 2898 mtime=2026-10-16 01:16:05
+ROW 22 OK evidence/final-deploy/postdeploy-before.txt 1001 mtime=2026-10-16 01:16:05
+ROW 23 OK evidence/final-deploy/postdeploy-expect-notdeployed.txt 1011 mtime=2026-10-16 01:16:05
+ROW 24 OK evidence/final-deploy/postdeploy-b7-rehearsal.txt 5382 mtime=2026-10-16 01:16:05
+ROW 25 OK evidence/final-deploy/window-runner-selftest.txt 6229 mtime=2026-10-16 01:42:50
+ROW 26 OK evidence/final-deploy/window-runner-dry-server.txt 4409 mtime=2026-10-16 01:25:53
+ROW 27 OK evidence/final-deploy/deploy-rollback-hardening.txt 40830 mtime=2026-10-16 01:42:50
+ROW 28 OK evidence/final-deploy/listen-kit-selftest.txt 2883 mtime=2026-10-16 01:16:05
+ROW 29 OK evidence/final-deploy/staged-view-server.txt 2330 mtime=2026-10-16 01:16:05
+ROW 30 OK evidence/final-deploy/staged-view-server-0105.txt 3739 mtime=2026-10-16 01:16:05
+ROW 31 OK evidence/final-deploy/staged-view-server-0116.txt 5758 mtime=2026-10-16 01:17:14
+ROW 32 OK evidence/final-deploy/production-b9-live-log.txt 2280 mtime=2026-10-16 01:18:30
+ROW 33 OK evidence/final-deploy/staged-manifest-sweep-0143.txt 8591 mtime=2026-10-16 01:45:08
+ROW 34 REF-not-staged music-batch/CHANGES-B9.md
+ROW 35 REF-not-staged music-batch/CHANGES-B7.md
+ROW 36 REF-not-staged music-batch/DESIGN-S5-INTRO-LATENCY.md
+ROW 37 REF-not-staged music-batch/OPERATE-B6.md
+STAGE_VERIFY_SUMMARY rows=37 payload_ok=33 bad=0 refs_not_staged=4
+STAGE_VERIFY_STATE absent（尚未在真机上 apply 过，go 才是第一次）
+--- extra files（清单未列的暂存面文件：清单自身、运行产物等）---
+EXTRA SHA256SUMS-B9B7.txt 9031 B mtime=2026-10-16 01:45:41
+EXTRA listen-marks/before.stamp 31 B mtime=2026-10-16 03:43:28
+EXTRA listen-marks/boot.stamp 31 B mtime=2026-10-16 01:05:06
+EXTRA listen-marks/t0.stamp 11 B mtime=2026-10-16 01:01:44
+EXTRA listen-marks/t1.stamp 11 B mtime=2026-10-16 01:02:23
+EXTRA listen-marks/t2.stamp 31 B mtime=2026-10-16 01:05:06
+EXTRA production-b9-live-log.txt 2280 B mtime=2026-10-16 01:18:30
+EXTRA tier-apply.py 11902 B mtime=2026-10-16 03:12:02
+EXTRA window-20261016-012527.log 2960 B mtime=2026-10-16 01:25:28
+EXTRA window-20261016-034328.log 3216 B mtime=2026-10-16 03:43:28
+EXTRA window-steps/plan.out 2719 B mtime=2026-10-16 03:43:28
+STAGE_VERIFY_FILES total=44
+STAGE_VERIFY_OK
+ITEM04_RC=0
+=== ITEM 04 end 2026-10-16 03:43:28 ===
+=== ITEM 05 begin 2026-10-16 03:43:28 ===
+MAX_SECONDS_CONSTS ENV_MAX_SECONDS = "AITOY_MUSIC_MAX_SECONDS" | DEFAULT_MAX_SECONDS = 30 | HARD_MAX_SECONDS = 30  # 需求硬上限：任何配置都不能超过 30 秒
+MAX_SECONDS_ENV None
+MAX_SECONDS_EFFECTIVE 30.0
+ITEM05_RC=0
+=== ITEM 05 end 2026-10-16 03:43:28 ===
+=== ITEM 06 begin 2026-10-16 03:43:28 ===
+ITEM06_RC=0
+=== ITEM 06 end 2026-10-16 03:43:28 ===
+=== ITEM 07 begin 2026-10-16 03:43:28 ===
+DEVICE_ESTABLISHED 0
+CONN_LINES 0
+BOARD_MAC_LINES 0
+12
+ITEM07_RC=0
+=== ITEM 07 end 2026-10-16 03:43:28 ===
+--- AFTER ---
+COMPOSE 12792 00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58
+HOSTPATCH sendAudioHandle.py 14585 5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3
+HOSTPATCH audioRateController.py 8748 338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68
+HOSTPATCH aitoy_music_route.py 192341 96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+CTR state=running health=healthy restarts=0 started=2026-10-15T16:34:28.072462193Z
+BAKS 3 BACKUPDIRS 0 STAGE_TOP 17 WINDOWLOGS 2
+MARKS before.stamp boot.stamp t0.stamp t1.stamp t2.stamp 
+BEFORE_STAMP 1792093408|2026-10-16 03:43:28| 
+ENV size=587 mtime=1791956195
+SELFTEST_DONE 2026-10-16 03:43:29 CST
+DRIVER_RC=True

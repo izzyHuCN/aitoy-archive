@@ -1,0 +1,165 @@
+user: Read-only investigation in C:\AITOY (ESP32-S3 AI plush doll). Do NOT modify anything.
+
+CONTEXT: A production firmware (esp-spot/example/xiaozhi_wakeword_up) runs on a board that now shows NO reaction at all: no wake word, no touch response, no voice, and serial flashing fails with "pySerial Write timeout". The board's USB-serial port (COM5) IS still enumerated in Windows. I need to know exactly when/why this firmware goes quiet, and how a human wakes it.
+
+Please investigate and report precisely (file:line evidence for everything):
+
+1. **Deep sleep implementation**: search main/ for deep sleep (esp_deep_sleep_start, esp_deep_sleep_enable_*_wakeup, CONFIG_*DEEP*, "deep sleep", kDeviceStateUnknown/sleep). Report:
+   - the idle timeout before sleeping (seconds/minutes) and where it's set (sdkconfig key + default value + any code constant)
+   - the exact conditions that must hold to enter sleep (state must be idle? audio idle? awake flag?)
+   - **which wake sources are enabled** (KEY/IO12? BOOT/IO0? touch channels IO3/IO9/IO13/IO14? IMU/motion? timer? ext0/ext1?) — quote the enable calls
+   - what is powered down / stops working while asleep (touch controller, wake word engine, LED, audio)
+
+2. **Can touching the doll wake it?** Determine whether any touch channel is registered as a wake source (esp_deep_sleep_enable_touchpad_wakeup / ext1 with touch pins / a GPIO wake on the touch interrupt). Answer explicitly: if the board is asleep, does touching the nose/hat/belly/neck do anything at all?
+
+3. **Buttons on this board**: read main/boards/esp-spot/*.cc, config.h, config.json and any docs to report which physical buttons/pins exist (the project notes say KEY=IO12 active-high, BOOT=IO0 active-low) and whether there is any RST/EN reset button. Also: what code runs on KEY press and on BOOT press while running, and while asleep (are they wake sources?).
+
+4. **Boot sequence after wake**: after waking from deep sleep, does the firmware reboot fully (re-init Wi-Fi/audio/wake word) or resume? Look for the boot path in main/application.cc / main/main.cc / board init, and any "wake stub"/"deep sleep wake" handling. Report what a user should observe on wake (LED? boot sound? the boot.ogg greeting?).
+
+5. **Any "silent/dead" failure modes in the code** that would make the doll look completely dead while the chip is running: e.g., audio codec power (IO6 high), amplifier enable (IO40), LED on IO11 vs the 16-LED ring on IO45, MUTE state, volume 0, or a stuck state machine. Report any known caveat comments the authors left about this.
+
+Also grep the repo docs (C:\AITOY\*.md, C:\AITOY\chrismas-assets\*, C:\AITOY\ESP-Spot*.md) for the documented remedy text about 深睡 / 唤醒方式 / 串口消失 / 敲板子 / 拔插电池, and quote the exact sentences so I can repeat them to the user.
+
+Output: a structured report with the 5 sections, exact file:line references, and a one-line answer to "why would this board appear completely dead, and what are ALL the ways to wake it?".
+
+assistant: I'll start by exploring the repository structure and locating the key firmware files.
+
+assistant: Found the core files. Let me read them in parallel.
+
+assistant: The built board is **ESP_SPOT_S3_PUSH**. Let me read that board file in full.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Found actual failure logs. Let me read them.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me check the current actual state of COM5 on this machine (read-only queries).
+
+assistant: Let me do a short read-only probe of the serial port to see whether the board is emitting anything (DTR/RTS disabled so it cannot reset the board).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Zero bytes in 13 s. Let me check Windows USB device arrival/removal records for this specific device (read-only).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Investigation complete. Here is the structured report.
+
+## 0. Which firmware/board is actually on the doll (decides everything below)
+
+- `CONFIG_BOARD_TYPE_ESP_SPOT_S3_PUSH=y` — `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\sdkconfig:648` (same in `sdkconfig.console`, `sdkconfig.en`, `sdkconfig.console-en`). So the running board class is `EspSpot` in `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\boards\esp-spot\esp_spot_board_push.cc` (the `*_roll.cc` copy is NOT built).
+- Last flashed variant marker: `C:\AITOY\.flashed-firmware.txt` = `console-cn` (i.e. `build-console/`).
+- Native USB-Serial-JTAG confirmed = COM5 (see §7).
+
+---
+
+## 1. Deep sleep implementation
+
+**Idle timeout: 600 s (10 min). There is NO sdkconfig key for it** — `grep -i sleep` on `main\Kconfig.projbuild` returns nothing; it is a hard-coded constant:
+
+- `esp_spot_board_push.cc:300` — `static constexpr int kDeepSleepTimeoutSeconds = 10 * 60; // 10 minutes`
+- `esp_spot_board_push.cc:609` — `sleep_timer_ = new SleepTimer(-1, kDeepSleepTimeoutSeconds);` → **light sleep is disabled (-1)**, only deep sleep is armed.
+- `esp_spot_board_push.cc:610-612` — `OnEnterDeepSleepMode([this]{ EnterDeepSleep(); }); SetEnabled(true); ESP_LOGI(TAG, "Deep sleep timer enabled, timeout=%ds", ...)`
+- Counter ticks at 1 Hz: `main\boards\common\sleep_timer.cc:44` — `esp_timer_start_periodic(sleep_timer_, 1000000)`, incremented at `sleep_timer.cc:73`, fired at `sleep_timer.cc:116-122`.
+- Only NVS/software kill-switch: `sleep_timer.cc:36-40` — `Settings settings("wifi", false); if (!settings.GetBool("sleep_mode", true)) { ...return; }` (default `true`; nothing in the tree ever writes `sleep_mode`, so it is always enabled). The upstream board README states the feature plainly: `main\boards\esp-spot\README.md:63` — “当处于 idle 状态 10 分钟后，ESP-Spot 会自动进入 Deep Sleep 模式，按 Key 键或摇晃 ESP-Spot 即可唤醒。”
+
+**Conditions that must all hold to enter sleep**
+
+1. `main\application.cc:894-909` `Application::CanEnterSleepMode()` → `device_state_ == kDeviceStateIdle` AND `!protocol_->IsAudioChannelOpened()` AND `audio_service_.IsIdle()`. Polled every tick; any failure does `ticks_ = 0` (`sleep_timer.cc:66-71`), so it needs **600 consecutive qualifying seconds**.
+2. `esp_spot_board_push.cc:601-605` — the timer is only created at all if `imu_ready_` (else log `"IMU not ready, skip deep sleep timer"`, no sleep ever).
+3. `esp_spot_board_push.cc:615-619` — `EnterDeepSleep()` re-checks `imu_ready_` (`"Skip deep sleep because IMU is not ready"`).
+4. `esp_spot_board_push.cc:626-629` — `Bmi270Imu::EnableImuIntForWakeup()` must return `ESP_OK` (re-runs `ConfigurePushDetection()` → any-motion→INT1), else `"IMU wakeup configuration failed, abort deep sleep"` and it returns without sleeping.
+5. Timer is stopped entirely while an audio channel is open: `application.cc:455` `board.SetPowerSaveMode(false)` → `esp_spot_board_push.cc:692-697` → `sleep_timer_->SetEnabled(false)` → `sleep_timer.cc:46-51` (stops timer + `WakeUp()`); re-armed on channel close (`application.cc:462`).
+6. Any activity resets the count: `HandleUserActivity()` (`esp_spot_board_push.cc:594-598`) called from BOOT click (:405), KEY click (:410), KEY long press (:417), all four touch handlers (:451, :479), IMU push (:767).
+
+**Wake sources actually enabled (quoted)**
+
+```cpp
+// esp_spot_board_push.cc:631-634
+const uint64_t wakeup_mask = (1ULL << KEY_BUTTON_GPIO) | (1ULL << IMU_INT_GPIO);
+ESP_ERROR_CHECK(esp_sleep_enable_ext1_wakeup(wakeup_mask, ESP_EXT1_WAKEUP_ANY_HIGH));
+ESP_LOGI(TAG, "Entering deep sleep, waiting for key or push gesture");
+esp_deep_sleep_start();
+```
+
+That is `KEY = IO12` (`main\boards\esp-spot\config.h:40`) and `IMU_INT = IO5` (`config.h:49`), both level-high. **That is the complete list**: no timer wake, no `ext0`, no BOOT/IO0, no touch, no RTC, no USB wake. A repo-wide grep for `touchpad_wakeup|touch_wakeup|ext0|rtc_gpio` finds only `sleep_timer.cc:104` (`ESP_SLEEP_WAKEUP_TIMER`, the disabled light-sleep branch). The only other `esp_sleep_enable_*` in the tree is the ext1 above; the button component's own GPIO-wakeup arm is gated by `enable_power_save` (`managed_components\espressif__button\button_gpio.c:111-137`) and the board passes `false` for both buttons (`button.h:20` default; `esp_spot_board_push.cc:668`).
+
+**What stops working while asleep** — the CPU is halted and the chip is reset on wake, so Wi-Fi/BT, the wake-word engine, the I2S/ES8311 audio path, the LED and the whole touch/button stack are dead. Explicitly before sleeping: `esp_spot_board_push.cc:621-624` drives the LED black. GPIO holds keep only the power rails latched: `esp_spot_board_push.cc:547-555` (`MCU_VCC_CTL` IO4 = 1 + `gpio_hold_en`, `PERP_VCC_CTL` IO6 = 1 + `gpio_hold_en`) — so the IMU (and codec rail) stay powered, which is exactly why a knock can still wake it. Per IDF docs the native USB-Serial-JTAG is powered off in deep sleep: `esp-idf-5.5\docs\en\api-guides\usb-serial-jtag-console.rst:104-107` (“both the USB Serial/JTAG controller and the USB PHY are powered off… appears disconnected from the host/PC”).
+
+---
+
+## 2. Can touching the doll wake it? **No. Nothing at all.**
+
+- No touch wake source is registered anywhere: `esp_sleep_enable_touchpad_wakeup` / `touch_sleep_*` / ext1-with-touch-pins do not appear in `main/`, `components/` or `managed_components/` (only hits: `sleep_timer.cc:104` and the button/knob GPIO APIs). `CONFIG_SOC_TOUCH_SUPPORT_SLEEP_WAKEUP=y` (`sdkconfig.console:259`) is only the SOC capability flag, never used.
+- `InitializeTouch()` (`esp_spot_board_push.cc:489-545`) only creates `touch_sensor_lowlevel` + four `iot_button` touch devices (nose IO3 / hat IO9 / belly IO13 / neck IO14, `config.h:53-56`, threshold 0.06 `config.h:61`). Those callbacks only run when the app is running.
+- Therefore: while asleep, touching nose/hat/belly/neck produces **no sound, no wake, no log** — the pads are electrically alive (RTC domain) but nothing is armed to react. The only physical wake gestures are **a knock/shake (BMI220 any-motion → IO5)** and **pressing KEY (IO12)**.
+
+---
+
+## 3. Buttons on this board
+
+- Physical set: two buttons only — `BOOT = IO0` (active low: `boot_button_(BOOT_BUTTON_GPIO)` → `active_high=false`, `button.cc:31`, pull-up at `button_gpio.c:100-106`) and `KEY = IO12` (active high: `key_button_(KEY_BUTTON_GPIO, true)`, `esp_spot_board_push.cc:668`; `config.h:39-41`). Board README: “带有一个 RGB 指示灯和两个按钮”. **No RST/EN/reset button exists** in any pin table or doc (the only power-cycle documented is unplugging the battery); note the right header does break out `RXD0/TXD0` (`_archive\老文档\ESP-Spot交接文档.md:108`).
+- **KEY while running**: click → `HandleUserActivity()` + `Application::ToggleChatState()` (`esp_spot_board_push.cc:409-414`; `application.cc:275-314`: idle→open channel+listen, speaking→abort, listening→close). Long press (`LONG_PRESS_TIMEOUT_US = 5 s`, `config.h:22`): first → amber blink + log `"Key button first long press! Waiting second within 5s to shutdown..."` (`:435-439`); **second long press within 5 s → LED off, then `gpio_hold_dis(MCU_VCC_CTL); gpio_set_level(MCU_VCC_CTL, 0);`** (`:421-428`) = hardware power-off. Only re-applying battery power brings it back.
+- **BOOT while running**: click → `HandleUserActivity()` + `TriggerUplinkWakeWord()` (`:404-407`, `:663-665`) → `Application::WakeWordInvoke("҉up")` (`application.cc:839-864`) = “fake wake word” (opens the WS channel, `codec->EnableOutput(true)`, starts listening).
+- **While asleep**: KEY is a wake source (ext1 IO12); **BOOT is not** — pressing BOOT on a sleeping board does nothing. BOOT's only powered-off role is the ROM strap: hold BOOT while re-applying power to force download mode — `main\boards\esp-spot\README.md:52-56` (“按住 BOOT 同时插回 PCB 版… 此时 ESP-Spot 应当已进入下载模式”).
+
+---
+
+## 4. Boot sequence after wake: a **full reboot**, not a resume
+
+- The firmware never reads the wake cause and has no wake stub / RTC state: grep for `RTC_DATA_ATTR|rtc_wake_stub|esp_deep_sleep_register|esp_sleep_get_wakeup_cause` in `main/` + `components/` finds only `sleep_timer.cc:102` (light-sleep branch). `esp_deep_sleep_start()` never returns → reset → `main\main.cc` `app_main` → `Application::Start()` (`application.cc:375-…`): codec + PA init, `board.StartNetwork()` (Wi-Fi re-init), `CheckNewVersion()` (logs `OTA server in use: …`, `application.cc:147`), wake-word registration, then `MainEventLoop`.
+- Fast-boot help enabled: `sdkconfig:481 CONFIG_BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP=y`, `sdkconfig:3207 CONFIG_ESP_SLEEP_DEEP_SLEEP_WAKEUP_DELAY=2000`.
+- What a human should observe: LED strip “starting” blue scroll (`main\led\circular_strip.cc:189-193`), then `voice pack: 10/10 clips present` in the log, and — after ≥3 s of quiet idle with no wake word — the pack greeting `boot.ogg` (`application.cc:641-647`, fallback `OGG_SUCCESS`). Caveats: `boot.ogg` is *skipped* if the doll was woken first (`doll_voice.cc:103-115`) and there is a known/expected case “开机没有问候语 | 已知：启动忙时会跳过 boot.ogg…不是故障” (`21套验收_完整测试流程.md:141`). The `Wakeup from IMU_INT_PIN (5)` log line the docs quote (`ESP-Spot开发指南.md:46`) exists **only in the demo project** (`esp-spot\example\any_wake_deepsleep\main\main.c:359`), not in the production firmware.
+- Live note: the note in `ESP-Spot开发指南.md:38` — “做完第 2 项（手势固件）后板子不再自动睡眠” — refers to a firmware variant without the sleep timer; the production doll firmware *does* sleep.
+
+---
+
+## 5. “Looks completely dead while the chip is running” failure modes (code-proven)
+
+1. **Idle LED is off by design** — `circular_strip.cc:200-201`: `case kDeviceStateIdle: FadeOut(50);` (and `FadeOut(50)` means ~50 ms fade to black). A perfectly healthy idle doll shows **no light**.
+2. **Only one LED is driven; the 16-LED ring is not connected to this firmware** — `esp_spot_board_push.cc:679-682`: `static CircularStrip led(LED_GPIO, 1)` with `LED_GPIO = IO11` (`config.h:41`); the ring is IO45/16 pcs (`交接文档:49`, `ESP-Spot开发指南.md:141,172-173`, `_archive\...\ESP-Spot圣诞个性化说明.md:211`). “灯环不亮” is expected, not a fault.
+3. **Deep sleep** — LED black + no audio + no touch + (per docs) COM5 gone (`esp_spot_board_push.cc:621-624`).
+4. **KEY double-long-press** — power rail cut, chip dead until battery replug (`esp_spot_board_push.cc:421-428`).
+5. **Touch can be silently dead**: `InitializeTouch()` returns without any user-visible signal on failure (`:507-511`) and the per-pad failures only log (`:528-531`); each touch plays a clip from the assets partition, and a missing/mismatched pack is only a log line `"clip %s is not in this doll's voice pack"` (`main\doll_voice.cc:61-63`). Thresholds must be re-calibrated after stuffing the doll (`config.h:58-62`; `交接文档:48`, `开发指南:160`).
+6. **Volume**: NVS `output_volume <= 0` is auto-corrected to 10 with a warning (`main\audio\audio_codec.cc:31-34`) — not a permanent mute, but MCP `self.audio_speaker.set_volume` 0…100 (`main\mcp_server.cc:55-63`) can zero it at runtime.
+7. **Audio rails**: codec/peripheral power is IO6 and must be held high (`config.h:46`, `esp_spot_board_push.cc:553-554`; `交接文档:50`: “codec 电源 IO6 必须拉高”; `圣诞个性化说明.md:225` “注意 IO6 必须拉高才会给 codec 供电”); PA enable is IO40, driven high only when output is enabled (`es8311_audio_codec.cc:94-97`).
+8. **IMU failure disables sleep entirely** (`:345` log `"BMI270 initialization failed, deep sleep disabled (%s)"`) — a doll that never sleeps points at the IMU/I2C.
+9. **No display**: `交接文档:51` — “没有屏幕（文案只进日志；验证时别以『屏幕显示』为判据）”.
+10. Caveat worth knowing (my reading of the code, not documented): `ConfigurePushDetection()` sets the IMU INT as **latched** (`esp_spot_board_push.cc:173` `pin_config.int_latch = BMI2_INT_LATCH`) and nothing ever reads `INT_STATUS` (the 100 Hz task only calls `bmi2_get_sensor_data`, `:134`), so IO5 can remain high; with `ESP_EXT1_WAKEUP_ANY_HIGH` the sleep wake condition is then already satisfied and the doll can wake ~immediately (2000 ms delay) instead of sleeping. Also the production code never sets the any-motion threshold (the demo does: `any_wake_deepsleep\main\main.c:208` `threshold = 100`), so knock sensitivity is the BMI220 default — a light tap may not wake it.
+
+---
+
+## 6. Documented remedy text (exact quotes, as requested)
+
+- `C:\AITOY\21套验收_完整测试流程.md:29` — “板子接 USB，**敲一下板子**（或按 KEY / 拔插电池）唤醒——深睡时串口会消失。”
+- `C:\AITOY\21套验收_完整测试流程.md:65` — “**④ 敲板子 → 说唤醒词 → 摸 4 个触摸点 → 说 3 句对话**”
+- `C:\AITOY\21套验收_完整测试流程.md:96` — “**重启娃娃**（断电重上最稳）→ 等它连上 → 说唤醒词验收”
+- `C:\AITOY\21套验收清单.md:9` — “2. 每套脚本会自动：清残留监视器 → 等串口（板子在深睡就敲板子/按 KEY/拔插电池）→ 烧资源包 → 抓 18 秒开机日志 → **自动核对**下面第 1、2 项。”
+- `C:\AITOY\ESP-Spot开发指南.md:35` — “流程：**菜单开新窗口 → 激活环境（约 10 秒）→ 等待串口**（板子在深睡就敲一下/按 KEY/拔插电池）**→ 自动烧录 → 自动监视**。”
+- `C:\AITOY\ESP-Spot开发指南.md:86` — “**板子在深睡、串口不存在时**：双击 `flash-when-ready.bat` → 等"环境已就绪" → 拔插电池 → 自动烧录。”
+- `C:\AITOY\ESP-Spot开发指南.md:153` — “| 串口列表里没有任何 COM 口 | 板子在深睡（USB 断电）→ 敲板子/按 KEY/**拔插电池**；用 `check-com-port.ps1` 确认 |”
+- `C:\AITOY\ESP-Spot开发指南.md:163` — “| 怀疑板子坏了 | 先读交接文档 §4（危险操作）与 §3（坑），九成是深睡或环境问题 |”
+- `C:\AITOY\ESP-Spot玩偶_交接文档_20260923.md:53` — “| 电池 | 3.7V 500mAh；静置 10 分钟进深睡；**深睡时 USB 断电 → COM5 消失是正常的** |”
+- `C:\AITOY\ESP-Spot玩偶_交接文档_20260923.md:182` — “| 28 | 板子深睡时串口消失，长耗时操作会卡住 | 烧录脚本等不到串口 | 脚本内带等串口+超时；深睡时敲板子/按 KEY/拔插电池 |”
+- `C:\AITOY\ESP-Spot玩偶_交接文档_20260923.md:202` — “| 在深睡状态以为板子坏了 | 白折腾 | 敲板子/按 KEY/拔插电池唤醒；`check-com-port.ps1` 体检 |”
+- `C:\AITOY\_archive\老文档\ESP-Spot交接文档.md:167` — “11. **深睡时 COM5 完全消失**（VID_303A USB 设备从系统里消失，不是换端口号）→ 用 `check-com-port.ps1` 判断；唤醒方式：敲板子 / 按 KEY / **拔插电池最可靠**。”
+- `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\boards\esp-spot\README.md:63` — “当处于 idle 状态 10 分钟后，ESP-Spot 会自动进入 Deep Sleep 模式，按 Key 键或摇晃 ESP-Spot 即可唤醒。”
+- `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\boards\esp-spot\README.md:52-56` — “**若电脑始终无法找到 ESP-Spot 串口，可尝试如下步骤** … 3. 按住 BOOT 同时插回 PCB 版 … 此时， ESP-Spot 应当已进入下载模式。在烧录完成后，可能需要重新插拔 PCB 板。”
+- Tool hints that fired in the real failure: `C:\AITOY\tools\loadtest\logs\prep-santa-zh-20260926-145043.log:27-29` (the actual `Write timeout`) and `:49-50` — “常见原因：板子在深睡（敲板子/按 KEY 后重跑）…”; `C:\AITOY\tools\loadtest\prep-group.ps1:79-80` — “多半是板子在深睡：敲板子 / 按 KEY / 拔插电池唤醒它，关掉串口监视窗口，再重跑本项。”; `C:\AITOY\flash-assets.bat` — “echo [ERROR] 等不到串口（板子可能在深睡）。敲一下板子 / 按 KEY / 拔插电池后重试。”
+  (Note `C:\AITOY\chrismas-assets\` and `C:\AITOY\christmas-assets\` are both empty — no docs there.)
+
+---
+
+## 7. Extra forensics on the current state (read-only, done just now)
+
+- `Get-CimInstance Win32_SerialPort` / `Get-PnpDevice -PresentOnly`: `USB\VID_303A&PID_1001&MI_00` = **the ESP32-S3 native USB-Serial-JTAG**, and the composite device is `USB\VID_303A&PID_1001\D0:CF:13:31:64:4C` — that serial is **this doll's MAC** (`交接文档:9`), Status `OK`, `ConfigManagerErrorCode=0`.
+- A 13-second read on COM5 (via `C:\AITOY\capture-serial.ps1`, DTR/RTS left false so it cannot reset the board) returned **0 bytes**. A running doll prints `SystemInfo::PrintHeapStats()` every 10 s (`application.cc:650-653`), so the app is not executing/printing.
+- Flashing fails exactly as reported in `tools\loadtest\logs\prep-santa-zh-20260926-145043.log:27-29`; `flash-assets.bat` only waits for the port to *exist* (`list-ports.ps1` → `Win32_SerialPort`) and then runs `python -m esptool --chip esp32s3 -p COM5 write_flash 0x800000 …`; `prep-group.ps1` reported `[1/4] 固件已是 console-cn，跳过`.
+- Interpretation: the "COM5 is still enumerated" detail is *not* by itself proof the doll is awake — a Windows serial port can outlive the device and then accept `open()` but swallow writes, which is precisely `pySerial Write timeout` rather than "port not found". Conversely, per `usb-serial-jtag-console.rst:104-107` a genuinely deep-sleeping S3 drops its USB device, so "present and Status OK" argues the chip is powered. Both readings converge on the same first aid: **KEY press, a firm knock/shake, then battery replug** (the latter also clears a wedged app, a stale ROM-download state, and the KEY power-off latch). If serial stays silent after that, the next step is the `RXD0/TXD0` header with a USB-TTL adapter (the primary console is UART0: `sdkconfig:1519-1521,1527-1530`) plus the BOOT-hold + power-replug download-mode rescue.
+
+---
+
+### One-line answer
+
+**The doll goes quiet only in two ways — the 10-minute idle deep sleep (`kDeepSleepTimeoutSeconds = 10*60`, `esp_spot_board_push.cc:300`, armed at `:609`, entered via `:615-634` only when state==idle && no audio channel && audio idle) and the KEY double-long-press power-off (`:421-428`) — and the only ways to wake it are pressing KEY (IO12) or knocking/shaking it hard enough for the BMI220 any-motion INT (IO5, `esp_sleep_enable_ext1_wakeup(mask, ANY_HIGH)` at `:631-632`), with unplugging/replugging the battery as the always-works fix; touch (nose/hat/belly/neck) and BOOT do absolutely nothing while it is asleep.**

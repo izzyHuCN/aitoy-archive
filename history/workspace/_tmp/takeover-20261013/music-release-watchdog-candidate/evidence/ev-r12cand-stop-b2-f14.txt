@@ -1,0 +1,910 @@
+GATE_OK candidate sha=8c9cd4102bb1e978078ed758c0edc77d3545436933add67ce2a04815f147071e mode=stop rounds=2
+BOOTSTRAP_BEGIN network=blocked
+LIVE_IMPORT_BEGIN
+LIVE_IMPORT_DONE
+BIND tts_text_priority_thread core.providers.tts.huoshan_double_stream /opt/xiaozhi-esp32-server/core/providers/tts/huoshan_double_stream.py
+BIND start_session core.providers.tts.huoshan_double_stream /opt/xiaozhi-esp32-server/core/providers/tts/huoshan_double_stream.py
+BIND finish_session core.providers.tts.huoshan_double_stream /opt/xiaozhi-esp32-server/core/providers/tts/huoshan_double_stream.py
+BIND _start_monitor_tts_response core.providers.tts.huoshan_double_stream /opt/xiaozhi-esp32-server/core/providers/tts/huoshan_double_stream.py
+SUMMARY {"mode": "stop", "rounds": 2, "opus_sent": 9, "unmapped_frames": 0, "file_source_frames": 500, "duplicate_sources": {}, "probe_calls": 2, "synthetic_tts_delay_seconds": 0.3, "synthetic_finish_delay_seconds": 0.0, "never_finish": true, "never_finish_swallowed": 3, "synthetic_cancel_acks": 1, "map_reads_present": 4, "map_reads_absent": 1, "bound_sum_seconds": 41.0, "max_settle_ms": 5073, "watch": {"installed": true, "ws_bytes_sent": 3, "ws_json_sent": 4, "file_frames_seen": 0, "first_frame_sent": false, "released_seen": false, "released_frames": 0, "subtitles": 1, "subtitle_duplicates": 0, "subtitle_orphans": 0, "subtitle_late_after_revoke": 0, "pending_confirmed": 1, "pending_unconfirmed": 0}, "round_states": [{"t": 343902.851758778, "thread": "MainThread", "kind": "ROUND_STATE", "number": 1, "queued_for": null, "first_sent_for": null, "release_failed_for": null, "settle_failed_for": null, "settled_for": "e359763ce8f046e199620adfb2c485e9", "delivered_for": null, "playing": false, "activate_session": false, "stops": 1, "ws_file_frames": 0, "swallowed": 0, "intro_failed_for": null, "settle_ms": 1827}, {"t": 343907.925725578, "thread": "MainThread", "kind": "ROUND_STATE", "number": 2, "queued_for": "a68f0a6e481546f78ff1d5020852ea49", "first_sent_for": null, "release_failed_for": null, "settle_failed_for": "0cac604002824759bd646f8487956954", "settled_for": "e359763ce8f046e199620adfb2c485e9", "delivered_for": "a68f0a6e481546f78ff1d5020852ea49", "playing": false, "activate_session": true, "stops": 3, "ws_file_frames": 0, "swallowed": 3, "intro_failed_for": null, "settle_ms": 5073}], "identity_scope": "encoded_callback_output_to_websocket_not_pcm_sample_position"}
+LAYER2_CAND_DONE
+TRACE {"t": 343900.853157083, "thread": "MainThread", "kind": "OFFLINE_LOGGING_BOOTSTRAP", "scope": "logger/config_discovery_only"}
+TRACE {"t": 343901.022812738, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy] 无配方 voice=zh_female_roumeinvyou_uranus_bigtts rate=0（只做原生响度对齐）"}
+TRACE {"t": 343901.023410646, "thread": "MainThread", "kind": "FIXTURE_RECONNECT_ARMED", "url": "wss://fixture-upstream.invalid/v1/tts"}
+TRACE {"t": 343901.023895351, "thread": "MainThread", "kind": "ROUND_BEGIN", "number": 1}
+TRACE {"t": 343901.024224771, "thread": "MainThread", "kind": "WS_JSON", "sid": "e359763ce8f046e199620adfb2c485e9", "message": {"type": "stt", "text": "我想听点轻快的音乐", "session_id": "prove-r10-session"}}
+TRACE {"t": 343901.024235442, "thread": "MainThread", "kind": "WS_JSON", "sid": "e359763ce8f046e199620adfb2c485e9", "message": {"type": "tts", "state": "start", "session_id": "prove-r10-session"}}
+TRACE {"t": 343901.024249352, "thread": "MainThread", "kind": "HISTORY", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.024269273, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "e359763ce8f046e199620adfb2c485e9", "current_sid": "e359763ce8f046e199620adfb2c485e9", "sentence": "FIRST", "content": "ACTION"}
+TRACE {"t": 343901.024340885, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] watch installed wrappers=4"}
+TRACE {"t": 343901.024374026, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "e359763ce8f046e199620adfb2c485e9", "current_sid": "e359763ce8f046e199620adfb2c485e9", "sentence": "MIDDLE", "content": "TEXT"}
+TRACE {"t": 343901.024380736, "thread": "MainThread", "kind": "store_tts_text_BEGIN", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.024382666, "thread": "MainThread", "kind": "store_tts_text_END", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.024446148, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] play agent=ag_rabbit_r26_zh mood=轻快 genre=None sid=e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.024540291, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "e359763ce8f046e199620adfb2c485e9", "current_sid": "e359763ce8f046e199620adfb2c485e9", "sentence": "FIRST", "content": "ACTION"}
+TRACE {"t": 343901.024619843, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜FIRST ｜ ACTION | 会话ID: e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.024655555, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始启动TTS会话..."}
+TRACE {"t": 343901.024738877, "thread": "MainThread", "kind": "start_session_BEGIN", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.024778278, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始会话～～e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.024800779, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "使用已有链接..."}
+TRACE {"t": 343901.0248319, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "e359763ce8f046e199620adfb2c485e9", "protocol_event": 100}
+TRACE {"t": 343901.024855921, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "会话启动请求已发送"}
+TRACE {"t": 343901.024859051, "thread": "MainThread", "kind": "start_session_END", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.024919452, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "TTS会话启动成功"}
+TRACE {"t": 343901.024934203, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "e359763ce8f046e199620adfb2c485e9", "current_sid": "e359763ce8f046e199620adfb2c485e9", "sentence": "MIDDLE", "content": "TEXT"}
+TRACE {"t": 343901.024960214, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜MIDDLE ｜ TEXT | 会话ID: e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.024977944, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始发送TTS文本: 正在给你找轻快的音乐，大概要等十几到二十几秒，准备好就播放。"}
+TRACE {"t": 343901.025037746, "thread": "MainThread", "kind": "text_to_speak_BEGIN", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.025607313, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "e359763ce8f046e199620adfb2c485e9", "protocol_event": 200}
+TRACE {"t": 343901.025612764, "thread": "MainThread", "kind": "SYNTHETIC_TTS_DELAY", "sid": "e359763ce8f046e199620adfb2c485e9", "seconds": 0.3}
+TRACE {"t": 343901.026432749, "thread": "MainThread", "kind": "text_to_speak_END", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.326776172, "thread": "MainThread", "kind": "UPSTREAM_RESPONSE", "sid": "e359763ce8f046e199620adfb2c485e9", "size": 5808, "protocol_event": 352, "protocol_sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.326872495, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: header:{'header_size': 1, 'protocol_version': 1, 'message_type': 11, 'message_type_specific_flags': 4, 'serial_method': 0, 'compression_type': 0, 'reserved_data': 0, 'serialization_method': 0, 'message_compression': 0, 'reserved': 0}"}
+TRACE {"t": 343901.326902136, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: optional:{'event': 352, 'sessionId': 'e359763ce8f046e199620adfb2c485e9', 'errorCode': 0, 'connectionId': None, 'response_meta_json': None, 'sequence': None}"}
+TRACE {"t": 343901.326908636, "thread": "MainThread", "kind": "get_tts_text_BEGIN", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.326911237, "thread": "MainThread", "kind": "TEXT_MAP_READ", "sid": "e359763ce8f046e199620adfb2c485e9", "present": true}
+TRACE {"t": 343901.326912046, "thread": "MainThread", "kind": "get_tts_text_END", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.326930197, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "句子语音生成成功： 正在给你找轻快的音乐，大概要等十几到二十几秒，准备好就播放。"}
+TRACE {"t": 343901.326944207, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "e359763ce8f046e199620adfb2c485e9", "sentence": "FIRST", "content": "None"}
+TRACE {"t": 343901.326952728, "thread": "MainThread", "kind": "clear_tts_text_BEGIN", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.326954998, "thread": "MainThread", "kind": "clear_tts_text_END", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.326988589, "thread": "MainThread", "kind": "wav_to_opus_data_audio_raw_stream_BEGIN", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.32701242, "thread": "MainThread", "kind": "PCM_ENCODER_INPUT", "sid": "e359763ce8f046e199620adfb2c485e9", "bytes": 5760}
+TRACE {"t": 343901.327078971, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "e359763ce8f046e199620adfb2c485e9", "sentence": "FIRST", "content": "None"}
+TRACE {"t": 343901.327985549, "thread": "MainThread", "kind": "ENCODED_FRAME", "sid": "e359763ce8f046e199620adfb2c485e9", "source": "TTS:e359763ce8f046e199620adfb2c485e9:1", "size": 166}
+TRACE {"t": 343901.328055491, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "推送数据到队列里面帧数～～ 166"}
+TRACE {"t": 343901.328069382, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "e359763ce8f046e199620adfb2c485e9", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 343901.328571047, "thread": "MainThread", "kind": "ENCODED_FRAME", "sid": "e359763ce8f046e199620adfb2c485e9", "source": "TTS:e359763ce8f046e199620adfb2c485e9:2", "size": 179}
+TRACE {"t": 343901.328596268, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "推送数据到队列里面帧数～～ 179"}
+TRACE {"t": 343901.328604098, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "e359763ce8f046e199620adfb2c485e9", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 343901.328609938, "thread": "MainThread", "kind": "wav_to_opus_data_audio_raw_stream_END", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.328687691, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "FIRST"}
+TRACE {"t": 343901.328757343, "thread": "MainThread", "kind": "WS_JSON", "sid": "e359763ce8f046e199620adfb2c485e9", "message": {"type": "tts", "state": "sentence_start", "session_id": "prove-r10-session", "text": "正在给你找轻快的音乐，大概要等十几到二十几秒，准备好就播放。"}}
+TRACE {"t": 343901.328772733, "thread": "MainThread", "kind": "clear_tts_text_BEGIN", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.328774843, "thread": "MainThread", "kind": "clear_tts_text_END", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.328802014, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] watch: subtitle confirmed, text cleared sid=e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.328816755, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "FIRST"}
+TRACE {"t": 343901.328857096, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "e359763ce8f046e199620adfb2c485e9", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 343901.328909497, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 343901.328963179, "thread": "MainThread", "kind": "WS_OPUS", "sid": "e359763ce8f046e199620adfb2c485e9", "source": "TTS:e359763ce8f046e199620adfb2c485e9:1", "source_sid": "e359763ce8f046e199620adfb2c485e9", "size": 166, "digest": "1cff1157f4fc6b3a"}
+TRACE {"t": 343901.328967479, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 343901.3289979, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "e359763ce8f046e199620adfb2c485e9", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 343901.329037861, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 343901.329045891, "thread": "MainThread", "kind": "WS_OPUS", "sid": "e359763ce8f046e199620adfb2c485e9", "source": "TTS:e359763ce8f046e199620adfb2c485e9:2", "source_sid": "e359763ce8f046e199620adfb2c485e9", "size": 179, "digest": "e7ee241876acd334"}
+TRACE {"t": 343901.329049122, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 343901.425226669, "thread": "MainThread", "kind": "clear_tts_text_BEGIN", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.425230009, "thread": "MainThread", "kind": "clear_tts_text_END", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.42526431, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "e359763ce8f046e199620adfb2c485e9", "current_sid": "e359763ce8f046e199620adfb2c485e9", "sentence": "MIDDLE", "content": "TEXT"}
+TRACE {"t": 343901.425279281, "thread": "MainThread", "kind": "store_tts_text_BEGIN", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.425281531, "thread": "MainThread", "kind": "store_tts_text_END", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.425313232, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "e359763ce8f046e199620adfb2c485e9", "current_sid": "e359763ce8f046e199620adfb2c485e9", "sentence": "LAST", "content": "ACTION"}
+TRACE {"t": 343901.425357803, "thread": "MainThread", "kind": "HISTORY", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.425420615, "thread": "MainThread", "kind": "MUSIC_TASK_DONE", "number": 1, "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.425469257, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "e359763ce8f046e199620adfb2c485e9", "current_sid": "e359763ce8f046e199620adfb2c485e9", "sentence": "MIDDLE", "content": "TEXT"}
+TRACE {"t": 343901.425524618, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜MIDDLE ｜ TEXT | 会话ID: e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.425552219, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始发送TTS文本: 最近都放过这些了，等会儿再换个新的给你。"}
+TRACE {"t": 343901.425617811, "thread": "MainThread", "kind": "text_to_speak_BEGIN", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.425790146, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "e359763ce8f046e199620adfb2c485e9", "protocol_event": 200}
+TRACE {"t": 343901.425797476, "thread": "MainThread", "kind": "SYNTHETIC_TTS_DELAY", "sid": "e359763ce8f046e199620adfb2c485e9", "seconds": 0.3}
+TRACE {"t": 343901.426610901, "thread": "MainThread", "kind": "text_to_speak_END", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.426647813, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "e359763ce8f046e199620adfb2c485e9", "current_sid": "e359763ce8f046e199620adfb2c485e9", "sentence": "LAST", "content": "ACTION"}
+TRACE {"t": 343901.426674543, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜LAST ｜ ACTION | 会话ID: e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.426694474, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始结束TTS会话..."}
+TRACE {"t": 343901.426733775, "thread": "MainThread", "kind": "finish_session_BEGIN", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.426782086, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "关闭会话～～e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.426793737, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "e359763ce8f046e199620adfb2c485e9", "protocol_event": 102}
+TRACE {"t": 343901.426831038, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "会话结束请求已发送"}
+TRACE {"t": 343901.426834568, "thread": "MainThread", "kind": "finish_session_END", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.426851229, "thread": "MainThread", "kind": "UPSTREAM_RESPONSE", "sid": "e359763ce8f046e199620adfb2c485e9", "size": 50, "protocol_event": 152, "protocol_sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.426878609, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: header:{'header_size': 1, 'protocol_version': 1, 'message_type': 9, 'message_type_specific_flags': 4, 'serial_method': 0, 'compression_type': 0, 'reserved_data': 0, 'serialization_method': 0, 'message_compression': 0, 'reserved': 0}"}
+TRACE {"t": 343901.42689718, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: optional:{'event': 152, 'sessionId': 'e359763ce8f046e199620adfb2c485e9', 'errorCode': 0, 'connectionId': None, 'response_meta_json': '{}', 'sequence': None}"}
+TRACE {"t": 343901.426916481, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "会话结束～～"}
+TRACE {"t": 343901.426920451, "thread": "MainThread", "kind": "_process_before_stop_play_files_BEGIN", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.426928971, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "e359763ce8f046e199620adfb2c485e9", "sentence": "LAST", "content": "None"}
+TRACE {"t": 343901.426935481, "thread": "MainThread", "kind": "_process_before_stop_play_files_END", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.426952452, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] watch: before_stop released frames=0"}
+TRACE {"t": 343901.426981933, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "e359763ce8f046e199620adfb2c485e9", "sentence": "LAST", "content": "None"}
+TRACE {"t": 343901.426985753, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "REPORT_DISABLED", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.427050265, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "LAST"}
+TRACE {"t": 343901.427064945, "thread": "MainThread", "kind": "DRAIN_BEGIN", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.727315476, "thread": "MainThread", "kind": "UPSTREAM_RESPONSE", "sid": "e359763ce8f046e199620adfb2c485e9", "size": 5808, "protocol_event": 352, "protocol_sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.727396538, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: header:{'header_size': 1, 'protocol_version': 1, 'message_type': 11, 'message_type_specific_flags': 4, 'serial_method': 0, 'compression_type': 0, 'reserved_data': 0, 'serialization_method': 0, 'message_compression': 0, 'reserved': 0}"}
+TRACE {"t": 343901.727424699, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: optional:{'event': 352, 'sessionId': 'e359763ce8f046e199620adfb2c485e9', 'errorCode': 0, 'connectionId': None, 'response_meta_json': None, 'sequence': None}"}
+TRACE {"t": 343901.72743017, "thread": "MainThread", "kind": "get_tts_text_BEGIN", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.727432459, "thread": "MainThread", "kind": "TEXT_MAP_READ", "sid": "e359763ce8f046e199620adfb2c485e9", "present": true}
+TRACE {"t": 343901.727433239, "thread": "MainThread", "kind": "get_tts_text_END", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.72745069, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "句子语音生成成功： 最近都放过这些了，等会儿再换个新的给你。"}
+TRACE {"t": 343901.72746258, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "e359763ce8f046e199620adfb2c485e9", "sentence": "FIRST", "content": "None"}
+TRACE {"t": 343901.727469061, "thread": "MainThread", "kind": "clear_tts_text_BEGIN", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.727470851, "thread": "MainThread", "kind": "clear_tts_text_END", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.727495241, "thread": "MainThread", "kind": "wav_to_opus_data_audio_raw_stream_BEGIN", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.727508112, "thread": "MainThread", "kind": "PCM_ENCODER_INPUT", "sid": "e359763ce8f046e199620adfb2c485e9", "bytes": 5760}
+TRACE {"t": 343901.728198293, "thread": "MainThread", "kind": "ENCODED_FRAME", "sid": "e359763ce8f046e199620adfb2c485e9", "source": "TTS:e359763ce8f046e199620adfb2c485e9:3", "size": 153}
+TRACE {"t": 343901.728237604, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "推送数据到队列里面帧数～～ 153"}
+TRACE {"t": 343901.728249764, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "e359763ce8f046e199620adfb2c485e9", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 343901.728740469, "thread": "MainThread", "kind": "ENCODED_FRAME", "sid": "e359763ce8f046e199620adfb2c485e9", "source": "TTS:e359763ce8f046e199620adfb2c485e9:4", "size": 163}
+TRACE {"t": 343901.72876287, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "推送数据到队列里面帧数～～ 163"}
+TRACE {"t": 343901.72877003, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "e359763ce8f046e199620adfb2c485e9", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 343901.72877532, "thread": "MainThread", "kind": "wav_to_opus_data_audio_raw_stream_END", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.848294199, "thread": "MainThread", "kind": "DRAIN_END", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.848346701, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "已取消音频发送任务"}
+TRACE {"t": 343901.848356571, "thread": "MainThread", "kind": "CLEAR_SPEAK_STATUS", "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.848392272, "thread": "MainThread", "kind": "WS_JSON", "sid": "e359763ce8f046e199620adfb2c485e9", "message": {"type": "tts", "state": "stop", "session_id": "prove-r10-session"}}
+TRACE {"t": 343901.848421553, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] watch: device stop actually sent (attributed sid=e359763ce8f046e199620adfb2c485e9) waiting_for=e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343901.848428823, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "LAST"}
+TRACE {"t": 343901.848459774, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "音频发送循环已停止"}
+TRACE {"t": 343901.848520816, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] settle watchdog: device stop confirmed sid=e359763ce8f046e199620adfb2c485e9 after_ms=423 cause=settle"}
+TRACE {"t": 343901.848555597, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "e359763ce8f046e199620adfb2c485e9", "sentence": "FIRST", "content": "None"}
+TRACE {"t": 343901.84865285, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "FIRST"}
+TRACE {"t": 343901.84867089, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "FIRST"}
+TRACE {"t": 343901.848701311, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "e359763ce8f046e199620adfb2c485e9", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 343901.848747033, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 343901.848786794, "thread": "MainThread", "kind": "WS_OPUS", "sid": "e359763ce8f046e199620adfb2c485e9", "source": "TTS:e359763ce8f046e199620adfb2c485e9:3", "source_sid": "e359763ce8f046e199620adfb2c485e9", "size": 153, "digest": "264a0304e4952abd"}
+TRACE {"t": 343901.848791374, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 343901.848820175, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "e359763ce8f046e199620adfb2c485e9", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 343901.848853516, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 343901.848860686, "thread": "MainThread", "kind": "WS_OPUS", "sid": "e359763ce8f046e199620adfb2c485e9", "source": "TTS:e359763ce8f046e199620adfb2c485e9:4", "source_sid": "e359763ce8f046e199620adfb2c485e9", "size": 163, "digest": "75316da39b44c89b"}
+TRACE {"t": 343901.848863907, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 343901.84996398, "thread": "MainThread", "kind": "ROUND_STOPPED", "number": 1, "sid": "e359763ce8f046e199620adfb2c485e9"}
+TRACE {"t": 343902.851717037, "thread": "MainThread", "kind": "STOP_OBSERVE_WINDOW", "number": 1}
+TRACE {"t": 343902.851758778, "thread": "MainThread", "kind": "ROUND_STATE", "number": 1, "queued_for": null, "first_sent_for": null, "release_failed_for": null, "settle_failed_for": null, "settled_for": "e359763ce8f046e199620adfb2c485e9", "delivered_for": null, "playing": false, "activate_session": false, "stops": 1, "ws_file_frames": 0, "swallowed": 0, "intro_failed_for": null, "settle_ms": 1827}
+TRACE {"t": 343902.851793689, "thread": "MainThread", "kind": "ROUND_BEGIN", "number": 2}
+TRACE {"t": 343902.851931413, "thread": "MainThread", "kind": "WS_JSON", "sid": "a68f0a6e481546f78ff1d5020852ea49", "message": {"type": "stt", "text": "我想听点轻快的音乐", "session_id": "prove-r10-session"}}
+TRACE {"t": 343902.851942084, "thread": "MainThread", "kind": "WS_JSON", "sid": "a68f0a6e481546f78ff1d5020852ea49", "message": {"type": "tts", "state": "start", "session_id": "prove-r10-session"}}
+TRACE {"t": 343902.851957074, "thread": "MainThread", "kind": "HISTORY", "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343902.851988515, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "a68f0a6e481546f78ff1d5020852ea49", "current_sid": "a68f0a6e481546f78ff1d5020852ea49", "sentence": "FIRST", "content": "ACTION"}
+TRACE {"t": 343902.85214206, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] watch installed wrappers=4"}
+TRACE {"t": 343902.852180611, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "a68f0a6e481546f78ff1d5020852ea49", "current_sid": "a68f0a6e481546f78ff1d5020852ea49", "sentence": "MIDDLE", "content": "TEXT"}
+TRACE {"t": 343902.852192721, "thread": "MainThread", "kind": "store_tts_text_BEGIN", "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343902.852195612, "thread": "MainThread", "kind": "store_tts_text_END", "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343902.852273464, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] play agent=ag_rabbit_r26_zh mood=轻快 genre=None sid=a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343902.852361626, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "a68f0a6e481546f78ff1d5020852ea49", "current_sid": "a68f0a6e481546f78ff1d5020852ea49", "sentence": "FIRST", "content": "ACTION"}
+TRACE {"t": 343902.852437719, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜FIRST ｜ ACTION | 会话ID: a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343902.8524702, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始启动TTS会话..."}
+TRACE {"t": 343902.852574753, "thread": "MainThread", "kind": "start_session_BEGIN", "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343902.852610014, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始会话～～a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343902.852634835, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "使用已有链接..."}
+TRACE {"t": 343902.852681946, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "a68f0a6e481546f78ff1d5020852ea49", "protocol_event": 100}
+TRACE {"t": 343902.852706997, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "会话启动请求已发送"}
+TRACE {"t": 343902.852710067, "thread": "MainThread", "kind": "start_session_END", "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343902.852768799, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "TTS会话启动成功"}
+TRACE {"t": 343902.852783899, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "a68f0a6e481546f78ff1d5020852ea49", "current_sid": "a68f0a6e481546f78ff1d5020852ea49", "sentence": "MIDDLE", "content": "TEXT"}
+TRACE {"t": 343902.85280368, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜MIDDLE ｜ TEXT | 会话ID: a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343902.85282052, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始发送TTS文本: 正在给你找轻快的音乐，大概要等十几到二十几秒，准备好就播放。"}
+TRACE {"t": 343902.852862732, "thread": "MainThread", "kind": "text_to_speak_BEGIN", "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343902.853035687, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "a68f0a6e481546f78ff1d5020852ea49", "protocol_event": 200}
+TRACE {"t": 343902.853041597, "thread": "MainThread", "kind": "SYNTHETIC_TTS_DELAY", "sid": "a68f0a6e481546f78ff1d5020852ea49", "seconds": 0.3}
+TRACE {"t": 343902.853848332, "thread": "MainThread", "kind": "text_to_speak_END", "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343903.154246367, "thread": "MainThread", "kind": "UPSTREAM_RESPONSE", "sid": "a68f0a6e481546f78ff1d5020852ea49", "size": 5808, "protocol_event": 352, "protocol_sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343903.15435054, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: header:{'header_size': 1, 'protocol_version': 1, 'message_type': 11, 'message_type_specific_flags': 4, 'serial_method': 0, 'compression_type': 0, 'reserved_data': 0, 'serialization_method': 0, 'message_compression': 0, 'reserved': 0}"}
+TRACE {"t": 343903.154380241, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: optional:{'event': 352, 'sessionId': 'a68f0a6e481546f78ff1d5020852ea49', 'errorCode': 0, 'connectionId': None, 'response_meta_json': None, 'sequence': None}"}
+TRACE {"t": 343903.154386201, "thread": "MainThread", "kind": "get_tts_text_BEGIN", "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343903.154389181, "thread": "MainThread", "kind": "TEXT_MAP_READ", "sid": "a68f0a6e481546f78ff1d5020852ea49", "present": true}
+TRACE {"t": 343903.154390031, "thread": "MainThread", "kind": "get_tts_text_END", "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343903.154408112, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "句子语音生成成功： 正在给你找轻快的音乐，大概要等十几到二十几秒，准备好就播放。"}
+TRACE {"t": 343903.154423592, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "a68f0a6e481546f78ff1d5020852ea49", "sentence": "FIRST", "content": "None"}
+TRACE {"t": 343903.154432833, "thread": "MainThread", "kind": "clear_tts_text_BEGIN", "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343903.154434773, "thread": "MainThread", "kind": "clear_tts_text_END", "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343903.154463463, "thread": "MainThread", "kind": "wav_to_opus_data_audio_raw_stream_BEGIN", "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343903.154477814, "thread": "MainThread", "kind": "PCM_ENCODER_INPUT", "sid": "a68f0a6e481546f78ff1d5020852ea49", "bytes": 5760}
+TRACE {"t": 343903.154630219, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "a68f0a6e481546f78ff1d5020852ea49", "sentence": "FIRST", "content": "None"}
+TRACE {"t": 343903.155187896, "thread": "MainThread", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "TTS:a68f0a6e481546f78ff1d5020852ea49:1", "size": 119}
+TRACE {"t": 343903.155235517, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "推送数据到队列里面帧数～～ 119"}
+TRACE {"t": 343903.155248538, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "a68f0a6e481546f78ff1d5020852ea49", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 343903.155735862, "thread": "MainThread", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "TTS:a68f0a6e481546f78ff1d5020852ea49:2", "size": 128}
+TRACE {"t": 343903.155759903, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "推送数据到队列里面帧数～～ 128"}
+TRACE {"t": 343903.155766963, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "a68f0a6e481546f78ff1d5020852ea49", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 343903.155782234, "thread": "MainThread", "kind": "wav_to_opus_data_audio_raw_stream_END", "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343903.155860746, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "FIRST"}
+TRACE {"t": 343903.155925168, "thread": "MainThread", "kind": "WS_JSON", "sid": "a68f0a6e481546f78ff1d5020852ea49", "message": {"type": "tts", "state": "sentence_start", "session_id": "prove-r10-session", "text": "正在给你找轻快的音乐，大概要等十几到二十几秒，准备好就播放。"}}
+TRACE {"t": 343903.155941619, "thread": "MainThread", "kind": "clear_tts_text_BEGIN", "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343903.155943709, "thread": "MainThread", "kind": "clear_tts_text_END", "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343903.15597305, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] watch: subtitle confirmed, text cleared sid=a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343903.15599107, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "FIRST"}
+TRACE {"t": 343903.156049412, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "a68f0a6e481546f78ff1d5020852ea49", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 343903.156096193, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 343903.156143185, "thread": "MainThread", "kind": "WS_OPUS", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "TTS:a68f0a6e481546f78ff1d5020852ea49:1", "source_sid": "a68f0a6e481546f78ff1d5020852ea49", "size": 119, "digest": "d7db5ce4f9f3ed32"}
+TRACE {"t": 343903.156147345, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 343903.156194136, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "音频发送循环已停止"}
+TRACE {"t": 343903.156227937, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "a68f0a6e481546f78ff1d5020852ea49", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 343903.156267619, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 343903.156276389, "thread": "MainThread", "kind": "WS_OPUS", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "TTS:a68f0a6e481546f78ff1d5020852ea49:2", "source_sid": "a68f0a6e481546f78ff1d5020852ea49", "size": 128, "digest": "c4ef56ed1e051dea"}
+TRACE {"t": 343903.156280029, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 343903.654131025, "thread": "MainThread", "kind": "FAKE_DOWNLOAD_BEGIN", "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343903.777366257, "thread": "MainThread", "kind": "FAKE_DOWNLOAD_END", "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343903.843775199, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "a68f0a6e481546f78ff1d5020852ea49", "current_sid": "a68f0a6e481546f78ff1d5020852ea49", "sentence": "MIDDLE", "content": "FILE"}
+TRACE {"t": 343903.843904233, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] release gate: intro_state=confirmed sid=a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343903.843930833, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "a68f0a6e481546f78ff1d5020852ea49", "current_sid": "a68f0a6e481546f78ff1d5020852ea49", "sentence": "LAST", "content": "ACTION"}
+TRACE {"t": 343903.843986205, "thread": "MainThread", "kind": "HISTORY", "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343903.844043057, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] delivered track=prove-0001 sid=a68f0a6e481546f78ff1d5020852ea49 offsets=[19] gain=0.25 bytes=360908 ready_ms=991"}
+TRACE {"t": 343903.844064557, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] timings probe_ms=801 download_ms=123 transcode_ms=65 ready_ms=991"}
+TRACE {"t": 343903.844097718, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "a68f0a6e481546f78ff1d5020852ea49", "current_sid": "a68f0a6e481546f78ff1d5020852ea49", "sentence": "MIDDLE", "content": "FILE"}
+TRACE {"t": 343903.844181281, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜MIDDLE ｜ FILE | 会话ID: a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343903.844219082, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "INFO", "text": "添加音频文件到待播放列表: /tmp/codex-r12cand-layer2-d0ki1hi_/music/a68f0a6e481546f78ff1d5020852ea49.wav"}
+TRACE {"t": 343903.844254843, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "_process_audio_file_stream_BEGIN", "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343903.844290394, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "audio_to_opus_data_stream_BEGIN", "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343903.84446124, "thread": "MainThread", "kind": "MUSIC_TASK_DONE", "number": 2, "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343903.846736389, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:1", "size": 150}
+TRACE {"t": 343903.847239714, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:2", "size": 118}
+TRACE {"t": 343903.847713759, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:3", "size": 119}
+TRACE {"t": 343903.848151572, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:4", "size": 61}
+TRACE {"t": 343903.848558494, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:5", "size": 133}
+TRACE {"t": 343903.848959907, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:6", "size": 166}
+TRACE {"t": 343903.84937677, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:7", "size": 196}
+TRACE {"t": 343903.849525964, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:8", "size": 185}
+TRACE {"t": 343903.849663698, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:9", "size": 185}
+TRACE {"t": 343903.849798972, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:10", "size": 185}
+TRACE {"t": 343903.849933636, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:11", "size": 185}
+TRACE {"t": 343903.850075761, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:12", "size": 185}
+TRACE {"t": 343903.850208045, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:13", "size": 185}
+TRACE {"t": 343903.850340929, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:14", "size": 185}
+TRACE {"t": 343903.850473013, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:15", "size": 185}
+TRACE {"t": 343903.850605667, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:16", "size": 185}
+TRACE {"t": 343903.850737831, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:17", "size": 185}
+TRACE {"t": 343903.850871495, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:18", "size": 185}
+TRACE {"t": 343903.851015339, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:19", "size": 185}
+TRACE {"t": 343903.851147563, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:20", "size": 185}
+TRACE {"t": 343903.851283917, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:21", "size": 185}
+TRACE {"t": 343903.851415411, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:22", "size": 185}
+TRACE {"t": 343903.851548816, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:23", "size": 185}
+TRACE {"t": 343903.851679469, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:24", "size": 185}
+TRACE {"t": 343903.851810873, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:25", "size": 185}
+TRACE {"t": 343903.851944308, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:26", "size": 185}
+TRACE {"t": 343903.852093632, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:27", "size": 185}
+TRACE {"t": 343903.852225786, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:28", "size": 185}
+TRACE {"t": 343903.85235753, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:29", "size": 185}
+TRACE {"t": 343903.852489404, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:30", "size": 185}
+TRACE {"t": 343903.852620648, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:31", "size": 185}
+TRACE {"t": 343903.852756952, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:32", "size": 185}
+TRACE {"t": 343903.852891086, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:33", "size": 185}
+TRACE {"t": 343903.853119743, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:34", "size": 185}
+TRACE {"t": 343903.853256377, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:35", "size": 185}
+TRACE {"t": 343903.853388391, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:36", "size": 185}
+TRACE {"t": 343903.853520125, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:37", "size": 185}
+TRACE {"t": 343903.853651809, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:38", "size": 185}
+TRACE {"t": 343903.853787984, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:39", "size": 185}
+TRACE {"t": 343903.853919628, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:40", "size": 185}
+TRACE {"t": 343903.854057002, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:41", "size": 185}
+TRACE {"t": 343903.854188436, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:42", "size": 185}
+TRACE {"t": 343903.85432048, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:43", "size": 185}
+TRACE {"t": 343903.854452694, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:44", "size": 185}
+TRACE {"t": 343903.854583918, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:45", "size": 185}
+TRACE {"t": 343903.854716622, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:46", "size": 185}
+TRACE {"t": 343903.854847776, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:47", "size": 185}
+TRACE {"t": 343903.85497929, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:48", "size": 185}
+TRACE {"t": 343903.855117434, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:49", "size": 185}
+TRACE {"t": 343903.855250038, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:50", "size": 185}
+TRACE {"t": 343903.855382982, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:51", "size": 185}
+TRACE {"t": 343903.855515466, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:52", "size": 185}
+TRACE {"t": 343903.85564648, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:53", "size": 185}
+TRACE {"t": 343903.855784254, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:54", "size": 185}
+TRACE {"t": 343903.855916068, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:55", "size": 185}
+TRACE {"t": 343903.856061673, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:56", "size": 185}
+TRACE {"t": 343903.856193757, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:57", "size": 185}
+TRACE {"t": 343903.856327841, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:58", "size": 185}
+TRACE {"t": 343903.856461575, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:59", "size": 185}
+TRACE {"t": 343903.856591659, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:60", "size": 185}
+TRACE {"t": 343903.856722753, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:61", "size": 185}
+TRACE {"t": 343903.856854627, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:62", "size": 185}
+TRACE {"t": 343903.856986051, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:63", "size": 185}
+TRACE {"t": 343903.857121845, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:64", "size": 185}
+TRACE {"t": 343903.857252719, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:65", "size": 185}
+TRACE {"t": 343903.857387813, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:66", "size": 185}
+TRACE {"t": 343903.857520937, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:67", "size": 185}
+TRACE {"t": 343903.857651391, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:68", "size": 185}
+TRACE {"t": 343903.857786105, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:69", "size": 185}
+TRACE {"t": 343903.857916229, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:70", "size": 185}
+TRACE {"t": 343903.858052393, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:71", "size": 185}
+TRACE {"t": 343903.858182647, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:72", "size": 185}
+TRACE {"t": 343903.858313181, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:73", "size": 185}
+TRACE {"t": 343903.858443825, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:74", "size": 185}
+TRACE {"t": 343903.858574749, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:75", "size": 185}
+TRACE {"t": 343903.858705213, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:76", "size": 185}
+TRACE {"t": 343903.858836747, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:77", "size": 185}
+TRACE {"t": 343903.858973451, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:78", "size": 185}
+TRACE {"t": 343903.859111246, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:79", "size": 185}
+TRACE {"t": 343903.859241459, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:80", "size": 185}
+TRACE {"t": 343903.859372374, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:81", "size": 185}
+TRACE {"t": 343903.859504338, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:82", "size": 185}
+TRACE {"t": 343903.859635162, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:83", "size": 185}
+TRACE {"t": 343903.859765986, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:84", "size": 185}
+TRACE {"t": 343903.859896039, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:85", "size": 185}
+TRACE {"t": 343903.860037714, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:86", "size": 185}
+TRACE {"t": 343903.860172068, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:87", "size": 185}
+TRACE {"t": 343903.860303582, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:88", "size": 185}
+TRACE {"t": 343903.860436756, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:89", "size": 185}
+TRACE {"t": 343903.86056665, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:90", "size": 185}
+TRACE {"t": 343903.860696814, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:91", "size": 185}
+TRACE {"t": 343903.860829298, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:92", "size": 185}
+TRACE {"t": 343903.860960812, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:93", "size": 185}
+TRACE {"t": 343903.861115516, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:94", "size": 185}
+TRACE {"t": 343903.861266091, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:95", "size": 185}
+TRACE {"t": 343903.861405465, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:96", "size": 185}
+TRACE {"t": 343903.861541229, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:97", "size": 185}
+TRACE {"t": 343903.861672144, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:98", "size": 185}
+TRACE {"t": 343903.861803177, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:99", "size": 185}
+TRACE {"t": 343903.861936221, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:100", "size": 185}
+TRACE {"t": 343903.862072136, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:101", "size": 185}
+TRACE {"t": 343903.86220256, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:102", "size": 185}
+TRACE {"t": 343903.862332433, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:103", "size": 185}
+TRACE {"t": 343903.862462597, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:104", "size": 185}
+TRACE {"t": 343903.862595541, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:105", "size": 185}
+TRACE {"t": 343903.862725885, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:106", "size": 185}
+TRACE {"t": 343903.86285646, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:107", "size": 185}
+TRACE {"t": 343903.862987344, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:108", "size": 185}
+TRACE {"t": 343903.863124228, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:109", "size": 185}
+TRACE {"t": 343903.863255902, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:110", "size": 185}
+TRACE {"t": 343903.863387796, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:111", "size": 185}
+TRACE {"t": 343903.863517909, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:112", "size": 185}
+TRACE {"t": 343903.863651124, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:113", "size": 185}
+TRACE {"t": 343903.863781938, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:114", "size": 185}
+TRACE {"t": 343903.863914552, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:115", "size": 185}
+TRACE {"t": 343903.864063546, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:116", "size": 185}
+TRACE {"t": 343903.864213261, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:117", "size": 185}
+TRACE {"t": 343903.864364505, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:118", "size": 185}
+TRACE {"t": 343903.86451794, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:119", "size": 185}
+TRACE {"t": 343903.864657244, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:120", "size": 185}
+TRACE {"t": 343903.864788208, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:121", "size": 185}
+TRACE {"t": 343903.864918422, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:122", "size": 185}
+TRACE {"t": 343903.865054196, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:123", "size": 185}
+TRACE {"t": 343903.8651852, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:124", "size": 185}
+TRACE {"t": 343903.865316004, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:125", "size": 185}
+TRACE {"t": 343903.865447099, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:126", "size": 185}
+TRACE {"t": 343903.865578583, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:127", "size": 185}
+TRACE {"t": 343903.865709587, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:128", "size": 185}
+TRACE {"t": 343903.86584162, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:129", "size": 185}
+TRACE {"t": 343903.865972344, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:130", "size": 185}
+TRACE {"t": 343903.866111149, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:131", "size": 185}
+TRACE {"t": 343903.866243563, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:132", "size": 185}
+TRACE {"t": 343903.866378417, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:133", "size": 185}
+TRACE {"t": 343903.866529432, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:134", "size": 185}
+TRACE {"t": 343903.866680056, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:135", "size": 185}
+TRACE {"t": 343903.866829821, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:136", "size": 185}
+TRACE {"t": 343903.866970455, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:137", "size": 185}
+TRACE {"t": 343903.867107779, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:138", "size": 185}
+TRACE {"t": 343903.867238753, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:139", "size": 185}
+TRACE {"t": 343903.867369687, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:140", "size": 185}
+TRACE {"t": 343903.867500951, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:141", "size": 185}
+TRACE {"t": 343903.867631005, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:142", "size": 185}
+TRACE {"t": 343903.867763179, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:143", "size": 185}
+TRACE {"t": 343903.867894273, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:144", "size": 185}
+TRACE {"t": 343903.868039618, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:145", "size": 185}
+TRACE {"t": 343903.868170522, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:146", "size": 185}
+TRACE {"t": 343903.868301135, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:147", "size": 185}
+TRACE {"t": 343903.86843421, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:148", "size": 185}
+TRACE {"t": 343903.868571044, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:149", "size": 185}
+TRACE {"t": 343903.868702088, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:150", "size": 185}
+TRACE {"t": 343903.868837482, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:151", "size": 185}
+TRACE {"t": 343903.868969746, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:152", "size": 185}
+TRACE {"t": 343903.86910993, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:153", "size": 185}
+TRACE {"t": 343903.869240254, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:154", "size": 185}
+TRACE {"t": 343903.869370748, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:155", "size": 185}
+TRACE {"t": 343903.869501322, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:156", "size": 185}
+TRACE {"t": 343903.869631816, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:157", "size": 185}
+TRACE {"t": 343903.86976442, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:158", "size": 185}
+TRACE {"t": 343903.869894814, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:159", "size": 185}
+TRACE {"t": 343903.870034568, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:160", "size": 185}
+TRACE {"t": 343903.870165792, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:161", "size": 185}
+TRACE {"t": 343903.870296536, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:162", "size": 185}
+TRACE {"t": 343903.87042859, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:163", "size": 185}
+TRACE {"t": 343903.870559424, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:164", "size": 185}
+TRACE {"t": 343903.870690298, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:165", "size": 185}
+TRACE {"t": 343903.870821992, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:166", "size": 185}
+TRACE {"t": 343903.870952796, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:167", "size": 185}
+TRACE {"t": 343903.8710919, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:168", "size": 185}
+TRACE {"t": 343903.871221544, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:169", "size": 185}
+TRACE {"t": 343903.871352998, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:170", "size": 185}
+TRACE {"t": 343903.871486882, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:171", "size": 185}
+TRACE {"t": 343903.871623596, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:172", "size": 185}
+TRACE {"t": 343903.87175436, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:173", "size": 185}
+TRACE {"t": 343903.871887544, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:174", "size": 185}
+TRACE {"t": 343903.872030599, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:175", "size": 185}
+TRACE {"t": 343903.872163683, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:176", "size": 185}
+TRACE {"t": 343903.872294087, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:177", "size": 185}
+TRACE {"t": 343903.872425661, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:178", "size": 185}
+TRACE {"t": 343903.872555965, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:179", "size": 185}
+TRACE {"t": 343903.872687529, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:180", "size": 185}
+TRACE {"t": 343903.872817853, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:181", "size": 185}
+TRACE {"t": 343903.872947597, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:182", "size": 185}
+TRACE {"t": 343903.873083361, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:183", "size": 185}
+TRACE {"t": 343903.873214295, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:184", "size": 185}
+TRACE {"t": 343903.873347039, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:185", "size": 185}
+TRACE {"t": 343903.873478593, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:186", "size": 185}
+TRACE {"t": 343903.873608537, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:187", "size": 185}
+TRACE {"t": 343903.873738371, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:188", "size": 185}
+TRACE {"t": 343903.873868805, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:189", "size": 185}
+TRACE {"t": 343903.873998959, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:190", "size": 185}
+TRACE {"t": 343903.874135213, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:191", "size": 185}
+TRACE {"t": 343903.874267357, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:192", "size": 185}
+TRACE {"t": 343903.874397611, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:193", "size": 185}
+TRACE {"t": 343903.874527235, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:194", "size": 185}
+TRACE {"t": 343903.874659379, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:195", "size": 185}
+TRACE {"t": 343903.874789903, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:196", "size": 185}
+TRACE {"t": 343903.874920487, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:197", "size": 185}
+TRACE {"t": 343903.875064631, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:198", "size": 185}
+TRACE {"t": 343903.875215466, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:199", "size": 185}
+TRACE {"t": 343903.875367241, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:200", "size": 185}
+TRACE {"t": 343903.875517825, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:201", "size": 185}
+TRACE {"t": 343903.87566848, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:202", "size": 185}
+TRACE {"t": 343903.875819204, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:203", "size": 185}
+TRACE {"t": 343903.875969159, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:204", "size": 185}
+TRACE {"t": 343903.876131234, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:205", "size": 185}
+TRACE {"t": 343903.876280929, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:206", "size": 185}
+TRACE {"t": 343903.876411073, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:207", "size": 185}
+TRACE {"t": 343903.876546177, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:208", "size": 185}
+TRACE {"t": 343903.876721442, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:209", "size": 185}
+TRACE {"t": 343903.876853856, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:210", "size": 185}
+TRACE {"t": 343903.87698786, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:211", "size": 185}
+TRACE {"t": 343903.877124454, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:212", "size": 185}
+TRACE {"t": 343903.877255368, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:213", "size": 185}
+TRACE {"t": 343903.877387642, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:214", "size": 185}
+TRACE {"t": 343903.877518626, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:215", "size": 185}
+TRACE {"t": 343903.87765335, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:216", "size": 185}
+TRACE {"t": 343903.877784154, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:217", "size": 185}
+TRACE {"t": 343903.877915008, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:218", "size": 185}
+TRACE {"t": 343903.878050392, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:219", "size": 185}
+TRACE {"t": 343903.878184556, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:220", "size": 185}
+TRACE {"t": 343903.87831504, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:221", "size": 185}
+TRACE {"t": 343903.878445024, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:222", "size": 185}
+TRACE {"t": 343903.878577558, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:223", "size": 185}
+TRACE {"t": 343903.878709512, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:224", "size": 185}
+TRACE {"t": 343903.878842356, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:225", "size": 185}
+TRACE {"t": 343903.87897297, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:226", "size": 185}
+TRACE {"t": 343903.879113595, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:227", "size": 185}
+TRACE {"t": 343903.879246159, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:228", "size": 185}
+TRACE {"t": 343903.879376772, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:229", "size": 185}
+TRACE {"t": 343903.879511956, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:230", "size": 185}
+TRACE {"t": 343903.879642331, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:231", "size": 185}
+TRACE {"t": 343903.879772504, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:232", "size": 185}
+TRACE {"t": 343903.879901999, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:233", "size": 185}
+TRACE {"t": 343903.880043863, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:234", "size": 185}
+TRACE {"t": 343903.880174637, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:235", "size": 185}
+TRACE {"t": 343903.880305681, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:236", "size": 185}
+TRACE {"t": 343903.880438925, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:237", "size": 185}
+TRACE {"t": 343903.880571919, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:238", "size": 185}
+TRACE {"t": 343903.880703783, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:239", "size": 185}
+TRACE {"t": 343903.880834577, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:240", "size": 185}
+TRACE {"t": 343903.880965251, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:241", "size": 185}
+TRACE {"t": 343903.881108535, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:242", "size": 185}
+TRACE {"t": 343903.881239399, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:243", "size": 185}
+TRACE {"t": 343903.881370233, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:244", "size": 185}
+TRACE {"t": 343903.881500637, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:245", "size": 185}
+TRACE {"t": 343903.881633871, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:246", "size": 185}
+TRACE {"t": 343903.881766285, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:247", "size": 185}
+TRACE {"t": 343903.881897129, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:248", "size": 185}
+TRACE {"t": 343903.882033813, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:249", "size": 185}
+TRACE {"t": 343903.882163177, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:250", "size": 185}
+TRACE {"t": 343903.882296192, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:251", "size": 185}
+TRACE {"t": 343903.882426685, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:252", "size": 185}
+TRACE {"t": 343903.88255702, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:253", "size": 185}
+TRACE {"t": 343903.882687293, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:254", "size": 185}
+TRACE {"t": 343903.882819977, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:255", "size": 185}
+TRACE {"t": 343903.882951261, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:256", "size": 185}
+TRACE {"t": 343903.883089946, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:257", "size": 185}
+TRACE {"t": 343903.88321992, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:258", "size": 185}
+TRACE {"t": 343903.883353144, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:259", "size": 185}
+TRACE {"t": 343903.883482468, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:260", "size": 185}
+TRACE {"t": 343903.883613172, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:261", "size": 185}
+TRACE {"t": 343903.883744026, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:262", "size": 185}
+TRACE {"t": 343903.88387433, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:263", "size": 185}
+TRACE {"t": 343903.884017334, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:264", "size": 185}
+TRACE {"t": 343903.884148318, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:265", "size": 185}
+TRACE {"t": 343903.884279502, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:266", "size": 185}
+TRACE {"t": 343903.884410906, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:267", "size": 185}
+TRACE {"t": 343903.88454103, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:268", "size": 185}
+TRACE {"t": 343903.884671344, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:269", "size": 185}
+TRACE {"t": 343903.884801438, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:270", "size": 185}
+TRACE {"t": 343903.884933892, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:271", "size": 185}
+TRACE {"t": 343903.885074126, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:272", "size": 185}
+TRACE {"t": 343903.8852041, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:273", "size": 185}
+TRACE {"t": 343903.885333824, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:274", "size": 185}
+TRACE {"t": 343903.885463638, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:275", "size": 185}
+TRACE {"t": 343903.885593642, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:276", "size": 185}
+TRACE {"t": 343903.885723096, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:277", "size": 185}
+TRACE {"t": 343903.88585428, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:278", "size": 185}
+TRACE {"t": 343903.885983914, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:279", "size": 185}
+TRACE {"t": 343903.886121698, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:280", "size": 185}
+TRACE {"t": 343903.886251632, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:281", "size": 185}
+TRACE {"t": 343903.886380786, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:282", "size": 185}
+TRACE {"t": 343903.88650945, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:283", "size": 185}
+TRACE {"t": 343903.886641184, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:284", "size": 185}
+TRACE {"t": 343903.886770018, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:285", "size": 185}
+TRACE {"t": 343903.886901982, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:286", "size": 185}
+TRACE {"t": 343903.887038266, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:287", "size": 185}
+TRACE {"t": 343903.8871683, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:288", "size": 185}
+TRACE {"t": 343903.887299114, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:289", "size": 185}
+TRACE {"t": 343903.887431798, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:290", "size": 185}
+TRACE {"t": 343903.887564812, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:291", "size": 185}
+TRACE {"t": 343903.887695496, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:292", "size": 185}
+TRACE {"t": 343903.88782587, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:293", "size": 185}
+TRACE {"t": 343903.887956534, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:294", "size": 185}
+TRACE {"t": 343903.888111409, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:295", "size": 185}
+TRACE {"t": 343903.888242753, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:296", "size": 185}
+TRACE {"t": 343903.888374097, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:297", "size": 185}
+TRACE {"t": 343903.888503641, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:298", "size": 185}
+TRACE {"t": 343903.888634774, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:299", "size": 185}
+TRACE {"t": 343903.888765038, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:300", "size": 185}
+TRACE {"t": 343903.888898162, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:301", "size": 185}
+TRACE {"t": 343903.889037097, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:302", "size": 185}
+TRACE {"t": 343903.889171831, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:303", "size": 185}
+TRACE {"t": 343903.889304155, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:304", "size": 185}
+TRACE {"t": 343903.889436459, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:305", "size": 185}
+TRACE {"t": 343903.889568073, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:306", "size": 185}
+TRACE {"t": 343903.889698547, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:307", "size": 185}
+TRACE {"t": 343903.889828321, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:308", "size": 185}
+TRACE {"t": 343903.889959485, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:309", "size": 185}
+TRACE {"t": 343903.890097919, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:310", "size": 185}
+TRACE {"t": 343903.890227543, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:311", "size": 185}
+TRACE {"t": 343903.890357707, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:312", "size": 185}
+TRACE {"t": 343903.890490061, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:313", "size": 185}
+TRACE {"t": 343903.890620125, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:314", "size": 185}
+TRACE {"t": 343903.890750329, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:315", "size": 185}
+TRACE {"t": 343903.890881123, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:316", "size": 185}
+TRACE {"t": 343903.891022897, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:317", "size": 185}
+TRACE {"t": 343903.891154851, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:318", "size": 185}
+TRACE {"t": 343903.891285975, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:319", "size": 185}
+TRACE {"t": 343903.891415849, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:320", "size": 185}
+TRACE {"t": 343903.891546853, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:321", "size": 185}
+TRACE {"t": 343903.891682418, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:322", "size": 185}
+TRACE {"t": 343903.891812501, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:323", "size": 185}
+TRACE {"t": 343903.891942515, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:324", "size": 185}
+TRACE {"t": 343903.89208262, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:325", "size": 185}
+TRACE {"t": 343903.892212894, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:326", "size": 185}
+TRACE {"t": 343903.892343418, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:327", "size": 185}
+TRACE {"t": 343903.892473782, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:328", "size": 185}
+TRACE {"t": 343903.892604855, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:329", "size": 185}
+TRACE {"t": 343903.89273481, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:330", "size": 185}
+TRACE {"t": 343903.892867443, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:331", "size": 185}
+TRACE {"t": 343903.892998967, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:332", "size": 185}
+TRACE {"t": 343903.893136362, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:333", "size": 185}
+TRACE {"t": 343903.893268596, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:334", "size": 185}
+TRACE {"t": 343903.89339979, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:335", "size": 185}
+TRACE {"t": 343903.893530944, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:336", "size": 185}
+TRACE {"t": 343903.893660627, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:337", "size": 185}
+TRACE {"t": 343903.893789982, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:338", "size": 185}
+TRACE {"t": 343903.893920606, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:339", "size": 185}
+TRACE {"t": 343903.894056979, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:340", "size": 185}
+TRACE {"t": 343903.894187574, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:341", "size": 185}
+TRACE {"t": 343903.894318038, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:342", "size": 185}
+TRACE {"t": 343903.894459582, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:343", "size": 185}
+TRACE {"t": 343903.894594656, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:344", "size": 185}
+TRACE {"t": 343903.89472982, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:345", "size": 185}
+TRACE {"t": 343903.894861144, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:346", "size": 185}
+TRACE {"t": 343903.894991908, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:347", "size": 185}
+TRACE {"t": 343903.895126862, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:348", "size": 185}
+TRACE {"t": 343903.895259316, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:349", "size": 185}
+TRACE {"t": 343903.89538908, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:350", "size": 185}
+TRACE {"t": 343903.895518544, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:351", "size": 185}
+TRACE {"t": 343903.895648518, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:352", "size": 185}
+TRACE {"t": 343903.895778632, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:353", "size": 185}
+TRACE {"t": 343903.895909136, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:354", "size": 185}
+TRACE {"t": 343903.89605156, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:355", "size": 185}
+TRACE {"t": 343903.896181884, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:356", "size": 185}
+TRACE {"t": 343903.896313838, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:357", "size": 185}
+TRACE {"t": 343903.896444462, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:358", "size": 185}
+TRACE {"t": 343903.896574946, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:359", "size": 185}
+TRACE {"t": 343903.89670527, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:360", "size": 185}
+TRACE {"t": 343903.896840124, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:361", "size": 185}
+TRACE {"t": 343903.896970698, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:362", "size": 185}
+TRACE {"t": 343903.897106102, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:363", "size": 185}
+TRACE {"t": 343903.897235696, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:364", "size": 185}
+TRACE {"t": 343903.8973697, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:365", "size": 185}
+TRACE {"t": 343903.897500664, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:366", "size": 185}
+TRACE {"t": 343903.897631928, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:367", "size": 185}
+TRACE {"t": 343903.897762312, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:368", "size": 185}
+TRACE {"t": 343903.897894496, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:369", "size": 185}
+TRACE {"t": 343903.89803278, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:370", "size": 185}
+TRACE {"t": 343903.898163684, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:371", "size": 185}
+TRACE {"t": 343903.898293628, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:372", "size": 185}
+TRACE {"t": 343903.898424812, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:373", "size": 185}
+TRACE {"t": 343903.898555486, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:374", "size": 185}
+TRACE {"t": 343903.89868799, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:375", "size": 185}
+TRACE {"t": 343903.898817484, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:376", "size": 185}
+TRACE {"t": 343903.898952798, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:377", "size": 185}
+TRACE {"t": 343903.899088963, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:378", "size": 185}
+TRACE {"t": 343903.899223447, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:379", "size": 185}
+TRACE {"t": 343903.899355191, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:380", "size": 185}
+TRACE {"t": 343903.899504135, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:381", "size": 185}
+TRACE {"t": 343903.8996532, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:382", "size": 185}
+TRACE {"t": 343903.899784774, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:383", "size": 185}
+TRACE {"t": 343903.899918238, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:384", "size": 185}
+TRACE {"t": 343903.900063132, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:385", "size": 185}
+TRACE {"t": 343903.900198736, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:386", "size": 185}
+TRACE {"t": 343903.90032976, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:387", "size": 185}
+TRACE {"t": 343903.900459854, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:388", "size": 185}
+TRACE {"t": 343903.900589238, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:389", "size": 185}
+TRACE {"t": 343903.900720002, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:390", "size": 185}
+TRACE {"t": 343903.900851036, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:391", "size": 185}
+TRACE {"t": 343903.9009822, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:392", "size": 185}
+TRACE {"t": 343903.901123834, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:393", "size": 185}
+TRACE {"t": 343903.901255249, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:394", "size": 185}
+TRACE {"t": 343903.901386393, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:395", "size": 185}
+TRACE {"t": 343903.901517266, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:396", "size": 185}
+TRACE {"t": 343903.901652241, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:397", "size": 185}
+TRACE {"t": 343903.901784615, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:398", "size": 185}
+TRACE {"t": 343903.901917829, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:399", "size": 185}
+TRACE {"t": 343903.902054993, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:400", "size": 185}
+TRACE {"t": 343903.902185907, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:401", "size": 185}
+TRACE {"t": 343903.902316451, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:402", "size": 185}
+TRACE {"t": 343903.902446425, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:403", "size": 185}
+TRACE {"t": 343903.902576099, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:404", "size": 185}
+TRACE {"t": 343903.902705583, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:405", "size": 185}
+TRACE {"t": 343903.902835237, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:406", "size": 185}
+TRACE {"t": 343903.902965111, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:407", "size": 185}
+TRACE {"t": 343903.903101415, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:408", "size": 185}
+TRACE {"t": 343903.903231689, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:409", "size": 185}
+TRACE {"t": 343903.903363323, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:410", "size": 185}
+TRACE {"t": 343903.903493407, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:411", "size": 185}
+TRACE {"t": 343903.903624251, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:412", "size": 185}
+TRACE {"t": 343903.903753185, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:413", "size": 185}
+TRACE {"t": 343903.903882539, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:414", "size": 185}
+TRACE {"t": 343903.904021413, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:415", "size": 185}
+TRACE {"t": 343903.904152167, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:416", "size": 185}
+TRACE {"t": 343903.904285351, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:417", "size": 185}
+TRACE {"t": 343903.904415725, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:418", "size": 185}
+TRACE {"t": 343903.904546699, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:419", "size": 185}
+TRACE {"t": 343903.904677463, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:420", "size": 185}
+TRACE {"t": 343903.904808967, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:421", "size": 185}
+TRACE {"t": 343903.904939871, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:422", "size": 185}
+TRACE {"t": 343903.905078145, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:423", "size": 185}
+TRACE {"t": 343903.905208949, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:424", "size": 185}
+TRACE {"t": 343903.905340113, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:425", "size": 185}
+TRACE {"t": 343903.905470467, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:426", "size": 185}
+TRACE {"t": 343903.905600771, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:427", "size": 185}
+TRACE {"t": 343903.905731515, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:428", "size": 185}
+TRACE {"t": 343903.905863669, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:429", "size": 185}
+TRACE {"t": 343903.905994743, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:430", "size": 185}
+TRACE {"t": 343903.906133357, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:431", "size": 185}
+TRACE {"t": 343903.906265731, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:432", "size": 185}
+TRACE {"t": 343903.906397495, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:433", "size": 185}
+TRACE {"t": 343903.906528329, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:434", "size": 185}
+TRACE {"t": 343903.906659363, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:435", "size": 185}
+TRACE {"t": 343903.906790147, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:436", "size": 185}
+TRACE {"t": 343903.906927361, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:437", "size": 185}
+TRACE {"t": 343903.907070155, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:438", "size": 185}
+TRACE {"t": 343903.90721929, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:439", "size": 185}
+TRACE {"t": 343903.907368735, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:440", "size": 185}
+TRACE {"t": 343903.907518209, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:441", "size": 185}
+TRACE {"t": 343903.907648543, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:442", "size": 185}
+TRACE {"t": 343903.907779407, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:443", "size": 185}
+TRACE {"t": 343903.907911441, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:444", "size": 185}
+TRACE {"t": 343903.908053565, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:445", "size": 185}
+TRACE {"t": 343903.908185109, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:446", "size": 185}
+TRACE {"t": 343903.908316364, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:447", "size": 185}
+TRACE {"t": 343903.908445947, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:448", "size": 185}
+TRACE {"t": 343903.908576871, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:449", "size": 185}
+TRACE {"t": 343903.908713756, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:450", "size": 185}
+TRACE {"t": 343903.90884396, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:451", "size": 185}
+TRACE {"t": 343903.908974264, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:452", "size": 185}
+TRACE {"t": 343903.909109008, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:453", "size": 185}
+TRACE {"t": 343903.909238952, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:454", "size": 185}
+TRACE {"t": 343903.909372976, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:455", "size": 185}
+TRACE {"t": 343903.90950348, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:456", "size": 185}
+TRACE {"t": 343903.909634594, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:457", "size": 185}
+TRACE {"t": 343903.909765958, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:458", "size": 185}
+TRACE {"t": 343903.909896072, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:459", "size": 185}
+TRACE {"t": 343903.910035396, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:460", "size": 185}
+TRACE {"t": 343903.91016653, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:461", "size": 185}
+TRACE {"t": 343903.910297564, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:462", "size": 185}
+TRACE {"t": 343903.910430108, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:463", "size": 185}
+TRACE {"t": 343903.910561192, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:464", "size": 185}
+TRACE {"t": 343903.910692686, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:465", "size": 185}
+TRACE {"t": 343903.910824, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:466", "size": 185}
+TRACE {"t": 343903.910954264, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:467", "size": 185}
+TRACE {"t": 343903.911094208, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:468", "size": 185}
+TRACE {"t": 343903.911224672, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:469", "size": 185}
+TRACE {"t": 343903.911355846, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:470", "size": 185}
+TRACE {"t": 343903.91148817, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:471", "size": 185}
+TRACE {"t": 343903.911619054, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:472", "size": 185}
+TRACE {"t": 343903.911749528, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:473", "size": 185}
+TRACE {"t": 343903.911880222, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:474", "size": 185}
+TRACE {"t": 343903.912042047, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:475", "size": 185}
+TRACE {"t": 343903.912191662, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:476", "size": 185}
+TRACE {"t": 343903.912322026, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:477", "size": 185}
+TRACE {"t": 343903.912452679, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:478", "size": 185}
+TRACE {"t": 343903.912583154, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:479", "size": 185}
+TRACE {"t": 343903.912713638, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:480", "size": 185}
+TRACE {"t": 343903.912843282, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:481", "size": 185}
+TRACE {"t": 343903.912974286, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:482", "size": 185}
+TRACE {"t": 343903.91311191, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:483", "size": 185}
+TRACE {"t": 343903.913243534, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:484", "size": 185}
+TRACE {"t": 343903.913373878, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:485", "size": 185}
+TRACE {"t": 343903.913503402, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:486", "size": 185}
+TRACE {"t": 343903.913633786, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:487", "size": 185}
+TRACE {"t": 343903.91376511, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:488", "size": 185}
+TRACE {"t": 343903.913896554, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:489", "size": 185}
+TRACE {"t": 343903.914034208, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:490", "size": 185}
+TRACE {"t": 343903.914166862, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:491", "size": 185}
+TRACE {"t": 343903.914297496, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:492", "size": 185}
+TRACE {"t": 343903.91442922, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:493", "size": 185}
+TRACE {"t": 343903.914559454, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:494", "size": 185}
+TRACE {"t": 343903.914690707, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:495", "size": 185}
+TRACE {"t": 343903.914824022, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:496", "size": 185}
+TRACE {"t": 343903.914954795, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:497", "size": 185}
+TRACE {"t": 343903.91509092, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:498", "size": 185}
+TRACE {"t": 343903.915222134, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:499", "size": 185}
+TRACE {"t": 343903.915353358, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "ENCODED_FRAME", "sid": "a68f0a6e481546f78ff1d5020852ea49", "source": "FILE:a68f0a6e481546f78ff1d5020852ea49:500", "size": 185}
+TRACE {"t": 343903.915468301, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "audio_to_opus_data_stream_END", "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343903.915472631, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "_process_audio_file_stream_END", "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343903.915491972, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "a68f0a6e481546f78ff1d5020852ea49", "current_sid": "a68f0a6e481546f78ff1d5020852ea49", "sentence": "LAST", "content": "ACTION"}
+TRACE {"t": 343903.915547013, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜LAST ｜ ACTION | 会话ID: a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343903.915574805, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始结束TTS会话..."}
+TRACE {"t": 343903.915685848, "thread": "MainThread", "kind": "finish_session_BEGIN", "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343903.915736449, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "关闭会话～～a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343903.91576263, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "a68f0a6e481546f78ff1d5020852ea49", "protocol_event": 102}
+TRACE {"t": 343903.91576639, "thread": "MainThread", "kind": "NEVER_FINISH_SWALLOWED", "sid": "a68f0a6e481546f78ff1d5020852ea49", "protocol_event": 102}
+TRACE {"t": 343903.915788901, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "会话结束请求已发送"}
+TRACE {"t": 343903.915792581, "thread": "MainThread", "kind": "finish_session_END", "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343904.195166496, "thread": "MainThread", "kind": "STOP_REQUEST", "number": 2, "gap": 0.35, "parked_for": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343904.19530281, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] watch installed wrappers=4"}
+TRACE {"t": 343904.195339131, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "已取消音频发送任务"}
+TRACE {"t": 343904.195369883, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] purged released audio sid=a68f0a6e481546f78ff1d5020852ea49 why=stop stop_sending=True queue_cleared=True"}
+TRACE {"t": 343904.19561551, "thread": "MainThread", "kind": "CLEAR_QUEUES", "dropped": 0, "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343904.195653621, "thread": "MainThread", "kind": "WS_JSON", "sid": "a68f0a6e481546f78ff1d5020852ea49", "message": {"type": "tts", "state": "stop", "session_id": "prove-r10-session"}}
+TRACE {"t": 343904.195659601, "thread": "MainThread", "kind": "CLEAR_SPEAK_STATUS", "sid": "a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343904.195706033, "thread": "MainThread", "kind": "WS_JSON", "sid": "0cac604002824759bd646f8487956954", "message": {"type": "stt", "text": "不要再放了", "session_id": "prove-r10-session"}}
+TRACE {"t": 343904.195716583, "thread": "MainThread", "kind": "WS_JSON", "sid": "0cac604002824759bd646f8487956954", "message": {"type": "tts", "state": "start", "session_id": "prove-r10-session"}}
+TRACE {"t": 343904.195730183, "thread": "MainThread", "kind": "HISTORY", "sid": "0cac604002824759bd646f8487956954"}
+TRACE {"t": 343904.195752844, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "0cac604002824759bd646f8487956954", "current_sid": "0cac604002824759bd646f8487956954", "sentence": "FIRST", "content": "ACTION"}
+TRACE {"t": 343904.195787275, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "0cac604002824759bd646f8487956954", "current_sid": "0cac604002824759bd646f8487956954", "sentence": "MIDDLE", "content": "TEXT"}
+TRACE {"t": 343904.195793865, "thread": "MainThread", "kind": "store_tts_text_BEGIN", "sid": "0cac604002824759bd646f8487956954"}
+TRACE {"t": 343904.195796565, "thread": "MainThread", "kind": "store_tts_text_END", "sid": "0cac604002824759bd646f8487956954"}
+TRACE {"t": 343904.195829966, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "0cac604002824759bd646f8487956954", "current_sid": "0cac604002824759bd646f8487956954", "sentence": "LAST", "content": "ACTION"}
+TRACE {"t": 343904.195877238, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] stop agent=ag_rabbit_r26_zh sid=0cac604002824759bd646f8487956954"}
+TRACE {"t": 343904.195883628, "thread": "MainThread", "kind": "STOP_RESULT", "number": 2, "handled": true, "sent": true, "sid": "a68f0a6e481546f78ff1d5020852ea49", "conn_sid": "0cac604002824759bd646f8487956954", "parked_for": "a68f0a6e481546f78ff1d5020852ea49", "playing": false}
+TRACE {"t": 343904.195967171, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "音频发送循环已停止"}
+TRACE {"t": 343904.196122345, "thread": "MainThread", "kind": "ROUND_STOPPED", "number": 2, "sid": "0cac604002824759bd646f8487956954"}
+TRACE {"t": 343904.196125826, "thread": "MainThread", "kind": "ROUND_WAIT_TASK", "number": 2, "key": "settle_task"}
+TRACE {"t": 343904.196170767, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] release watchdog cancelled sid=a68f0a6e481546f78ff1d5020852ea49"}
+TRACE {"t": 343904.196205488, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "0cac604002824759bd646f8487956954", "current_sid": "0cac604002824759bd646f8487956954", "sentence": "FIRST", "content": "ACTION"}
+TRACE {"t": 343904.19626656, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜FIRST ｜ ACTION | 会话ID: 0cac604002824759bd646f8487956954"}
+TRACE {"t": 343904.196297451, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始启动TTS会话..."}
+TRACE {"t": 343904.196380083, "thread": "MainThread", "kind": "start_session_BEGIN", "sid": "0cac604002824759bd646f8487956954"}
+TRACE {"t": 343904.196407574, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始会话～～0cac604002824759bd646f8487956954"}
+TRACE {"t": 343904.197340683, "thread": "MainThread", "kind": "PROVIDER_CLOSE", "sid": "0cac604002824759bd646f8487956954", "activate_session": true, "stack": ["File \"/usr/local/lib/python3.10/asyncio/events.py\", line 80, in _run\n    self._context.run(self._callback, *self._args)", "File \"/tmp/codex-layer2/_probe_layer2_cand_two_turns.py\", line 160, in run\n    return await original(*args, **kwargs)", "File \"/opt/xiaozhi-esp32-server/core/providers/tts/huoshan_double_stream.py\", line 405, in start_session\n    await self.close()"]}
+TRACE {"t": 343904.197426345, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始建立新连接..."}
+TRACE {"t": 343904.197448526, "thread": "MainThread", "kind": "FIXTURE_DIAL", "url": "wss://fixture-upstream.invalid/v1/tts", "dial": 1}
+TRACE {"t": 343904.197480157, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "WebSocket连接建立成功"}
+TRACE {"t": 343904.197497287, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "启动监听任务..."}
+TRACE {"t": 343904.197546709, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "0cac604002824759bd646f8487956954", "protocol_event": 100}
+TRACE {"t": 343904.19757222, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "会话启动请求已发送"}
+TRACE {"t": 343904.19757541, "thread": "MainThread", "kind": "start_session_END", "sid": "0cac604002824759bd646f8487956954"}
+TRACE {"t": 343904.197678943, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "TTS会话启动成功"}
+TRACE {"t": 343904.197695763, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "0cac604002824759bd646f8487956954", "current_sid": "0cac604002824759bd646f8487956954", "sentence": "MIDDLE", "content": "TEXT"}
+TRACE {"t": 343904.197721924, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜MIDDLE ｜ TEXT | 会话ID: 0cac604002824759bd646f8487956954"}
+TRACE {"t": 343904.197741985, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始发送TTS文本: 好的，已经停了。"}
+TRACE {"t": 343904.197799566, "thread": "MainThread", "kind": "text_to_speak_BEGIN", "sid": "0cac604002824759bd646f8487956954"}
+TRACE {"t": 343904.197951941, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "0cac604002824759bd646f8487956954", "protocol_event": 200}
+TRACE {"t": 343904.197956801, "thread": "MainThread", "kind": "SYNTHETIC_TTS_DELAY", "sid": "0cac604002824759bd646f8487956954", "seconds": 0.3}
+TRACE {"t": 343904.198770926, "thread": "MainThread", "kind": "text_to_speak_END", "sid": "0cac604002824759bd646f8487956954"}
+TRACE {"t": 343904.198805607, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "0cac604002824759bd646f8487956954", "current_sid": "0cac604002824759bd646f8487956954", "sentence": "LAST", "content": "ACTION"}
+TRACE {"t": 343904.198831178, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜LAST ｜ ACTION | 会话ID: 0cac604002824759bd646f8487956954"}
+TRACE {"t": 343904.198850769, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始结束TTS会话..."}
+TRACE {"t": 343904.19889294, "thread": "MainThread", "kind": "finish_session_BEGIN", "sid": "0cac604002824759bd646f8487956954"}
+TRACE {"t": 343904.198926071, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "关闭会话～～0cac604002824759bd646f8487956954"}
+TRACE {"t": 343904.198936211, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "0cac604002824759bd646f8487956954", "protocol_event": 102}
+TRACE {"t": 343904.198937971, "thread": "MainThread", "kind": "NEVER_FINISH_SWALLOWED", "sid": "0cac604002824759bd646f8487956954", "protocol_event": 102}
+TRACE {"t": 343904.198955342, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "会话结束请求已发送"}
+TRACE {"t": 343904.198958242, "thread": "MainThread", "kind": "finish_session_END", "sid": "0cac604002824759bd646f8487956954"}
+TRACE {"t": 343904.499331926, "thread": "MainThread", "kind": "UPSTREAM_RESPONSE", "sid": "0cac604002824759bd646f8487956954", "size": 5808, "protocol_event": 352, "protocol_sid": "0cac604002824759bd646f8487956954"}
+TRACE {"t": 343904.499400288, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: header:{'header_size': 1, 'protocol_version': 1, 'message_type': 11, 'message_type_specific_flags': 4, 'serial_method': 0, 'compression_type': 0, 'reserved_data': 0, 'serialization_method': 0, 'message_compression': 0, 'reserved': 0}"}
+TRACE {"t": 343904.499427739, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: optional:{'event': 352, 'sessionId': '0cac604002824759bd646f8487956954', 'errorCode': 0, 'connectionId': None, 'response_meta_json': None, 'sequence': None}"}
+TRACE {"t": 343904.49943342, "thread": "MainThread", "kind": "get_tts_text_BEGIN", "sid": "0cac604002824759bd646f8487956954"}
+TRACE {"t": 343904.49943592, "thread": "MainThread", "kind": "TEXT_MAP_READ", "sid": "0cac604002824759bd646f8487956954", "present": false}
+TRACE {"t": 343904.4994367, "thread": "MainThread", "kind": "get_tts_text_END", "sid": "0cac604002824759bd646f8487956954"}
+TRACE {"t": 343904.4994647, "thread": "MainThread", "kind": "wav_to_opus_data_audio_raw_stream_BEGIN", "sid": "0cac604002824759bd646f8487956954"}
+TRACE {"t": 343904.499478991, "thread": "MainThread", "kind": "PCM_ENCODER_INPUT", "sid": "0cac604002824759bd646f8487956954", "bytes": 5760}
+TRACE {"t": 343904.500159282, "thread": "MainThread", "kind": "ENCODED_FRAME", "sid": "0cac604002824759bd646f8487956954", "source": "TTS:0cac604002824759bd646f8487956954:1", "size": 152}
+TRACE {"t": 343904.500197163, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "推送数据到队列里面帧数～～ 152"}
+TRACE {"t": 343904.500212493, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "0cac604002824759bd646f8487956954", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 343904.500249104, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "0cac604002824759bd646f8487956954", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 343904.500664197, "thread": "MainThread", "kind": "ENCODED_FRAME", "sid": "0cac604002824759bd646f8487956954", "source": "TTS:0cac604002824759bd646f8487956954:2", "size": 159}
+TRACE {"t": 343904.500687258, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "推送数据到队列里面帧数～～ 159"}
+TRACE {"t": 343904.500694848, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "0cac604002824759bd646f8487956954", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 343904.500700808, "thread": "MainThread", "kind": "wav_to_opus_data_audio_raw_stream_END", "sid": "0cac604002824759bd646f8487956954"}
+TRACE {"t": 343904.50076403, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 343904.500814491, "thread": "MainThread", "kind": "WS_OPUS", "sid": "0cac604002824759bd646f8487956954", "source": "TTS:0cac604002824759bd646f8487956954:1", "source_sid": "0cac604002824759bd646f8487956954", "size": 152, "digest": "8b06e96e33f9968f"}
+TRACE {"t": 343904.500819031, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 343904.500858403, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "0cac604002824759bd646f8487956954", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 343904.500898184, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 343904.500905794, "thread": "MainThread", "kind": "WS_OPUS", "sid": "0cac604002824759bd646f8487956954", "source": "TTS:0cac604002824759bd646f8487956954:2", "source_sid": "0cac604002824759bd646f8487956954", "size": 159, "digest": "e9f15844735326e8"}
+TRACE {"t": 343904.500909094, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 343907.199875911, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "WARNING", "text": "[aitoy music] settle watchdog timeout sid=0cac604002824759bd646f8487956954 bound=3.0s cause=settle stops_seen=1"}
+TRACE {"t": 343907.199992344, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "取消会话，释放服务端资源～～0cac604002824759bd646f8487956954"}
+TRACE {"t": 343907.200035495, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "0cac604002824759bd646f8487956954", "protocol_event": 101}
+TRACE {"t": 343907.200060916, "thread": "MainThread", "kind": "SYNTHETIC_CANCEL_ACK", "sid": "0cac604002824759bd646f8487956954"}
+TRACE {"t": 343907.200085257, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "会话取消请求已发送"}
+TRACE {"t": 343907.200112318, "thread": "MainThread", "kind": "UPSTREAM_RESPONSE", "sid": "0cac604002824759bd646f8487956954", "size": 50, "protocol_event": 151, "protocol_sid": "0cac604002824759bd646f8487956954"}
+TRACE {"t": 343907.200146279, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: header:{'header_size': 1, 'protocol_version': 1, 'message_type': 9, 'message_type_specific_flags': 4, 'serial_method': 0, 'compression_type': 0, 'reserved_data': 0, 'serialization_method': 0, 'message_compression': 0, 'reserved': 0}"}
+TRACE {"t": 343907.200166759, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: optional:{'event': 151, 'sessionId': '0cac604002824759bd646f8487956954', 'errorCode': 0, 'connectionId': None, 'response_meta_json': None, 'sequence': None}"}
+TRACE {"t": 343907.20018433, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "释放服务端资源成功～～"}
+TRACE {"t": 343907.200220701, "thread": "MainThread", "kind": "clear_tts_text_BEGIN", "sid": "0cac604002824759bd646f8487956954"}
+TRACE {"t": 343907.200223281, "thread": "MainThread", "kind": "clear_tts_text_END", "sid": "0cac604002824759bd646f8487956954"}
+TRACE {"t": 343907.200241722, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] watch: subtitle pending expired without confirmation sid=0cac604002824759bd646f8487956954"}
+TRACE {"t": 343907.200267972, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "已取消音频发送任务"}
+TRACE {"t": 343907.200289593, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] purged released audio sid=0cac604002824759bd646f8487956954 why=settle-teardown stop_sending=True queue_cleared=True"}
+TRACE {"t": 343907.200344105, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "音频发送循环已停止"}
+TRACE {"t": 343907.200352535, "thread": "MainThread", "kind": "DRAIN_BEGIN", "sid": "0cac604002824759bd646f8487956954"}
+TRACE {"t": 343907.620859347, "thread": "MainThread", "kind": "DRAIN_END", "sid": "0cac604002824759bd646f8487956954"}
+TRACE {"t": 343907.620872507, "thread": "MainThread", "kind": "CLEAR_SPEAK_STATUS", "sid": "0cac604002824759bd646f8487956954"}
+TRACE {"t": 343907.620924739, "thread": "MainThread", "kind": "WS_JSON", "sid": "0cac604002824759bd646f8487956954", "message": {"type": "tts", "state": "stop", "session_id": "prove-r10-session"}}
+TRACE {"t": 343907.621040182, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] watch: device stop actually sent (attributed sid=0cac604002824759bd646f8487956954) waiting_for=0cac604002824759bd646f8487956954"}
+TRACE {"t": 343907.621113435, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "WARNING", "text": "[aitoy music] settle watchdog gave up sid=0cac604002824759bd646f8487956954 waited=3.425s cancel_sent=True revoked=1 frames_dropped=0 purged=True/True stop=send_tts_message"}
+TRACE {"t": 343907.621150336, "thread": "MainThread", "kind": "HISTORY", "sid": "0cac604002824759bd646f8487956954"}
+TRACE {"t": 343907.621184577, "thread": "MainThread", "kind": "clear_tts_text_BEGIN", "sid": "1c78b43c1f744e4f9cf02fc76744205f"}
+TRACE {"t": 343907.621187037, "thread": "MainThread", "kind": "clear_tts_text_END", "sid": "1c78b43c1f744e4f9cf02fc76744205f"}
+TRACE {"t": 343907.621209987, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "1c78b43c1f744e4f9cf02fc76744205f", "current_sid": "1c78b43c1f744e4f9cf02fc76744205f", "sentence": "FIRST", "content": "ACTION"}
+TRACE {"t": 343907.621246339, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "1c78b43c1f744e4f9cf02fc76744205f", "current_sid": "1c78b43c1f744e4f9cf02fc76744205f", "sentence": "MIDDLE", "content": "TEXT"}
+TRACE {"t": 343907.621253769, "thread": "MainThread", "kind": "store_tts_text_BEGIN", "sid": "1c78b43c1f744e4f9cf02fc76744205f"}
+TRACE {"t": 343907.621256099, "thread": "MainThread", "kind": "store_tts_text_END", "sid": "1c78b43c1f744e4f9cf02fc76744205f"}
+TRACE {"t": 343907.62128374, "thread": "MainThread", "kind": "TEXT_QUEUE_PUT", "sid": "1c78b43c1f744e4f9cf02fc76744205f", "current_sid": "1c78b43c1f744e4f9cf02fc76744205f", "sentence": "LAST", "content": "ACTION"}
+TRACE {"t": 343907.621362602, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "1c78b43c1f744e4f9cf02fc76744205f", "current_sid": "1c78b43c1f744e4f9cf02fc76744205f", "sentence": "FIRST", "content": "ACTION"}
+TRACE {"t": 343907.621442005, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜FIRST ｜ ACTION | 会话ID: 1c78b43c1f744e4f9cf02fc76744205f"}
+TRACE {"t": 343907.621475516, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始启动TTS会话..."}
+TRACE {"t": 343907.621585689, "thread": "MainThread", "kind": "start_session_BEGIN", "sid": "1c78b43c1f744e4f9cf02fc76744205f"}
+TRACE {"t": 343907.6216259, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始会话～～1c78b43c1f744e4f9cf02fc76744205f"}
+TRACE {"t": 343907.621649321, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "使用已有链接..."}
+TRACE {"t": 343907.621691692, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "1c78b43c1f744e4f9cf02fc76744205f", "protocol_event": 100}
+TRACE {"t": 343907.621714803, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "会话启动请求已发送"}
+TRACE {"t": 343907.621717773, "thread": "MainThread", "kind": "start_session_END", "sid": "1c78b43c1f744e4f9cf02fc76744205f"}
+TRACE {"t": 343907.621775175, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "TTS会话启动成功"}
+TRACE {"t": 343907.621790585, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "1c78b43c1f744e4f9cf02fc76744205f", "current_sid": "1c78b43c1f744e4f9cf02fc76744205f", "sentence": "MIDDLE", "content": "TEXT"}
+TRACE {"t": 343907.621810746, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜MIDDLE ｜ TEXT | 会话ID: 1c78b43c1f744e4f9cf02fc76744205f"}
+TRACE {"t": 343907.621828486, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始发送TTS文本: 我这边收尾没成功，先停下了，待会儿再试一次吧。"}
+TRACE {"t": 343907.621886248, "thread": "MainThread", "kind": "text_to_speak_BEGIN", "sid": "1c78b43c1f744e4f9cf02fc76744205f"}
+TRACE {"t": 343907.622058384, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "1c78b43c1f744e4f9cf02fc76744205f", "protocol_event": 200}
+TRACE {"t": 343907.622063684, "thread": "MainThread", "kind": "SYNTHETIC_TTS_DELAY", "sid": "1c78b43c1f744e4f9cf02fc76744205f", "seconds": 0.3}
+TRACE {"t": 343907.622884459, "thread": "MainThread", "kind": "text_to_speak_END", "sid": "1c78b43c1f744e4f9cf02fc76744205f"}
+TRACE {"t": 343907.62291648, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "TEXT_QUEUE_GET", "sid": "1c78b43c1f744e4f9cf02fc76744205f", "current_sid": "1c78b43c1f744e4f9cf02fc76744205f", "sentence": "LAST", "content": "ACTION"}
+TRACE {"t": 343907.62293998, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "收到TTS任务｜LAST ｜ ACTION | 会话ID: 1c78b43c1f744e4f9cf02fc76744205f"}
+TRACE {"t": 343907.622958841, "thread": "Thread-1 (tts_text_priority_thread)", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "开始结束TTS会话..."}
+TRACE {"t": 343907.623004792, "thread": "MainThread", "kind": "finish_session_BEGIN", "sid": "1c78b43c1f744e4f9cf02fc76744205f"}
+TRACE {"t": 343907.623037423, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "关闭会话～～1c78b43c1f744e4f9cf02fc76744205f"}
+TRACE {"t": 343907.623048014, "thread": "MainThread", "kind": "UPSTREAM_REQUEST", "sid": "1c78b43c1f744e4f9cf02fc76744205f", "protocol_event": 102}
+TRACE {"t": 343907.623050354, "thread": "MainThread", "kind": "NEVER_FINISH_SWALLOWED", "sid": "1c78b43c1f744e4f9cf02fc76744205f", "protocol_event": 102}
+TRACE {"t": 343907.623068634, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "会话结束请求已发送"}
+TRACE {"t": 343907.623071415, "thread": "MainThread", "kind": "finish_session_END", "sid": "1c78b43c1f744e4f9cf02fc76744205f"}
+TRACE {"t": 343907.9234925, "thread": "MainThread", "kind": "UPSTREAM_RESPONSE", "sid": "1c78b43c1f744e4f9cf02fc76744205f", "size": 5808, "protocol_event": 352, "protocol_sid": "1c78b43c1f744e4f9cf02fc76744205f"}
+TRACE {"t": 343907.923636295, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: header:{'header_size': 1, 'protocol_version': 1, 'message_type': 11, 'message_type_specific_flags': 4, 'serial_method': 0, 'compression_type': 0, 'reserved_data': 0, 'serialization_method': 0, 'message_compression': 0, 'reserved': 0}"}
+TRACE {"t": 343907.923669556, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "===>send_text res: optional:{'event': 352, 'sessionId': '1c78b43c1f744e4f9cf02fc76744205f', 'errorCode': 0, 'connectionId': None, 'response_meta_json': None, 'sequence': None}"}
+TRACE {"t": 343907.923676876, "thread": "MainThread", "kind": "get_tts_text_BEGIN", "sid": "1c78b43c1f744e4f9cf02fc76744205f"}
+TRACE {"t": 343907.923680916, "thread": "MainThread", "kind": "TEXT_MAP_READ", "sid": "1c78b43c1f744e4f9cf02fc76744205f", "present": true}
+TRACE {"t": 343907.923682776, "thread": "MainThread", "kind": "get_tts_text_END", "sid": "1c78b43c1f744e4f9cf02fc76744205f"}
+TRACE {"t": 343907.923704097, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "句子语音生成成功： 我这边收尾没成功，先停下了，待会儿再试一次吧。"}
+TRACE {"t": 343907.923723787, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "1c78b43c1f744e4f9cf02fc76744205f", "sentence": "FIRST", "content": "None"}
+TRACE {"t": 343907.923734858, "thread": "MainThread", "kind": "clear_tts_text_BEGIN", "sid": "1c78b43c1f744e4f9cf02fc76744205f"}
+TRACE {"t": 343907.923737008, "thread": "MainThread", "kind": "clear_tts_text_END", "sid": "1c78b43c1f744e4f9cf02fc76744205f"}
+TRACE {"t": 343907.923766058, "thread": "MainThread", "kind": "wav_to_opus_data_audio_raw_stream_BEGIN", "sid": "1c78b43c1f744e4f9cf02fc76744205f"}
+TRACE {"t": 343907.923781779, "thread": "MainThread", "kind": "PCM_ENCODER_INPUT", "sid": "1c78b43c1f744e4f9cf02fc76744205f", "bytes": 5760}
+TRACE {"t": 343907.923950364, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "1c78b43c1f744e4f9cf02fc76744205f", "sentence": "FIRST", "content": "None"}
+TRACE {"t": 343907.92448183, "thread": "MainThread", "kind": "ENCODED_FRAME", "sid": "1c78b43c1f744e4f9cf02fc76744205f", "source": "TTS:1c78b43c1f744e4f9cf02fc76744205f:1", "size": 154}
+TRACE {"t": 343907.924528862, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "推送数据到队列里面帧数～～ 154"}
+TRACE {"t": 343907.924541402, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "1c78b43c1f744e4f9cf02fc76744205f", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 343907.924995146, "thread": "MainThread", "kind": "ENCODED_FRAME", "sid": "1c78b43c1f744e4f9cf02fc76744205f", "source": "TTS:1c78b43c1f744e4f9cf02fc76744205f:2", "size": 161}
+TRACE {"t": 343907.925025737, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "推送数据到队列里面帧数～～ 161"}
+TRACE {"t": 343907.925033837, "thread": "MainThread", "kind": "AUDIO_QUEUE_PUT", "sid": null, "current_sid": "1c78b43c1f744e4f9cf02fc76744205f", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 343907.925040407, "thread": "MainThread", "kind": "wav_to_opus_data_audio_raw_stream_END", "sid": "1c78b43c1f744e4f9cf02fc76744205f"}
+TRACE {"t": 343907.9251283, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "FIRST"}
+TRACE {"t": 343907.925198472, "thread": "MainThread", "kind": "WS_JSON", "sid": "1c78b43c1f744e4f9cf02fc76744205f", "message": {"type": "tts", "state": "sentence_start", "session_id": "prove-r10-session", "text": "我这边收尾没成功，先停下了，待会儿再试一次吧。"}}
+TRACE {"t": 343907.925219493, "thread": "MainThread", "kind": "clear_tts_text_BEGIN", "sid": "1c78b43c1f744e4f9cf02fc76744205f"}
+TRACE {"t": 343907.925221723, "thread": "MainThread", "kind": "clear_tts_text_END", "sid": "1c78b43c1f744e4f9cf02fc76744205f"}
+TRACE {"t": 343907.925249824, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] watch: subtitle confirmed, text cleared sid=1c78b43c1f744e4f9cf02fc76744205f"}
+TRACE {"t": 343907.925268784, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "FIRST"}
+TRACE {"t": 343907.925318146, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "1c78b43c1f744e4f9cf02fc76744205f", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 343907.925373827, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "INFO", "text": "[aitoy music] release teardown: failure announcement confirmed sid=1c78b43c1f744e4f9cf02fc76744205f cause=settle"}
+TRACE {"t": 343907.925411519, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 343907.92545537, "thread": "MainThread", "kind": "WS_OPUS", "sid": "1c78b43c1f744e4f9cf02fc76744205f", "source": "TTS:1c78b43c1f744e4f9cf02fc76744205f:1", "source_sid": "1c78b43c1f744e4f9cf02fc76744205f", "size": 154, "digest": "a552140df1b43da0"}
+TRACE {"t": 343907.92545953, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 343907.925641286, "thread": "MainThread", "kind": "STOP_OBSERVE_WINDOW", "number": 2}
+TRACE {"t": 343907.925725578, "thread": "MainThread", "kind": "ROUND_STATE", "number": 2, "queued_for": "a68f0a6e481546f78ff1d5020852ea49", "first_sent_for": null, "release_failed_for": null, "settle_failed_for": "0cac604002824759bd646f8487956954", "settled_for": "e359763ce8f046e199620adfb2c485e9", "delivered_for": "a68f0a6e481546f78ff1d5020852ea49", "playing": false, "activate_session": true, "stops": 3, "ws_file_frames": 0, "swallowed": 3, "intro_failed_for": null, "settle_ms": 5073}
+TRACE {"t": 343907.926053628, "thread": "Thread-2 (_audio_play_priority_thread)", "kind": "AUDIO_QUEUE_GET", "sid": null, "current_sid": "1c78b43c1f744e4f9cf02fc76744205f", "sentence": "MIDDLE", "content": "None"}
+TRACE {"t": 343907.926352397, "thread": "MainThread", "kind": "STOP_SENTENCE", "spoken": false, "sid": "0cac604002824759bd646f8487956954", "bounded_failure": true, "closing_spoken": true, "display_fallback": false}
+TRACE {"t": 343907.926427079, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "已取消音频发送任务"}
+TRACE {"t": 343907.926500772, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "音频发送循环已停止"}
+TRACE {"t": 343907.926609825, "thread": "MainThread", "kind": "PROVIDER_CLOSE", "sid": "1c78b43c1f744e4f9cf02fc76744205f", "activate_session": true, "stack": ["File \"/usr/local/lib/python3.10/asyncio/base_events.py\", line 603, in run_forever\n    self._run_once()", "File \"/usr/local/lib/python3.10/asyncio/base_events.py\", line 1909, in _run_once\n    handle._run()", "File \"/usr/local/lib/python3.10/asyncio/events.py\", line 80, in _run\n    self._context.run(self._callback, *self._args)"]}
+TRACE {"t": 343907.926636976, "thread": "MainThread", "kind": "SEND_MESSAGE_BEGIN", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 343907.926662157, "thread": "MainThread", "kind": "WS_OPUS", "sid": "1c78b43c1f744e4f9cf02fc76744205f", "source": "TTS:1c78b43c1f744e4f9cf02fc76744205f:2", "source_sid": "1c78b43c1f744e4f9cf02fc76744205f", "size": 161, "digest": "e3578ebe075f1715"}
+TRACE {"t": 343907.926666237, "thread": "MainThread", "kind": "SEND_MESSAGE_END", "sid": null, "sentence": "MIDDLE"}
+TRACE {"t": 343908.623424538, "thread": "MainThread", "kind": "THREAD_CLEANUP", "name": "tts_priority_thread", "alive": false}
+TRACE {"t": 343908.623538812, "thread": "MainThread", "kind": "THREAD_CLEANUP", "name": "audio_play_priority_thread", "alive": false}
+TRACE {"t": 343908.623746748, "thread": "MainThread", "kind": "PROVIDER_LOG", "level": "DEBUG", "text": "音频发送循环已停止"}

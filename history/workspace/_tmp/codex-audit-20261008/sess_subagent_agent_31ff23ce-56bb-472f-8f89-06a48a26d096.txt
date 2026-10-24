@@ -1,0 +1,165 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows）。任务：**写一份"AI 玩偶 · 云端对话搭配方案"文档**，用途是**给客户讲清楚"在云端对话之上还能加什么功能"**（眼睛屏、光圈、手势识别之类）。
+
+## 交付物
+`C:\AITOY\doll-product\AI玩偶_云对话搭配方案_20260929.md`（新建；UTF-8；中文；**客户能看懂**）
+
+## 写作要求（重要）
+- **每一项功能都分两栏写**：
+  - **【客户看到的一句话】（卖点）**：一句大白话，说"加了它，玩偶会怎样"
+  - **【实现与代价】（内部看）**：靠什么实现、要加什么硬件、固件/云端工作量、**成熟度**、适配哪些产品档位
+- **成熟度必须如实标注**（这是文档可信度的关键）：`✅ 已实现并验证` / `🔶 已有组件或原型、需集成` / `🔷 需开发` / `⚠️ 有硬件门槛`
+- **不要编造价格与工期**；能引用项目里已有的实测数字就引用（例如资源占用、音频体积），不能就写"需评估"
+- 目标读者：客户（决策者）与内部售前；末尾给"内部备注"节，把不确定/需评估的点集中列出
+
+## 必须基于项目真实情况（先读这些文件，别凭想象）
+- `C:\AITOY\选品-人设对照表_30套_20260928.csv`（26 个型号 / 5 大类 / **每一行的"适配结论"列写了能不能上二代、能不能上三代双屏、体积限制**）——**屏幕类建议必须照它写**（例如大玩偶可上双屏 = 旗舰，中玩偶只做眼睛屏，小玩偶/挂件连二代机芯都放不下）
+- `C:\AITOY\ESP-Spot玩偶_交接文档_20260926.md`（v3，读 §1 硬件真相 / §2 四个固件变体 / §3 语音链路 / §4 扩产与菜单；**危险操作与已知限制也在里面**）
+- `C:\AITOY\ESP-Spot开发指南.md`（引脚速查、触摸/唤醒实测现象、已知 bug）
+- `C:\AITOY\app\00_交接文档_App.md`、`app\01_需求与设计.md`、`app\02_接口清单.md`（App 侧能力：对话历史、记忆压缩"越用越懂你"、App 遥控、BLE 配网、OTA）
+- `C:\AITOY\ESP-Spot玩偶_服务器规模方案.md`、`doll-product\技术选型与成本对比_内部.md`（成本口径与规模）
+- 硬件实验证据：`esp-spot\example\` 下的 **ESP-NOW 联动 demo**、**手势/LED 灯带 demo**（`gesture_ctrl_led_strip`）、`components\motion_detect`（**事件表：TAP/DOUBLE_TAP/TRIPLE_TAP/SHAKE/PUSH/PULL/ROLL_FORWARD/ROLL_BACKWARD/ROTATE_CW/ROTATE_CCW/PICKUP/STILL**）、`components\bmi270_sensor`、`bmi220*`（历史实验）
+- 触摸现状：当前固件 4 触点 + 1 音乐点（IO3/9/13/14/7）；**官方 ESP-SPOT 方案是 14 个触摸 IO**；触摸是**电容感应**（隔毛绒会衰减，电极要贴面料内侧）；另有"薄膜压力开关"作为厚毛绒兜底方案
+- `C:\AITOY\触摸灵敏度调试.md`（灵敏度档位/摇晃参数，若存在就读）
+- 机器狗：本机**没有**工程（`C:\AI-ROBOT-DOG` 缺失），只知道 **ESP-NOW + 动作码 0x00~0x0B**（停/前进/后退/左转/右转/坐/趴下/站起来/翻滚/握手/摇尾巴/转圈）→ 写"需要工程资料才能落地"
+
+## 文档结构（建议）
+1. **一句话定位**：这台玩偶的"底子"是什么（离线唤醒 + 本地触摸语音 + 云端大模型对话 + 135 套人设 + 可选 BGM），**上面叠什么都能叠**
+2. **基础能力清单**（客户先明白"已经有什么"）：唤醒词、5 个触摸点（可扩）、本地语音条、BGM、云端对话、音色一致性、App（对话历史/记忆/遥控）
+3. **可叠加功能**（核心章节，按"视觉 / 体感 / 声音 / 动作 / 联动 / 服务"分组）：
+   - 视觉：**眼睛屏（0.71″ 双圆屏）**、**操控屏（1.85″）**、**LED 光圈/灯环**（呼吸、说话律动、情绪色）、屏幕表情/眨眼
+   - 体感：**手势识别**（摇一摇/拍打/翻转/拿起/旋转 → 触发语音/表情/动作）、**更多触摸点**（每部位独立电极）、**薄膜压力开关**（厚毛绒/按压场景）、**接近感应**（靠近就亮/就应答）
+   - 声音：**双喇叭 + 腔体**、**AEC 回声消除**（能边放边说、更像真对话）、音量/音效
+   - 动作：**舵机（点头/摆手/摇头）**、**电机（扭动/跳舞）**、语音+灯光+动作联动
+   - 联动：**多玩偶 ESP-NOW 互动**（击掌/传话/合唱）、**与机器狗联动**（玩偶下指令、狗做动作）
+   - 服务：**App 端**（历史/记忆/成长周报/遥控）、**OTA 远程升级**、**BLE 免热点配网**、**多角色订阅包**（节日皮肤、故事包）、**家长管控**（时长/内容过滤/使用报告）
+4. **按产品档位的推荐搭配**（三档）：入门（挂件/小玩偶）/ 标准（中玩偶、抱枕）/ 旗舰（大玩偶、摆件）——**每档列"能上什么、不能上什么、为什么"（引 选品对照表的适配结论）**
+5. **成本与资源的量级提醒**（内部口径）：S3 跑 AFE 约 22% CPU + 1.1MB PSRAM；双屏 + TTS 资源偏紧，需限帧率；供电 300mAh ≈1 小时 → 建议 1000~2000mAh；唤醒词模型约 2.5~2.6MB 是体积大头；一套 16 条语音 + 3 首 BGM 约 0.38~0.55MB（引已实测数字）
+6. **合规与安全**：生成式 AI 备案（**周期 2~3 个月，建议提前启动**）、儿童隐私（不收集/不承诺现实礼物）、内容过滤、屏幕类要标注"不可压"
+7. **内部备注**：不确定项、需评估项、依赖外部资料项（如机器狗工程）
+8. **一句话给客户**：这套玩偶的差异化在哪（离线也能应答 + 云端人格 + 可叠加的感官层）
+
+## 汇报
+1. 文件路径 + 行数
+2. 章节标题列表
+3. 你**引用到的项目实测数字**（逐个注明来源文件）
+4. 你**标注为待评估/依赖外部资料**的条目清单
+5. 一句话结论
+
+## 硬约束
+- **只新建这一个 md 文件**；不改任何代码/素材/固件/云端
+- **不编造**：价格、工期、竞品对比、客户案例一律不写或写"需评估"；功能可行性必须有项目文件依据
+- **临时文件只放 `C:\AITOY\_tmp\`；绝对不在 `C:\AITOY` 之外新建任何文件**
+- 不碰 COM5、不烧录、不动 docker
+
+assistant: I'll start by reading the key project files to ground the document in real project facts.
+
+assistant: Now let me read the other key files and search for an "适配结论" column.
+
+assistant: The CSV I read lacks an "适配结论" column. Let me search for it.
+
+user: <task-notification>
+<task-id>exec_0f016e18-cecd-427b-a90e-b081abbc8185</task-id>
+<tool-use-id>call_00_UKtCYir8nrmCJDIFxZ8G7878</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_31ff23ce-56bb-472f-8f89-06a48a26d096\call_00_UKtCYir8nrmCJDIFxZ8G7878-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Search for 适配结论 and 双屏 references" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: The "适配结论" column is in the audio list CSV's Sheet3. Let me read it.
+
+assistant: Let me search more broadly for the hardware tier/dual-screen planning info.
+
+assistant: Let me check the dual_eyes display example and search for screen hardware evidence.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now the App docs and hardware evidence.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 读取选品对照表/交接文档/开发指南（核心事实）
+2. [in_progress] 读取 App 三份文档、服务器规模方案、成本文档
+3. [pending] 读取硬件实验证据（motion_detect 事件表、ESP-NOW/LED demo、dual_eyes 双屏例程）
+4. [pending] 读取触摸灵敏度调试.md（触摸/薄膜开关兜底）
+5. [pending] 撰写 C:\AITOY\doll-product\AI玩偶_云对话搭配方案_20260929.md
+6. [pending] 核对文档中的实测数字与待评估项清单]
+
+assistant: All facts gathered. Now let me write the document.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 读取选品对照表/交接文档/开发指南（核心事实）
+2. [completed] 读取 App 三份文档、服务器规模方案、成本文档
+3. [completed] 读取硬件实验证据（motion_detect 事件表、ESP-NOW/LED demo、dual_eyes 双屏例程、固件 LED/触摸实际配置）
+4. [completed] 读取触摸灵敏度调试.md（触摸/薄膜开关兜底）
+5. [in_progress] 撰写 C:\AITOY\doll-product\AI玩偶_云对话搭配方案_20260929.md
+6. [pending] 核对文档中的实测数字与待评估项清单]
+
+assistant: 文档已完成。
+
+## 1. 文件路径 + 行数
+
+`C:\AITOY\doll-product\AI玩偶_云对话搭配方案_20260929.md` — **637 行 / 66,436 字节 / UTF-8（无 BOM）**。只新建这一个文件，未改任何代码/素材/固件/云端；临时校验只用到了内存脚本（未在 `C:\AITOY\_tmp\` 落盘任何文件）。
+
+## 2. 章节标题列表
+
+```
+# AI 玩偶 · 云端对话搭配方案
+1. 一句话定位
+2. 基础能力清单（先讲清楚"已经有什么"）
+3. 可叠加功能（核心章节）
+   3.1 视觉：眼睛屏(0.71″双圆屏) / 操控屏(1.85″) / LED光圈灯环 / 屏幕表情眨眼
+   3.2 体感：手势识别(12种) / 更多触摸点 / 薄膜压力开关 / 接近感应
+   3.3 声音：双喇叭+腔体 / AEC回声消除 / 音量与音效
+   3.4 动作：舵机 / 电机 / 语音+灯光+动作联动
+   3.5 联动：多玩偶ESP-NOW / 与机器狗联动
+   3.6 服务：App端(历史/记忆/周报/遥控) / OTA / BLE配网 / 多角色订阅包 / 家长管控
+4. 按产品档位的推荐搭配（4.1 入门·挂件小玩偶 / 4.2 标准·中玩偶抱枕 / 4.3 旗舰·大玩偶摆件 / 4.4 速查表）
+5. 成本与资源的量级提醒（5.1 板上资源四个硬口子 / 5.2 供电续航 / 5.3 云端 / 5.4 生产交付）
+6. 合规与安全（6.1 生成式AI备案 / 6.2 儿童隐私 / 6.3 屏幕类结构约束"不可压" / 6.4 上线安全卡口）
+7. 内部备注（7.1 三处文档打架 / 7.2 需评估实测15项 / 7.3 依赖外部资料 / 7.4 依据说明）
+8. 一句话给客户
+附录 A 引用的项目实测数字与来源（30 条） / 附录 B 成熟度标注说明
+```
+
+每个功能都按 **【客户看到的一句话】＋【实现与代价】（内部看）** 两栏写，成熟度四档逐项标注；全部表格已校验列数一致。
+
+## 3. 引用到的项目实测数字（逐个注明来源）
+
+| 数字 | 来源 |
+|---|---|
+| 45 角色 × 中/英/西 = 135 套；16 段/套；2160 条 ogg | 交接文档 v3 §0.1/§4.2；`doll-voice\README.md` |
+| 单套资源包 2.94~3.17 MB；合计 409.5 MB；assets 分区 8 MB | `doll-voice\README.md` §8；交接 v3 §0.2 |
+| 唤醒词模型 `mn7_data` = **2,659,972 B(cn) / 2,739,172 B(en)**（≈2.54/2.61 MB，体积大头） | esp-sr 模型目录**文件实测大小** |
+| 一套 16 段语音 **116.5~290.8 KB** + 3 首 BGM **255.9~262.6 KB** = **378.8~551.3 KB** | `硬件选型_音频清单_20260928.csv` Sheet2（逐条实测汇总） |
+| BGM 16 kHz/24 kbps/−22 LUFS；30.0065 s/85~91 KB；135 首仅 45 个不同；全量 ≈11.5 MB | 交接 v3 §3.4 |
+| 双屏工程参数（小屏 128×128 双屏 40 fps/单帧~5 KB/SPI 20-40 MHz/13-19 Mbps；大屏 240×240+ 40 fps、防撕裂 60 fps/单帧~15 KB/SPI 80 MHz 或 QSPI 20 MHz） | `esp-adf\examples\display\dual_eyes\doc\dual_eye.md` |
+| app 余量 1.72 MB / 1.74 MB / **1.15 MB（console-en 70.8%）**；ota_0 4,128,768 B；16 MB 已分完；BLE 600~800 KB（经验值待实测） | `app\03_固件改动_BLE配网.md` §8.1；`app\待固件配合.md` |
+| 触摸阈值 0.06；v2=0.035、v2s=0.020；验收"连按10次≥8 + 静放3分钟误触发0"；摇晃降敏 7 值 | `触摸灵敏度调试.md` §1/§4/§8 |
+| 12 种动作事件 + 默认阈值；生产固件只用 PUSH/PULL | `components\motion_detect\motion_detect.h`；`触摸灵敏度调试.md` §8.2 |
+| 灯环 16 颗 WS2812 @IO45（`rotate_ctrl` 实测通过）；生产固件 `LED_GPIO=GPIO_NUM_11` 单颗 | 交接 v3 §1；`main\boards\esp-spot\config.h`（实测读码）；开发指南 §四 |
+| 灯带双板"编译通过、未双板联调"；舵机狗动作映射表 | 开发指南 §四；`esphi_receiver\README_CN.md` |
+| 首字延迟 744/1219/2922 ms；135 智能体；90 槽 90/90 PASS；配方 106 条/270 腿；一致性与延迟口径 | 交接 v3 §3.3/§4.5 |
+| 需评估：记忆 800 字/摘要 100 字/Top5、现状 `nomem`；历史 `chat_history_conf=0`、0 行；备案 2~3 个月；BLE 协议常量 | `app\00/01/02/03`、`app\待固件配合.md` |
+| 云端 ≈41 或 23 元/台/月、ASR 22.5 元、24 h 629 句/55,877 字符/505 次 ASR、后处理 203/148 ms/句、撞墙顺序 | `doll-product\技术选型与成本对比_内部.md`；`服务器规模方案` §0/§3/§6 |
+| 电池 3.7 V 500 mAh；深睡 10 分钟；烧固件写回默认包（10/16、wake.ogg 14435→5469 B） | 交接 v3 §1/§4.7#8/§6 |
+
+**没找到依据、因此明确写"需评估"的**：S3 跑 AFE 的 CPU 百分比与 PSRAM 占用（项目内查不到该实测）；续航实测（项目内无数据，只有 500 mAh 现状）；屏幕具体型号/引脚/功耗；蓝牙 Flash 实测（600~800 KB 是通用经验值）。
+
+## 4. 标注为"待评估 / 依赖外部资料"的条目清单
+
+**需评估/需实测（第 7.2 节，15 条）**：屏幕选型与引脚/功耗；双屏+唤醒+音频同跑资源；加屏加灯加动作后的续航与电池；AEC 回采电路与回归；双喇叭腔体；舵机/电机机芯结构；ESP-NOW 群组协议与防串台/加密；BLE Flash 实测与 WiFi+BLE 共存对音频影响；云端下发资源包的授权模型（`CONFIG_DOLL_LOCK_ASSETS` 默认开会拒绝）；记忆服务与历史落库；成长周报/使用报告字段；西语唤醒真机测试；135 套逐套真机验收；**断网降级（客户文档已列为选配，工程侧尚未实现）**；官方触摸 IO 数量口径。
+
+**依赖外部资料/别人才能推进（第 7.3 节，5 条）**：**与机器狗联动——本机无 `C:\AI-ROBOT-DOG`，只有 ESP-NOW + 动作码 0x00~0x0B，映射/信道/连接方式空白，需工程资料才能落地**；App 历史/记忆/周报依赖云端 4 项；App 上架素材（含备案号）；定制外观需先确认机芯尺寸；订阅包的商品/支付侧另行立项。
+
+**另外主动纠了三处文档打架（第 7.1 节）**：客户文档把"16 颗灯环"写成标配（真相：未接入生产固件）；"最多 6 触摸点"（真相：当前板只剩 IO8 一个空闲触摸通道，6 点需改板）；"没有屏幕"（本方案把屏列为可叠加项，需同步更新客户文档）。
+
+**一处前提修正（已在文中 7.4 节说明）**：`选品-人设对照表_30套_20260928.csv` 里**没有**名为"适配结论"的独立列、也没有"二代/三代"字样——档位建议是按该表的【品类 / 规格尺寸 / 造型判定 / 备注】四列 + `硬件选型_音频清单` Sheet3 的"备注（款式/尺寸/适配结论）"列推导的，文中已注明"最终以结构与打样为准"。
+
+## 5. 一句话结论
+
+**方案已落盘：以"离线底子 + 云端人格 + 可叠感官层"为主线，逐项给出客户话术与内部实现/代价/成熟度，屏幕类严格按选品体积分档（大玩偶双屏=旗舰、中玩偶单眼屏、挂件无屏只做灯效），没编造任何价格与工期，把 15 项待实测与 5 项依赖外部资料集中列进第 7 节。**

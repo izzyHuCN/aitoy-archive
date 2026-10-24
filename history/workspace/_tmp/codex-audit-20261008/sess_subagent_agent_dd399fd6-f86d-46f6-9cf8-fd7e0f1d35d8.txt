@@ -1,0 +1,399 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + Git Bash + PowerShell 5.1）。任务：**把"一套人设有几条音频"从写死的 10 改成动态（按 `lines.json` 的键）**，为即将新增的 手/脚/头 各 2 条（共 +6 条 → 16 条/套）铺路，并跑回归证明**现有 45 套没被破坏**。
+
+## 背景（前序探查已定位，别重新论证）
+- 权威定义点 = `C:\AITOY\doll-voice\<角色>\<语言>\lines.json` 的键（`_` 开头的是注释键，要跳过）。现有 10 个键：`boot, wake, nose_1, nose_long, hat_1, belly_1..4, neck_1`。
+- 即将新增 6 个键：`hand_1, hand_2, foot_1, foot_2, head_1, head_2`（**现在还没有**，你不用加）。
+- 现在链路里有多处写死在 10 上，会导致**拦死**或**静默漏检**。
+
+## 你要改的位置（已核实，逐个改；改动保持最小、风格与文件内其它代码一致）
+1. `C:\AITOY\doll-voice\make-pack-tts.ps1:407` 与 `:415`
+   现状 `if ($clipNames.Count -ne 10) { throw ... }` / `if ($installed -ne 10) { throw ... }`
+   → 改成**动态期望值**：期望条数 = 该套 `lines.json` 里非 `_` 开头的键数（脚本已在 `:106` 解析了 `$lines`，用它算）。报错文案也更新（不要写死 10）。
+2. `C:\AITOY\doll-voice\verify-packs.ps1:51-52`（`$clips` 硬编码 10 个名字的白名单，`:75` 用它判 MISSING）
+   → 改成**按每套的 `lines.json` 动态生成期望清单**（键 + `.ogg`）。若某套 `lines.json` 读不到，再回退到原来那 10 个名字（保留回退，别让脚本崩）。注意这个脚本是遍历 45 套的，动态清单要**按套**取。
+3. `C:\AITOY\doll-voice\make-delivery-audio.ps1:29-40`（`$CLIPS` 交付白名单 + 触发部位标签）
+   → 也改成按 `lines.json` 动态（保留原有的中文部位标签；给新键预留标签：`hand_1/hand_2 手`、`foot_1/foot_2 脚`、`head_1/head_2 头`，并在标签里注明它们**不对应独立引脚**）。同时把 `:184` / `:239` 附近写死的「10 段」「×10 段」文案改成按实际条数输出。
+4. `C:\AITOY\tools\make-slot-audition.ps1:24`（`$ORDER` 10 键）
+   → 改成**首选顺序 + 动态补齐**：`boot, wake, nose_1, nose_long, hat_1, belly_1, belly_2, belly_3, belly_4, neck_1, hand_1, hand_2, foot_1, foot_2, head_1, head_2` 里存在的排前面，`lines.json` 里多出来的其它键按名字排后面（保证不会漏播）。
+5. `C:\AITOY\doll-voice\make-checklist.ps1:32-43`（`$clipLabels` 4 个部位）
+   → 补 手/脚/头 三类标签（同样注明无独立引脚），并尽量按 `lines.json` 动态生成；`:80` / `:128` 附近写死的「10/10」文案改成实际条数。
+6. `C:\AITOY\doll-test-21.ps1:52,55-56`（`$clipOrder` / `$clipLabels`）→ 同上动态化；
+   **`:143-144` 的判据正则必须改**：现在是 `voice pack:\s*10/10 clips present` / `(\d+)/10`，固件改成 16 个名字后日志会变 `16/16`，这里会**静默判"无日志"**。改成通用 `voice pack:\s*(\d+)/(\d+)\s*clips present` 并**判"分子==分母"**。
+7. 固件：`C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\doll_voice.cc:24-35` 的 `kClipNames[]`
+   → 追加 6 个名字（`hand_1.ogg`、`hand_2.ogg`、`foot_1.ogg`、`foot_2.ogg`、`head_1.ogg`、`head_2.ogg`），注释风格与现有行一致（说明"不对应独立触摸引脚，供硬件选型/后续映射"）。**本步不要编译、不要烧录**（编译在后续固件阶段做）。
+
+**不用改**（已核实会自动适配）：`build-pack.ps1`（目录 glob）、`build_default_assets.py`（os.walk）、`show-pack.py`（计数算出来）、`tools\clip-audit.ps1`（目录 glob）、`tools\check-alignment.ps1` / `tools\doll-identity.ps1`（正则 `(\d+)/(\d+)` 通用）。
+
+## 回归验证（必须做，且要在**动任何 lines.json 之前**完成——本轮你不会动 lines.json）
+在改完后立刻对**现有 45 套**（当前仍是 10 条音频）验证：
+1. `powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\doll-voice\verify-packs.ps1` → 必须仍**全绿**（无 MISSING、`structure OK for N of N`），把末尾汇总原文贴出来
+2. `python C:\AITOY\doll-voice\show-pack.py <其中一个包>`（挑 1~2 个，例如 santa-zh）→ 确认 `clips:` 仍是 **13**（10 语音 + 3 BGM），贴原文
+3. 改过的脚本做**语法自检**：`powershell -NoProfile -Command "[System.Management.Automation.Language.Parser]::ParseFile('<路径>',[ref]$null,[ref]$errs); $errs.Count"`（或等价方式）对每个改过的 .ps1 确认 **0 语法错误**，把结果贴出来
+4. `make-delivery-audio.ps1` / `make-slot-audition.ps1` / `make-checklist.ps1` / `doll-test-21.ps1` **不要真的跑全量**（会覆盖交付件/清单）——只做语法自检 + 用 `-WhatIf`（若有该参数）或 dry-run；若没有 dry-run，就只做语法自检并说明
+
+## 汇报格式（原始证据优先）
+1. 每个文件的改动：**文件:行 + 改前/改后原文**（只贴关键几行）
+2. 上面四项回归验证的原始输出
+3. 有没有你**没能动态化**、只能保留硬编码的地方（如实列出 + 原因）
+4. 一句话结论：现有 45 套是否仍全绿
+
+## 硬约束
+- **不碰 `lines.json`、不合成音频、不重打资源包、不烧录、不碰 COM5、不动 docker**
+- 不改 `doll-voice\voices.json`、不改云端 patch、不改测试菜单 .bat 的编号逻辑（文案同步留到后面）
+- 改 PowerShell 文件时保持原文件编码与换行（这些脚本是 UTF-8 with BOM + CRLF；`ESP-Spot测试菜单.bat` 是 GBK+CRLF，**本步不该动它**）
+- 不编造数据
+
+assistant: I'll start by exploring the target files to understand their current state.
+
+assistant: The Edit tool preserves each file's native line endings. Now making the changes, starting with `make-pack-tts.ps1`.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Test Edit tool CRLF preservation behavior
+2. [pending] make-pack-tts.ps1: dynamic expected clip count (:407/:415)
+3. [pending] verify-packs.ps1: per-pack dynamic clip list from lines.json
+4. [pending] make-delivery-audio.ps1: dynamic $CLIPS + README counts (:184/:239)
+5. [pending] tools/make-slot-audition.ps1: preferred order + dynamic extras
+6. [pending] make-checklist.ps1: dynamic labels + 10/10 text
+7. [pending] doll-test-21.ps1: dynamic clip order/labels + generic 16/16 regex
+8. [pending] doll_voice.cc: append 6 clip names (no build)
+9. [pending] Regression: verify-packs.ps1 all 45 packs green
+10. [pending] Regression: show-pack.py clip count = 13
+11. [pending] Regression: syntax self-check on all edited .ps1
+12. [pending] Check line endings/encoding preserved after edits]
+
+assistant: Now `make-delivery-audio.ps1`.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Test Edit tool CRLF preservation behavior
+2. [in_progress] make-pack-tts.ps1: dynamic expected clip count (:407/:415)
+3. [pending] verify-packs.ps1: per-pack dynamic clip list from lines.json
+4. [pending] make-delivery-audio.ps1: dynamic $CLIPS + README counts (:184/:239)
+5. [pending] tools/make-slot-audition.ps1: preferred order + dynamic extras
+6. [pending] make-checklist.ps1: dynamic labels + 10/10 text
+7. [pending] doll-test-21.ps1: dynamic clip order/labels + generic 16/16 regex
+8. [pending] doll_voice.cc: append 6 clip names (no build)
+9. [pending] Regression: verify-packs.ps1 all 45 packs green
+10. [pending] Regression: show-pack.py clip count = 13
+11. [pending] Regression: syntax self-check on all edited .ps1
+12. [pending] Check line endings/encoding preserved after edits]
+
+assistant: Now the README text lines in the same file.
+
+assistant: Now the total line and the file header comment in the same script.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Test Edit tool CRLF preservation behavior
+2. [completed] make-pack-tts.ps1: dynamic expected clip count (:407/:415)
+3. [completed] verify-packs.ps1: per-pack dynamic clip list from lines.json
+4. [in_progress] make-delivery-audio.ps1: dynamic $CLIPS + README counts (:184/:239)
+5. [pending] tools/make-slot-audition.ps1: preferred order + dynamic extras
+6. [pending] make-checklist.ps1: dynamic labels + 10/10 text
+7. [pending] doll-test-21.ps1: dynamic clip order/labels + generic 16/16 regex
+8. [pending] doll_voice.cc: append 6 clip names (no build)
+9. [pending] Regression: verify-packs.ps1 all 45 packs green
+10. [pending] Regression: show-pack.py clip count = 13
+11. [pending] Regression: syntax self-check on all edited .ps1
+12. [pending] Check line endings/encoding preserved after edits]
+
+assistant: Now `make-checklist.ps1`.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Test Edit tool CRLF preservation behavior
+2. [completed] make-pack-tts.ps1: dynamic expected clip count (:407/:415)
+3. [completed] verify-packs.ps1: per-pack dynamic clip list from lines.json
+4. [in_progress] make-delivery-audio.ps1: dynamic $CLIPS + README counts (:184/:239)
+5. [pending] tools/make-slot-audition.ps1: preferred order + dynamic extras
+6. [pending] make-checklist.ps1: dynamic labels + 10/10 text
+7. [pending] doll-test-21.ps1: dynamic clip order/labels + generic 16/16 regex
+8. [pending] doll_voice.cc: append 6 clip names (no build)
+9. [pending] Regression: verify-packs.ps1 all 45 packs green
+10. [pending] Regression: show-pack.py clip count = 13
+11. [pending] Regression: syntax self-check on all edited .ps1
+12. [pending] Check line endings/encoding preserved after edits]
+
+assistant: Now `doll-test-21.ps1`.
+
+assistant: Now the firmware clip name table (no build, per instructions).
+
+assistant: Now the regression checks. First syntax self-check on every edited script.
+
+assistant: All 45 packs green. Now a detailed per-pack clip check plus dry-runs of the other scripts into temp dirs (never touching production outputs).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Test Edit tool CRLF preservation behavior
+2. [completed] make-pack-tts.ps1: dynamic expected clip count (:407/:415)
+3. [completed] verify-packs.ps1: per-pack dynamic clip list from lines.json
+4. [completed] make-delivery-audio.ps1: dynamic $CLIPS + README counts (:184/:239)
+5. [completed] tools/make-slot-audition.ps1: preferred order + dynamic extras
+6. [completed] make-checklist.ps1: dynamic labels + 10/10 text
+7. [completed] doll-test-21.ps1: dynamic clip order/labels + generic 16/16 regex
+8. [completed] doll_voice.cc: append 6 clip names (no build)
+9. [in_progress] Regression: syntax self-check on all edited .ps1
+10. [pending] Regression: verify-packs.ps1 all 45 packs green
+11. [pending] Regression: show-pack.py clip count = 13
+12. [pending] Check line endings/encoding preserved after edits]
+
+assistant: Now the delivery-audio and slot-audition dry-runs into temp dirs.
+
+assistant: Now AST-level unit checks on `doll-test-21.ps1` (the one file I must not run, since it touches COM5).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Test Edit tool CRLF preservation behavior
+2. [completed] make-pack-tts.ps1: dynamic expected clip count (:407/:415)
+3. [completed] verify-packs.ps1: per-pack dynamic clip list from lines.json
+4. [completed] make-delivery-audio.ps1: dynamic $CLIPS + README counts (:184/:239)
+5. [completed] tools/make-slot-audition.ps1: preferred order + dynamic extras
+6. [completed] make-checklist.ps1: dynamic labels + 10/10 text
+7. [completed] doll-test-21.ps1: dynamic clip order/labels + generic 16/16 regex
+8. [completed] doll_voice.cc: append 6 clip names (no build)
+9. [completed] Regression: syntax self-check on all edited .ps1
+10. [completed] Regression: verify-packs.ps1 all 45 packs green (done: all packs OK)
+11. [completed] Regression: show-pack.py clips = 13 (done)
+12. [in_progress] Dry-runs in temp: checklist/delivery/slot-audition + doll-test-21 AST unit checks
+13. [pending] Check line endings/encoding preserved after edits]
+
+assistant: Now verify the `make-pack-tts.ps1` gates (can't run that script — it would synthesize audio), by extracting the exact statements from the AST.
+
+assistant: One more targeted test: does the dynamic check actually catch the 6 future clips when they're absent (the "silent miss" scenario)? Simulating a 16-key pack in a temp tree.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Test Edit tool CRLF preservation behavior
+2. [completed] make-pack-tts.ps1: dynamic expected clip count (:407/:415)
+3. [completed] verify-packs.ps1: per-pack dynamic clip list from lines.json
+4. [completed] make-delivery-audio.ps1: dynamic $CLIPS + README counts (:184/:239)
+5. [completed] tools/make-slot-audition.ps1: preferred order + dynamic extras
+6. [completed] make-checklist.ps1: dynamic labels + 10/10 text
+7. [completed] doll-test-21.ps1: dynamic clip order/labels + generic 16/16 regex
+8. [completed] doll_voice.cc: append 6 clip names (no build)
+9. [completed] Regression: syntax self-check on all edited .ps1
+10. [completed] Regression: verify-packs.ps1 all 45 packs green (done: all packs OK)
+11. [completed] Regression: show-pack.py clips = 13 (done)
+12. [in_progress] Dry-runs in temp: checklist/delivery/slot-audition + doll-test-21 AST unit checks
+13. [pending] Check line endings/encoding preserved after edits]
+
+assistant: Final integrity check: encoding, BOM, and line endings of every edited file.
+
+assistant: Let me sweep for any remaining hardcoded "10" clip references I might have missed (report-only, no edits to unlisted files).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Test Edit tool CRLF preservation behavior
+2. [completed] make-pack-tts.ps1: dynamic expected clip count (:407/:415)
+3. [completed] verify-packs.ps1: per-pack dynamic clip list from lines.json
+4. [completed] make-delivery-audio.ps1: dynamic $CLIPS + README counts (:184/:239)
+5. [completed] tools/make-slot-audition.ps1: preferred order + dynamic extras
+6. [completed] make-checklist.ps1: dynamic labels + 10/10 text
+7. [completed] doll-test-21.ps1: dynamic clip order/labels + generic 16/16 regex
+8. [completed] doll_voice.cc: append 6 clip names (no build)
+9. [completed] Regression: syntax self-check on all edited .ps1
+10. [completed] Regression: verify-packs.ps1 all 45 packs green (done: all packs OK)
+11. [completed] Regression: show-pack.py clips = 13 (done)
+12. [in_progress] Dry-runs in temp: checklist/delivery/slot-audition + doll-test-21 AST unit checks
+13. [pending] Check line endings/encoding preserved after edits]
+
+assistant: 全部完成。以下是原始证据。
+
+## 1. 每个文件的改动（改前 → 改后）
+
+### A. `C:\AITOY\doll-voice\make-pack-tts.ps1`
+`:106` 后新增（`:110`）——期望值来自 `$lines`：
+```powershell
+# 改前：（无）
+# 改后：
+# 期望条数 = 本套 lines.json 里**非 "_" 开头的键**（键名即固件里查找的文件名，_开头的是注释键）。
+# 加新部位（手/脚/头…）不用改本脚本：只要 lines.json 里加了键，这里就自动跟着变。
+$expectedClips = @($lines.PSObject.Properties | Where-Object { $_.Name -notlike "_*" }).Count
+```
+`:411`（原 407）
+```powershell
+# 改前： if ($clipNames.Count -ne 10) { throw ("clips={0}（应为 10）—— 有片段没生成，别继续" -f $clipNames.Count) }
+# 改后： if ($clipNames.Count -ne $expectedClips) { throw ("clips={0}（应为 {1} = lines.json 的非 _ 键数）—— 有片段没生成，别继续" -f $clipNames.Count, $expectedClips) }
+```
+`:419`（原 415）
+```powershell
+# 改前： if ($installed -ne 10) { throw ("installed={0}（应为 10）" -f $installed) }
+# 改后： if ($installed -ne $expectedClips) { throw ("installed={0}（应为 {1} = lines.json 的非 _ 键数）" -f $installed, $expectedClips) }
+```
+
+### B. `C:\AITOY\doll-voice\verify-packs.ps1`
+`:51-67` 白名单 → 按套动态 + 回退（`$clips` 改名 `$fallbackClips`，保留原 10 个名字）
+```powershell
+$fallbackClips = @("boot.ogg", ..., "neck_1.ogg")
+function Get-ExpectedClips {
+    param([string]$Role, [string]$Lang)
+    $lp = Join-Path $Root (Join-Path $Role (Join-Path $Lang "lines.json"))
+    if (-not (Test-Path $lp)) { return $fallbackClips }
+    $lines = $null
+    try { $lines = [System.IO.File]::ReadAllText($lp) | ConvertFrom-Json } catch { $lines = $null }
+    if ($null -eq $lines) { return $fallbackClips }
+    $names = @($lines.PSObject.Properties | Where-Object { $_.Name -notlike "_*" } | ForEach-Object { $_.Name + ".ogg" })
+    if ($names.Count -eq 0) { return $fallbackClips }
+    return $names
+}
+```
+`:91`
+```powershell
+# 改前： $missing = $clips | Where-Object { $_ -notin $present }
+# 改后： $missing = @(Get-ExpectedClips $role $lang) | Where-Object { $_ -notin $present }
+```
+文件头 `:7-10` 注释 "all ten clips" → "every clip listed in that pack's lines.json"。
+
+### C. `C:\AITOY\doll-voice\make-delivery-audio.ps1`
+`:28-80`：`$CLIPS` 对象数组 → `$CLIP_ORDER`（16 个首选顺序名）+ `$CLIP_META`（原中文标签全部保留）+ `Get-ClipList`（按该套 `lines.json` 取，读不到回退旧 10 条；未登记的键也交付）+ `Format-CountRange`。新键标签：
+```powershell
+"hand_1" = @{ Cat = "触摸反馈"; Trigger = "手（预留：不对应独立引脚）" }   # hand_2/foot_1/foot_2/head_1/head_2 同构
+```
+`:136` `foreach ($clip in $CLIPS)` → `$clipList = Get-ClipList $lines` + `foreach ($clip in $clipList)`；`:146` 后加 `$roleSpeech++`；`:218-219` 汇总加 `Speech`，并收集 `$speechCounts`。文案：
+```powershell
+# :233 改前： "> 一个角色一个文件夹，每套 **10 段**：1 段开机问候 + 1 段唤醒应答 + 8 段触摸反馈。"
+# :233 改后： "> 一个角色一个文件夹，每套 **$($clipText) 段**：1 段开机问候 + 1 段唤醒应答 + $($touchText) 段触摸反馈。"   （$clipText/$touchText 由 Format-CountRange 按实际条数算）
+# :288 改前： "- 角色 {0} 个 × 10 段 = **{1} 段**，总时长 {2:N1} 秒，共 {3:N1} MB。"
+# :288 改后： "- 角色 {0} 个 × {1} 段语音 = **{2} 段音频**（含各角色 ``bgm\`` 里的音乐），总时长 {3:N1} 秒，共 {4:N1} MB。"
+```
+（`:8` 头注释 "10 段 .ogg" 也改成 "该套 lines.json 登记的全部 .ogg"。）
+
+### D. `C:\AITOY\tools\make-slot-audition.ps1`
+`:24` → `:25-39`：`$ORDER` 改名 `$PREFERRED`（16 名）+ `Get-ClipOrder`
+```powershell
+function Get-ClipOrder {
+    param($Lines)
+    if ($null -eq $Lines) { return @($PREFERRED) }
+    $names = @($Lines.PSObject.Properties.Name | Where-Object { $_ -notlike "_*" })
+    if ($names.Count -eq 0) { return @($PREFERRED) }
+    return @(@($PREFERRED | Where-Object { $names -contains $_ }) +
+             @($names | Where-Object { $PREFERRED -notcontains $_ } | Sort-Object))
+}
+```
+`:72` `$order = Get-ClipOrder $lines`；`:73` / `:82` 用 `$order`（含 `$order[$order.Count-1]` 尾静音判断）。头注释 "10 段/10 句" 改为"该套 lines.json 里的语音"。
+
+### E. `C:\AITOY\doll-voice\make-checklist.ps1`
+`:32-70`：`$clipLabels` 补 6 个预留键（"手（预留键：不对应独立引脚）"等）+ `$clipOrder` 16 名 + `Get-ClipKeys`（按套动态）+ `Get-ClipLabel`（未登记键退化为键名，不丢行）。`:148` 加 `$clipKeys/$clipCount`。文案：
+```powershell
+# :105 改前： "| 1 | 语音包完整 | 日志 ``DollVoice: voice pack: 10/10 clips present`` | 脚本自动 |"
+# :105 改后： "| 1 | 语音包完整 | 日志 ``DollVoice: voice pack: N/N clips present``（N = 该套 ``lines.json`` 的条数，加新部位后自动变大） | 脚本自动 |"
+# :156 改前： "- **自动核对**：``... voice pack: 10/10 clips present`` 且 ..."
+# :156 改后： "- **自动核对**：``... voice pack: {2}/{2} clips present`` 且 ..." -f $cfg.wake, $cfg.wake_display, $clipCount
+# :159-163 改前： foreach ($k in $clipLabels.Keys) { ... $clipLabels[$k] ... }
+# :159-163 改后： foreach ($k in $clipKeys) { ... (Get-ClipLabel $k) ... }
+```
+
+### F. `C:\AITOY\doll-test-21.ps1`
+`:52-79`：`$clipOrder`（16 名）+ `$clipLabels` 补 6 个预留标签 + `Get-TouchKeys`（除 boot/wake，按套动态）+ `Get-ClipLabel`。`:200` `$touchKeys = @(Get-TouchKeys $lines)`；`:209`（台词卡）与 `:219`（控制台）由写死的 8 个名字改为 `$touchKeys`。
+`:165-169` 判据正则（关键修复）：
+```powershell
+# 改前： $autoPack = if ($text -match "voice pack:\s*10/10 clips present") { "OK" }
+#                 elseif ($text -match "voice pack:\s*(\d+)/10") { "FAIL($($Matches[1])/10)" }
+#                 else { "无日志" }
+# 改后：
+$autoPack = if ($text -match "voice pack:\s*(\d+)/(\d+)\s*clips present") {
+                if ($Matches[1] -eq $Matches[2]) { "OK" } else { "FAIL($($Matches[1])/$($Matches[2]))" }
+            }
+            elseif ($text -match "voice pack:\s*(\d+)/(\d+)") { "FAIL($($Matches[1])/$($Matches[2]))" }
+            else { "无日志" }
+```
+
+### G. `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\doll_voice.cc`
+`:22-45`：`kClipNames[]` 追加 6 名（`hand_1/hand_2/foot_1/foot_2/head_1/head_2`），注释说明"无独立触摸引脚、供硬件选型/后续映射、并让日志把短包如实显示成 10/16"；`sizeof` 用法未变。**未编译、未烧录。**
+
+## 2. 四项回归验证原始输出
+
+**(1) verify-packs.ps1（45 套，改后立即跑）** —— 首尾原文（中间 45 行全 OK 且无 MISSING）：
+```
+pack                 clips   total     longest  state
+------------------------------------------------------------------
+santa/zh                10       140K    5.74s  OK
+santa/en                10       104K    4.14s  OK
+...
+beard/zh                10       108K    5.94s  OK
+beard/en                10        93K    4.00s  OK
+beard/es                10        87K    3.35s  OK
+
+clips checked: 450
+
+structure check (16 kHz / 60 ms frames)...
+  structure OK for 450 of 450 clips
+
+all packs OK
+```
+
+**(2) show-pack.py（未传参，脚本本身只扫 packs\）**：
+```
+santa-zh-assets.bin
+  size      : 3094519 bytes
+  checksum  : 0x708F   files: 15   clips: 13
+  language  : cn
+  threshold : 0.3
+  wake word : 'sheng dan lao ren' -> display '圣诞老人' (wake)
+```
+全量聚合：`45 个包全部 files: 15 clips: 13`（10 语音 + 3 BGM，无一个变化）。
+
+**(3) 语法自检（Parser::ParseFile，6 个 .ps1）**：
+```
+make-pack-tts.ps1                             errors=0
+verify-packs.ps1                              errors=0
+make-delivery-audio.ps1                       errors=0
+make-checklist.ps1                            errors=0
+make-slot-audition.ps1                        errors=0
+doll-test-21.ps1                              errors=0
+```
+
+**(4) 干跑（全部输出到 `%TEMP%`，未覆盖任何交付件；跑完已删临时目录）**
+- `make-checklist.ps1 -OutFile <TEMP>`：`checklist written: ...` / `variants: 45  (15 roles x zh/en/es)`；产物核对：45 个小节、触摸核对表 450 行（=45×10）、每套 `voice pack: 10/10 clips present`（由 lines.json 算出）。
+- `make-delivery-audio.ps1 -Lang zh -Out <TEMP>`：`角色 15 个 / 片段 195 段 / 总时长 2,021.9 秒 / 共 5.4 MB`；每个角色文件夹仍是 10 个 .ogg，顺序 `boot,wake,nose_1,nose_long,hat_1,belly_1..4,neck_1` + `bgm\bgm_1..3.ogg`；README 原文：`> 一个角色一个文件夹，每套 **10 段**：1 段开机问候 + 1 段唤醒应答 + 8 段触摸反馈。` 与 `- 角色 15 个 × 10 段语音 = **195 段音频**（含各角色 bgm\ 里的音乐），总时长 2,021.9 秒，共 5.4 MB。`
+- `make-slot-audition.ps1 -Only santa-zh,bear-en -Out <TEMP>`：`[1] santa-zh 10 段 合计 59.5s` / `[2] bear-en 10 段 合计 41.0s`；清单.csv 每槽 10 行，序号 1..10 顺序与旧版一致。
+- `doll-test-21.ps1`：**没有执行**（会开 COM5 抓串口）。改为从文件 AST 里**原样取出** `$clipOrder/$clipLabels/Get-TouchKeys/Get-ClipLabel/$autoPack` 语句执行：
+```
+现有 10 键套 touchKeys(8): nose_1,nose_long,hat_1,belly_1,belly_2,belly_3,belly_4,neck_1
+模拟 16+1 键套 touchKeys(15): ...neck_1,hand_1,hand_2,foot_1,foot_2,head_1,head_2,zz_future
+标签: ... / 手1（预留，无独立引脚） / 脚1（预留，无独立引脚） / 头1（预留，无独立引脚） / zz_future
+  DollVoice: voice pack: 10/10 clips present -> OK
+  DollVoice: voice pack: 16/16 clips present -> OK        ← 旧写法在这里会静默判"无日志"
+  DollVoice: voice pack: 10/16 clips present -> FAIL(10/16)
+  DollVoice: voice pack: 15/16 clips present -> FAIL(15/16)
+  DollVoice: voice pack: 0/10                -> FAIL(0/10)
+  nothing about packs at all                 -> 无日志
+```
+- `make-pack-tts.ps1`：**没有执行**（会真合成音频）。同法取 `$expectedClips` 与两条闸门执行：45 套 `lines.json` 全部 `expectedClips=10`；合成 16 键样例 = 16；闸门 10/10 通过、9/10 抛错、10/16 抛错、16/16 通过、15/16 抛错。
+- 额外"静默漏检"反证（临时树，未碰仓库）：把 santa/zh 复制到 temp 并写 16 键 `lines.json`、只放原 10 个 .ogg，`verify-packs.ps1 -Root <temp>` 输出
+```
+santa/zh                10       140K    6.81s  MISSING hand_1.ogg,hand_2.ogg,foot_1.ogg,foot_2.ogg,head_1.ogg,head_2.ogg
+PROBLEMS:
+  - santa/zh missing hand_1.ogg,hand_2.ogg,foot_1.ogg,foot_2.ogg,head_1.ogg,head_2.ogg      （exit code 1）
+```
+旧的 10 名白名单对这套包会判"全绿"。
+
+## 3. 没能动态化 / 仍是硬编码的地方（如实列出）
+
+1. **`doll_voice.cc` 的 6 个预留键永远不会被触发**：只是列进 `kClipNames`（供日志与后续引脚映射），没有触摸引脚映射到 hand/foot/head，这是本步的设计，不是遗漏。
+2. **过渡期不一致（重要，必须知道）**：固件 `total = sizeof(kClipNames)` 现在＝16，而现有 45 套仍是 10 条 → **改后固件一旦编译烧录，日志会打成 `10/16`**；此时 `doll-test-21.ps1` 会准确报 `FAIL(10/16)`（正是"不静默"的意图），而 `make-checklist.ps1` 打印的判据行是 **按 lines.json 算的 10/10**（两处真源不同：固件用名字表、清单用 lines.json）。只有等 lines.json 加上 6 个键并重出音频后两者才重新一致。
+3. `make-delivery-audio.ps1` 的 README「触摸点对应关系」表、`tools/check-alignment.ps1:18` 注释 `N/10`、`doll-voice/build-pack.ps1:87,105` 日志文案、`doll-voice/check-echo.ps1:74`「10 段里有…」、`doll-voice/README.md:47`、各交接/指南 .md —— 都是**文案**（逻辑已是 glob/通用正则，会自适应 16）；按你的清单我一个字没动，留待文案同步。
+4. `21套验收清单.md`（生成物）仍是老的 `10/10` 文案 —— 没重新生成（会改交付文档），需要时跑一次 `make-checklist.ps1` 即可刷新。
+5. `make-delivery-audio.ps1` 里 `3 首 BGM`、`单段 3~5.5 秒` 等非"条数"常量未动（属 BGM/规格口径）。
+
+## 4. 结论
+**现有 45 套全绿**：`clips checked: 450` / `structure OK for 450 of 450 clips` / `all packs OK`，`show-pack.py` 45 个包全部仍是 `clips: 13`，且 `lines.json`、`voices.json`、`packs\`、交付素材目录、`ESP-Spot测试菜单.bat` 的 mtime 均未变（最后一次改动都在我这一轮之前）。
+
+补充一条与预期不同的环境事实：这 6 个 `.ps1` 里**只有 `make-checklist.ps1` 是 CRLF**，`make-pack-tts.ps1 / verify-packs.ps1 / make-delivery-audio.ps1 / make-slot-audition.ps1 / doll-test-21.ps1` 实际是 **LF**（`doll_voice.cc` 是无 BOM + CRLF）。我按各文件真实存在的换行风格改写，复核后 BOM 与换行均无混用（例：make-checklist.ps1 `CR=202 LF=202`、doll-test-21.ps1 `CR=0 LF=371`）。

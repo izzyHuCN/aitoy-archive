@@ -1,0 +1,37 @@
+user: 你是只读侦察员，任务：把 C:\AITOY 项目里**"叫名字 → 云端对话"的完整链路**摸清楚，为一次大改造提供准确的插入点。
+
+**铁律（违反即失败）**：只读。禁止 write/edit/删除/重命名/构建/刷机/跑有副作用的脚本。只允许读文件、列目录、只读检索。工作目录 C:\AITOY（Windows / PowerShell 7）。
+
+**要回答的问题**（每条都必须给出【绝对路径:行号】+ 1-2 行原文）：
+1. **唤醒检测怎么发生**：从麦克风帧到"识别出唤醒词"的调用链（提示：`esp-spot\example\xiaozhi_wakeword_up\main\audio\wake_words\custom_wake_word.cc`、`main\audio\audio_service.cc`、`main\application.cc`、`main\doll_voice.cc`）。唤醒词模型/词表是**编在固件里**还是**在资源包里**（提示：资源包里有 `srmodels.bin`；`doll-voice\build-pack.ps1` 会打印 `wake='...' model=... threshold=...`）？结论要有证据：资源包里到底带不带唤醒词、固件里到底有没有 per-role 唤醒词配置。
+2. **唤醒后本地播了什么**：唤醒应答 clip 的播放路径、播放期间上行被静音多长（日志里见过 `wake reply drained in 2840~3000 ms`）、静音是按什么条件加/解的（提示：`doll_voice::IsLocalAudioPlaying()`、`UpstreamMute`、`audio_service.cc` 里 `OnOutput` 的 `if (... IsLocalAudioPlaying()) return;`）。
+3. **本地播放时哪些路径被挡、哪些没被挡**：分别列出（a）上行麦克风帧、（b）唤醒词检测、（c）触摸检测。给出每一条的判定代码行。
+4. **云端会话的生命周期**：什么时候算"云端会话已激活"（有没有可读的状态/标志位/回调，能给别的模块判断用）？云端回复播放走哪条路（是否也吃 `IsLocalAudioPlaying`）？会话怎么结束（超时/静音/abort）。
+5. **摇晃（IMU）触发路径**：设备上的 motion/shake 检测在哪（提示：搜 `motion`, `shake`, `IMU`, `qmi`, `bmi`, `三击`, `旋转`，以及 `main\boards\esp-spot\` 下的文件），一次"摇一摇"事件最终会调用什么（能不能拿来当"只摇晃才播唤醒词"的触发源）？给出事件注册与回调的行号。
+6. **中断/抢占现状**：现在"云端在说话"时，触摸词、本地 clip、BGM 各自会不会被打断 / 能不能打断云端？逐条给证据。BGM 播放器在哪（搜 `bgm`, `BGM`, `pad`, `music`, `PlayBgm`, `StopBgm`），它支持"暂停后恢复"吗？
+
+**输出格式**（中文 Markdown，≤ 220 行）：
+- 第一段「调用链时序」：从"人说名字"到"云端第一句回复出声"，按顺序列 8-15 步，每步 = 文件:行 + 函数 + 这一行做什么。
+- 第二段「可插入点清单」：要实现"①只有摇晃才播唤醒词 ②叫名字直接进云端不播本地应答 ③云端最高优先级可打断触摸/BGM ④触摸与 BGM 互打"，分别指出**最小改动落点**（文件:行 + 现在这行是什么 + 建议怎么改），并标注每处改动是否涉及重编固件。
+- 第三段「风险与未知」：你没能确认的点，写「未确认（已检索 X/Y/Z）」。
+不要猜，不确定就标未确认。每条结论带绝对路径:行号。
+Your parent agent id is "session-9c303005-d739-418c-8d48-49641e4c08ff". Before you finish, send your result to that agent with send_message({ agent_id: "session-9c303005-d739-418c-8d48-49641e4c08ff", message: "<self-contained result>" }). The parent shares your workspace but does not automatically receive your transcript, tool output, or reasoning. Send earlier messages as well when a finding changes what the parent should do next; sending a message does not end your turn.
+
+assistant: I'll start by mapping the project structure, then trace each chain.
+
+assistant: 侦察完成，三段式报告已通过 send_message 发给父 Agent（session-9c303005-d739-418c-8d48-49641e4c08ff）。核心结论：
+
+**1. 唤醒检测与唤醒词位置**：链路 = `audio_service.cc:213 AudioInputTask` → `:251-261 wake_word_->Feed(data)` → `custom_wake_word.cc:159 multinet_->detect()` → `:167-182` 命中 `action=="wake"` → `audio_service.cc:720-726` 回调 → `application.cc:394-396` 置 `MAIN_EVENT_WAKE_WORD_DETECTED` → `:609-611` → `OnWakeWordDetected()`。
+唤醒词**在资源包**，不在固件：`assets.cc:129-140` 从 index.json 取 `srmodels` → `srmodel_load()` → `SetModelsList()`；`custom_wake_word.cc:87-113` 有资源包时用 `esp_srmodel_filter(models_, ESP_MN_PREFIX, language)` + 包内 threshold，固件 `CONFIG_CUSTOM_WAKE_WORD` 只是无包兜底。`doll-voice\build-pack.ps1:59-74` 打包含 `wake='…' model=… threshold=…`（默认 22），`:131-137` 校验 bin 内含唤醒词。**换唤醒词 = 重打资源包 + 刷 assets，不重编固件。**
+
+**2. 唤醒后本地应答与静音**：语音路径 `application.cc:687-693`（实烧档 `# CONFIG_SEND_WAKE_WORD_DATA is not set`，必走 `#else`）→ `PlayLocal("wake.ogg")`，失败回落 OGG_POPUP；播放链 `doll_voice.cc:260-266 → 206 CancelLocalAudio() → PlayerTask:167-184 → DoPlay:157-163`。静音靠 `doll_voice.cc:139-145 UpstreamMute` + `audio_service.cc:72-74 if (doll_voice::IsLocalAudioPlaying()) return;`，只挡上行发送一路。
+
+**3. 已挡/未挡**：挡的只有 (a) 上行麦克风帧（`audio_service.cc:72-74`）；(b) 唤醒词检测**没被挡**（`:251-261` 独立分支）；(c) 触摸**在过滤档被挡、实烧档没挡**（`esp_spot_touch_filter.cc:67-70` 层 4 只挡本地 clip，而实烧档 `# CONFIG_ESP_SPOT_TOUCH_FILTER is not set`）。
+
+**4. 云端会话**：设备侧唯一可读口 = `application.h:47 GetDeviceState()`（+ `device_state_event.h:27` 状态回调）；无通道开启的公开读口（`protocol_` 是私有 `application.h:73`）。云端 TTS 走同一喇叭队列（`audio_service.cc:282-301`）但**不吃** `IsLocalAudioPlaying`。结束：服务端 `receiveAudioHandle.py:131-155` 静音 120s 道别/断开、`protocol.cc:81-89` 120s 通道超时、abort（`protocol.cc:42-49`）。
+
+**5. 摇晃**：`esp_spot_board_push.cc:114-138 OnMotionEvent`（`:123-129 MOTION_EVT_SHAKE → "S"`）→ `:1038-1066 HandleImuPushInterrupt` → `:1065 TriggerUplinkWakeWord()` → `application.cc:839 WakeWordInvoke()`。**与语音唤醒、BOOT 键共用同一入口且签名不带来源** → ①严格实现必须动板级 .cc。
+
+**6. 抢占**：本地 clip 与云端 TTS **互掐**（`doll_voice.cc:206 → audio_service.cc:551-552/674-682` 清队列；反向 `application.cc:765 ResetDecoder()`）。触摸/BGM 都先 `AbortSpeaking`（`doll_voice.cc:225-228` / `315-320`）。**BGM 没有独立播放器、不支持暂停后恢复**——只是同一 PlayerTask 里的一条本地 clip（`doll_voice.cc:294-325`）。
+
+给父 Agent 的两个抓手：②首选落点（`application.cc:688-693` 一行删除）即可消掉主线症状，其中 IMU/按键路径 `:894-906` 的 `wake reply drained` 等待也一并消失；①必须改固件（板级来源不可区分是设计现状，非配置项）。风险项 6 条已按「未确认（已检索 X/Y/Z）」格式列出。

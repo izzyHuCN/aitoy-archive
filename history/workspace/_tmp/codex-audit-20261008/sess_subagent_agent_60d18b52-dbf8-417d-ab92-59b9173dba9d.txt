@@ -1,0 +1,286 @@
+user: Read-only exploration of the ESP-Spot firmware project at `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up` and its tooling in `C:\AITOY`. Do NOT change anything. Report with file paths and line numbers, quoting the relevant lines.
+
+Context: the doll firmware normally takes its server address from a compile-time setting `CONFIG_OTA_URL` (in `sdkconfig`, `sdkconfig.selfhosted`, and the new `sdkconfig.en`). We now run a self-hosted stack where the device check-in (OTA) is served by a Java console on port 8002 (`http://192.168.0.103:8002/xiaozhi/ota/`) and the voice WebSocket by the Python server on port 8000. Two firmware variants already exist: `build/` (Chinese wake word, official platform URL) and `build-selfhosted/` (Chinese wake word, `http://192.168.0.103:8003/xiaozhi/ota/`), plus `build-en/` (English wake word, official platform URL).
+
+Questions to answer:
+
+1. WHERE DOES THE DEVICE GET ITS OTA URL FROM AT RUNTIME?
+   - Find the code that reads the OTA URL / server address configuration (search for `CONFIG_OTA_URL`, `ota_url`, `GetOtaUrl`, `settings`, `Settings`, `NVS`, `wifi_config`, `SetOtaUrl`).
+   - Specifically: is there a **runtime / NVS override** (e.g. a "custom OTA address" field in the WiFi configuration portal, or a settings key) that takes precedence over the compiled-in `CONFIG_OTA_URL`? Quote the code that decides precedence, and name the exact NVS/settings key if one exists.
+   - Also report how the user reaches that field (the WiFi config AP page? which HTML file?) and what clearing it would require.
+
+2. WHAT WOULD A "CONSOLE" FIRMWARE VARIANT NEED?
+   - List the exact config entries that differ between `sdkconfig` (official) and `sdkconfig.selfhosted` (self-hosted) — diff them (e.g. `CONFIG_OTA_URL`, websocket URL, anything else) and report the differences.
+   - Based on that, what would `sdkconfig.console` need to look like (URL `http://192.168.0.103:8002/xiaozhi/ota/`)?
+   - Check `C:\AITOY\build-doll-selfhosted.bat` and `C:\AITOY\build-lang-en.bat` and report the exact idf.py invocation pattern used for building a variant into its own build directory (so a new variant can follow the same pattern).
+
+3. IS A DOLL EVEN NEEDED TO TEST THE CLOUD SIDE?
+   - Read `C:\AITOY\tools\loadtest\device_sim.py` and `C:\AITOY\tools\loadtest\run_load.py` and report: what they simulate, which CLI options exist (especially device-id, role, lang, clip, turns), and what metrics/records they produce.
+   - Report whether the simulator's per-device config fetch exercises the console binding (i.e. would switching `ai_device.agent_id` in MySQL be picked up per connection).
+
+4. LANGUAGE SWITCHING TODAY
+   - Confirm the current state of `C:\AITOY\doll-test-21.ps1`: how it flashes a variant's assets pack (which script, which offset), how it auto-checks the boot log, and whether it can detect a firmware/pack language mismatch (search for `invalid command` / `fwMismatch`).
+   - Report the exact menu options it offers.
+
+Be concrete and quote code. If something does not exist, say so explicitly.
+
+assistant: I'll start by exploring the project structure to understand the layout.
+
+assistant: Let me explore the firmware source and key files in parallel.
+
+assistant: Let me search the source files for the OTA URL / settings logic.
+
+assistant: Found the key logic. Let me read the relevant code sections.
+
+assistant: Let me examine the WiFi configuration AP component that provides the config portal.
+
+assistant: Let me read the configuration AP saving/loading code and the HTML portal.
+
+assistant: Now let me read the load-test simulator and flash-assets script.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me verify the multinet settings precisely across variants.
+
+assistant: I have all the evidence I need. Here is the report.
+
+---
+
+# 1. Where the device gets its OTA URL at runtime
+
+**There IS a runtime NVS override, and it wins over the compiled-in `CONFIG_OTA_URL`.**
+
+## The decision point
+`C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\ota.cc:43-50`
+
+```cpp
+std::string Ota::GetCheckVersionUrl() {
+    Settings settings("wifi", false);
+    std::string url = settings.GetString("ota_url");
+    if (url.empty()) {
+        url = CONFIG_OTA_URL;
+    }
+    return url;
+}
+```
+
+- NVS namespace: **`wifi`**, key: **`ota_url`** (opened read-only here, `false`).
+- `CONFIG_OTA_URL` is only a *fallback* when the key is absent/empty.
+- `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\ota.cc:47` is the **only** use of `CONFIG_OTA_URL` in the whole firmware (`grep -rn CONFIG_OTA_URL main/` → single hit). Its Kconfig default is at `main\Kconfig.projbuild:3-7`.
+
+## Who writes that key (the config portal)
+`C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\managed_components\78__esp-wifi-connect\wifi_configuration_ap.cc:600-608` (route `/advanced/submit`, POST):
+
+```cpp
+// 保存OTA URL
+cJSON *ota_url = cJSON_GetObjectItem(json, "ota_url");
+if (cJSON_IsString(ota_url) && ota_url->valuestring) {
+    this_->ota_url_ = ota_url->valuestring;
+    err = nvs_set_str(nvs, "ota_url", this_->ota_url_.c_str());
+```
+It is read back on AP start at `wifi_configuration_ap.cc:176-186` (`nvs_open("wifi", NVS_READONLY, ...)`, `nvs_get_str(nvs, "ota_url", ota_url, &ota_url_size)`) and served by `GET /advanced/config` at `wifi_configuration_ap.cc:509-548`.
+
+## How the user reaches the field
+- AP SSID comes from `wifi_configuration_ap.cc:109-121` (`"%s-%02X%02X"`), prefix set by `main\boards\common\wifi_board.cc:41` → `wifi_ap.SetSsidPrefix("Xiaozhi");` → SSID `Xiaozhi-XXXX`.
+- Portal URL: `wifi_configuration_ap.cc:123-127` → `http://192.168.4.1`.
+- HTML file: `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\managed_components\78__esp-wifi-connect\assets\wifi_configuration.html`
+  - Tab: line 231 `<div class="tab" onclick="switchTab('advanced')" data-lang="advanced_tab">Advanced</div>`
+  - Field: lines 272-277 `<label for="ota_url" ...>Custom OTA URL:</label>` … `<input type="text" id="ota_url" name="ota_url" ...>` plus a ❌ button `onclick="clearOtaUrl()"`.
+  - `clearOtaUrl()` at lines 1426-1428 only blanks the input box:
+    ```js
+    function clearOtaUrl() {
+        document.getElementById('ota_url').value = '';
+    }
+    ```
+  - `loadAdvancedConfig()` (lines 1401-1421) pre-fills from `GET /advanced/config`; `submitAdvancedForm()` (lines 1327-1360) POSTs `ota_url: document.getElementById('ota_url').value` — i.e. **an empty box posts an empty string**, which the firmware stores as `""`, and `ota.cc:46` then falls back to `CONFIG_OTA_URL`.
+
+## What clearing it requires
+- Practically: open the AP page → Advanced → ❌ → **Save**. That stores `""` and the compiled address takes over again. No reboot-free trick exists, and the doll must be rebooted/re-connected for the next check-in to use it.
+- **There is no erase path for this key in the firmware.** `Settings::EraseKey` exists (`main\settings.cc:91-100`) but is only used for the assets key `download_url` (`main\application.cc:93` and `:99`, namespace `assets`). Nothing calls it for `ota_url`, and no HTTP route exposes it. A true NVS wipe requires `idf.py erase-flash` / `esptool erase_flash`, which also destroys WiFi credentials.
+- Boot log truth line, `main\application.cc:144-147`:
+  ```cpp
+  // Logged once per boot. An ota_url saved from the config portal overrides
+  // the compiled-in address, ...
+  ESP_LOGI(TAG, "OTA server in use: %s", ota.GetCheckVersionUrl().c_str());
+  ```
+
+## Consequence for flashing variants
+Because the NVS value beats the compiled one, **flashing a different `sdkconfig` variant does not necessarily change where the doll points** if an `ota_url` was ever saved from the portal on that board. That is the single biggest trap for your console variant.
+
+## The WebSocket address is NOT compiled in
+Only the OTA URL is compile-time. The voice WS URL arrives in the OTA/check-in JSON: `main\ota.cc:164-183` copies the response's `websocket` object into NVS namespace `websocket`, and `main\protocols\websocket_protocol.cc:84` reads it:
+```cpp
+Settings settings("websocket", false);
+std::string url = settings.GetString("url");
+```
+So a "console" variant only has to change the check-in address; the WS address is whatever the console returns (`server.websocket = ws://192.168.0.103:8000/xiaozhi/v1/`, per `ESP-Spot玩偶_自建侧完整版说明.md:20`).
+
+---
+
+# 2. What a "console" firmware variant needs
+
+## Exact diffs
+
+`sdkconfig` (official) vs `sdkconfig.selfhosted` — **only two lines**, both at line 605 / 769:
+```
+605c605
+< CONFIG_OTA_URL="https://api.tenclass.net/xiaozhi/ota/"
+---
+> CONFIG_OTA_URL="http://192.168.0.103:8003/xiaozhi/ota/"
+769c769
+< CONFIG_SR_MN_EN_NONE=y
+---
+> # CONFIG_SR_MN_EN_NONE is not set
+```
+
+`sdkconfig` (zh) vs `sdkconfig.en` — **four lines, all the speech-command model choice**:
+```
+763c763  # CONFIG_SR_MN_CN_NONE is not set        -> CONFIG_SR_MN_CN_NONE=y
+767c767  CONFIG_SR_MN_CN_MULTINET7_QUANT=y        -> # ... is not set
+769c769  CONFIG_SR_MN_EN_NONE=y                    -> # ... is not set
+772c772  # CONFIG_SR_MN_EN_MULTINET7_QUANT is not set -> CONFIG_SR_MN_EN_MULTINET7_QUANT=y
+```
+Display language is identical in all three: `CONFIG_LANGUAGE_ZH_CN=y` at line 609 of each.
+
+Self-hosted also has a defaults fragment, `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\sdkconfig.defaults.selfhosted` (11 lines, its whole content is a comment block plus line 11 `CONFIG_OTA_URL="http://192.168.0.103:8003/xiaozhi/ota/"`).
+
+## So `sdkconfig.console` would be
+`sdkconfig.selfhosted` with line 605 changed to:
+```
+CONFIG_OTA_URL="http://192.168.0.103:8002/xiaozhi/ota/"
+```
+Nothing else is required — no WS URL, no new Kconfig symbol. (`sdkconfig.console` **does not exist today**; the directory contains only `sdkconfig`, `sdkconfig.bak-christmas`, `sdkconfig.en`, `sdkconfig.selfhosted`, plus `bak\sdkconfig.20260921-222830`.)
+
+### Warning you should not skip — the self-hosted sdkconfig is internally inconsistent
+The *file* and the *last compiled binary* disagree about the English MultiNet model:
+
+- `sdkconfig.selfhosted:769` and `:772`:
+  ```
+  # CONFIG_SR_MN_EN_NONE is not set
+  # CONFIG_SR_MN_EN_MULTINET7_QUANT is not set
+  ```
+  i.e. the English choice has **no selection at all**.
+- But the actual build of `build-selfhosted\` has **both** models on — `build-selfhosted\config\sdkconfig.h:496-497`:
+  ```
+  #define CONFIG_SR_MN_CN_MULTINET7_QUANT 1
+  #define CONFIG_SR_MN_EN_MULTINET7_QUANT 1
+  ```
+  and `build-selfhosted\config\sdkconfig.json:1862,1866` → `"SR_MN_CN_MULTINET7_QUANT": true, "SR_MN_EN_MULTINET7_QUANT": true`.
+- Timestamps: build config generated `2026-09-23 00:34:39`; `sdkconfig.selfhosted` last written `2026-09-23 00:39:06` — the file was changed *after* that build.
+
+The two choices are independent `choice` blocks in `managed_components\espressif__esp-sr\Kconfig.projbuild` (`CHINESE_SR_MN_MODEL_SEL` around line 298 and `ENGLISH_SR_MN_MODEL_SEL` around line 333), each with `default SR_MN_*_NONE`. **Inference (not directly observed):** if IDF re-reads `sdkconfig.selfhosted` as it stands, the unset English choice resolves to its default `SR_MN_EN_NONE`, so a rebuild of `build-selfhosted\` would lose English phonemisation — and English/Spanish packs would then log `invalid command` (this is precisely the failure `doll-test-21.ps1` detects). Practically: **do not hand-copy `sdkconfig.selfhosted` into `sdkconfig.console` blindly** — generate it via a build/menuconfig, or add `CONFIG_SR_MN_EN_MULTINET7_QUANT=y` explicitly if the console build must swallow EN/ES packs, then confirm against the generated `build-console\config\sdkconfig.h`. `sdkconfig.defaults.esp32s3:60-61` even says as much in prose: the English path "由这个开关控制编译；只开中文模型时英文唤醒词会被静默忽略".
+
+## The idf.py invocation pattern to copy
+Variant build = `-DSDKCONFIG=<abs sdkconfig>` + `-B <abs build dir>`, nothing else. Three existing examples:
+
+`C:\AITOY\build-doll-selfhosted.bat:22` and `:26`
+```bat
+idf.py -DSDKCONFIG="%XZ%\sdkconfig.selfhosted" -B "%XZ%\build-selfhosted" build
+...
+idf.py -DSDKCONFIG="%XZ%\sdkconfig.selfhosted" -B "%XZ%\build-selfhosted" -p COM5 flash
+```
+with comments at `:19-21` warning that `SDKCONFIG` **must** be passed as a CMake variable — an environment variable of the same name is ignored and the firmware silently keeps the official address. `:16` also injects `SDKCONFIG_DEFAULTS=%XZ%\sdkconfig.defaults;%XZ%\sdkconfig.defaults.esp32s3;%XZ%\sdkconfig.defaults.selfhosted`.
+
+`C:\AITOY\build-lang-en.bat:32` and `:37`
+```bat
+idf.py -DSDKCONFIG="%XZ%\sdkconfig.en" -B "%XZ%\build-en" build
+...
+idf.py -DSDKCONFIG="%XZ%\sdkconfig.en" -B "%XZ%\build-en" -p COM5 flash
+```
+(no `SDKCONFIG_DEFAULTS` override — `sdkconfig.defaults` + `sdkconfig.defaults.esp32s3` are picked up automatically by IDF; note it kills leftover `idf_monitor` processes first, `:27`).
+
+`C:\AITOY\run-doll-ai.bat:106` and `:120,129` — the line switcher builds the same argument dynamically:
+```bat
+if "%ROUTE%"=="2" set SDKCONFIG_ARG=-DSDKCONFIG="%XZ%\sdkconfig.selfhosted"
+...
+idf.py %SDKCONFIG_ARG% -B "%BUILD_DIR%" -p !PORTS! flash
+idf.py %SDKCONFIG_ARG% -B "%BUILD_DIR%" -p !PORTS! monitor
+```
+A console variant therefore needs: (a) `sdkconfig.console` (+ optionally `sdkconfig.defaults.console`), (b) `build-console\`, (c) one `build-console.bat` cloned from `build-lang-en.bat` with the two paths swapped. Also worth adding to `run-doll-ai.bat`'s probe, which currently hardcodes `http://192.168.0.103:8003/xiaozhi/ota/` (`run-doll-ai.bat:68`).
+
+---
+
+# 3. Is a doll needed to test the cloud side?
+
+Not for the voice/persona path — but the simulator does **not** exercise the console's check-in.
+
+## `C:\AITOY\tools\loadtest\device_sim.py`
+What it simulates (docstring lines 3-21, code lines 115-171): a protocol-correct doll against `ws://<host>:<port>/xiaozhi/v1/` (`line 116`), headers `device-id` + `client-id` (`line 117`), JSON `hello` with `audio_params` (`lines 123-128`), then per turn `{"type":"listen","state":"start","mode":"auto"}` → raw Opus packets from a real voice pack (`lines 137-148`) → `listen/stop`, then it collects `stt`/`llm`/`tts` frames (`_read_until`, lines 71-113). Audio comes from `ogg_opus.load_pack(role, lang, clip)` → `C:\AITOY\doll-voice\<role>\<lang>\ogg\<clip>.ogg` (`ogg_opus.py:55-67`).
+
+CLI options, `device_sim.py:174-185`:
+```
+--host (127.0.0.1)   --port (8000)        --role (santa)   --lang (zh|en|es)
+--clip (nose_1.ogg)  --turns (1)          --device-id ("")
+--no-pace  (send as fast as possible)     --reply-timeout (30.0)
+```
+Note `--device-id` defaults to empty → a random MAC per run (`lines 49, 61-64`).
+
+Records produced: `result = {label, device_id, ok, hello_ms, turns[], errors[]}` (`lines 56-59`), each turn `{turn, speak_s, first_tts_ms, total_ms, tts_bytes, stt, llm[:120]}` (`lines 152-161`), printed at `lines 191-202` and exit code 0/1.
+
+## `C:\AITOY\tools\loadtest\run_load.py`
+Drives N `SimDevice`s concurrently. Its own CLI is `--host --port --devices --turns --clip --ramp --reply-timeout --out` (`lines 58-67`) — **there is no `--role`, `--lang`, or `--device-id` in `run_load.py`**; the role/lang pair is picked from the fixed 9-entry table at `lines 32-36` by `i % len(VARIANTS)` (`line 48`), so it cycles `santa/zh, santa/en, santa/es, child/zh, bear/zh, reindeer/zh, duck/zh, pumpkin_pillow/zh, pumpkin_monster/zh`.
+
+Metrics: `devices / turns / wall clock`, `successful devs`, `first TTS P50/P95/max`, `turn total P50/P95`, and an error histogram keyed on the text before the first colon (`lines 93-110`). With `--out` it writes CSV with header `label,device_id,ok,hello_ms,turn,speak_s,first_tts_ms,total_ms,tts_bytes,stt,errors` (`lines 113-127`). Sample output is in `C:\AITOY\tools\loadtest\load-4.csv` (4 devices, 2 OK / 2 `turn 1: no tts audio` — the documented Volcengine 2-concurrency wall, README §4).
+
+## Does it exercise the console binding?
+**The simulator never calls the check-in/OTA endpoint.** It makes no HTTP request at all — the only network call is `websockets.connect(url, extra_headers=...)` at `device_sim.py:116-121`. So the console on 8002 is completely bypassed by the sim.
+
+But the persona binding is still reachable, because in full-version mode the Python server resolves the agent per connection from the `device-id` header. Per `C:\AITOY\ESP-Spot玩偶_自建侧完整版说明.md:65-66`:
+> 每台设备连接时：Python 侧 `POST /config/agent-models`（带 `device-id`）→ 智控台按设备绑定的智能体返回 **人设 prompt + 每设备的模型/音色**（`private_voice`）
+
+and the recorded proof at `:30`: "换成 `ag_santa_es` 后日志立刻变成 `private_voice: es-MX-JorgeNeural` + `Papá Noel` 人设 → **换绑定 = 换人设**，成立".
+
+So: **yes, an `ai_device.agent_id` switch would be picked up per connection — provided you pass the bound MAC**, e.g. `python device_sim.py --device-id d0:cf:13:31:64:4c --role santa --lang es` (the bound test board MAC is `d0:cf:13:31:64:4c`, doc line 17; the CLI update example is at doc lines 42-45). Caveats from the same doc:
+- Caching: direct MySQL edits can be shadowed by Redis — clear `server:config`, `sys:params`, `model:data:*` and restart `-web` (`:75`). (That entry is about config params; the agent switch at `:30` appeared to take effect immediately, so this is at worst a "verify" item.)
+- An unbound device gets the binding prompt instead of a persona (`:50`), which the simulator cannot answer — with a random MAC you are effectively testing an unbound device, and `device_sim.py:131-133` will report `no hello reply` if the server refuses.
+- Device auth is currently off (`server.auth.enabled=false`, `seed_agents.sql:6`), which is what makes header-only `device-id` spoofing viable in the first place.
+
+What the simulator **cannot** cover, so a doll (or a direct `curl`/HTTP script) is still needed for: the console's `/xiaozhi/ota/` response on 8002 (websocket/mqtt/server_time sections), the `ota_url` NVS-vs-compiled precedence, the activation/binding flow, wake word, and the assets pack.
+
+---
+
+# 4. Language switching today (`C:\AITOY\doll-test-21.ps1`)
+
+**Assets flashing — assets only, never firmware.** `$FLASH = Join-Path $ROOT "flash-assets.bat"` (line 28), invoked at line 94:
+```powershell
+& cmd /c "`"$FLASH`" $role $lang $Port > `"$flashLog`" 2>&1"
+```
+`C:\AITOY\flash-assets.bat` writes `C:\AITOY\doll-voice\packs\<role>-<lang>-assets.bin` to the assets partition: `set OFFSET=0x800000` (line 27) and `python -m esptool --chip esp32s3 -p !PORTS! write_flash %OFFSET% "%PACK%"` (line 76), with exit codes 0/2/3/4 documented at lines 13-14 and interpreted in the PS1 at lines 99-104.
+
+**Boot-log auto-check** — `capture-serial.ps1 -Port $Port -Seconds 18 -Out $log` (line 116), then three regexes:
+- assets pack, lines 120-122: `"voice pack:\s*10/10 clips present"` → `OK`, `"voice pack:\s*(\d+)/10"` → `FAIL(n/10)`, else `无日志`. Source: `main\doll_voice.cc:126` `ESP_LOGI(TAG, "voice pack: %d/%d clips present", found, total);` (called from `main\application.cc:134`).
+- wake word registered, line 123: `"Command: " + $cfg.wake + ", Text: " + $cfg.wake_display + ", Action: wake"`. Source: `main\audio\wake_words\custom_wake_word.cc:88`.
+- it also echoes the active server, line 145: `if ($text -match "OTA server in use:\s*(\S+)") { ... "当前线路 OTA：{0}" }`.
+
+**Yes, it can detect a firmware/pack language mismatch**, lines 124-142:
+```powershell
+# The firmware can only phonemise ONE language: Chinese packs need the
+# Chinese build (build, sdkconfig), English/Spanish packs the English one
+# (build-en, sdkconfig.en). A mismatch shows up as "invalid command".
+$badPattern = [regex]::Escape("invalid command, please check format, " + $cfg.wake)
+$fwMismatch = $text -match $badPattern
+$autoWake = if ($text -match $wakePattern -and -not $fwMismatch) { "OK" }
+            elseif ($fwMismatch) { "FAIL(固件语言不匹配)" }
+            elseif ($text -match "CustomWakeWord: Command:") { "FAIL(唤醒词不符)" }
+            else { "无日志" }
+```
+and then it prints which firmware to flash (lines 133-142: `flash-idf55.bat` for zh, `build-lang-en.bat flash` for en/es). The detection is a heuristic on esp-sr's own error: `managed_components\espressif__esp-sr\src\esp_mn_speech_commands.c:112,118` `"invalid command, please check format, %s."`.
+
+**Menu options** (`doll-test-21.ps1:235-242`):
+```
+1. 全套 21 套（7 角色 × 中/英/西）
+2. 按语言：中文 7 套
+3. 按语言：英文 7 套
+4. 按语言：西语 7 套
+5. 按角色（选一个角色，测它的 3 种语言）
+6. 单套（指定角色+语言）
+7. 快速 3 套（圣诞老人 中/英/西）
+0. 退出
+```
+Roles are `santa, child, bear, reindeer, duck, pumpkin_pillow, pumpkin_monster` (lines 31-39), langs `zh,en,es` (line 40); per item the prompt is `[回车] 下一套 / [R] 重测本套 / [Q] 结束本次` (line 273). Direct invocation: `doll-test-21.ps1 -Role santa -Lang zh` (params at lines 13-20 include `-NoFlash`, `-AutoVerdict O/F/S`, `-NoRestore`). Results append to `C:\AITOY\christmas-assets\test-results-YYYYMMDD.csv` (line 58, header line 201) and logs/cards land in `C:\AITOY\christmas-assets\captures\`. On exit it offers to restore the production pack (`Restore-Production`, lines 212-219).
+
+Two gaps worth knowing: (a) the script never switches firmware, so a zh pack run while `build-en\` is flashed is only *detected*, not fixed; (b) its advice assumes exactly two firmware builds (`build\` / `build-en\`) and ignores `build-selfhosted\`, whose last compiled binary actually contains **both** Chinese and English MultiNet (see §2) — so that build would not trip the `invalid command` check for en/es packs.
+
+Finally, `C:\AITOY\ESP-Spot测试菜单.bat` is the top-level entry: option 7 = `run-doll-ai.bat 1` (official, `build\`), option 8 = `run-doll-ai.bat 2` (self-hosted, `build-selfhosted\`), option 10 = `doll-test-21.bat`. There is **no menu entry** for a console/8002 variant today.

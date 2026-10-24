@@ -1,0 +1,165 @@
+user: 任务：给 `C:\AITOY\doll-voice\make-voice-audition-volc.ps1` **再新增第 8 轮补选**（只加第 8 轮，第 4~7 轮一行都不许动），然后跑出试听包。
+
+## 背景
+- 第 7 轮已加好（`$CAND7` 15 槽 / 58 候选 + `$META7`，支持"每候选自带 `Rate`"、支持某候选失败时**丢弃继续**、第 6/7 轮会出 `清单.csv` 与 `_撞音色核对.txt`）。
+- 用户听完第 7 轮后的结论：6 个槽已选定（另有 1 个保底），**这 5 个槽要补选**：
+  - `skeleton_r32-zh`：全不合格 → 要**更阴柔、更怪异、渣男**感（轻佻、洒脱）
+  - `skeleton_r32-en`：勉强可用（末位 tim -4/0.95 作保底）→ 仍要更阴柔怪异
+  - `skeleton_r32-es`：全不行（太低沉、太刻板）→ 要**活、花花公子、轻佻**
+  - `dachshund_r34-es`：全不行 → 参考 zh（少年之心 10/1.02）与 en（活力教练 10/1.05），要**活泼男声**
+  - `broom_r35-zh`：全不行 → 参考 en（en_female_jane -8/0.85）与 es（en_female_wenrouzhishijieshuonv -8/0.88），要**温柔成熟女声**（别太老、别飘）
+
+## 第 8 轮内容（`$CAND8` + `$META8`，默认 `-Out` = `C:\AITOY\音色试听12_第8轮补选_20261005`）
+
+**skeleton_r32-zh**（6 个；全部是"新嗓子或换形状"，不要与第 7 轮那 5 个同参）
+1. `saturn_zh_male_tiancaitongzhuo_tob` Rate 8 Pitch 1.10 「天才同桌·清朗少年，升调显轻佻」
+2. `zh_male_silang_uranus_bigtts` Rate 8 Pitch 1.08 「四郎（池外未登记，失败即丢）」
+3. `zh_male_zhuangzhou_uranus_bigtts` Rate 6 Pitch 1.06 「庄周（池外，失败即丢）」
+4. `zh_male_dayi_saturn_bigtts` Rate 6 Pitch 1.05 「大一 saturn·升调变轻」
+5. `zh_male_m191_uranus_bigtts` Rate 6 Pitch 1.08 「云舟2.0·升调轻佻版（换形状）」
+6. `zh_male_yangguangqingnian_uranus_bigtts` Rate 8 Pitch 1.08 「阳光青年·升调」
+
+**skeleton_r32-en**（6 个）
+1. `en_male_diyuwenrounan_uranus_bigtts` Rate 4 Pitch 1.05 「儒雅温和·升调轻佻」
+2. `en_male_michael_uranus_bigtts` Rate -2 Pitch 1.05 「慵懒磁性·升调」
+3. `en_male_marcus_uranus_bigtts` Rate 0 Pitch 1.06 「醇厚·加快升调」
+4. `en_male_tim_uranus_bigtts` Rate 2 Pitch 1.08 「通用·升调（保底音的加强版）」
+5. `en_male_yangguangjieshuonan_uranus_bigtts` Rate 6 Pitch 1.06 「幽默解说·轻佻」
+6. `en_male_evil-guy-oxley_uranus_bigtts` Rate 0 Pitch 1.08 「反派·阴柔化升调」
+
+**skeleton_r32-es**（5 个；英文音色念西语）
+1. `en_male_michael_uranus_bigtts` Rate 2 Pitch 1.05 「念西语·升调」
+2. `en_male_yangguangjieshuonan_uranus_bigtts` Rate 4 Pitch 1.06 「念西语·轻佻」
+3. `en_male_diyuwenrounan_uranus_bigtts` Rate 4 Pitch 1.05 「念西语·儒雅升调」
+4. `en_male_tim_uranus_bigtts` Rate 2 Pitch 1.08 「念西语·活」
+5. `mx_male_marcelo_uranus_bigtts` Rate 8 Pitch 1.10 「原生西语·加快升调（轻佻版）」
+
+**dachshund_r34-es**（5 个；活泼男声）
+1. `en_male_motivational-coach_uranus_bigtts` Rate 12 Pitch 1.06 「= en 的选择，念西语」
+2. `en_male_yangguangjieshuonan_uranus_bigtts` Rate 12 Pitch 1.05 「念西语·活泼」
+3. `en_male_tim_uranus_bigtts` Rate 12 Pitch 1.06 「念西语·活泼」
+4. `en_male_diyuwenrounan_uranus_bigtts` Rate 10 Pitch 1.06 「念西语·轻快版」
+5. `mx_male_marcelo_uranus_bigtts` Rate 12 Pitch 1.12 「原生西语·加快升调」
+
+**broom_r35-zh**（5 个；温柔成熟女声）
+1. `zh_female_vv_uranus_bigtts` Rate -8 Pitch 0.88 「vivi·标准温暖」
+2. `zh_female_sophie_uranus_bigtts` Rate -8 Pitch 0.90 「sophie·沉稳」
+3. `zh_female_linjianvhai_uranus_bigtts` Rate -6 Pitch 0.90 「邻家女孩·亲切」
+4. `zh_female_qingxinnvsheng_uranus_bigtts` Rate -8 Pitch 0.88 「清新女声·干净温暖」
+5. `zh_female_meilinvyou_uranus_bigtts` Rate -8 Pitch 0.90 「魅力女友·成熟」
+
+`$META8` 每槽的试听文本（短句+长句连读）：
+- `skeleton_r32-zh`：「哟，是您呀——请把目光借我三秒。今晚的舞会，您可不能缺席哦。」
+- `skeleton_r32-en`：「Well, hello there. Lend me three seconds of your evening, will you?」
+- `skeleton_r32-es`：「Vaya, hola. ¿Me prestas tres segundos de tu noche?」
+- `dachshund_r34-es`：「¡Guau! Soy el perrito chef, el delantal puesto. Galletas recién hechas: ¡pruébala y me dices!」
+- `broom_r35-zh`：「哎，家里的事交给我。夜里的巡逻我来走，你可别跑远喽。」
+
+## 跑与验收
+1. `powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\doll-voice\make-voice-audition-volc.ps1 -Round 8 -Out C:\AITOY\音色试听12_第8轮补选_20261005 -KeepCandidates -Force`
+2. 池外音色（silang / zhuangzhou）若合成失败：丢弃并报告，不要改别的候选。
+3. 改完脚本跑 `powershell -NoProfile -File C:\AITOY\tools\ps1-bom-check.ps1` 确认 BOM 正常。
+4. 回报：脚本改动摘要（确认第 4~7 轮未动 + 计数）、5 条连播 mp3 的路径与时长、`候选\` 文件数、`清单.csv`/`候选对照.csv` 行数、`_撞音色核对.txt` 结论原文、丢弃清单、ps1-bom-check 结果。
+
+assistant: I'll start by reading the target script and the BOM check tool.
+
+assistant: Now let me inspect the current state of `voices.json` to see whether the round-7 slots are already registered, and check the environment.
+
+assistant: Let me check which volc voices are already in use, and look at the round-7 output dir.
+
+assistant: The collision picture is clear (42 distinct voices in use; round-8 candidates avoid them). Let me check project conventions and all `$Round` code paths.
+
+assistant: Line endings are LF, with a UTF-8 BOM. Now let me make the edits — starting with the header comment, param block, and `-Out` default.
+
+assistant: Now I'll add the `$CAND8` / `$META8` tables and round-8 dispatch.
+
+assistant: Now the round-gated code paths (drop-and-continue, CSVs, README, summary).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now let me syntax-check the script and verify the new tables.
+
+assistant: Let me verify the new table's exact content and spot-check untouched round 4-7 lines.
+
+assistant: All tables verified (rounds 4-7 intact: 76/164/54/58 candidates; round 8 = 27). Now let me run the round-8 build.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Add $CAND8/$META8 + round-8 param/Out default + header
+2. [in_progress] Wire round-8 branches into drop-handling, CSV/collision block, README, console summary
+3. [pending] Run script: -Round 8 -Out C:\AITOY\音色试听12_第8轮补选_20261005 -KeepCandidates -Force
+4. [pending] Verify outputs: mp3 paths/durations, 候选 count, CSV row counts, collision txt
+5. [pending] Run ps1-bom-check.ps1 and confirm BOM ok]
+
+assistant: The run finished (exit 0) with the exact directory name. Let me inspect the log and artifacts.
+
+assistant: All 27 candidates synthesized, 0 dropped, 0 collisions. Now let me gather durations, file list, and verify the CSVs/README.
+
+assistant: Now let me confirm no round-7-only path was missed, verify the round-7 output dir is untouched, and run the BOM check.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Add $CAND8/$META8 + round-8 param/Out default + header
+2. [completed] Wire round-8 branches into drop-handling, CSV/collision block, README, console summary
+3. [completed] Run script: -Round 8 -Out C:\AITOY\音色试听12_第8轮补选_20261005 -KeepCandidates -Force
+4. [in_progress] Verify outputs: mp3 paths/durations, 候选 count, CSV row counts, collision txt
+5. [pending] Run ps1-bom-check.ps1 and confirm BOM ok]
+
+assistant: 第 8 轮已加好并跑通，试听包已产出在 `C:\AITOY\音色试听12_第8轮补选_20261005`。
+
+## 1. 脚本改动摘要（`C:\AITOY\doll-voice\make-voice-audition-volc.ps1`，1113 → 1253 行）
+
+**新增（第 8 轮专属）**
+- 文件头加第 8 轮说明块（5 个槽各自的刀口 + 运行命令）。
+- `param` 的 `[ValidateSet(4,5,6,7)]` → `[ValidateSet(4,5,6,7,8)]`。
+- `$Out` 默认值 switch 加 `8 { "C:\AITOY\音色试听12_第8轮补选_20261005" }`（不传 `-Out` 也是这个目录）。
+- 新增 `$CAND8`（5 槽 / **27 候选**：r32-zh 6 + r32-en 6 + r32-es 5 + r34-es 5 + r35-zh 5，全部按你给的 Voice/Rate/Pitch/Desc）+ `$META8`（5 条台词照抄你给的原文，另各写一句 `Hint` 供 README 用）+ 派发 `if ($Round -eq 8) { $CAND = $CAND8; $META = $META8 }`。
+- README 新增「第 8 轮补选 · 5 槽」整块（5 槽刀口对照表 / 每槽听音重点 / 挑之前先看这三条 / 试听台词）。
+
+**只在共享判定上追加了 `-or $Round -eq 8`（第 7 轮行为逐字不变）**
+- 候选合成失败「丢弃并继续」的判定：`if ($Round -eq 7)` → `if ($Round -eq 7 -or $Round -eq 8)`（含跑完的丢弃汇总）。
+- `if ($Round -eq 6 -or $Round -eq 7)` → 追加 `-or $Round -eq 8`：`清单.csv` + `_撞音色核对.txt` 的产出块、README 的「候选序号对照清单.csv」行。
+- 4 处 README 文案判定（台词说明 / 后期链说明 / 语速说明 / 「其他」来源说明）改成 `if (6){…} elseif (7){原第 7 轮原文逐字保留} elseif (8){新增第 8 轮文案}`。
+- 撞音色核对里的「说明」块同样拆成 `6 / 7（原文）/ 8（新增）` 三段。
+
+**第 4~7 轮未动的证据**
+- 第 4/5/6/7 轮候选表计数不变：76 / 164 / 54 / **58**（58 与第 7 轮产物 `_撞音色核对.txt` 的「本轮 58 个候选」完全一致）。
+- 逐字抽查第 4~7 轮的 9 行（含 META6 kangaroo-es、META7 broom_r35-en、CAND7 鲁班七号行等）全部原样命中，各 1 次。
+- 8 个 round-7-only 分支仍在（原文未改字母）；第 7 轮产物目录 mtime 全未变（最新仍是 15:48 的 `定稿_第7轮选择.csv`，本次运行只在 15:51–15:52 写新目录）。
+
+## 2. 产物（`C:\AITOY\音色试听12_第8轮补选_20261005`）
+
+| 连播 mp3 | 时长 |
+|---|---|
+| `C:\AITOY\音色试听12_第8轮补选_20261005\skeleton_r32-zh.mp3` | 44.15 s |
+| `C:\AITOY\音色试听12_第8轮补选_20261005\skeleton_r32-en.mp3` | 35.71 s |
+| `C:\AITOY\音色试听12_第8轮补选_20261005\skeleton_r32-es.mp3` | 25.53 s |
+| `C:\AITOY\音色试听12_第8轮补选_20261005\dachshund_r34-es.mp3` | 45.08 s |
+| `C:\AITOY\音色试听12_第8轮补选_20261005\broom_r35-zh.mp3` | 40.25 s |
+
+5 条 mp3 全部 `ffmpeg -f null` 解码零错误。`候选\` = **27 个文件**；`清单.csv` = **28 行**、`候选对照.csv` = **28 行**（都是表头 + 27 候选）；另有 `README.md`、`_撞音色核对.txt`。
+
+## 3. 丢弃清单
+**无。** 27 个候选全部合成成功 —— 包括标「池外未登记」的两条 `zh_male_silang_uranus_bigtts`（8.36 s）与 `zh_male_zhuangzhou_uranus_bigtts`（8.72 s），本次都正常出声；`zh_female_vv / sophie / meilinvyou` 三条新嗓子也都成功。控制台原文：`[丢弃候选] 无：本轮全部候选都合成成功`。
+
+## 4. `_撞音色核对.txt` 结论原文
+```
+撞音色核对：本轮 27 个候选 vs voices.json 里的**全部**条目（45 个条目 / 135 槽 / 42 个不同音色）
+...
+结论：27 个候选里，撞上已有音色的有 0 个。
+```
+27 条逐行都是「否」（未被现役占用），脚本未判失败。说明块已按第 8 轮补选语境改写（点明本轮的跨角色同源要自己看占用列）。
+
+## 5. ps1-bom-check 结果
+```
+ps1 with non-ASCII: fine 69 / missing BOM 0
+```
+（脚本本身 BOM 字节 `ef bb bf` 实测在，中文与 `¿ / ¡` 在 CSV/README 里均未乱码。）
+
+## 6. 听的时候可以留意的两处（写进 README 的提示）
+- **刻意的同源复用**：`mx_male_marcelo` 同时出现在 r32-es（+8/1.10）与 r34-es（+12/1.12）；`michael / 解说男 / 儒雅温和 / tim` 在 r32-en 与 r32-es 之间同源 —— 同一角色三语同源是设计，跨角色之间若听着像同一个人，定稿时改一条即可。
+- r32-zh 的 `四郎 / 庄周` 与 r32-en 的 `evil-guy` 都是「新嗓子/换形状」的偏锋选项，适合先听再回 `候选\` 单条 A/B。

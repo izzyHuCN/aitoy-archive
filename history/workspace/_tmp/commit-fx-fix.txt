@@ -1,0 +1,15 @@
+fix(B7/B8): 修 check-consistency 的假不一致 + bear_r33 六条云端配方对齐新音色
+
+- tools\check-consistency.ps1：抓 python `doll-voice\show-pack.py` 输出之前加 `$env:PYTHONIOENCODING='utf-8'`。
+  原来 python 按控制台代码页（GBK）吐字节、脚本却按 UTF-8 解 ⇒ 中文显示名全成乱码（`ħ��ɨ��`）、
+  正则也匹配不上，150 个槽位里报出 **133 条假不一致**（真因是子进程编码，不是素材有问题）。
+- 顺着它剩下的那 1 条真问题查出：`xiaozhi-server\patches\voice_fx.json` 里 bear_r33 的六条配方**还停在旧值**
+  （zh volc 仍是 qingcang -10/0.92、en volc 仍是 michael、es volc 仍是 marcus -6）—— B7 只改了
+  `voices.json`，漏了这张云端"配方注入表" ⇒ 云端合成会按旧配方下发，用户听到的其实还是旧嗓子。
+  现已按 voices.json 对齐：
+  · zh volc `saturn_zh_male_tiancaitongzhuo_tob` -6 / 1.0（edge 腿 pitch 同步 1.0）
+  · en volc `ICL_uranus_en_male_noah_tob` -6 / 0.96
+  · es volc `en_male_fernando-martinez_uranus_bigtts` -8 / 0.94
+- 复跑 `tools\check-consistency.ps1` → **共 150 槽：全部一致**（配方表命中 300/135 = volc 150 + edge 150），exit 0。
+- 云端已清缓存（server:config / sys_params / 8 个 model:data*）并 `--force-recreate` 语音服务；
+  容器内 `/opt/xiaozhi-esp32-server/patches/voice_fx.json` 的 md5 与本地一致（`4355938009fd03b50a7350eb45358eab`）。

@@ -1,0 +1,294 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + PowerShell 5.1）。任务：**修掉 `C:\AITOY\doll-voice\verify-packs.ps1` 结构校验的"命令行过长"缺陷**，让它能对 720+ 条音频正常跑完。
+
+## 缺陷（已实测坐实）
+- 现在的结构步把**所有 ogg 的完整路径一次性**传给 `python C:\AITOY\christmas-assets\check_ogg_structure.py`，45 套 × 16 条 = 720 条 → 触发 Windows 命令行长度上限，报错原文：
+  `程序"python.exe"无法运行: 文件名或扩展名太长。`
+- 后果：输出 `structure OK for 0 of 720 clips` 并 **`exit 1`** —— 看起来像素材坏了，其实是脚本自身的限制（同校验器分批跑是 `720/720 OK`）。
+
+## 你要做的
+1. 把结构校验改成**分批调用**（每批 ≤100 个文件，或改用"路径写临时文件 / 分批数组"的稳妥做法），保持原有输出格式与语义不变：
+   - 仍要打印 `structure check (16 kHz / 60 ms frames)...` 与 `structure OK for X of Y clips`
+   - 只有当**累计不合格数 > 0** 时才计入 `$problems` 并影响 exit code
+   - 分批时不要重复计数；每批都失败要如实汇总
+2. 临时文件（若用）必须写在系统 temp，且跑完删除；不要污染仓库。
+3. 保持脚本原有编码与换行（该文件是 **LF、UTF-8**；注意别被编辑器改成 CRLF），并用 AST 语法自检 0 错误。
+
+## 验证（必须做，给原始输出）
+1. `powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\doll-voice\verify-packs.ps1`（**不加任何跳过参数**）→ 贴**完整末尾汇总**：
+   - 45 行每套 `clips 16 ... OK`、`clips checked: 720`
+   - `structure OK for 720 of 720 clips`
+   - 结束时**无 PROBLEMS、exit 0**
+2. 反向验证（证明这条闸门还活着，别把校验做成"永远通过"）：**临时**把某套的一个 ogg 换成坏文件（例如把 `doll-voice\beard\es\ogg\head_2.ogg` 备份后替换成一段纯文本），跑 verify → 应报该文件结构不合格 + `PROBLEMS` + exit 1；**然后立刻还原并用 MD5 证明与原始文件一致**（还原是硬要求）
+3. 顺带确认：`grep -c "LONG"` 输出（应为 0 行）；报表里不应出现任何 `LONG`/`MISSING`
+
+## 汇报
+1. 改动：文件:行 + 改前/改后原文
+2. 上面 3 项验证的原始输出（含反向验证与还原后的 MD5 对照）
+3. 一句话结论：以后对 720 条（乃至更多）跑 verify 是否都能正常出结果
+
+## 硬约束
+- **只改 `verify-packs.ps1`**；不改素材/音频/lines.json/voices.json/包/固件/云端
+- 不烧录、不碰 COM5、不动 docker、不打包
+- 反向验证的临时替换**必须还原**（用 MD5 证明），不得留下任何副作用
+- 不编造数据
+
+assistant: I'll start by reading the script to understand its structure.
+
+assistant: Now let me examine the validator and the file's encoding/line endings.
+
+assistant: Let me do reconnaissance on the pack counts and reproduce the defect mechanically.
+
+assistant: 720 files, 34,266 chars of command line (> 32767 limit). Let me capture raw "before" evidence of the exact failure.
+
+assistant: Defect reproduced exactly. Now let me apply the batching fix.
+
+assistant: Now let me verify the byte-level integrity and run the AST syntax check.
+
+assistant: Byte integrity intact (BOM, LF-only, UTF-8) and AST has 0 errors. Now the full verification run (no skip parameters), in the background.
+
+assistant: While that runs, let me prepare the reverse-verification (read-only backup + MD5) and review the changed block.
+
+assistant: Backup secured (MD5 `af8c6e79e3c479023a2409a403ce9a41`). Let me check the run's progress.
+
+user: <task-notification>
+<task-id>exec_ab3eefc4-ce7b-49b1-8ca6-856907c8312c</task-id>
+<tool-use-id>call_00_IIAHRK75mi9JxcirHwSm2819</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_48002ec6-191e-4df1-afbf-856827d059e3\call_00_IIAHRK75mi9JxcirHwSm2819-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Run full verify-packs.ps1 no skip params" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: The baseline run passed. Let me capture the complete raw output.
+
+assistant: Baseline verified: 45 packs OK, 720 checked, structure 720/720, exit 0. Now the reverse test. First a quick probe of how a text file behaves in the earlier steps.
+
+assistant: The cast error is non-fatal (script continues), so the reverse test will reach the structure step. Running it now with automatic restore in the same command.
+
+user: <task-notification>
+<task-id>exec_41ecf2c6-be2c-494f-bc7d-cdafc8aee18c</task-id>
+<tool-use-id>call_00_9OEFBGLrHX85doMPLyvx3439</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_48002ec6-191e-4df1-afbf-856827d059e3\call_00_9OEFBGLrHX85doMPLyvx3439-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Reverse test: corrupt one ogg, run verify, restore" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Reverse test passed: gate fired on the exact file, PROBLEMS + exit 1, and the file was restored bit-identical. Let me collect the sub-checks and the head of that run.
+
+assistant: All sub-checks pass. Let me confirm the max batch command-line length and finish the audit.
+
+assistant: 8 batches, max 4,980 chars — well under the 32,767 limit. Let me do one final post-restore confirmation run to prove the repo state is clean.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Two stray python processes appeared. Let me inspect them.
+
+assistant: Those are an unrelated concurrent ESP-IDF `idf.py build` (not mine) — that explains the slower third run. Waiting for it to finish.
+
+user: <task-notification>
+<task-id>exec_05c2275b-9850-465c-8c43-9fab507c612a</task-id>
+<tool-use-id>call_00_ktXh9yjdxDmwjul51l799670</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_48002ec6-191e-4df1-afbf-856827d059e3\call_00_ktXh9yjdxDmwjul51l799670-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Final post-restore verify run" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Post-restore run also passed (720/720, exit 0). Now cleaning up my temp artifacts and confirming the final repo state.
+
+assistant: Done. Report below.
+
+---
+
+## 1. 改动
+
+**唯一改动的文件：`C:\AITOY\doll-voice\verify-packs.ps1`**（结构校验段，原 144–155 行 → 现 144–183 行；其余 0 改动。MD5 现为 `b670f035e8bec0f0cd6ef9c32ad85b9a`，10557 字节，BOM + LF + UTF-8 保持不变：CR=0 / LF=200 / BOM=True）
+
+改前原文（原 144–155 行）：
+```powershell
+    $validator = "C:\AITOY\christmas-assets\check_ogg_structure.py"
+    if (Test-Path $validator) {
+        $out = & python "$validator" @all 2>&1
+        $bad = ($out | Select-String -Pattern "structure: OK" -NotMatch | Select-String -Pattern "^\S" | Select-Object -First 5)
+        $okCount = ($out | Select-String -Pattern "structure: OK").Count
+        Write-Host ("  structure OK for {0} of {1} clips" -f $okCount, $all.Count)
+        if ($okCount -ne $all.Count) {
+            $problems += "structure check failed for $($all.Count - $okCount) clips"
+            $out | Select-Object -Last 20 | ForEach-Object { Write-Host ("  " + $_) }
+        }
+    } else {
+        Write-Host "  (validator not found, skipped)"
+    }
+```
+
+改后原文（现 144–183 行，逐字）：
+```powershell
+    $validator = "C:\AITOY\christmas-assets\check_ogg_structure.py"
+    if (Test-Path $validator) {
+        # 720 条完整路径一次性塞进命令行会顶到 Windows 的命令行长度上限
+        # （实测 32883 字符 > 32767，python 直接起不来：文件名或扩展名太长），
+        # 于是按批切片调用校验器、逐批汇总 —— 条数再多也不会撑爆命令行。
+        # 批大小固定 <= 100（即 100 个文件 + 1 个脚本路径），留足余量。
+        $StructureBatchSize = 100
+        $okCount = 0
+        $badClips = @()
+        for ($i = 0; $i -lt $all.Count; $i += $StructureBatchSize) {
+            $last = [math]::Min($i + $StructureBatchSize - 1, $all.Count - 1)
+            $batch = @($all[$i..$last])
+            $out = & python "$validator" @batch 2>&1
+            # 校验器每条文件的输出是：顶格一行路径 + 若干缩进属性行 + "   structure: OK/SUSPECT"。
+            # 靠"顶格行 = 当前文件路径"把不合格的那一条精确挑出来（比只回显尾部输出可靠），
+            # 计数只在每批内部做，批间不会重复计。
+            $cur = ""
+            $batchOk = 0
+            $batchBad = @()
+            foreach ($l in @($out)) {
+                $s = "$l"
+                if ($s -match "^\S") { $cur = $s }
+                elseif ($s -match "structure:\s*OK") { $batchOk++ }
+                elseif ($s -match "structure:\s*SUSPECT") { $batchBad += $cur }
+            }
+            $okCount += $batchOk
+            if ($batchBad.Count -gt 0) { $badClips += $batchBad }
+            # 某批没能逐条报出 OK（例如校验器整批没跑起来）也要如实计入，不能静默当通过
+            elseif ($batchOk -ne $batch.Count) {
+                $badClips += ("{0} clip(s) starting at {1} got no 'structure: OK'" -f ($batch.Count - $batchOk), $batch[0])
+            }
+        }
+        Write-Host ("  structure OK for {0} of {1} clips" -f $okCount, $all.Count)
+        if ($okCount -ne $all.Count) {
+            $problems += "structure check failed for $($all.Count - $okCount) clips"
+            $badClips | Select-Object -First 20 | ForEach-Object { Write-Host ("  " + $_) }
+        }
+    } else {
+        Write-Host "  (validator not found, skipped)"
+    }
+```
+要点：**未使用任何临时文件**（脚本内 grep `temp|GetTempFileName|.tmp` = 0 命中），因此谈不上污染；输出格式/语义保持（`structure OK for X of Y clips` 仍是同一行、只有累计不合格才进 `$problems`）；因批大小固定 100，条数继续增长也不会再顶到命令行上限。另：`$bad` 原是死变量（赋值后从未使用），已随之移除，无别处引用。
+
+---
+
+## 2. 验证原始输出
+
+### 缺陷坐实（改前，定向复现）
+```
+files: 720
+cmdline chars: 32883
+程序“python.exe”无法运行: 文件名或扩展名太长。所在位置 行:9 字符: 8
++ $out = & python 'C:\AITOY\christmas-assets\check_ogg_structure.py' @a ...
++        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~。
+...
+okCount=0 of 720     ← 旧脚本据此报 structure OK for 0 of 720 并 exit 1
+```
+改后分批实测（同一份清单、同样切片逻辑）：8 批（100×7 + 20），**最长一批命令行 4980 字符**，全部远低于 32767。
+
+### ① 正向：`powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\doll-voice\verify-packs.ps1`（无任何跳过参数）
+原始输出（为忠实保留中文编码，外层加了 `[Console]::OutputEncoding=UTF8`，参数与 `-File` 等价；退出码由宿主捕获）：
+```
+pack                 clips   total     longest  state
+------------------------------------------------------------------
+santa/zh                16       216K    5.74s  OK
+santa/en                16       169K    4.14s  OK
+santa/es                16       141K    3.42s  OK
+child/zh                16       221K    5.51s  OK
+child/en                16       152K    3.63s  OK
+child/es                16       145K    5.56s  OK
+bear/zh                 16       153K    5.07s  OK
+bear/en                 16       154K    4.62s  OK
+bear/es                 16       161K    5.32s  OK
+reindeer/zh             16       160K    4.61s  OK
+reindeer/en             16       127K    3.23s  OK
+reindeer/es             16       122K    3.38s  OK
+duck/zh                 16       151K    3.76s  OK
+duck/en                 16       201K    4.77s  OK
+duck/es                 16       119K    2.76s  OK
+pumpkin_pillow/zh       16       272K    8.89s  OK
+pumpkin_pillow/en       16       291K    7.06s  OK
+pumpkin_pillow/es       16       253K    6.12s  OK
+pumpkin_monster/zh      16       208K    4.90s  OK
+pumpkin_monster/en      16       239K    5.78s  OK
+pumpkin_monster/es      16       157K    3.60s  OK
+elf/zh                  16       135K    3.47s  OK
+elf/en                  16       136K    3.73s  OK
+elf/es                  16       147K    3.64s  OK
+hat/zh                  16       154K    4.04s  OK
+hat/en                  16       141K    3.91s  OK
+hat/es                  16       145K    3.60s  OK
+snowman/zh              16       171K    6.14s  OK
+snowman/en              16       160K    4.74s  OK
+snowman/es              16       185K    5.62s  OK
+rabbit/zh               16       132K    3.09s  OK
+rabbit/en               16       116K    2.70s  OK
+rabbit/es               16       131K    3.25s  OK
+cookie/zh               16       129K    3.16s  OK
+cookie/en               16       134K    3.49s  OK
+cookie/es               16       137K    3.89s  OK
+skeleton/zh             16       208K    5.18s  OK
+skeleton/en             16       219K    5.52s  OK
+skeleton/es             16       161K    3.74s  OK
+tree/zh                 16       231K    5.90s  OK
+tree/en                 16       198K    5.02s  OK
+tree/es                 16       182K    5.45s  OK
+beard/zh                16       177K    5.94s  OK
+beard/en                16       146K    4.00s  OK
+beard/es                16       154K    4.60s  OK
+
+clips checked: 720
+
+structure check (16 kHz / 60 ms frames)...
+  structure OK for 720 of 720 clips
+
+all packs OK
+EXIT=0
+```
+（45 行全 `clips 16 ... OK`、`clips checked: 720`、`structure OK for 720 of 720 clips`、无 PROBLEMS、exit 0）
+
+### ② 反向：把 `C:\AITOY\doll-voice\beard\es\ogg\head_2.ogg` 临时换成纯文本后重跑
+```
+=== BEFORE swap ===  (printf 'NOT AN OGG FILE - reverse-verification probe\n' > head_2.ogg)
+-rw-r--r-- 45 bytes    md5: <文本文件>
+=== running verify ===
+   （该包时长步骤因文件损坏出现一次非致命 cast 报错，脚本继续跑到结构步）
+beard/es                16       139K    4.20s  OK
+clips checked: 720
+
+structure check (16 kHz / 60 ms frames)...
+  structure OK for 719 of 720 clips
+  C:\AITOY\doll-voice\beard\es\ogg\head_2.ogg        ← 精确定位到就是这条
+
+末尾静音不足 0.35s 的片段（1 段）—— 旧素材或 apad 没生效，真机会吃掉最后一个字：
+  beard/es/head_2.ogg 末尾静音 0.00s (<0.35s)
+
+PROBLEMS:
+  - structure check failed for 1 clips
+  - 有 1 段的末尾静音不足 0.35 秒
+EXIT=1
+```
+还原后 MD5 对照（硬要求，已做）：
+```
+=== restoring ===
+-rw-r--r-- 14880 bytes
+af8c6e79e3c479023a2409a403ce9a41 *beard/es/ogg/head_2.ogg   ← 还原值
+af8c6e79e3c479023a2409a403ce9a41 *head_2.ogg.orig (swap 前备份)
+cmp: IDENTICAL to original backup
+```
+（还原后再跑一次无参数 verify 确认仓库状态干净：`structure OK for 720 of 720 clips` / `all packs OK` / `EXIT=0`）
+
+### ③ 顺带确认
+```
+grep -c "LONG"    (正向输出) = 0
+grep -c "MISSING" (正向输出) = 0
+grep -cE "PROBLEMS|LONG|MISSING" (正向输出) = 0
+pack 行数 = 45，`+16 +..K` 行数 = 45
+```
+
+### 硬约束遵守情况
+- 只改了 `verify-packs.ps1`；素材/ogg/lines.json/voices.json/packs/固件/云端未动（`find -mmin` 审计：本时段内仅该脚本与临时替换后已还原的 `head_2.ogg` 被写入，无 `.orig/.bak/.tmp/~` 残留）
+- 未烧录、未碰 COM5、未动 docker、未打包
+- 临时替换已还原并 MD5 证明一致；我自己产生的临时文件全在系统 temp，已删除（`/tmp/zverify-backup`、`notogg.txt`、三次运行的日志）；脚本本身不写任何临时文件。另注：系统里另有一个 13:25 启动的 `idf.py build`（非我发起，未触碰），它导致第三次 verify 变慢，但不影响结果
+
+---
+
+## 3. 结论
+
+**能**——结构校验改为每批 ≤100 个文件（8 批、最长命令行 4980 字符）后，720 条可完整跑完并给出 `structure OK for 720 of 720 clips` + exit 0；同时闸门仍然有效（单条坏文件即 719/720 + PROBLEMS + exit 1），条数继续增长也不会再撞 Windows 命令行上限。

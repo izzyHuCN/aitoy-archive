@@ -1,0 +1,994 @@
+[user]
+<acp tokens="81" type="text">m04256</acp>
+This is an automatically generated checkpoint condensing an earlier span of the conversation to free up context. Treat the captured context as established background and build on it without restating it. Continue the task directly from the messages that follow, without acknowledging this checkpoint.
+
+<compacted-summary>
+
+[user]
+<acp tokens="6.2K" type="text">m04257</acp>
+## Primary Request and Intent
+- **Overall goal (evolving)**: build/fix the AIToy voice toy — ESP32 board + cloud (`xiaozhi-esp32-server`) — covering wake-word, music playback, and related product capability.
+- **Wake-hijack fix (round7)**: wake greeting must be restored and must not be hijacked by the music module. *Deployed and verified on the real board.*
+- **Music module**: online random on-demand playback, ≤30s test clamp, CC-license filtering, dedup of recent tracks.
+- **Volume ticket (m03223, verbatim)**: "除了 bgm 的音量其他的音量都不用改" — only lower the cloud music/BGM volume; device/dialog volume stays 100. Implementation restricted to a linear gain 0.25 (≈ −12.04 dB) applied only on the Jamendo music PCM inside `aitoy_music_route`'s own `trim_to_wav` ffmpeg path. Forbidden: `self.audio_speaker.set_volume`, agent TTS vol/rate/pitch, intro/wake-greeting/touch assets/local prompts/light control/firmware/other FILE channels/audio queues, global attenuation, irreversible overwrite of source assets, re-normalization that raises music again. Config: `AITOY_MUSIC_GAIN` default 0.25, clamped 0..1, invalid/NaN/inf → safe default, **may never boost**. *gain8 deployed 2026-10-14 14:44:14 and user confirmed — "gain0.25音量正好，保持它；所有非音乐声音音量仍不改".*
+- **New music product task (m03465, current top-priority boundary)**:
+  - §0 **Passed/failed must be reported separately.** Passed = name-only → greeting; explicit song request actually produces sound; ~30s auto-finish; gain 0.25 volume acceptable. Failed = voice pause/stop during playback; resume same track after pause; full-track playback; loading experience / duplicated intro line. **Must not claim music is fully accepted; must not ask the user to shout the wake name again to test the mic-gate window.**
+  - §1 **Immediate priority — latency breakdown + loading notice**: read that session's `timings_ms`, actual TEXT/FILE consumption, encoding, first-frame dispatch; report page-query / throttle / download / transcode / encode-queue / network+board-playback phases **separately**; `ready` does **not** include opus encoding ⇒ cannot use `ready` as the audible-start time; record user-heard "~20 s" and measured phases separately. Replace the immediate music intro with a **real loading status** (example wording: "音乐正在加载，可能要等十几到二十几秒，准备好就播放。"), only stating a range that measurements support; no fake countdown/guaranteed ceiling. If the wait exceeds the estimate, send **once** "这次加载有点慢，我还在准备", non-blocking, only while the current turn is still valid, never after cancellation. Real short message on failure. **Never fall back to an LLM falsely claiming already-played / already-paused.** First fix the duplicated-intro text/audio bookkeeping so the loading message cannot be replayed by the old FILE chain; must prove "one TEXT → one music FILE → one finish" using **real provider + isolated conn + fake TTS** (no paid TTS in tests). Volume unchanged; dialog/notice stay at current volume 100. Produce a **minimal optimization diff** for the measured bottleneck (e.g. do not download/decode the whole track before sounding; only a bounded first segment, then stream/segment in background), preserving per-request online random selection, per-track license, recent dedup, no cross-turn bleed, no fake local fixed library, no unlimited prefetch/throttle bypass. Optimization candidate goes to short review before deploy; must not alter all provider dialog paths.
+  - §2 **Pause/resume (joint board-side, not a keyword tweak)**: Codex reads current `application.cc` — when `speaking` and not Realtime, `EnableVoiceProcessing(false)`, WakeWord only enabled when `IsAfeWakeWord`; on the real device during music, cloud=0/local=0/input=false ⇒ even if the server adds pause parsing it receives no user speech. First determine actual firmware build, AEC capability, playback pipeline and control entry points, then give **root cause + minimal viable architecture**; do not globally switch to Realtime/AEC (would affect normal dialog). May prepare music-specific control state/message protocol, player and firmware candidates, **keeping the currently flashed firmware untouched**. During music playback must capture explicit pause/continue/stop without mistaking speaker playback for commands; preserve main-line cloud dialog/light/touch behavior. If firmware changes are needed, first list interfaces and single-board candidate diff/build verification (Codex handles board side); official firmware still follows the 24-tier rebuild/regression discipline; **no background flashing / NVS clearing / asset-threshold changes**. App line may prepare real control interfaces and buttons, but disable them when backend/device capability is absent; **an App button must not substitute for the user's requested voice pause**; App/board/cloud contract unified. States at least loading/playing/paused/stopped/finished bound to real MAC, session, and track_id. Pause stops at a verifiable position and does not clear same-track resume state; continue resumes from the same position (no re-randomize, no restart); stop terminates the current track and cleans up; only a track change selects a new online track. "继续放/接着放/暂停一下/停止播放" handled inside the music context; ordinary "继续讲故事/我想换个故事" must not be hijacked. Only claim paused/continued after receiving control/ack; never fabricate success. **Do not treat sent audio frames as the device's actual playback position** — check buffering and device ack first.
+  - §3 **Full playback**: keep the 30s clamp as a test mode, not the final hard cut; play the real track duration from the effective media stream, with bounded background buffering/segmentation; pause/resume stays on the same track; no unlimited library download, no volume increase. Start with only 1 real sample; do not pay-rerun all 6–7 minute tracks. Offline synthetic long-run simulation validates duration/pause/cancel, then limited real-device acceptance. **Do not simply delete `HARD_MAX_SECONDS=30` and deploy** — the 6 MiB download cap, whole-file transcode, FILE queue, timeouts, memory/disk, and mic-gate control must be designed coherently; at a boundary report honestly or pick an explicit preview mode, never silently truncate and call it full playback.
+  - **Scheduling/authorization**: stop adding old-implementation "change song / shout pause" listening tests; deliver the loading-notice / duplicate-bookkeeping / latency-evidence small candidate first, in parallel with the joint pause/resume/full-playback design. Already authorized development — do not ask whether to do it. Deploy/flash still requires candidate verification and short review, without interrupting the user's active connection. Weather/news semantic candidates and App integration material continue in parallel; do not publish unverified capability; the main three-language acceptance must count the player's real capability and must not fake unimplemented items as passing. Machine-dog BGM/R1 branch is out of scope.
+
+## Key Technical Concepts
+- Board (ESP32) + cloud (`/opt/xiaozhi/`, container `xiaozhi-esp32-server`) + four containers, healthz on 8000/8002/8002-ota/8003.
+- Music pipeline phases: **probe → download → transcode → ready → opus encode → first frame dispatch**; `ready` excludes opus encoding. Measured music first frame ≈ 16 s after request; user-heard ≈ 20 s including the intro speech.
+- Jamendo API: online random selection, CC filter (`AITOY_MUSIC_LICENSE_ALLOW=by,by-sa`), process-level throttle + page cache.
+- `install_reply_limit` permanently rewrites `store_tts_text` into `store_spoken_text` (drops caller text and writes back accumulated spoken text when the sid already has accumulated text).
+- Duplicate-intro mechanism (proven): REDACTED (`resource_type=True`) streaming branch `huoshan_double_stream.py:521-536` takes `get_tts_text(conn.sentence_id)` per `EVENT_TTSResponse`; non-empty → supplements FIRST; `sendAudioHandle.py:30-43` sends `sentence_start` only for FIRST ⇒ board shows the same text a second time.
+- Wake/voice processing: `application.cc` — while `speaking` and not Realtime, `EnableVoiceProcessing(false)`; WakeWord only when `IsAfeWakeWord`.
+- Deployment discipline: hard idle gate (`ESTABLISHED_800X=0` + zero business log lines in last 2 minutes + healthy), unique private backup, in-place `cat` overwrite preserving inode, `docker compose config -q`, recreate only the voice container (`up -d --force-recreate --no-deps xiaozhi-esp32-server`), host sha == container sha, neighbor sha reconciliation, data-plane counts, container-internal parse check.
+- SSH pattern: `scp -i C:\Users\26922\.ssh\aitoy-expo-key.pem <local> ecs-user@8.138.210.26:/tmp/...` then `ssh -i <same key> ecs-user@8.138.210.26 "sudo -n bash /tmp/x.sh 2>&1"`.
+- Acceptance harness: real Jamendo provider + isolated `FakeConn` + fake TTS synthesis; **each scenario in its own process** to bypass process-level throttle/page cache.
+- Local shell verification impossible (no WSL distro) — run `bash -n` on the server.
+
+## Files and Code
+- `C:\AITOY\_tmp\takeover-20261013\_music-round10\cand\aitoy_music_route.py` — round10 candidate, sha `0f5833976267378313d5824cc0f0d941899b3e423198ef18ed26234bf66e8e28` (114658 B).
+- `C:\AITOY\_tmp\takeover-20261013\_music-round10\cand\aitoy_music_route.PREV-R10.py` — sha `8f1642d9a7081fddc78523d41cc7c5f29ee9813a879335fd7bd25617e82b856a` (109630 B) = currently deployed gain8.
+- Server: `/opt/xiaozhi/patches/aitoy_music_route.py` (currently `8f1642d9…`), hook `/opt/xiaozhi/patches/receiveAudioHandle.py` sha `456525401cbd93b65b42c81137408b342f9bd15b4ceb2074e75117e96a42d807`, compose `/opt/xiaozhi/docker-compose.cloud.yml` sha `776bb67688f25ba46c2cdebc1cd5d00c275dcc1cd13c84876af86ef98081bc71`, env `/opt/xiaozhi/.env` sha `12bfa0fc78588568ebd8bdfb3e44191be8c3f7161504d61df3661ca38722dd4b` (587 B).
+- Neighbor module shas (must stay unchanged): news `74a5844641deffff1afa351ce02340674395e2c8bdbf9cd61d1ba5707eada19c`, city_weather `d29a05b5e6ff650bc67eacfea000604f7b63e69e6126a07f60cebf8a5777c535`, lighting `8f6be13eec4d5179ca8aec32ce7d4da1ce74ee8d02d71f83ff3799b5e8c678ef`, local_route `8bb75f4387d7358fa220397dc26ad6642d2271080e9371394afbdc269ae0e7e3`, reply_limit `101ad4ce4023df19fcd0022cb98a1fb6b8b11b0a2ad50c46e7d4b18ee9496956`.
+- `_music-round10\_run_all_round10.py`: t01 `_apply_round10_diff.py` → t02 `selftest_music` → t03 `selftest_music_loading` → t04 `selftest_music_gain` → t05 `test_music_round4` → t06 `review_concurrent_claim_repro_codex` (cwd `_regress8/base`) → t07 `selftest_music_intent` → t08 `integration_starttochat_music` → t09 `check_logger_placeholders` (cwd `_regress8/intent7`); `--workspace` default `PKG.parent/_regress8`, `--evidence` default `PKG/evidence`; env `PYTHONIOENCODING=utf-8`, pop `AITOY_MUSIC_GAIN`/`AITOY_MUSIC`; last line `ROUND10_ALL PASS/FAIL bad=N`. t01 result: `已声明的代码级差值 = [('MAX_TITLE_CHARS', (7, 6)), ('asyncio.create_task(', (1, 2))]`, `与声明不符（或未声明）的差值 = []`, `APPLY_ROUND10 OK forward/backward byte-identical`.
+- `C:\AITOY\_tmp\takeover-20261013\_music-round10\_accept_r10.py` — post-refactor 17792 B; server copy sha `9d5247fd61c9827c00a6f2c703bc1169ef29a0881834984b5ac1cb6ca137d3fc` (pre-refactor), re-uploaded after refactor. Adds `AITOY_ACCEPT_ONLY` (`0|A|B|C|D`, default `0ABCD`) + `want(tag)`; scenario A clears the sandbox ledger only when it runs; last line `ACCEPT_R10[<ONLY>] PASS/FAIL bad=N`.
+- Server staging `/tmp/_mv10/`: `_accept_r10.py`, `_run_accept_r10.sh` (v4, per-scenario separate process: `docker exec -e AITOY_ACCEPT_ONLY=$S $CT python -u /tmp/_mv10/_accept_r10.py`, output `/tmp/_mv10/_accept_scen_$S.out`, prints `SCEN_${S}_BAD`, `ACCEPT_TOTAL_BAD` → `ACCEPT_R10_ALL=PASS|FAIL`, then prod data-plane before/after, `RUN_ACCEPT_R10_DONE`), `_verify_r10.sh`, `_preflight_r10.sh` (fixed `CONT_RESTARTS` → `{{.RestartCount}}`), `_deploy_music_r10.sh`, `_parse_check_r10.py`; three `.sh` passed `bash -n` → `SYNTAX_OK`.
+- Container: `FFPROBE=/usr/bin/ffprobe`, `FFMPEG=/usr/bin/ffmpeg`; env `AITOY_MUSIC_DIR=/opt/xiaozhi-esp32-server/data/aitoy_music`, `AITOY_MUSIC_LEDGER=/opt/xiaozhi-esp32-server/data/aitoy_music_ledger.jsonl`, `AITOY_MUSIC=1`, `AITOY_MUSIC_AGENT=ag_rabbit_r26_zh`, `AITOY_MUSIC_LICENSE_ALLOW=by,by-sa`, `AITOY_MUSIC_MIN_INTERVAL` unset (module default 5.0 s), `AITOY_MUSIC_GAIN` unset. File injection uses `docker cp` (host `/tmp/_mv10` is not a container mount); container temp sandbox `/tmp/_mv10/`, `/tmp/_mv10/_accept/`.
+- Round10 candidate symbols (line numbers for `0f583397…`/114658 B): `LOADING_ZH` (`正在给你找{mood}的音乐，大概要等十几到二十几秒，准备好就播放。`, `:193`), `LOADING_GENRE_ZH` (`{genre}风格` same pattern, `:194`), `SLOW_ZH` (`这次加载有点慢，我还在准备。`, `:196`), `SLOW_NOTICE_SECONDS = 25.0` (`:197`, module constant, no env switch, `<=0` disables), `DEFAULT_MUSIC_GAIN = 0.25` (`:183`), `HARD_MUSIC_GAIN = 1.0` (`:184`), `ENV_GAIN = "AITOY_MUSIC_GAIN"` (`:182`), `MAX_TITLE_CHARS = 40` (`:137`), `HARD_MAX_SECONDS = 30` (`:132`); intro branches `:1952`/`:1954`/`:1956`; `_say` `:1651`, `_clear_tts_text` `:1670`, `_cancel_slow_notice` `:1697` (call sites `:1732`/`:2124`/`:2155`/`:2227`), `_arm_slow_notice` `:1704` (call site `:1961`), `trim_to_wav` `:1336`, `_fail_once` `:2219`, `_play_after_intro` `:1971`, `music_gain()` `:2173` (call `:2031` `gain = music_gain()`); `store_tts_text` only at `:1663`; `_clear_tts_text` only call `:2122`.
+- Route gates: `route_music_command` first hard gate `if (_mac(conn) or "") != TARGET_MAC: return False` (`:1798`), `TARGET_MAC = "d0:cf:13:31:63:d4"` (`:126`); second gate `_agent_allowed` (`:240`); `_http_download`/probe throttle process-level `_LAST_CALL: Dict[str,float] = {}` (`:673`, cleared `:776`), `min_interval()` (`:307`, `JAMENDO_MIN_INTERVAL = 5.0`), `PROBE_MAX_WAIT = 5.0` (`:142`), skip log `probe throttled at offset=N (skipped)` (`:1188`), `_PAGE_CACHE` (`:669`, TTL 600–900 s, `cache_ttl()` `:312`); provider diagnostics `_page_from_cache` (`:998`), `_cache_entry_count` (`:1012`).
+- `_regress8/base/patches/aitoy_music_route.PREV-R10.py` = `8f1642d9…` (109630 B) — comparison baseline for the loading suite.
+- `_regress8/base/selftest_music_loading.py` — three fixes: L2i syntax (precompute `leaked`), L2i semantics (compare module spoken texts `spoken_texts = [mod.LOADING_ZH.format(mood=m) for m in mod.MOOD_TAGS] + [mod.SLOW_ZH, mod.FAIL_ZH]`, plus L2i2 asserting no `{text, tts_text, sentence_text, spoken_text}` ledger keys), L4 `getattr(mod, "SLOW_NOTICE_SECONDS", None)` guard, L4e `leaked_title` check + L4e2 asserting the candidate text map holds only `cand.LOADING_ZH.format(mood="轻快")`.
+- `_regress8/intent7/integration_starttochat_music.py:37-45` — `HARNESS = os.environ.get("AITOY_MUSIC_HARNESS") or r"C:\AITOY\_tmp\takeover-20261013\music-candidate"`, `import selftest_music as st`, overrides `st.SANDBOX`; `CAND_SHA=0f583397…`, `BASE_PATH=patches/aitoy_music_route.PREV-DEPLOYED.py` (`BASE_SHA=2754affa661b14738a861caebe2eb61e6b1b4d36ec290edadcc11b10753ea5ba`).
+- Board evidence `C:\AITOY\_tmp\takeover-20261013\zh-music-gain8-live.log` — session `73d55bcd-dc92-4c8f-a304-057a6131c7f9`: 11283390ms "我想听点轻快的音乐" → 11283750ms intro → 11298850ms same text again → 11329320ms listening, 11329450ms input=true; 11343340ms "继续放啊" → 11345040ms LLM chat "好嘞…" with no proven resume.
+- `C:\AITOY\_tmp\takeover-20261013\_tmp\offset_verify.py` sha `ed36cd7e019a4795fd00d691a83fe18e878e1c28a5b4d04d8ee8b984d1d833d6` — window `11283340–11382289ms`, `bytes=3423423 lines=24622 nonempty=24124`; second display (11298850) is **not** a `<<话术` form, most likely a bare `[Debug] Update text` line ⇒ complements, not contradicts, the cloud-side double `sentence_start`.
+- Server read-only collectors: `/tmp/_gainwatch/music-20261014-144451.log` (PIDs 2685821/2685822, 3-hour window) via `/tmp/_gain_watch.sh`; earlier `/tmp/_wakewatch/voice-*-142427.log` + `collector-meta.txt`.
+- Backups: `/opt/xiaozhi/backup/music-gain8-20261014-144414/` (700; `aitoy_music_route.py.before-gain8` 104869 B, hook/compose/env, pre-deploy 5000 log lines, `BACKUP-SHA256.txt`); older `music-intent7-20261014-141806`.
+- Delivery package `C:\AITOY\_tmp\takeover-20261013\music-candidate-gain8\` (30 files, `CHECK_SUMS PASS files=30 bad=0`) with `patches/`, `round8_gain_only.diff` (`6c644d17eb8dcf0588a9a29522ce817e0f84541b86afc7c1f909744c5223c950`, 8998 B, 7 hunks, +76 −5), `_apply_round8_diff.py`, `_run_all_round8.py`, `tests/`, `_deploy_music_gain8.sh`, `_verify_gain8.sh`, `_parse_check_gain8.py`, `ROUND8_MUSIC_GAIN_20261014.md`, `evidence/01..08-*.txt`, `SHA256SUMS.txt`.
+
+## Errors and Fixes
+- **First acceptance round: 5 BAD** — `route_music_command` silently returns False unless `FakeConn` MAC == `TARGET_MAC` (`d0:cf:13:31:63:d4`). Fixed the fixture MAC.
+- **Second round: scenarios B/C all BAD** — process-level `_LAST_CALL` throttle and `_PAGE_CACHE` made later probes all skip. Fixed by running each scenario in its own process (`AITOY_ACCEPT_ONLY` + `_run_accept_r10.sh` v4).
+- `SyntaxError: Generator expression must be parenthesized` at `selftest_music_loading.py:172` — precompute `leaked = ...` before `any(...)`.
+- **L2i false positive** on "Fixture" — the ledger legitimately contains fixture metadata; switched to comparing the module's own spoken-text set.
+- **L4 `AttributeError: module 'aitoy_music_route_r10_prev' has no attribute 'SLOW_NOTICE_SECONDS'`** — PREV gain8 lacks it; guarded with `hasattr`/`getattr`.
+- **bash `syntax error near unexpected token ')'`** from `$( ... || echo <unset>)` in `_deploy_music_gain8.sh:120` and `_verify_gain8.sh:26/50` — replaced with `echo unset` / `echo none`.
+- **TS `String.raw` + backtick** → `Expected a semicolon` (template truncated) — avoid backticks in templates.
+- **TS `\n` in a string** becomes a real newline → Python `SyntaxError: unterminated string literal` — generate with `chr(10)`.
+- **Node `fs.writeFileSync` then `edit`/`write`** → `file has not been read` — read first.
+- **PowerShell eats double-quoted regex in ssh args** (`grep: Usage:`) — always upload a `.sh` and run `ssh ... 'bash /tmp/x.sh'`.
+- **`grep -c` returns 1 on no match** — use `N=$(grep -c " BAD " f || true)`; line format is fixed `print("%-40s %s %s" % (tag, "OK"/"BAD", got))` so pattern `" BAD "` is reliable.
+- **TS `${...}` interpolation eaten by TS itself** (`ReferenceError: secs is not defined`) — build shell/PowerShell with string concatenation.
+- **Diff parser**: a trailing newline leaves an empty element; only the **last** empty element may be dropped, a real empty context line is a single space in unified diff, and a mid-body empty element must be an error.
+
+## Pending Jobs
+- ① **m03465 §1** — loading notice + duplicated-intro bookkeeping root cause (proven) + latency phase-breakdown small candidate: candidate, parse/deploy/verify/acceptance scripts ready; remaining = all-green five-scenario acceptance → deploy → verify → report.
+- ② **m03465 §2/§3** — joint voice pause/resume + full-track playback design (root cause + minimal viable architecture + candidates), board side handled by Codex.
+- ③ Weather round-5 / news round-5 candidate archive and App integration material (parallel; do not publish unverified capability).
+- Original "~20 s startup latency reconciliation" is folded into ①'s `timings_ms` phase work.
+
+## Current Work
+- round10 is **not yet deployed**. The acceptance harness `_accept_r10.py` was refactored for per-scenario process isolation and re-uploaded to `/tmp/_mv10/`; `_run_accept_r10.sh` v4 is ready to rerun scenarios 0/A/B/C/D independently.
+- Rounds 1–2 already proved the mechanism with real Jamendo + real ffmpeg + fake synthesis (no device): scenario A all OK (`A_ITEMS=[FIRST/ACTION, MIDDLE/TEXT(<loading text>), MIDDLE/FILE(<sandbox>/<sid>.wav), LAST/ACTION]`, `A_CLEARED=[sid]`, `A_TEXT_MAP={}`, media `probe:wave channels:1 sample_rate:24000 sampwidth:2 frames:720000 duration:30.0 codec:pcm_s16le`; ledger row `{artist: David Amber, delivered: true, gain: 0.25, download_bytes: 2487808, license_ccurl: CC-BY-3.0, mood: 轻快, timings_ms: {probe: 1308, download: 9698, transcode: 81, ready: 11088}}`, `A_ELAPSED_S 11.09`; second A run `probe 1260 / download 5206 / transcode 85 / ready 6552`, 1766400 B, track 319978, `The Soundtrack Of Our Summer`, `A_ELAPSED_S 6.55`); scenario 0 OK (non-music text returns False, queues empty); scenario C reproduced the duplicate-display mechanism on the PREV failure path (`C_STORE_CALLS` twice, second arg already the accumulated text, terminal text left over, `cleared==[]`); scenario D OK (1 s slow notice + 1.2 s then "停止播放" → `[FIRST/ACTION, MIDDLE/TEXT(好的，已经停了。), LAST/ACTION]`, no `SLOW_ZH`, no FILE).
+- Production data plane unchanged after both runs: `PROD_LEDGER_UNCHANGED=yes`, `PROD_WAV_UNCHANGED=yes` (ledger still 3 rows, still 3 wav files), `ACCEPT_EXIT=0`.
+- Round10 offline suites all green: `SELFTEST 264/264`, `LOADING 64/64`, `GAIN PASS 110/110`, `ROUND4 72/72`, `INTENT 148/148`, `INTEGRATION_MUSIC 85/85`, `LOGGER_CHECK 6/6`, t06 `stt_order= ['NEW'] old_overwrote_new_sid= False`.
+- Assertion timing fact: between `_put(tts,_dto_file(...))` (`:2115`) and `_clear_tts_text` (`:2122`) there is no `await`, so the snapshot at FILE-enqueue still legitimately shows the intro; the correct assertion is **LAST-instant text map empty** + "stored exactly once (= loading wording)" + "terminal text_map empty" + `cleared==[sid]`.
+
+## Next Step
+- Re-run `_run_accept_r10.sh` v4 on the server so all five isolated scenarios (0/A/B/C/D) are green, then deploy round10 via `_deploy_music_r10.sh`, verify with `_verify_r10.sh`, and report.
+
+## Critical Context
+- **Volume boundaries (hard)**: gain 0.25 stays; only the music FILE channel may be affected; dialog, intro, wake greeting, touch assets, local prompts, light control, other FILE channels, firmware, and all audio queues keep their current volume 100. File gain 25% ≠ device volume 25%; never claim subjective loudness dropped 25%. Gain may never exceed 1.0; `AITOY_MUSIC_GAIN` is unset in production (module default 0.25 applies).
+- **No over-claiming**: music is not fully accepted; passed/unpassed must be reported separately (see §0); do not ask the user to re-shout the wake name to test the mic-gate window; do not treat an LLM's spoken promise ("好嘞…") as proof of resume/playback.
+- **Evidence discipline**: cloud FILE/ledger must corroborate any playback claim; do not infer the music start instant from duplicated on-screen text; keep the 30 s hard cap distinct from startup timeout; do not blame the mobile router; do not skip license checks / pin one track / spam the API / bypass throttling / change caps.
+- **Latency work**: continue reading the actual session's `timings_ms` and report phases separately; only state wait ranges that measurements support; no extra Jamendo diagnostic rounds this round; formal song requests stay ≤3 bounded page queries per track.
+- **Optimization candidate constraints**: may change only the music path (bounded first segment then background streaming/segmenting); keep online random selection, per-track license, recent dedup, no cross-turn bleed; ship diff + offline/real-container evidence, short review, then deploy; do not touch all provider dialog paths.
+- **Board side**: firmware currently flashed must not change; no background flashing / NVS clearing / asset-threshold edits; interface list and single-board candidate diff/build verification first; official firmware follows the 24-tier rebuild/regression discipline; Codex owns board-side work.
+- **Server access and evidence paths**: key `C:\Users\26922\.ssh\aitoy-expo-key.pem`, host `ecs-user@8.138.210.26`; acceptance evidence at `/tmp/_mv10/_accept_scen_*.out` and `/tmp/_mv10/_accept_r10.out`; re-verify server-side `sha256sum` before citing any local log copy; hash the evidence file and archive the digest alongside it.
+- **Remaining known unknowns**: actual music first-frame timestamp must come from cloud timing plus board playback evidence, not from `ready`; pause/resume requires solving the mic gate (cloud=0/local=0/input=false during music) before any server-side parser can help.
+
+[user]
+<acp tokens="5" type="text">m04258</acp>
+</compacted-summary>
+
+[assistant]
+The compress skipped m03981–m04020 (already overlapped by an earlier range — apparently b21/b22 covered it). Fine; the other two blocks landed.
+
+Now continue with the round10 packaging work. Next steps (from b24 plan):
+1. Write `_deploy_music_r10.sh`, `_verify_r10.sh`, `_parse_check_r10.py`.
+2. Write report `ROUND10_LOADING_BOOKKEEPING_20261014.md`.
+3. Assemble package: copy tests into `_music-round10/tests/`, add `_mk_sha256sums.py`/`_check_sums.py`, evidence, `_preflight_r10.sh`.
+4. Generate SHA256SUMS + self-check.
+5. Server read-only preflight.
+6. Deploy with idle gate.
+7. Verify + report.
+
+Let me start by re-reading the gain8 scripts to adapt them (`_deploy_music_gain8.sh`, `_verify_gain8.sh`, `_parse_check_gain8.py`) — I need their exact content to modify. They're long; let me read them.
+
+Let me read `_deploy_music_gain8.sh` first.
+
+[assistant • run_code]
+{"code":"\nconst P = \"C:/AITOY/_tmp/takeover-20261013/music-candidate-gain8/\";\nconst r = await tools.read({ file_path: P + \"_deploy_music_gain8.sh\" });\nconsole.log(\"totalLines=\" + r.totalLines);\nconsole.log(r.lines.map(l => l.number + \": \" + l.text).join(\"\\n\"));\n","description":"Read gain8 deploy script"}
+
+[tool • run_code]
+totalLines=139
+1: #!/usr/bin/env bash
+2: # AITOY 音乐 round8 单文件热修：仅给云端音乐/BGM 的 ffmpeg 转码加线性增益（默认 0.25）。
+3: # 只替换 /opt/xiaozhi/patches/aitoy_music_route.py（patches 是单文件 bind mount ⇒ 原地写、保 inode），
+4: # 然后仅重建 voice。hook / compose / .env / 邻居模块 / 数据库 / 录音一律不动。
+5: # 依据：用户已授权「仅降云端音乐音量，其余音量不改」，按原空闲门部署。
+6: set -u
+7: NEW_SHA=8f1642d9a7081fddc78523d41cc7c5f29ee9813a879335fd7bd25617e82b856a
+8: NEW_SIZE=109630
+9: PREV_SHA=6eeed7bc5190b0f06dd55d7f5c7af750d205c8f281220b8ba896f00444e75807
+10: PREV_SIZE=104869
+11: HOOK_SHA=456525401cbd93b65b42c81137408b342f9bd15b4ceb2074e75117e96a42d807
+12: COMPOSE_SHA=776bb67688f25ba46c2cdebc1cd5d00c275dcc1cd13c84876af86ef98081bc71
+13: ENV_SHA=12bfa0fc78588568ebd8bdfb3e44191be8c3f7161504d61df3661ca38722dd4b
+14: STAGE=/tmp/_mv8/aitoy_music_route.py
+15: PARSE=/tmp/_mv8/_parse_check_gain8.py
+16: MOD=/opt/xiaozhi/patches/aitoy_music_route.py
+17: HOOK=/opt/xiaozhi/patches/receiveAudioHandle.py
+18: COMPOSE=/opt/xiaozhi/docker-compose.cloud.yml
+19: ENVF=/opt/xiaozhi/.env
+20: PROJECT=/opt/xiaozhi
+21: TS=$(date +%Y%m%d-%H%M%S)
+22: BK=/opt/xiaozhi/backup/music-gain8-$TS
+23: 
+24: die() { echo "GATE_FAIL: $*"; echo "DEPLOY_GAIN8_ABORTED"; exit 1; }
+25: sha() { sha256sum "$1" | awk '{print $1}'; }
+26: 
+27: echo "== 前置：候选文件 =="
+28: [ -f "$STAGE" ] || die "缺少候选 $STAGE"
+29: [ "$(sha $STAGE)" = "$NEW_SHA" ] || die "候选 sha 不符 $(sha $STAGE)"
+30: [ "$(stat -c%s $STAGE)" = "$NEW_SIZE" ] || die "候选大小不符 $(stat -c%s $STAGE)"
+31: [ -f "$PARSE" ] || die "缺少容器内复核脚本 $PARSE"
+32: grep -q 'def music_gain' "$STAGE" || die "候选里没有 music_gain"
+33: echo "STAGE_OK sha=$NEW_SHA size=$NEW_SIZE"
+34: 
+35: echo "== 前置：现役基线与邻居 =="
+36: [ "$(sha $MOD)" = "$PREV_SHA" ] || die "现役音乐模块不是冻结基线（$(sha $MOD)）——先核对变化，不覆盖未知版本"
+37: [ "$(stat -c%s $MOD)" = "$PREV_SIZE" ] || die "现役模块大小异常 $(stat -c%s $MOD)"
+38: [ "$(sha $HOOK)" = "$HOOK_SHA" ] || die "hook 已变 $(sha $HOOK)"
+39: [ "$(sha $COMPOSE)" = "$COMPOSE_SHA" ] || die "compose 已变 $(sha $COMPOSE)"
+40: [ "$(sha $ENVF)" = "$ENV_SHA" ] || die ".env 已变 $(sha $ENVF)"
+41: [ "$(grep -c 'music_gain' $MOD || true)" = "0" ] || die "现役模块里已含 gain 代码，基线不是纯净 PREV"
+42: echo "BASELINE_OK module=$PREV_SHA hook=$HOOK_SHA compose=$COMPOSE_SHA env=$ENV_SHA"
+43: 
+44: echo "== 前置：增益开关必须是未设置（走默认 0.25） =="
+45: if docker exec xiaozhi-esp32-server printenv AITOY_MUSIC_GAIN >/dev/null 2>&1; then
+46:   die "容器里已设置 AITOY_MUSIC_GAIN=$(docker exec xiaozhi-esp32-server printenv AITOY_MUSIC_GAIN)——本轮只验默认值，先撤掉"
+47: fi
+48: echo "GAIN_ENV_UNSET_OK"
+49: 
+50: echo "== 前置：硬空闲门 =="
+51: EST=$(ss -tn state established 2>/dev/null | grep -cE ':800[0-9]' || true)
+52: echo "ESTABLISHED_800X=$EST"
+53: [ "$EST" = "0" ] || die "仍有已建立的 800x 会话（$EST）——等会话自然结束"
+54: BUSY=$(docker logs --since 2m xiaozhi-esp32-server 2>&1 | grep -v 'aitoy-mtrim' | wc -l)
+55: echo "RECENT_BUSINESS_LINES=$BUSY"
+56: [ "$BUSY" = "0" ] || die "近 2 分钟仍有业务日志（$BUSY 行）"
+57: HEALTH=$(docker inspect -f '{{.State.Health.Status}}' xiaozhi-esp32-server)
+58: echo "VOICE_HEALTH_BEFORE=$HEALTH"
+59: [ "$HEALTH" = "healthy" ] || die "voice 当前不健康（$HEALTH）"
+60: LOAD=$(cut -d' ' -f1-3 /proc/loadavg)
+61: echo "LOADAVG=$LOAD"
+62: LEDGER_BEFORE=$(wc -l < /opt/xiaozhi/data/aitoy_music_ledger.jsonl 2>/dev/null || echo 0)
+63: FILES_BEFORE=$(ls -1 /opt/xiaozhi/data/aitoy_music/ 2>/dev/null | wc -l)
+64: echo "LEDGER_ROWS_BEFORE=$LEDGER_BEFORE MUSIC_FILES_BEFORE=$FILES_BEFORE"
+65: echo "IDLE_GATE_OK"
+66: 
+67: echo "== 备份（唯一，私有） =="
+68: mkdir -p "$BK" || die "备份目录创建失败"
+69: chmod 700 "$BK"
+70: cp -a "$MOD" "$BK/aitoy_music_route.py.before-gain8" || die "备份模块失败"
+71: cp -a "$HOOK" "$BK/receiveAudioHandle.py.before" || die "备份 hook 失败"
+72: cp -a "$COMPOSE" "$BK/docker-compose.cloud.yml.before" || die "备份 compose 失败"
+73: cp -a "$ENVF" "$BK/env.before" || die "备份 .env 失败"
+74: docker logs --tail 5000 xiaozhi-esp32-server > "$BK/logs-voice-before-recreate.txt" 2>&1 || true
+75: chmod 600 "$BK"/* 2>/dev/null
+76: ( cd "$BK" && sha256sum aitoy_music_route.py.before-gain8 receiveAudioHandle.py.before docker-compose.cloud.yml.before env.before > BACKUP-SHA256.txt )
+77: echo "BACKUP_DIR=$BK"
+78: cat "$BK/BACKUP-SHA256.txt"
+79: [ "$(sha $BK/aitoy_music_route.py.before-gain8)" = "$PREV_SHA" ] || die "备份内容与现役不符"
+80: echo "BACKUP_OK"
+81: 
+82: echo "== 原地替换模块（保 inode，bind mount 单文件） =="
+83: INODE_BEFORE=$(stat -c%i "$MOD")
+84: cat "$STAGE" > "$MOD" || die "写模块失败"
+85: chmod 644 "$MOD"; chown root:root "$MOD"
+86: INODE_AFTER=$(stat -c%i "$MOD")
+87: echo "MODULE_INODE_BEFORE=$INODE_BEFORE MODULE_INODE_AFTER=$INODE_AFTER"
+88: NOW_SHA=$(sha $MOD)
+89: echo "MODULE_SHA_AFTER_WRITE=$NOW_SHA"
+90: [ "$NOW_SHA" = "$NEW_SHA" ] || die "写入后 sha 不符"
+91: [ "$INODE_BEFORE" = "$INODE_AFTER" ] || die "inode 变了（bind mount 会断）"
+92: echo "MODULE_WRITE_OK"
+93: 
+94: echo "== compose 校验 =="
+95: docker compose -f "$COMPOSE" --project-directory "$PROJECT" config -q && echo "CONFIG_OK" || die "compose config -q 失败"
+96: 
+97: echo "== 仅重建 voice =="
+98: docker compose -f "$COMPOSE" --project-directory "$PROJECT" up -d --force-recreate --no-deps xiaozhi-esp32-server || die "重建失败"
+99: echo "RECREATE_ISSUED"
+100: 
+101: H=""
+102: for i in $(seq 1 30); do
+103:   H=$(docker inspect -f '{{.State.Health.Status}}' xiaozhi-esp32-server 2>/dev/null || echo unknown)
+104:   [ "$H" = "healthy" ] && break
+105:   sleep 2
+106: done
+107: echo "VOICE_HEALTH_AFTER=$H"
+108: 
+109: echo "== 复核（宿主 vs 容器） =="
+110: C_MOD=$(docker exec xiaozhi-esp32-server sha256sum /opt/xiaozhi-esp32-server/patches/aitoy_music_route.py | awk '{print $1}')
+111: C_HOOK=$(docker exec xiaozhi-esp32-server sha256sum /opt/xiaozhi-esp32-server/core/handle/receiveAudioHandle.py | awk '{print $1}')
+112: echo "CONTAINER_MODULE_SHA=$C_MOD"
+113: echo "CONTAINER_HOOK_SHA=$C_HOOK"
+114: [ "$C_MOD" = "$NEW_SHA" ] || die "容器内模块 sha 与宿主不一致"
+115: [ "$C_HOOK" = "$HOOK_SHA" ] || die "容器内 hook sha 与宿主不一致"
+116: echo "CONTAINER_BINDING_OK"
+117: docker exec xiaozhi-esp32-server printenv AITOY_MUSIC_AGENT AITOY_MUSIC_LICENSE_ALLOW AITOY_MUSIC_DIR AITOY_MUSIC_LEDGER AITOY_MUSIC
+118: echo "CONTAINER_SWITCH=$(docker exec xiaozhi-esp32-server printenv AITOY_MUSIC)"
+119: echo "MUSIC_GAIN_ENV_AFTER=$(docker exec xiaozhi-esp32-server printenv AITOY_MUSIC_GAIN 2>/dev/null || echo unset)"
+120: echo "JAMENDO_KEY_LEN=$(docker exec xiaozhi-esp32-server printenv AITOY_JAMENDO_CLIENT_ID | tr -d '\n' | wc -c)"
+121: docker ps --format '{{.Names}} {{.Status}}' | sort
+122: echo "HEALTHZ_8000=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/ || echo err)"
+123: echo "HEALTHZ_8002=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8002/ || echo err)"
+124: echo "HEALTHZ_OTA=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8002/ota/ || echo err)"
+125: echo "HEALTHZ_WEB=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8003/ || echo err)"
+126: echo "TRACEBACK_LINES=$(docker logs --since 3m xiaozhi-esp32-server 2>&1 | grep -c Traceback || true)"
+127: echo "MUSIC_LOG_LINES=$(docker logs --since 3m xiaozhi-esp32-server 2>&1 | grep -c 'aitoy music' || true)"
+128: 
+129: echo "== 容器内真实 parse + 增益矩阵（零网络零资源） =="
+130: docker exec -i xiaozhi-esp32-server python -u - < "$PARSE"
+131: 
+132: echo "== 邻居模块未动 =="
+133: sha256sum /opt/xiaozhi/patches/aitoy_news.py /opt/xiaozhi/patches/aitoy_city_weather.py /opt/xiaozhi/patches/aitoy_lighting.py /opt/xiaozhi/patches/aitoy_local_route.py /opt/xiaozhi/patches/aitoy_reply_limit.py
+134: echo "== 数据面（不清账本、不删音频） =="
+135: echo "LEDGER_ROWS_AFTER=$(wc -l < /opt/xiaozhi/data/aitoy_music_ledger.jsonl 2>/dev/null || echo 0)"
+136: echo "MUSIC_FILES_AFTER=$(ls -1 /opt/xiaozhi/data/aitoy_music/ 2>/dev/null | wc -l)"
+137: echo "DATA_DIR_PRESENT=$(test -e /opt/xiaozhi/data/aitoy_music && echo yes || echo no)"
+138: echo "LEDGER_EXISTS=$(test -e /opt/xiaozhi/data/aitoy_music_ledger.jsonl && echo yes || echo no)"
+139: echo "DEPLOY_GAIN8_DONE"
+
+[assistant]
+Now write the round10 deploy script by adapting. Changes:
+- NEW_SHA=0f5833976267378313d5824cc0f0d941899b3e423198ef18ed26234bf66e8e28, NEW_SIZE=114658
+- PREV_SHA=8f1642d9a7081fddc78523d41cc7c5f29ee9813a879335fd7bd25617e82b856a, PREV_SIZE=109630
+- Same HOOK/COMPOSE/ENV hashes (frozen) — but I should re-verify via preflight first (they should be unchanged; note .env hash may change if someone edits; preflight will tell).
+- STAGE=/tmp/_mv10/aitoy_music_route.py, PARSE=/tmp/_mv10/_parse_check_r10.py
+- BK=/opt/xiaozhi/backup/music-r10-$TS
+- die() prints DEPLOY_R10_ABORTED; final line DEPLOY_R10_DONE.
+- Preflight checks specific to round10: candidate must contain `LOADING_ZH`, `SLOW_ZH`, `SLOW_NOTICE_SECONDS`, `_clear_tts_text`, `music_gain`; stage `DEFAULT_MUSIC_GAIN = 0.25`. And PREV module must NOT contain `LOADING_ZH` / `_clear_tts_text` (baseline purity check replacing the gain one), i.e. `grep -c 'LOADING_ZH' $MOD` == 0.
+- MUSIC_GAIN env must remain unset (unchanged).
+- Also freeze the "gain8 gain" requirement: candidate still has `music_gain()` and `DEFAULT_MUSIC_GAIN = 0.25` (volume untouched).
+- Add a `docker exec printenv` for slow-notice env? The candidate reads `AITOY_MUSIC_SLOW_NOTICE` (need to check the env var name!) — from b10: `_SLOW_NOTICE_ENABLED` reads `AITOY_MUSIC_SLOW_NOTICE`. In round10 I should check the env var name in the module to add a preflight that it's unset (default on). Let me grep the candidate for ENV names.
+
+Also add to deploy: after recreate, run the parse check, then print new line `SLOW_NOTICE_ENV_AFTER`.
+
+Let me grep the candidate module for `ENV_` constants and the slow/loading pieces to write accurate preflight/parse checks.
+
+[assistant • run_code]
+{"code":"\nconst C = \"C:/AITOY/_tmp/takeover-20261013/_music-round10/cand/aitoy_music_route.py\";\nconst g = await tools.grep({ pattern: \"^ENV_|^DEFAULT_|^HARD_|^SLOW_|^LOADING_|^SLOW_NOTICE|^MAX_TITLE_CHARS|_clear_tts_text|_slow_notice|store_spoken_text|store_tts_text\", path: C });\nconsole.log(g.matches.map(m => m.lineNumber + \": \" + m.line).join(\"\\n\").slice(0, 4000));\n","description":"Grep candidate round10 constants"}
+
+[tool • run_code]
+109: ENV_SWITCH = "AITOY_MUSIC"
+110: ENV_AGENT = "AITOY_MUSIC_AGENT"
+111: ENV_CLIENT_ID = "AITOY_JAMENDO_CLIENT_ID"
+112: ENV_LEDGER = "AITOY_MUSIC_LEDGER"
+113: ENV_DIR = "AITOY_MUSIC_DIR"
+114: ENV_MAX_SECONDS = "AITOY_MUSIC_MAX_SECONDS"
+115: ENV_FETCH_TIMEOUT = "AITOY_MUSIC_FETCH_TIMEOUT"
+116: ENV_DOWNLOAD_TIMEOUT = "AITOY_MUSIC_DOWNLOAD_TIMEOUT"
+117: ENV_STRICT_DOWNLOAD = "AITOY_MUSIC_STRICT_DOWNLOAD"  # =1 时严格遵守 audiodownload_allowed（缺字段视为不准）
+118: ENV_LICENSE_ALLOW = "AITOY_MUSIC_LICENSE_ALLOW"  # 逗号分隔的 CC 许可 id 白名单（by,by-sa,...）；默认空 = 不过滤
+121: ENV_PAGE_LIMIT = "AITOY_MUSIC_PAGE_LIMIT"          # 默认 20；硬上限 200（Jamendo limit 最大 200）
+122: ENV_MAX_PROBE = "AITOY_MUSIC_MAX_PROBE"            # 默认 3；硬上限 5（每首歌最多几次 HTTP）
+123: ENV_RECENT_AVOID = "AITOY_MUSIC_RECENT_AVOID"      # 默认 5；硬上限 20（换一首避开最近 N 首）
+124: ENV_RANDOM_SEED = "AITOY_MUSIC_RANDOM_SEED"        # 仅测试用：注入固定种子 => 选曲/offset 可复现
+131: DEFAULT_MAX_SECONDS = 30
+132: HARD_MAX_SECONDS = 30  # 需求硬上限：任何配置都不能超过 30 秒
+133: DEFAULT_LEDGER = "data/aitoy_music_ledger.jsonl"
+134: DEFAULT_FETCH_TIMEOUT = 6.0
+135: DEFAULT_DOWNLOAD_TIMEOUT = 12.0
+137: MAX_TITLE_CHARS = 40
+139: HARD_MAX_MIN_INTERVAL = 60.0
+145: DEFAULT_PAGE_LIMIT = 20
+146: HARD_PAGE_LIMIT = 200          # Jamendo 文档：limit 最大 200（evidence/jamendo-calibration-round2-20261014.txt:31）
+147: DEFAULT_MAX_PROBE = 3
+148: HARD_MAX_PROBE = 5             # 默认 3：随机 offset / 折半 / offset=0
+149: HARD_MAX_PROBE_OFFSET = 200    # 任务书要求「最多 3 次 HTTP（可 env 配置）」，这里给一个明白的上限
+150: DEFAULT_RECENT_AVOID = 5
+151: HARD_RECENT_AVOID = 20
+158: DEFAULT_OFFSET_CEILING = 40    # 冷启动抽样上界；不是库总数（第一首歌之后就会被真实观察顶大）
+172: ENV_CACHE_TTL = "AITOY_MUSIC_CACHE_TTL"
+173: ENV_MIN_INTERVAL = "AITOY_MUSIC_MIN_INTERVAL"        # 进程级最小调用间隔（秒）；默认 5.0，只给离线自测/校准用
+182: ENV_GAIN = "AITOY_MUSIC_GAIN"       # 默认 0.25；范围 [0, 1]；非法/NaN/inf 回落默认值
+183: DEFAULT_MUSIC_GAIN = 0.25           # 试听起点；可按耳听再调：调的是这一个文件的增益，不是设备音量
+184: HARD_MUSIC_GAIN = 1.0               # 上界 = 保持原样（绝不放音）
+193: LOADING_ZH = "正在给你找{mood}的音乐，大概要等十几到二十几秒，准备好就播放。"
+194: LOADING_GENRE_ZH = "正在给你找{genre}风格的音乐，大概要等十几到二十几秒，准备好就播放。"
+196: SLOW_ZH = "这次加载有点慢，我还在准备。"
+197: SLOW_NOTICE_SECONDS = 25.0  # 预估上界之后仍没 ready 才补一句；<= 0 表示关闭这个提示
+1663:             tts.store_tts_text(sid, text)
+1670: def _clear_tts_text(tts, sid: str) -> None:
+1674:       * _say 先入队 MIDDLE/TEXT 再 store_tts_text(sid, text)；
+1675:       * install_reply_limit() 会把 tts.store_tts_text **永久**换成 store_spoken_text
+1677:         已经口播的累积文本）=> 交付音乐时那次 store_tts_text(sid, 曲名) 实际写回的是引导语原文；
+1697: def _cancel_slow_notice(state: Dict[str, Any]) -> None:
+1704: def _arm_slow_notice(conn, state: Dict[str, Any], gen: int, sid: str) -> None:
+1709:     * 交付/失败/取消时由 _cancel_slow_notice 立即撤销 => 取消后绝不会再冒出一句；
+1732:     _cancel_slow_notice(state)
+1961:     _arm_slow_notice(conn, state, gen, sid)  # 超预估只补一次「我还在准备」
+2121:         # 于是同一句话在音乐起声那一刻第二次上屏（_clear_tts_text 里有完整链路）。
+2122:         _clear_tts_text(tts, sid)
+2124:         _cancel_slow_notice(state)  # 已经交付，不再需要慢加载提示
+2155:         _cancel_slow_notice(state)
+2227:     _cancel_slow_notice(state)  # 已经如实报失败，不再补「我还在准备」
+
+[assistant]
+Interesting: the slow-notice is NOT env-configurable in the candidate (only a module constant `SLOW_NOTICE_SECONDS = 25.0`, with `<= 0` disabling). Wait — earlier (b10) I noted "开关 `AITOY_MUSIC_SLOW_NOTICE`"? The lookup shows no ENV for slow notice at lines 193-197. Let me check if there's an env var for the slow notice elsewhere: grep `SLOW_NOTICE` all occurrences.
+
+Also note `LOADING_GENRE_ZH`. And `MAX_TITLE_CHARS = 40` (candidate) vs 7 in... wait t01 declared diff `('MAX_TITLE_CHARS', (7, 6))` — that's a *token occurrence count* comparison perhaps (7 vs 6 occurrences), not the value. Fine.
+
+Let me grep SLOW_NOTICE occurrences and also check the L5e check name "慢提示总开关只读一处" — a switch read once? Perhaps `os.environ.get(ENV_SLOW)`... Let me grep for "SLOW" in the candidate.
+
+[assistant • run_code]
+{"code":"\nconst C = \"C:/AITOY/_tmp/takeover-20261013/_music-round10/cand/aitoy_music_route.py\";\nconst g = await tools.grep({ pattern: \"SLOW\", path: C });\nconsole.log(g.matches.map(m => m.lineNumber + \": \" + m.line).join(\"\\n\"));\n","description":"Grep SLOW occurrences in candidate"}
+
+[tool • run_code]
+196: SLOW_ZH = "这次加载有点慢，我还在准备。"
+197: SLOW_NOTICE_SECONDS = 25.0  # 预估上界之后仍没 ready 才补一句；<= 0 表示关闭这个提示
+1707:     * 等过 SLOW_NOTICE_SECONDS 还没 ready 才发，且**只发一次**；
+1712:     delay = float(SLOW_NOTICE_SECONDS or 0.0)
+1730:         await _say(conn, tts, sid, SLOW_ZH)
+
+[assistant]
+Confirmed: `SLOW_NOTICE_SECONDS` is a module constant (25.0), not env-driven. `<=0` disables (delay check). So the deploy preflight should assert no slow-notice env var is involved; and the in-container parse check should assert `SLOW_NOTICE_SECONDS == 25.0`, `SLOW_ZH` text, `LOADING_ZH`/`LOADING_GENRE_ZH` texts, `_say` calls `store_tts_text`, delivery path calls `_clear_tts_text` and does NOT call `store_tts_text`, and `DEFAULT_MUSIC_GAIN == 0.25` (volume untouched).
+
+Now let me write the three server-side scripts. I'll write them locally into `_music-round10/` (package) and then upload for deployment:
+- `_deploy_music_r10.sh`
+- `_verify_r10.sh` (read-only post-check)
+- `_parse_check_r10.py` (in-container)
+- `_preflight_r10.sh` (read-only pre-deploy baseline check)
+
+Let me first read `_verify_gain8.sh` and `_parse_check_gain8.py` to adapt faithfully.
+
+[assistant • run_code]
+{"code":"\nconst P = \"C:/AITOY/_tmp/takeover-20261013/music-candidate-gain8/\";\nconst a = await tools.read({ file_path: P + \"_verify_gain8.sh\" });\nconsole.log(\"=== _verify_gain8.sh (\" + a.totalLines + \") ===\");\nconsole.log(a.lines.map(l => l.number + \": \" + l.text).join(\"\\n\"));\n","description":"Read gain8 verify script"}
+
+[tool • run_code]
+=== _verify_gain8.sh (55) ===
+1: #!/usr/bin/env bash
+2: # _verify_gain8.sh —— round8 部署后**只读**独立复核（零写入、零网络、零 API、零播放）
+3: set -u
+4: NEW_SHA=8f1642d9a7081fddc78523d41cc7c5f29ee9813a879335fd7bd25617e82b856a
+5: PREV_SHA=6eeed7bc5190b0f06dd55d7f5c7af750d205c8f281220b8ba896f00444e75807
+6: HOOK_SHA=456525401cbd93b65b42c81137408b342f9bd15b4ceb2074e75117e96a42d807
+7: COMPOSE_SHA=776bb67688f25ba46c2cdebc1cd5d00c275dcc1cd13c84876af86ef98081bc71
+8: ENV_SHA=12bfa0fc78588568ebd8bdfb3e44191be8c3f7161504d61df3661ca38722dd4b
+9: MOD=/opt/xiaozhi/patches/aitoy_music_route.py
+10: sha() { sha256sum "$1" | awk '{print $1}'; }
+11: 
+12: echo "== 宿主现役文件 =="
+13: echo "HOST_MODULE_SHA=$(sha $MOD)  size=$(stat -c%s $MOD)"
+14: echo "HOST_MODULE_INODE=$(stat -c%i $MOD)  mode=$(stat -c%a $MOD) owner=$(stat -c%U:%G $MOD)"
+15: echo "HOST_HOOK_SHA=$(sha /opt/xiaozhi/patches/receiveAudioHandle.py)"
+16: echo "HOST_COMPOSE_SHA=$(sha /opt/xiaozhi/docker-compose.cloud.yml)"
+17: echo "HOST_ENV_SHA=$(sha /opt/xiaozhi/.env) size=$(stat -c%s /opt/xiaozhi/.env) mode=$(stat -c%a /opt/xiaozhi/.env)"
+18: echo "GAIN_CODE_LINES=$(grep -c 'music_gain' $MOD || true)"
+19: echo "== 容器内绑定（真挂载非 fallback） =="
+20: echo "CONT_MODULE_SHA=$(docker exec xiaozhi-esp32-server sha256sum /opt/xiaozhi-esp32-server/patches/aitoy_music_route.py | awk '{print $1}')"
+21: echo "CONT_HOOK_SHA=$(docker exec xiaozhi-esp32-server sha256sum /opt/xiaozhi-esp32-server/core/handle/receiveAudioHandle.py | awk '{print $1}')"
+22: echo "CONT_STARTED=$(docker inspect -f '{{.State.StartedAt}}' xiaozhi-esp32-server)"
+23: echo "CONT_RESTARTS=$(docker inspect -f '{{.RestartCount}}' xiaozhi-esp32-server)"
+24: echo "== 开关与非密参数 =="
+25: docker exec xiaozhi-esp32-server printenv | grep -E '^AITOY_(MUSIC|JAMENDO|ASR|LLM|TTS|DB|REDIS)' | sed -E 's/^(AITOY_JAMENDO_CLIENT_ID|AITOY_DB_PASSWORD|AITOY_REDIS_PASSWORD)=.*/\1=<set>/'
+26: echo "MUSIC_GAIN_ENV=$(docker exec xiaozhi-esp32-server printenv AITOY_MUSIC_GAIN 2>/dev/null || echo unset)"
+27: echo "JAMENDO_KEY_LEN=$(docker exec xiaozhi-esp32-server printenv AITOY_JAMENDO_CLIENT_ID | tr -d '\n' | wc -c)"
+28: echo "== 四容器与健康 =="
+29: docker ps --format '{{.Names}} {{.Status}}' | sort
+30: echo "HEALTHZ_8000=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/ || echo err)"
+31: echo "HEALTHZ_8002=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8002/ || echo err)"
+32: echo "HEALTHZ_OTA=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8002/ota/ || echo err)"
+33: echo "HEALTHZ_WEB=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8003/ || echo err)"
+34: echo "TRACEBACK_LINES=$(docker logs --since 10m xiaozhi-esp32-server 2>&1 | grep -c Traceback || true)"
+35: echo "ERROR_LINES=$(docker logs --since 10m xiaozhi-esp32-server 2>&1 | grep -cE 'ERROR|ERROR:' || true)"
+36: echo "MUSIC_LOG_LINES=$(docker logs --since 10m xiaozhi-esp32-server 2>&1 | grep -c 'aitoy music' || true)"
+37: echo "== 邻居模块 sha（应与部署前一致） =="
+38: sha256sum /opt/xiaozhi/patches/aitoy_news.py /opt/xiaozhi/patches/aitoy_city_weather.py /opt/xiaozhi/patches/aitoy_lighting.py /opt/xiaozhi/patches/aitoy_local_route.py /opt/xiaozhi/patches/aitoy_reply_limit.py
+39: echo "== 备份（本次唯一） =="
+40: ls -1dt /opt/xiaozhi/backup/*/ 2>/dev/null | head -3
+41: for BK in $(ls -1dt /opt/xiaozhi/backup/music-gain8-*/ 2>/dev/null | head -1); do
+42:   echo "BK=$BK"
+43:   ls -l "$BK"
+44:   echo "BACKUP_MODULE_SHA=$(sha "$BK"aitoy_music_route.py.before-gain8)"
+45: done
+46: echo "== 数据面（证据保留，不清账本） =="
+47: ls -1 /opt/xiaozhi/data/aitoy_music/ 2>/dev/null || echo "no music dir"
+48: echo "LEDGER_ROWS=$(wc -l < /opt/xiaozhi/data/aitoy_music_ledger.jsonl 2>/dev/null || echo 0)"
+49: echo "LAST_LEDGER_GAIN=$(tail -1 /opt/xiaozhi/data/aitoy_music_ledger.jsonl 2>/dev/null | grep -o '"gain"[^,]*' || echo none)"
+50: echo "== 容器内 parse + 增益矩阵（零网络） =="
+51: docker exec -i xiaozhi-esp32-server python -u - < /tmp/_mv8/_parse_check_gain8.py
+52: echo "== 空闲门复核 =="
+53: echo "ESTABLISHED_800X=$(ss -tn state established 2>/dev/null | grep -cE ':800[0-9]' || true)"
+54: echo "LOADAVG=$(cut -d' ' -f1-3 /proc/loadavg)"
+55: echo "POST_VERIFY_DONE"
+
+[assistant]
+Now `_parse_check_gain8.py` — let me read it too, then write all four round10 files.
+
+[assistant • run_code]
+{"code":"\nconst P = \"C:/AITOY/_tmp/takeover-20261013/music-candidate-gain8/\";\nconst a = await tools.read({ file_path: P + \"_parse_check_gain8.py\" });\nconsole.log(\"=== _parse_check_gain8.py (\" + a.totalLines + \") ===\");\nconsole.log(a.lines.map(l => l.number + \": \" + l.text).join(\"\\n\"));\n","description":"Read gain8 parse check"}
+
+[tool • run_code]
+=== _parse_check_gain8.py (97) ===
+1: # -*- coding: utf-8 -*-
+2: """容器内 round8 复核：增益矩阵 + 常量 + 既有意图基线（零网络、零资源、零 TTS、零播放）。"""
+3: import inspect
+4: import os
+5: import sys
+6: 
+7: sys.path.insert(0, "/opt/xiaozhi-esp32-server")
+8: 
+9: from patches import aitoy_music_route as M
+10: 
+11: bad = 0
+12: 
+13: 
+14: def check(tag, ok, got):
+15:     global bad
+16:     if not ok:
+17:         bad += 1
+18:     print("%-28s %s %s" % (tag, "OK" if ok else "BAD", got))
+19: 
+20: 
+21: print("ENABLED", M.enabled())
+22: check("DEFAULT_GAIN_CONST", getattr(M, "DEFAULT_MUSIC_GAIN", None) == 0.25, getattr(M, "DEFAULT_MUSIC_GAIN", None))
+23: check("HARD_GAIN_CONST", getattr(M, "HARD_MUSIC_GAIN", None) == 1.0, getattr(M, "HARD_MUSIC_GAIN", None))
+24: check("FILTER_FMT", getattr(M, "GAIN_FILTER_FMT", None) == "volume=%.6f", getattr(M, "GAIN_FILTER_FMT", None))
+25: check("ENV_NAME", getattr(M, "ENV_GAIN", None) == "AITOY_MUSIC_GAIN", getattr(M, "ENV_GAIN", None))
+26: 
+27: sig = inspect.signature(M.trim_to_wav)
+28: check("TRIM_HAS_GAIN_KW", "gain" in sig.parameters, str(sig))
+29: check("TRIM_GAIN_DEFAULT_NONE", sig.parameters["gain"].default is None, sig.parameters["gain"].default)
+30: 
+31: KEY = "AITOY_MUSIC_GAIN"
+32: saved = os.environ.get(KEY)
+33: MATRIX = [
+34:     (None, 0.25, "未设置 => 默认"),
+35:     ("0", 0.0, "0 => 静音"),
+36:     ("0.25", 0.25, "0.25 原样"),
+37:     ("1", 1.0, "1.0 允许"),
+38:     ("1.0", 1.0, "1.0 文本"),
+39:     ("2.0", 1.0, ">1 夹到 1.0"),
+40:     ("-0.5", 0.0, "<0 夹到 0.0"),
+41:     ("abc", 0.25, "非法 => 默认"),
+42:     ("", 0.25, "空 => 默认"),
+43:     ("nan", 0.25, "nan => 默认"),
+44:     ("inf", 0.25, "inf => 默认"),
+45:     ("0.0001", 0.0001, "极小值保留"),
+46: ]
+47: for raw, want, why in MATRIX:
+48:     if raw is None:
+49:         os.environ.pop(KEY, None)
+50:     else:
+51:         os.environ[KEY] = raw
+52:     got = M.music_gain()
+53:     check("GAIN " + repr(raw), abs(got - want) < 1e-9, "got=%r want=%r (%s)" % (got, want, why))
+54: if saved is None:
+55:     os.environ.pop(KEY, None)
+56: else:
+57:     os.environ[KEY] = saved
+58: 
+59: POS = ["我想听点轻快的音乐", "放音乐", "我要听音乐"]
+60: NEG = ["圣诞兔子", "不要放音乐", "今天天气怎么样"]
+61: NX = ["换一首"]
+62: for t in POS:
+63:     got = M.parse_request(t, "zh") or {}
+64:     check("POS " + t, got.get("kind") == "play", "kind=" + str(got.get("kind")))
+65: for t in NEG:
+66:     got = M.parse_request(t, "zh")
+67:     check("NEG " + t, got is None, got)
+68: for t in NX:
+69:     got = M.parse_request(t, "zh") or {}
+70:     check("NEXT " + t, got.get("kind") == "next", got.get("kind"))
+71: 
+72: src = inspect.getsource(M)
+73: 
+74: 
+75: def _code_only(text):
+76:     import io
+77:     import tokenize
+78:     parts = []
+79:     for tok in tokenize.generate_tokens(io.StringIO(text).readline):
+80:         if tok.type == tokenize.COMMENT:
+81:             continue
+82:         parts.append(tok.string)
+83:     return " ".join(parts)
+84: 
+85: 
+86: src_code = _code_only(src)
+87: check("SRC_COMMENT_MENTIONS_NO_SET_VOLUME", "audio_speaker.set_volume" in src, "注释里说明未调用设备音量")
+88: check("SRC_NO_SET_VOLUME_CALL", "set_volume" not in src_code, "去注释后的代码里没有 set_volume")
+89: check("SRC_HAS_GAIN_CALL", src.count("gain = music_gain()") == 1, src.count("gain = music_gain()"))
+90: 
+91: try:
+92:     from core.handle import receiveAudioHandle as H
+93:     check("HOOK_BINDING_OK", getattr(H, "_aitoy_music_route", None) is M.route_music_command, True)
+94: except Exception as exc:  # noqa: BLE001
+95:     print("HOOK_BINDING_SKIP", type(exc).__name__, str(exc)[:120])
+96: 
+97: print("PARSE_CHECK_GAIN8 %s bad=%d" % ("PASS" if bad == 0 else "FAIL", bad))
+
+[assistant]
+Now I have all skeletons. Let me write the four round10 server scripts into `C:\AITOY\_tmp\takeover-20261013\_music-round10\`:
+
+1. `_parse_check_r10.py` (in-container, zero network):
+   - Constants: `LOADING_ZH` == "正在给你找{mood}的音乐，大概要等十几到二十几秒，准备好就播放。", `LOADING_GENRE_ZH` == "正在给你找{genre}风格的音乐，大概要等十几到二十几秒，准备好就播放。", `SLOW_ZH` == "这次加载有点慢，我还在准备。", `SLOW_NOTICE_SECONDS` == 25.0, `FAIL_ZH`/`STOPPED_ZH` unchanged? I don't have exact values; keep to render checks.
+   - `DEFAULT_MUSIC_GAIN == 0.25` (音量不动), `HARD_MUSIC_GAIN == 1.0`, `GAIN_FILTER_FMT`, `ENV_GAIN` name — keep the gain matrix (it's cheap and protects the volume contract).
+   - Gain matrix: reuse (12 cases).
+   - Loading text rendering for each mood: check `LOADING_ZH.format(mood=...)` contains the "十几到二十几秒" range and no braces left; check `LOADING_GENRE_ZH.format(genre="圣诞")`.
+   - Slow notice: `SLOW_NOTICE_SECONDS > 20 and <= 60`; render check.
+   - Source-level (tokenize to strip comments): 
+     * `store_tts_text(` appears exactly once in code (in `_say`) — actually check `src_code.count("store_tts_text(") == 1`.
+     * `_clear_tts_text(` called in code: count >= 2 (def + call in delivery) → check `"_clear_tts_text(tts, sid)" in src_code` and that delivery path (the function containing it) doesn't call store.
+     * Simple robust set: `"store_tts_text" in src_code` count == 2? Hmm: `def store_tts_text`? No, that's in tts provider not here. In this module: `tts.store_tts_text(sid, text)` once + `def _clear_tts_text(tts, sid)` definition + calls `_clear_tts_text(tts, sid)` (1) + maybe another call (2 calls: line 2122 delivery + maybe another). Let me check the actual call sites of `_clear_tts_text` in the candidate.
+     * `_arm_slow_notice` called once in `_play_after_intro`(1961) and `_cancel_slow_notice` at 1732, 2124, 2155, 2227 — check counts: `_cancel_slow_notice(` occurrences ≥ 3 in code (not counting def) and `_arm_slow_notice(` == 2 (def + 1 call). Use AST-based checks instead: count Call nodes with func name.
+     * `music_gain()` call count == 1.
+     * no `set_volume` in code (tokenize).
+   - Parse intent positives/negatives (keep the same baseline: POS/NEG/NEXT).
+   - HOOK binding check.
+   - Verdict line `PARSE_CHECK_R10 PASS/FAIL bad=N`.
+
+Let me get exact occurrence counts from the candidate to write accurate assertions. Let me grep the candidate for `_clear_tts_text`, `store_tts_text`, `_arm_slow_notice`, `_cancel_slow_notice`, `music_gain`, `trim_to_wav`, `_say(`.
+
+2. `_deploy_music_r10.sh` (adapted from gain8).
+3. `_verify_r10.sh`.
+4. `_preflight_r10.sh` (read-only baseline; I can base it on `_preflight_gain8.sh` — let me read that too).
+
+Let me gather the counts and read the preflight script in one go.
+
+[assistant • run_code]
+{"code":"\nconst C = \"C:/AITOY/_tmp/takeover-20261013/_music-round10/cand/aitoy_music_route.py\";\nconst pats = [\"_clear_tts_text\", \"store_tts_text\", \"_arm_slow_notice\", \"_cancel_slow_notice\", \"music_gain\", \"def trim_to_wav\", \"def _say\", \"LOADING_ZH\", \"LOADING_GENRE_ZH\", \"def _fail_once\", \"def _play_after_intro\"];\nfor (const p of pats) {\n  const g = await tools.grep({ pattern: p.replace(/[.*+?^${}()|[\\]\\\\]/g, \"\\\\$&\"), path: C });\n  console.log(\"== \" + p + \" (\" + g.matches.length + \")\");\n  console.log(g.matches.map(m => \"  \" + m.lineNumber + \": \" + m.line.trim()).join(\"\\n\"));\n}\nconst pf = await tools.read({ file_path: \"C:/AITOY/_tmp/takeover-20261013/music-candidate-gain8/_preflight_gain8.sh\" });\nconsole.log(\"=== _preflight_gain8.sh (\" + pf.totalLines + \") ===\");\nconsole.log(pf.lines.map(l => l.number + \": \" + l.text).join(\"\\n\"));\n","description":"Count symbols in candidate and read preflight"}
+
+[tool • run_code]
+== _clear_tts_text (3)
+  1670: def _clear_tts_text(tts, sid: str) -> None:
+  2121: # 于是同一句话在音乐起声那一刻第二次上屏（_clear_tts_text 里有完整链路）。
+  2122: _clear_tts_text(tts, sid)
+== store_tts_text (4)
+  1663: tts.store_tts_text(sid, text)
+  1674: * _say 先入队 MIDDLE/TEXT 再 store_tts_text(sid, text)；
+  1675: * install_reply_limit() 会把 tts.store_tts_text **永久**换成 store_spoken_text
+  1677: 已经口播的累积文本）=> 交付音乐时那次 store_tts_text(sid, 曲名) 实际写回的是引导语原文；
+== _arm_slow_notice (2)
+  1704: def _arm_slow_notice(conn, state: Dict[str, Any], gen: int, sid: str) -> None:
+  1961: _arm_slow_notice(conn, state, gen, sid)  # 超预估只补一次「我还在准备」
+== _cancel_slow_notice (6)
+  1697: def _cancel_slow_notice(state: Dict[str, Any]) -> None:
+  1709: * 交付/失败/取消时由 _cancel_slow_notice 立即撤销 => 取消后绝不会再冒出一句；
+  1732: _cancel_slow_notice(state)
+  2124: _cancel_slow_notice(state)  # 已经交付，不再需要慢加载提示
+  2155: _cancel_slow_notice(state)
+  2227: _cancel_slow_notice(state)  # 已经如实报失败，不再补「我还在准备」
+== music_gain (2)
+  2031: gain = music_gain()  # 只作用于这份音乐 wav（默认 0.25 线性衰减，永不放音）
+  2173: def music_gain() -> float:
+== def trim_to_wav (1)
+  1336: async def trim_to_wav(
+== def _say (1)
+  1651: async def _say(conn, tts, sid: str, text: str, *, final: bool = False) -> None:
+== LOADING_ZH (3)
+  193: LOADING_ZH = "正在给你找{mood}的音乐，大概要等十几到二十几秒，准备好就播放。"
+  1952: intro = LOADING_ZH.format(mood="%s的%s风格" % (mood, genre))[:MAX_TITLE_CHARS]
+  1956: intro = LOADING_ZH.format(mood=mood or "轻快")[:MAX_TITLE_CHARS]
+== LOADING_GENRE_ZH (2)
+  194: LOADING_GENRE_ZH = "正在给你找{genre}风格的音乐，大概要等十几到二十几秒，准备好就播放。"
+  1954: intro = LOADING_GENRE_ZH.format(genre=genre)[:MAX_TITLE_CHARS]
+== def _fail_once (1)
+  2219: async def _fail_once(conn, state: Dict[str, Any], gen: int, sid: str, text: str, *,
+== def _play_after_intro (1)
+  1971: async def _play_after_intro(conn, state: Dict[str, Any], gen: int, sid: str, agent: str,
+=== _preflight_gain8.sh (43) ===
+1: #!/usr/bin/env bash
+2: # _preflight_gain8.sh —— round8 部署前**只读**预检（零写入、零重建、零网络）
+3: set -u
+4: MOD=/opt/xiaozhi/patches/aitoy_music_route.py
+5: HOOK=/opt/xiaozhi/patches/receiveAudioHandle.py
+6: COMPOSE=/opt/xiaozhi/docker-compose.cloud.yml
+7: ENVF=/opt/xiaozhi/.env
+8: sha() { sha256sum "$1" | awk '{print $1}'; }
+9: 
+10: echo "== 现役音乐模块 =="
+11: echo "MODULE_SHA=$(sha $MOD)"
+12: echo "MODULE_SIZE=$(stat -c%s $MOD)"
+13: echo "MODULE_LINES=$(wc -l < $MOD)"
+14: echo "MODULE_INODE=$(stat -c%i $MOD) MODULE_MODE=$(stat -c%a $MOD) MODULE_OWNER=$(stat -c%U:%G $MOD)"
+15: echo "MODULE_MTIME=$(stat -c%y $MOD)"
+16: echo "GAIN_CODE_PRESENT=$(grep -c 'music_gain' $MOD || true)"
+17: echo "GAIN_ENV_NAME_PRESENT=$(grep -c 'AITOY_MUSIC_GAIN' $MOD || true)"
+18: echo "== 邻居与配置冻结基线 =="
+19: echo "HOOK_SHA=$(sha $HOOK)"
+20: echo "COMPOSE_SHA=$(sha $COMPOSE)"
+21: echo "ENV_SHA=$(sha $ENVF) ENV_SIZE=$(stat -c%s $ENVF)"
+22: sha256sum /opt/xiaozhi/patches/aitoy_news.py /opt/xiaozhi/patches/aitoy_city_weather.py /opt/xiaozhi/patches/aitoy_lighting.py /opt/xiaozhi/patches/aitoy_local_route.py /opt/xiaozhi/patches/aitoy_reply_limit.py
+23: echo "== 容器 =="
+24: docker ps --format '{{.Names}} {{.Status}}' | sort
+25: echo "CONT_HEALTH=$(docker inspect -f '{{.State.Health.Status}}' xiaozhi-esp32-server 2>/dev/null || echo unknown)"
+26: echo "CONT_STARTED=$(docker inspect -f '{{.State.StartedAt}}' xiaozhi-esp32-server)"
+27: echo "CONT_RESTARTS=$(docker inspect -f '{{.RestartCount}}' xiaozhi-esp32-server)"
+28: echo "CONT_MODULE_SHA=$(docker exec xiaozhi-esp32-server sha256sum /opt/xiaozhi-esp32-server/patches/aitoy_music_route.py | awk '{print $1}')"
+29: echo "== 空闲门现状 =="
+30: echo "ESTABLISHED_800X=$(ss -tn state established 2>/dev/null | grep -cE ':800[0-9]' || true)"
+31: echo "RECENT_BUSINESS_LINES_2M=$(docker logs --since 2m xiaozhi-esp32-server 2>&1 | grep -v 'aitoy-mtrim' | wc -l)"
+32: echo "RECENT_MUSIC_LINES_10M=$(docker logs --since 10m xiaozhi-esp32-server 2>&1 | grep -c 'aitoy music' || true)"
+33: echo "RECENT_TRACEBACKS_10M=$(docker logs --since 10m xiaozhi-esp32-server 2>&1 | grep -c Traceback || true)"
+34: echo "LOADAVG=$(cut -d' ' -f1-3 /proc/loadavg)"
+35: echo "== 增益开关（应为空） =="
+36: echo "AITOY_MUSIC_GAIN_SET=$(docker exec xiaozhi-esp32-server printenv AITOY_MUSIC_GAIN >/dev/null 2>&1 && echo yes || echo no)"
+37: echo "== 数据面 =="
+38: echo "LEDGER_ROWS=$(wc -l < /opt/xiaozhi/data/aitoy_music_ledger.jsonl 2>/dev/null || echo 0)"
+39: echo "MUSIC_FILES=$(ls -1 /opt/xiaozhi/data/aitoy_music/ 2>/dev/null | tr '\n' ',')"
+40: echo "LAST_LEDGER_LINE=$(tail -1 /opt/xiaozhi/data/aitoy_music_ledger.jsonl 2>/dev/null | cut -c1-400)"
+41: echo "== 备份目录（最近 5） =="
+42: ls -1dt /opt/xiaozhi/backup/*/ 2>/dev/null | head -5
+43: echo "PREFLIGHT_GAIN8_DONE"
+
+[assistant]
+Now I have everything. Let me write the four round10 scripts.
+
+Key design decisions for `_parse_check_r10.py`:
+- Constants: LOADING_ZH/LOADING_GENRE_ZH/SLOW_ZH text checks; SLOW_NOTICE_SECONDS == 25.0; DEFAULT_MUSIC_GAIN == 0.25; HARD_MUSIC_GAIN == 1.0; GAIN_FILTER_FMT; ENV_GAIN.
+- Rendering: `LOADING_ZH.format(mood="轻快")` → contains "十几到二十几秒" and no "{" left; `LOADING_GENRE_ZH.format(genre="圣诞")` likewise; the rendered string must not promise an exact countdown — check the range phrase present.
+- Gain matrix 12 cases (protect the 0.25 volume contract).
+- Source-level via AST (more robust than string counts):
+  - `store_tts_text` call sites: count Call whose func attr == 'store_tts_text' == 1, and that call is inside function `_say`.
+  - `_clear_tts_text` called inside `_play_after_intro` (delivery段) exactly 1; no store_tts_text call inside `_play_after_intro`.
+  - `_arm_slow_notice` called exactly once, inside `_play_after_intro`.
+  - `_cancel_slow_notice` called ≥3 times (delivery/fail/cancel).
+  - `music_gain()` called exactly once.
+  - `trim_to_wav` signature has `gain` param.
+  - `set_volume` not in code (tokenize-based, already have `_code_only`).
+  - `HARD_MAX_SECONDS == 30` (mode unchanged this round).
+- Intent: keep POS/NEG/NEXT baseline from gain8, plus maybe a couple of music-context phrases: "停止播放" → kind == "stop"; "换一首" → next. Let me check what kinds exist: `parse_request` returns dict with kind in {play, next, stop, ...}. From b10 there were STOPPED_ZH/NO_RESULT_ZH. I'll check "停止播放" → "stop" and "我不想听了" maybe. Safer: only assert `kind` for the ones verified by the intent7 suite (148/148) — but I don't know its list offhand. Keep POS/NEG/NEXT (gain8 baseline) + add a source-level check for the stop/next关键词 mapping? Let me not add unverified semantics. Actually the deployed live test will cover real usage; the parse check just guards the freeze.
+
+Hmm — but "连续播放期间控制" isn't in this round. Fine.
+
+Let me now write the files. I'll write them locally with `tools.write` (new files in the package dir), then upload them to the server as `/tmp/_mv10/*` for the deploy, plus `_preflight_r10.sh` to `/tmp/_preflight_r10.sh`.
+
+For the deploy script, path/name changes:
+- STAGE=/tmp/_mv10/aitoy_music_route.py, PARSE=/tmp/_mv10/_parse_check_r10.py
+- BK=/opt/xiaozhi/backup/music-r10-$TS; backup file names `...before-r10`; `BACKUP-SHA256.txt` same.
+- Die messages: `DEPLOY_R10_ABORTED`; final `DEPLOY_R10_DONE`.
+- Preflight block: candidate checks (`LOADING_ZH`, `SLOW_NOTICE_SECONDS`, `_clear_tts_text`, `music_gain`), baseline purity (PREV has no `LOADING_ZH` / `_clear_tts_text`), frozen hook/compose/env hashes, `AITOY_MUSIC_GAIN` unset, idle gate.
+- Extra: after writing module, verify the gain behavior unchanged by comparing `grep -c 'music_gain'` == 2.
+
+Also print `SLOW_NOTICE_DEFAULT=$(grep -m1 '^SLOW_NOTICE_SECONDS' $MOD)`.
+
+Let me write all four files now in one program (4 write calls). Content is long; be careful with quoting. I'll use template literals with plain strings (no backticks inside).
+
+Note: TS template literal with `${` must be avoided — in bash scripts I use `$(...)` and `$VAR` which are fine (only `${` triggers TS interpolation... actually in a TS template literal, `${` starts an interpolation; `$(` is fine). I need to be careful: bash `${...}` patterns — I'll avoid `${` entirely in the scripts (use `$TS` style). Check: `BK=/opt/xiaozhi/backup/music-r10-$TS` fine. In the awk usage `awk '{print $1}'` fine.
+
+Let me write the scripts with `\n` joins inside TS arrays — but careful: writing shell scripts requires LF line endings; the files are uploaded to Linux. If I join with "\r\n", the `.sh` files would get CRLF and fail on Linux (`bash: /tmp/x.sh: /usr/bin/env: bad interpreter` or syntax errors with `\r`). So for .sh files use "\n" joins; the python file also LF (harmless on Linux). Since I create them with `tools.write` on Windows via TS, joining with "\n" is right.
+
+Careful: earlier gain8 scripts were created presumably the same way and worked. Good.
+
+Let me write them now.
+
+[assistant • run_code]
+{"code":"\nconst DIR = \"C:/AITOY/_tmp/takeover-20261013/_music-round10/\";\n\n// ---------------- 1) _parse_check_r10.py ----------------\nconst parse = [\n'# -*- coding: utf-8 -*-',\n'\"\"\"容器内 round10 复核：加载口径 / 慢提示 / 交付簿记 + 音量常量（零网络、零资源、零 TTS、零播放）。',\n'',\n'只读：只看常量、只调纯函数（music_gain / parse_request）与读源码 AST，不跑网络、不合成语音、不播放。',\n'\"\"\"',\n'import ast',\n'import inspect',\n'import io',\n'import os',\n'import sys',\n'import tokenize',\n'',\n'sys.path.insert(0, \"/opt/xiaozhi-esp32-server\")',\n'',\n'from patches import aitoy_music_route as M',\n'',\n'bad = 0',\n'',\n'',\n'def check(tag, ok, got):',\n'    global bad',\n'    if not ok:',\n'        bad += 1',\n'    print(\"%-34s %s %s\" % (tag, \"OK\" if ok else \"BAD\", got))',\n'',\n'',\n'print(\"ENABLED\", M.enabled())',\n'',\n'# ---------------- 加载口径（用户要的\"可理解预计等待\"） ----------------',\n'LOADING_WANT = \"\\u6b63\\u5728\\u7ed9\\u4f60\\u627e{mood}\\u7684\\u97f3\\u4e50\\uff0c\\u5927\\u6982\\u8981\\u7b49\\u5341\\u51e0\\u5230\\u4e8c\\u5341\\u51e0\\u79d2\\uff0c\\u51c6\\u5907\\u597d\\u5c31\\u64ad\\u653e\\u3002\"',\n'GENRE_WANT = \"\\u6b63\\u5728\\u7ed9\\u4f60\\u627e{genre}\\u98ce\\u683c\\u7684\\u97f3\\u4e50\\uff0c\\u5927\\u6982\\u8981\\u7b49\\u5341\\u51e0\\u5230\\u4e8c\\u5341\\u51e0\\u79d2\\uff0c\\u51c6\\u5907\\u597d\\u5c31\\u64ad\\u653e\\u3002\"',\n'SLOW_WANT = \"\\u8fd9\\u6b21\\u52a0\\u8f7d\\u6709\\u70b9\\u6162\\uff0c\\u6211\\u8fd8\\u5728\\u51c6\\u5907\\u3002\"',\n'check(\"LOADING_ZH_TEXT\", getattr(M, \"LOADING_ZH\", None) == LOADING_WANT, getattr(M, \"LOADING_ZH\", None))',\n'check(\"LOADING_GENRE_ZH_TEXT\", getattr(M, \"LOADING_GENRE_ZH\", None) == GENRE_WANT, getattr(M, \"LOADING_GENRE_ZH\", None))',\n'check(\"SLOW_ZH_TEXT\", getattr(M, \"SLOW_ZH\", None) == SLOW_WANT, getattr(M, \"SLOW_ZH\", None))',\n'',\n'',\n'def _render(text, **kw):',\n'    try:',\n'        return text.format(**kw)',\n'    except Exception as exc:  # noqa: BLE001',\n'        return \"<format-error %s: %s>\" % (type(exc).__name__, exc)',\n'',\n'',\n'r_mood = _render(getattr(M, \"LOADING_ZH\", \"\"), mood=\"\\u8f7b\\u5feb\")',\n'r_genre = _render(getattr(M, \"LOADING_GENRE_ZH\", \"\"), genre=\"\\u5723\\u8bde\")',\n'check(\"LOADING_MOOD_RENDER\", \"\\u5341\\u51e0\\u5230\\u4e8c\\u5341\\u51e0\\u79d2\" in r_mood and \"\\u8f7b\\u5feb\" in r_mood, r_mood)',\n'check(\"LOADING_GENRE_RENDER\", \"\\u5341\\u51e0\\u5230\\u4e8c\\u5341\\u51e0\\u79d2\" in r_genre and \"\\u5723\\u8bde\" in r_genre, r_genre)',\n'check(\"LOADING_NO_LEFTOVER_BRACE\", \"{\" not in r_mood and \"{\" not in r_genre, (r_mood, r_genre))',\n'check(\"LOADING_NOT_EXACT_COUNTDOWN\",',\n'      not any(ch.isdigit() for ch in r_mood) and not any(ch.isdigit() for ch in r_genre),',\n'      (r_mood, r_genre))',\n'slow_secs = getattr(M, \"SLOW_NOTICE_SECONDS\", None)',\n'check(\"SLOW_NOTICE_SECONDS\", isinstance(slow_secs, (int, float)) and 20.0 < float(slow_secs) <= 60.0, slow_secs)',\n'check(\"SLOW_NOTICE_AFTER_ESTIMATE\", float(slow_secs or 0) >= 25.0, slow_secs)',\n'',\n'# ---------------- 音量契约（本轮不得回改） ----------------',\n'check(\"DEFAULT_GAIN_CONST\", getattr(M, \"DEFAULT_MUSIC_GAIN\", None) == 0.25, getattr(M, \"DEFAULT_MUSIC_GAIN\", None))',\n'check(\"HARD_GAIN_CONST\", getattr(M, \"HARD_MUSIC_GAIN\", None) == 1.0, getattr(M, \"HARD_MUSIC_GAIN\", None))',\n'check(\"FILTER_FMT\", getattr(M, \"GAIN_FILTER_FMT\", None) == \"volume=%.6f\", getattr(M, \"GAIN_FILTER_FMT\", None))',\n'check(\"ENV_GAIN_NAME\", getattr(M, \"ENV_GAIN\", None) == \"AITOY_MUSIC_GAIN\", getattr(M, \"ENV_GAIN\", None))',\n'check(\"HARD_MAX_SECONDS_STILL_30\", getattr(M, \"HARD_MAX_SECONDS\", None) == 30, getattr(M, \"HARD_MAX_SECONDS\", None))',\n'',\n'KEY = \"AITOY_MUSIC_GAIN\"',\n'saved = os.environ.get(KEY)',\n'MATRIX = [',\n'    (None, 0.25, \"\\u672a\\u8bbe\\u7f6e => \\u9ed8\\u8ba4\"),',\n'    (\"0\", 0.0, \"0 => \\u9759\\u97f3\"),',\n'    (\"0.25\", 0.25, \"0.25 \\u539f\\u6837\"),',\n'    (\"1\", 1.0, \"1.0 \\u5141\\u8bb8\"),',\n'    (\"2.0\", 1.0, \">1 \\u5939\\u5230 1.0\"),',\n'    (\"-0.5\", 0.0, \"<0 \\u5939\\u5230 0.0\"),',\n'    (\"abc\", 0.25, \"\\u975e\\u6cd5 => \\u9ed8\\u8ba4\"),',\n'    (\"\", 0.25, \"\\u7a7a => \\u9ed8\\u8ba4\"),',\n'    (\"nan\", 0.25, \"nan => \\u9ed8\\u8ba4\"),',\n'    (\"inf\", 0.25, \"inf => \\u9ed8\\u8ba4\"),',\n']',\n'for raw, want, why in MATRIX:',\n'    if raw is None:',\n'        os.environ.pop(KEY, None)',\n'    else:',\n'        os.environ[KEY] = raw',\n'    got = M.music_gain()',\n'    check(\"GAIN \" + repr(raw), abs(got - want) < 1e-9, \"got=%r want=%r (%s)\" % (got, want, why))',\n'if saved is None:',\n'    os.environ.pop(KEY, None)',\n'else:',\n'    os.environ[KEY] = saved',\n'',\n'sig = inspect.signature(M.trim_to_wav)',\n'check(\"TRIM_HAS_GAIN_KW\", \"gain\" in sig.parameters, str(sig))',\n'check(\"TRIM_GAIN_DEFAULT_NONE\", sig.parameters[\"gain\"].default is None, sig.parameters[\"gain\"].default)',\n'',\n'# ---------------- 源码结构（AST，不用字符串数数） ----------------',\n'src = inspect.getsource(M)',\n'tree = ast.parse(src)',\n'',\n'',\n'def _calls_in(node):',\n'    \"\"\"返回 node 内所有 Call 的 (限定名) 列表。\"\"\"',\n'    out = []',\n'    for sub in ast.walk(node):',\n'        if isinstance(sub, ast.Call):',\n'            f = sub.func',\n'            if isinstance(f, ast.Attribute):',\n'                out.append(f.attr)',\n'            elif isinstance(f, ast.Name):',\n'                out.append(f.id)',\n'    return out',\n'',\n'',\n'funcs = {}',\n'for node in tree.body:',\n'    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):',\n'        funcs[node.name] = node',\n'',\n'all_calls = _calls_in(tree)',\n'check(\"CALLS store_tts_text == 1\", all_calls.count(\"store_tts_text\") == 1, all_calls.count(\"store_tts_text\"))',\n'say_calls = _calls_in(funcs.get(\"_say\")) if \"_say\" in funcs else []',\n'check(\"store_tts_text only in _say\", say_calls.count(\"store_tts_text\") == 1, say_calls.count(\"store_tts_text\"))',\n'play_calls = _calls_in(funcs.get(\"_play_after_intro\")) if \"_play_after_intro\" in funcs else []',\n'check(\"delivery calls _clear_tts_text\", play_calls.count(\"_clear_tts_text\") == 1, play_calls.count(\"_clear_tts_text\"))',\n'check(\"delivery does NOT store text\", play_calls.count(\"store_tts_text\") == 0, play_calls.count(\"store_tts_text\"))',\n'check(\"_arm_slow_notice called once\", all_calls.count(\"_arm_slow_notice\") == 1, all_calls.count(\"_arm_slow_notice\"))',\n'check(\"_arm_slow_notice in delivery\", play_calls.count(\"_arm_slow_notice\") == 1, play_calls.count(\"_arm_slow_notice\"))',\n'check(\"_cancel_slow_notice >= 3\", all_calls.count(\"_cancel_slow_notice\") >= 3, all_calls.count(\"_cancel_slow_notice\"))',\n'check(\"music_gain() called once\", all_calls.count(\"music_gain\") == 1, all_calls.count(\"music_gain\"))',\n'',\n'',\n'def _code_only(text):',\n'    parts = []',\n'    for tok in tokenize.generate_tokens(io.StringIO(text).readline):',\n'        if tok.type == tokenize.COMMENT:',\n'            continue',\n'        parts.append(tok.string)',\n'    return \" \".join(parts)',\n'',\n'',\n'src_code = _code_only(src)',\n'check(\"SRC_NO_SET_VOLUME_CALL\", \"set_volume\" not in src_code, \"\\u53bb\\u6ce8\\u91ca\\u540e\\u7684\\u4ee3\\u7801\\u91cc\\u6ca1\\u6709 set_volume\")',\n'check(\"SRC_COMMENT_EXPLAINS\", \"audio_speaker.set_volume\" in src, \"\\u6ce8\\u91ca\\u91cc\\u8bf4\\u660e\\u672a\\u8c03\\u7528\\u8bbe\\u5907\\u97f3\\u91cf\")',\n'',\n'# ---------------- 意图基线（与 round4/intent 套件同口径） ----------------',\n'POS = [\"\\u6211\\u60f3\\u542c\\u70b9\\u8f7b\\u5feb\\u7684\\u97f3\\u4e50\", \"\\u653e\\u97f3\\u4e50\", \"\\u6211\\u8981\\u542c\\u97f3\\u4e50\", \"\\u653e\\u4e00\\u9996\\u5723\\u8bde\\u97f3\\u4e50\"]',\n'NEG = [\"\\u5723\\u8bde\\u5154\\u5b50\", \"\\u4e0d\\u8981\\u653e\\u97f3\\u4e50\", \"\\u4eca\\u5929\\u5929\\u6c14\\u600e\\u4e48\\u6837\"]',\n'NX = [\"\\u6362\\u4e00\\u9996\"]',\n'for t in POS:',\n'    got = M.parse_request(t, \"zh\") or {}',\n'    check(\"POS \" + t, got.get(\"kind\") == \"play\", \"kind=\" + str(got.get(\"kind\")))',\n'for t in NEG:',\n'    got = M.parse_request(t, \"zh\")',\n'    check(\"NEG \" + t, got is None, got)',\n'for t in NX:',\n'    got = M.parse_request(t, \"zh\") or {}',\n'    check(\"NEXT \" + t, got.get(\"kind\") == \"next\", got.get(\"kind\"))',\n'',\n'try:',\n'    from core.handle import receiveAudioHandle as H',\n'    check(\"HOOK_BINDING_OK\", getattr(H, \"_aitoy_music_route\", None) is M.route_music_command, True)',\n'except Exception as exc:  # noqa: BLE001',\n'    print(\"HOOK_BINDING_SKIP\", type(exc).__name__, str(exc)[:120])',\n'',\n'print(\"PARSE_CHECK_R10 %s bad=%d\" % (\"PASS\" if bad == 0 else \"FAIL\", bad))',\n''\n].join(\"\\n\");\nconst w1 = await tools.write({ file_path: DIR + \"_parse_check_r10.py\", content: parse });\nconsole.log(w1.operation + \" \" + w1.path + \" (\" + parse.length + \" chars)\");\n","description":"Write in-container round10 parse check"}
+
+[tool • run_code]
+create C:\AITOY\_tmp\takeover-20261013\_music-round10\_parse_check_r10.py (6428 chars)
+
+[assistant]
+Note: the parse check is written as a local test artifact — I should verify it locally against the candidate module first (can't run exactly as-is in-container, but I can locally simulate by pointing sys.path at ... hmm, the local module isn't importable as `patches.aitoy_music_route`).
+
+Better: make the parse check accept an optional `--module` path argument so I can run it locally against `cand/aitoy_music_route.py` (loading it via importlib with a stub package), then the container run uses the default `patches.aitoy_music_route`. That gives me local verification before touching the server (important: I want the checks to be true, not just plausible).
+
+But loading the module locally requires the harness stubs (`selftest_music.py` has `_stub_packages`). Simpler: write a tiny local runner `_selfcheck_parse_r10.py` that uses the harness to load the candidate module, then exec the parse-check body with `M` injected... The parse check imports `patches.aitoy_music_route` itself.
+
+Cleanest: restructure the parse check to have a `_load_module()` function:
+```python
+def _load_module():
+    try:
+        from patches import aitoy_music_route as M   # 容器内
+        return M
+    except Exception:
+        import importlib.util
+        path = os.environ.get("AITOY_R10_MODULE") or ""
+        ...
+```
+Hmm, the local load needs stubs for `core.*` imports? Let me check what the candidate imports at module import time: the module imports `core.providers...`? In the harness `_stub_packages()` creates fake packages. The loading suite used `H._stub_packages()` + spec load. So local run needs that harness.
+
+Pragmatic approach: keep the parse check container-oriented (its import works in-container), and locally verify the *assertions* by a separate local script that loads the candidate via the harness and then imports/executes the same check functions. I can implement the local runner to:
+1. add `_regress8/base` to sys.path, `import selftest_music as st`, `st._stub_packages()`
+2. load the candidate via `importlib` as `patches.aitoy_music_route` in sys.modules (so the parse script's `from patches import aitoy_music_route as M` works!) — i.e. create a module object named `patches.aitoy_music_route`, exec the file, and put it into `sys.modules` along with a fake `patches` package. That's neat: then the parse check can be run unmodified via `runpy`/exec.
+
+So the local runner (`_selfcheck_parse_r10.py`) does:
+```python
+import sys, types, importlib.util
+BASE = r"..._regress8\base"
+sys.path.insert(0, BASE)
+import selftest_music as st
+st._stub_packages()
+mod = importlib.util.spec_from_file_location("patches.aitoy_music_route", CAND)
+pkg = types.ModuleType("patches"); pkg.__path__ = []; sys.modules["patches"] = pkg
+m = importlib.util.module_from_spec(mod); sys.modules["patches.aitoy_music_route"] = m; mod.loader.exec_module(m)
+# 再执行 parse check 主体（跳过 sys.path.insert 的那行不影响）
+exec(compile(open(PARSE, encoding="utf-8").read(), PARSE, "exec"), {"__name__": "__main__"})
+```
+The parse check also imports `core.handle.receiveAudioHandle` for the hook check → the harness stubs provide it; it catches exceptions anyway (prints HOOK_BINDING_SKIP).
+
+That gives local verification of the exact same file. 
+
+Note: `st._stub_packages()` — is that the exact name? In b20 I wrote `load_mod(path,name)` uses `H._stub_packages()`. Yes, `_stub_packages()`.
+
+Let me now write the deploy/verify/preflight scripts, then the local self-check runner, then run it.
+
+Deploy script content (adapted). Careful with `$` usage: `$MOD`, `$(...)`, `${...}`? Avoid `${`. Let me check gain8 script for `${`: it has none (uses `$BK`, `$TS`, `$(...)`). In my new script I'll `grep -m1 '^SLOW_NOTICE_SECONDS = ' "$MOD"`.
+
+Let me write it.
+
+[assistant • run_code]
+{"code":"\nconst DIR = \"C:/AITOY/_tmp/takeover-20261013/_music-round10/\";\n\nconst deploy = [\n'#!/usr/bin/env bash',\n'# AITOY 音乐 round10 单文件热修：音乐点歌的「加载提醒 + 交付簿记 + 慢加载兜底」。',\n'# 只替换 /opt/xiaozhi/patches/aitoy_music_route.py（patches 是单文件 bind mount ⇒ 原地写、保 inode），',\n'# 然后仅重建 voice。hook / compose / .env / 邻居模块 / 数据库 / 录音 / 音量常量一律不动。',\n'# 依据：用户 m03465 §1「把音乐请求的立即引导改成真实加载状态 + 同一引导语不许念两遍」，音量仍 0.25。',\n'set -u',\n'NEW_SHA=0f5833976267378313d5824cc0f0d941899b3e423198ef18ed26234bf66e8e28',\n'NEW_SIZE=114658',\n'PREV_SHA=8f1642d9a7081fddc78523d41cc7c5f29ee9813a879335fd7bd25617e82b856a',\n'PREV_SIZE=109630',\n'HOOK_SHA=456525401cbd93b65b42c81137408b342f9bd15b4ceb2074e75117e96a42d807',\n'COMPOSE_SHA=776bb67688f25ba46c2cdebc1cd5d00c275dcc1cd13c84876af86ef98081bc71',\n'ENV_SHA=12bfa0fc78588568ebd8bdfb3e44191be8c3f7161504d61df3661ca38722dd4b',\n'STAGE=/tmp/_mv10/aitoy_music_route.py',\n'PARSE=/tmp/_mv10/_parse_check_r10.py',\n'MOD=/opt/xiaozhi/patches/aitoy_music_route.py',\n'HOOK=/opt/xiaozhi/patches/receiveAudioHandle.py',\n'COMPOSE=/opt/xiaozhi/docker-compose.cloud.yml',\n'ENVF=/opt/xiaozhi/.env',\n'PROJECT=/opt/xiaozhi',\n'TS=$(date +%Y%m%d-%H%M%S)',\n'BK=/opt/xiaozhi/backup/music-r10-$TS',\n'',\n'die() { echo \"GATE_FAIL: $*\"; echo \"DEPLOY_R10_ABORTED\"; exit 1; }',\n'sha() { sha256sum \"$1\" | awk \\'{print $1}\\'; }',\n'',\n'echo \"== 前置：候选文件 ==\"',\n'[ -f \"$STAGE\" ] || die \"缺少候选 $STAGE\"',\n'[ \"$(sha $STAGE)\" = \"$NEW_SHA\" ] || die \"候选 sha 不符 $(sha $STAGE)\"',\n'[ \"$(stat -c%s $STAGE)\" = \"$NEW_SIZE\" ] || die \"候选大小不符 $(stat -c%s $STAGE)\"',\n'[ -f \"$PARSE\" ] || die \"缺少容器内复核脚本 $PARSE\"',\n'grep -q \\'def music_gain\\' \"$STAGE\" || die \"候选里没有 music_gain（音量契约丢了）\"',\n'grep -q \\'^LOADING_ZH =\\' \"$STAGE\" || die \"候选里没有 LOADING_ZH\"',\n'grep -q \\'^SLOW_NOTICE_SECONDS\\' \"$STAGE\" || die \"候选里没有 SLOW_NOTICE_SECONDS\"',\n'grep -q \\'def _clear_tts_text\\' \"$STAGE\" || die \"候选里没有 _clear_tts_text\"',\n'grep -q \\'def _arm_slow_notice\\' \"$STAGE\" || die \"候选里没有 _arm_slow_notice\"',\n'echo \"STAGE_OK sha=$NEW_SHA size=$NEW_SIZE\"',\n'',\n'echo \"== 前置：现役基线与邻居 ==\"',\n'[ \"$(sha $MOD)\" = \"$PREV_SHA\" ] || die \"现役音乐模块不是冻结基线（$(sha $MOD)）——先核对变化，不覆盖未知版本\"',\n'[ \"$(stat -c%s $MOD)\" = \"$PREV_SIZE\" ] || die \"现役模块大小异常 $(stat -c%s $MOD)\"',\n'[ \"$(sha $HOOK)\" = \"$HOOK_SHA\" ] || die \"hook 已变 $(sha $HOOK)\"',\n'[ \"$(sha $COMPOSE)\" = \"$COMPOSE_SHA\" ] || die \"compose 已变 $(sha $COMPOSE)\"',\n'[ \"$(sha $ENVF)\" = \"$ENV_SHA\" ] || die \".env 已变 $(sha $ENVF)\"',\n'[ \"$(grep -c \\'LOADING_ZH\\' $MOD || true)\" = \"0\" ] || die \"现役模块里已含 LOADING_ZH，基线不是纯净 PREV\"',\n'[ \"$(grep -c \\'_clear_tts_text\\' $MOD || true)\" = \"0\" ] || die \"现役模块里已含 _clear_tts_text，基线不是纯净 PREV\"',\n'[ \"$(grep -c \\'music_gain\\' $MOD || true)\" = \"2\" ] || die \"现役模块的 gain 代码形态异常（期望 2 处）\"',\n'echo \"BASELINE_OK module=$PREV_SHA hook=$HOOK_SHA compose=$COMPOSE_SHA env=$ENV_SHA\"',\n'',\n'echo \"== 前置：增益开关必须是未设置（沿用默认 0.25） ==\"',\n'if docker exec xiaozhi-esp32-server printenv AITOY_MUSIC_GAIN >/dev/null 2>&1; then',\n'  die \"容器里已设置 AITOY_MUSIC_GAIN=$(docker exec xiaozhi-esp32-server printenv AITOY_MUSIC_GAIN)——本轮音量保持默认 0.25，先撤掉\"',\n'fi',\n'echo \"GAIN_ENV_UNSET_OK\"',\n'',\n'echo \"== 前置：硬空闲门 ==\"',\n'EST=$(ss -tn state established 2>/dev/null | grep -cE \\':800[0-9]\\' || true)',\n'echo \"ESTABLISHED_800X=$EST\"',\n'[ \"$EST\" = \"0\" ] || die \"仍有已建立的 800x 会话（$EST）——等会话自然结束\"',\n'BUSY=$(docker logs --since 2m xiaozhi-esp32-server 2>&1 | grep -v \\'aitoy-mtrim\\' | wc -l)',\n'echo \"RECENT_BUSINESS_LINES=$BUSY\"',\n'[ \"$BUSY\" = \"0\" ] || die \"近 2 分钟仍有业务日志（$BUSY 行）\"',\n'HEALTH=$(docker inspect -f \\'{{.State.Health.Status}}\\' xiaozhi-esp32-server)',\n'echo \"VOICE_HEALTH_BEFORE=$HEALTH\"',\n'[ \"$HEALTH\" = \"healthy\" ] || die \"voice 当前不健康（$HEALTH）\"',\n'LOAD=$(cut -d\\' \\' -f1-3 /proc/loadavg)',\n'echo \"LOADAVG=$LOAD\"',\n'LEDGER_BEFORE=$(wc -l < /opt/xiaozhi/data/aitoy_music_ledger.jsonl 2>/dev/null || echo 0)',\n'FILES_BEFORE=$(ls -1 /opt/xiaozhi/data/aitoy_music/ 2>/dev/null | wc -l)',\n'echo \"LEDGER_ROWS_BEFORE=$LEDGER_BEFORE MUSIC_FILES_BEFORE=$FILES_BEFORE\"',\n'echo \"IDLE_GATE_OK\"',\n'',\n'echo \"== 备份（唯一，私有） ==\"',\n'mkdir -p \"$BK\" || die \"备份目录创建失败\"',\n'chmod 700 \"$BK\"',\n'cp -a \"$MOD\" \"$BK/aitoy_music_route.py.before-r10\" || die \"备份模块失败\"',\n'cp -a \"$HOOK\" \"$BK/receiveAudioHandle.py.before\" || die \"备份 hook 失败\"',\n'cp -a \"$COMPOSE\" \"$BK/docker-compose.cloud.yml.before\" || die \"备份 compose 失败\"',\n'cp -a \"$ENVF\" \"$BK/env.before\" || die \"备份 .env 失败\"',\n'docker logs --tail 5000 xiaozhi-esp32-server > \"$BK/logs-voice-before-recreate.txt\" 2>&1 || true',\n'chmod 600 \"$BK\"/* 2>/dev/null',\n'( cd \"$BK\" && sha256sum aitoy_music_route.py.before-r10 receiveAudioHandle.py.before docker-compose.cloud.yml.before env.before > BACKUP-SHA256.txt )',\n'echo \"BACKUP_DIR=$BK\"',\n'cat \"$BK/BACKUP-SHA256.txt\"',\n'[ \"$(sha $BK/aitoy_music_route.py.before-r10)\" = \"$PREV_SHA\" ] || die \"备份内容与现役不符\"',\n'echo \"BACKUP_OK\"',\n'',\n'echo \"== 原地替换模块（保 inode，bind mount 单文件） ==\"',\n'INODE_BEFORE=$(stat -c%i \"$MOD\")',\n'cat \"$STAGE\" > \"$MOD\" || die \"写模块失败\"',\n'chmod 644 \"$MOD\"; chown root:root \"$MOD\"',\n'INODE_AFTER=$(stat -c%i \"$MOD\")',\n'echo \"MODULE_INODE_BEFORE=$INODE_BEFORE MODULE_INODE_AFTER=$INODE_AFTER\"',\n'NOW_SHA=$(sha $MOD)',\n'echo \"MODULE_SHA_AFTER_WRITE=$NOW_SHA\"',\n'[ \"$NOW_SHA\" = \"$NEW_SHA\" ] || die \"写入后 sha 不符\"',\n'[ \"$INODE_BEFORE\" = \"$INODE_AFTER\" ] || die \"inode 变了（bind mount 会断）\"',\n'echo \"MODULE_WRITE_OK\"',\n'',\n'echo \"== compose 校验 ==\"',\n'docker compose -f \"$COMPOSE\" --project-directory \"$PROJECT\" config -q && echo \"CONFIG_OK\" || die \"compose config -q 失败\"',\n'',\n'echo \"== 仅重建 voice ==\"',\n'docker compose -f \"$COMPOSE\" --project-directory \"$PROJECT\" up -d --force-recreate --no-deps xiaozhi-esp32-server || die \"重建失败\"',\n'echo \"RECREATE_ISSUED\"',\n'',\n'H=\"\"',\n'for i in $(seq 1 30); do',\n'  H=$(docker inspect -f \\'{{.State.Health.Status}}\\' xiaozhi-esp32-server 2>/dev/null || echo unknown)',\n'  [ \"$H\" = \"healthy\" ] && break',\n'  sleep 2',\n'done',\n'echo \"VOICE_HEALTH_AFTER=$H\"',\n'',\n'echo \"== 复核（宿主 vs 容器） ==\"',\n'C_MOD=$(docker exec xiaozhi-esp32-server sha256sum /opt/xiaozhi-esp32-server/patches/aitoy_music_route.py | awk \\'{print $1}\\')',\n'C_HOOK=$(docker exec xiaozhi-esp32-server sha256sum /opt/xiaozhi-esp32-server/core/handle/receiveAudioHandle.py | awk \\'{print $1}\\')',\n'echo \"CONTAINER_MODULE_SHA=$C_MOD\"',\n'echo \"CONTAINER_HOOK_SHA=$C_HOOK\"',\n'[ \"$C_MOD\" = \"$NEW_SHA\" ] || die \"容器内模块 sha 与宿主不一致\"',\n'[ \"$C_HOOK\" = \"$HOOK_SHA\" ] || die \"容器内 hook sha 与宿主不一致\"',\n'echo \"CONTAINER_BINDING_OK\"',\n'docker exec xiaozhi-esp32-server printenv AITOY_MUSIC_AGENT AITOY_MUSIC_LICENSE_ALLOW AITOY_MUSIC_DIR AITOY_MUSIC_LEDGER AITOY_MUSIC',\n'echo \"CONTAINER_SWITCH=$(docker exec xiaozhi-esp32-server printenv AITOY_MUSIC)\"',\n'echo \"MUSIC_GAIN_ENV_AFTER=$(docker exec xiaozhi-esp32-server printenv AITOY_MUSIC_GAIN 2>/dev/null || echo unset)\"',\n'echo \"JAMENDO_KEY_LEN=$(docker exec xiaozhi-esp32-server printenv AITOY_JAMENDO_CLIENT_ID | tr -d \\'\\\\n\\' | wc -c)\"',\n'echo \"SLOW_NOTICE_DEFAULT=$(grep -m1 \\'^SLOW_NOTICE_SECONDS\\' $MOD)\"',\n'docker ps --format \\'{{.Names}} {{.Status}}\\' | sort',\n'echo \"HEALTHZ_8000=$(curl -s -o /dev/null -w \\'%{http_code}\\' http://127.0.0.1:8000/ || echo err)\"',\n'echo \"HEALTHZ_8002=$(curl -s -o /dev/null -w \\'%{http_code}\\' http://127.0.0.1:8002/ || echo err)\"',\n'echo \"HEALTHZ_OTA=$(curl -s -o /dev/null -w \\'%{http_code}\\' http://127.0.0.1:8002/ota/ || echo err)\"',\n'echo \"HEALTHZ_WEB=$(curl -s -o /dev/null -w \\'%{http_code}\\' http://127.0.0.1:8003/ || echo err)\"',\n'echo \"TRACEBACK_LINES=$(docker logs --since 3m xiaozhi-esp32-server 2>&1 | grep -c Traceback || true)\"',\n'echo \"MUSIC_LOG_LINES=$(docker logs --since 3m xiaozhi-esp32-server 2>&1 | grep -c \\'aitoy music\\' || true)\"',\n'',\n'echo \"== 容器内真实 parse + 加载口径 + 音量契约（零网络零资源） ==\"',\n'docker exec -i xiaozhi-esp32-server python -u - < \"$PARSE\"',\n'',\n'echo \"== 邻居模块未动 ==\"',\n'sha256sum /opt/xiaozhi/patches/aitoy_news.py /opt/xiaozhi/patches/aitoy_city_weather.py /opt/xiaozhi/patches/aitoy_lighting.py /opt/xiaozhi/patches/aitoy_local_route.py /opt/xiaozhi/patches/aitoy_reply_limit.py',\n'echo \"== 数据面（不清账本、不删音频） ==\"',\n'echo \"LEDGER_ROWS_AFTER=$(wc -l < /opt/xiaozhi/data/aitoy_music_ledger.jsonl 2>/dev/null || echo 0)\"',\n'echo \"MUSIC_FILES_AFTER=$(ls -1 /opt/xiaozhi/data/aitoy_music/ 2>/dev/null | wc -l)\"',\n'echo \"DATA_DIR_PRESENT=$(test -e /opt/xiaozhi/data/aitoy_music && echo yes || echo no)\"',\n'echo \"LEDGER_EXISTS=$(test -e /opt/xiaozhi/data/aitoy_music_ledger.jsonl && echo yes || echo no)\"',\n'echo \"DEPLOY_R10_DONE\"',\n''\n].join(\"\\n\");\nconst w = await tools.write({ file_path: DIR + \"_deploy_music_r10.sh\", content: deploy });\nconsole.log(w.operation + \" \" + w.path + \" (\" + deploy.length + \" chars)\");\n","description":"Write round10 deploy script"}
+
+[tool • run_code]
+create C:\AITOY\_tmp\takeover-20261013\_music-round10\_deploy_music_r10.sh (7773 chars)
+
+[assistant]
+Now the verify + preflight scripts, plus the local selfcheck runner for the parse check. Then:
+- Verify the bash scripts syntactically: `bash -n` locally? No bash on Windows... There might be git-bash. Let me check: `Get-Command bash`. If available, run `bash -n` on the two scripts to catch syntax errors (valuable, since a syntax error on the server aborts the deploy). Also I can check for `${` occurrences.
+
+Let me write verify + preflight + selfcheck runner and run the syntax check.
+
+[assistant • run_code]
+{"code":"\nconst DIR = \"C:/AITOY/_tmp/takeover-20261013/_music-round10/\";\n\nconst verify = [\n'#!/usr/bin/env bash',\n'# _verify_r10.sh —— round10 部署后**只读**独立复核（零写入、零网络、零 API、零播放）',\n'set -u',\n'NEW_SHA=0f5833976267378313d5824cc0f0d941899b3e423198ef18ed26234bf66e8e28',\n'PREV_SHA=8f1642d9a7081fddc78523d41cc7c5f29ee9813a879335fd7bd25617e82b856a',\n'HOOK_SHA=456525401cbd93b65b42c81137408b342f9bd15b4ceb2074e75117e96a42d807',\n'COMPOSE_SHA=776bb67688f25ba46c2cdebc1cd5d00c275dcc1cd13c84876af86ef98081bc71',\n'ENV_SHA=12bfa0fc78588568ebd8bdfb3e44191be8c3f7161504d61df3661ca38722dd4b',\n'MOD=/opt/xiaozhi/patches/aitoy_music_route.py',\n'sha() { sha256sum \"$1\" | awk \\'{print $1}\\'; }',\n'',\n'echo \"== 宿主现役文件 ==\"',\n'echo \"HOST_MODULE_SHA=$(sha $MOD)  size=$(stat -c%s $MOD)\"',\n'echo \"HOST_MODULE_INODE=$(stat -c%i $MOD)  mode=$(stat -c%a $MOD) owner=$(stat -c%U:%G $MOD)\"',\n'echo \"HOST_HOOK_SHA=$(sha /opt/xiaozhi/patches/receiveAudioHandle.py)\"',\n'echo \"HOST_COMPOSE_SHA=$(sha /opt/xiaozhi/docker-compose.cloud.yml)\"',\n'echo \"HOST_ENV_SHA=$(sha /opt/xiaozhi/.env) size=$(stat -c%s /opt/xiaozhi/.env) mode=$(stat -c%a /opt/xiaozhi/.env)\"',\n'echo \"LOADING_CODE_LINES=$(grep -c \\'LOADING_ZH\\' $MOD || true)\"',\n'echo \"CLEAR_TEXT_CODE_LINES=$(grep -c \\'_clear_tts_text\\' $MOD || true)\"',\n'echo \"GAIN_CODE_LINES=$(grep -c \\'music_gain\\' $MOD || true)\"',\n'echo \"== 容器内绑定（真挂载非 fallback） ==\"',\n'echo \"CONT_MODULE_SHA=$(docker exec xiaozhi-esp32-server sha256sum /opt/xiaozhi-esp32-server/patches/aitoy_music_route.py | awk \\'{print $1}\\')\"',\n'echo \"CONT_HOOK_SHA=$(docker exec xiaozhi-esp32-server sha256sum /opt/xiaozhi-esp32-server/core/handle/receiveAudioHandle.py | awk \\'{print $1}\\')\"',\n'echo \"CONT_STARTED=$(docker inspect -f \\'{{.State.StartedAt}}\\' xiaozhi-esp32-server)\"',\n'echo \"CONT_RESTARTS=$(docker inspect -f \\'{{.RestartCount}}\\' xiaozhi-esp32-server)\"',\n'echo \"== 开关与非密参数 ==\"',\n'docker exec xiaozhi-esp32-server printenv | grep -E \\'^AITOY_(MUSIC|JAMENDO|ASR|LLM|TTS|DB|REDIS)\\' | sed -E \\'s/^(AITOY_JAMENDO_CLIENT_ID|AITOY_DB_PASSWORD|AITOY_REDIS_PASSWORD)=.*/\\\\1=<set>/\\'',\n'echo \"MUSIC_GAIN_ENV=$(docker exec xiaozhi-esp32-server printenv AITOY_MUSIC_GAIN 2>/dev/null || echo unset)\"',\n'echo \"JAMENDO_KEY_LEN=$(docker exec xiaozhi-esp32-server printenv AITOY_JAMENDO_CLIENT_ID | tr -d \\'\\\\n\\' | wc -c)\"',\n'echo \"== 四容器与健康 ==\"',\n'docker ps --format \\'{{.Names}} {{.Status}}\\' | sort',\n'echo \"HEALTHZ_8000=$(curl -s -o /dev/null -w \\'%{http_code}\\' http://127.0.0.1:8000/ || echo err)\"',\n'echo \"HEALTHZ_8002=$(curl -s -o /dev/null -w \\'%{http_code}\\' http://127.0.0.1:8002/ || echo err)\"',\n'echo \"HEALTHZ_OTA=$(curl -s -o /dev/null -w \\'%{http_code}\\' http://127.0.0.1:8002/ota/ || echo err)\"',\n'echo \"HEALTHZ_WEB=$(curl -s -o /dev/null -w \\'%{http_code}\\' http://127.0.0.1:8003/ || echo err)\"',\n'echo \"TRACEBACK_LINES=$(docker logs --since 10m xiaozhi-esp32-server 2>&1 | grep -c Traceback || true)\"',\n'echo \"ERROR_LINES=$(docker logs --since 10m xiaozhi-esp32-server 2>&1 | grep -cE \\'ERROR|ERROR:\\' || true)\"',\n'echo \"MUSIC_LOG_LINES=$(docker logs --since 10m xiaozhi-esp32-server 2>&1 | grep -c \\'aitoy music\\' || true)\"',\n'echo \"== 邻居模块 sha（应与部署前一致） ==\"',\n'sha256sum /opt/xiaozhi/patches/aitoy_news.py /opt/xiaozhi/patches/aitoy_city_weather.py /opt/xiaozhi/patches/aitoy_lighting.py /opt/xiaozhi/patches/aitoy_local_route.py /opt/xiaozhi/patches/aitoy_reply_limit.py',\n'echo \"== 备份（本次唯一） ==\"',\n'ls -1dt /opt/xiaozhi/backup/*/ 2>/dev/null | head -3',\n'for BK in $(ls -1dt /opt/xiaozhi/backup/music-r10-*/ 2>/dev/null | head -1); do',\n'  echo \"BK=$BK\"',\n'  ls -l \"$BK\"',\n'  echo \"BACKUP_MODULE_SHA=$(sha \"$BK\"aitoy_music_route.py.before-r10)\"',\n'done',\n'echo \"== 数据面（证据保留，不清账本） ==\"',\n'ls -1 /opt/xiaozhi/data/aitoy_music/ 2>/dev/null || echo \"no music dir\"',\n'echo \"LEDGER_ROWS=$(wc -l < /opt/xiaozhi/data/aitoy_music_ledger.jsonl 2>/dev/null || echo 0)\"',\n'echo \"LAST_LEDGER_GAIN=$(tail -1 /opt/xiaozhi/data/aitoy_music_ledger.jsonl 2>/dev/null | grep -o \\'\"gain\"[^,]*\\' || echo none)\"',\n'echo \"LAST_LEDGER_TIMINGS=$(tail -1 /opt/xiaozhi/data/aitoy_music_ledger.jsonl 2>/dev/null | grep -o \\'\"timings_ms\"[^}]*}\\' || echo none)\"',\n'echo \"== 容器内 parse + 加载口径 + 音量契约（零网络） ==\"',\n'docker exec -i xiaozhi-esp32-server python -u - < /tmp/_mv10/_parse_check_r10.py',\n'echo \"== 空闲门复核 ==\"',\n'echo \"ESTABLISHED_800X=$(ss -tn state established 2>/dev/null | grep -cE \\':800[0-9]\\' || true)\"',\n'echo \"LOADAVG=$(cut -d\\' \\' -f1-3 /proc/loadavg)\"',\n'echo \"POST_VERIFY_R10_DONE\"',\n''\n].join(\"\\n\");\n\nconst preflight = [\n'#!/usr/bin/env bash',\n'# _preflight_r10.sh —— round10 部署前**只读**预检（零写入、零重建、零网络）',\n'set -u',\n'MOD=/opt/xiaozhi/patches/aitoy_music_route.py',\n'HOOK=/opt/xiaozhi/patches/receiveAudioHandle.py',\n'COMPOSE=/opt/xiaozhi/docker-compose.cloud.yml',\n'ENVF=/opt/xiaozhi/.env',\n'sha() { sha256sum \"$1\" | awk \\'{print $1}\\'; }',\n'',\n'echo \"== 现役音乐模块（应为 round8 gain8 = 8f1642d9…/109630） ==\"',\n'echo \"MODULE_SHA=$(sha $MOD)\"',\n'echo \"MODULE_SIZE=$(stat -c%s $MOD)\"',\n'echo \"MODULE_LINES=$(wc -l < $MOD)\"',\n'echo \"MODULE_INODE=$(stat -c%i $MOD) MODULE_MODE=$(stat -c%a $MOD) MODULE_OWNER=$(stat -c%U:%G $MOD)\"',\n'echo \"MODULE_MTIME=$(stat -c%y $MOD)\"',\n'echo \"LOADING_CODE_PRESENT=$(grep -c \\'LOADING_ZH\\' $MOD || true)\"',\n'echo \"CLEAR_TEXT_PRESENT=$(grep -c \\'_clear_tts_text\\' $MOD || true)\"',\n'echo \"SLOW_NOTICE_PRESENT=$(grep -c \\'SLOW_NOTICE_SECONDS\\' $MOD || true)\"',\n'echo \"GAIN_CODE_PRESENT=$(grep -c \\'music_gain\\' $MOD || true)\"',\n'echo \"== 邻居与配置冻结基线 ==\"',\n'echo \"HOOK_SHA=$(sha $HOOK)\"',\n'echo \"COMPOSE_SHA=$(sha $COMPOSE)\"',\n'echo \"ENV_SHA=$(sha $ENVF) ENV_SIZE=$(stat -c%s $ENVF)\"',\n'sha256sum /opt/xiaozhi/patches/aitoy_news.py /opt/xiaozhi/patches/aitoy_city_weather.py /opt/xiaozhi/patches/aitoy_lighting.py /opt/xiaozhi/patches/aitoy_local_route.py /opt/xiaozhi/patches/aitoy_reply_limit.py',\n'echo \"== 容器 ==\"',\n'docker ps --format \\'{{.Names}} {{.Status}}\\' | sort',\n'echo \"CONT_HEALTH=$(docker inspect -f \\'{{.State.Health.Status}}\\' xiaozhi-esp32-server 2>/dev/null || echo unknown)\"',\n'echo \"CONT_STARTED=$(docker inspect -f \\'{{.State.StartedAt}}\\' xiaozhi-esp32-server)\"',\n'echo \"CONT_RESTARTS=$(docker inspect -f \\'{{.State.RestartCount}}\\' xiaozhi-esp32-server)\"',\n'echo \"CONT_MODULE_SHA=$(docker exec xiaozhi-esp32-server sha256sum /opt/xiaozhi-esp32-server/patches/aitoy_music_route.py | awk \\'{print $1}\\')\"',\n'echo \"== 空闲门现状 ==\"',\n'echo \"ESTABLISHED_800X=$(ss -tn state established 2>/dev/null | grep -cE \\':800[0-9]\\' || true)\"',\n'echo \"RECENT_BUSINESS_LINES_2M=$(docker logs --since 2m xiaozhi-esp32-server 2>&1 | grep -v \\'aitoy-mtrim\\' | wc -l)\"',\n'echo \"RECENT_MUSIC_LINES_10M=$(docker logs --since 10m xiaozhi-esp32-server 2>&1 | grep -c \\'aitoy music\\' || true)\"',\n'echo \"RECENT_TRACEBACKS_10M=$(docker logs --since 10m xiaozhi-esp32-server 2>&1 | grep -c Traceback || true)\"',\n'echo \"LOADAVG=$(cut -d\\' \\' -f1-3 /proc/loadavg)\"',\n'echo \"== 增益开关（应为空 = 默认 0.25） ==\"',\n'echo \"AITOY_MUSIC_GAIN_SET=$(docker exec xiaozhi-esp32-server printenv AITOY_MUSIC_GAIN >/dev/null 2>&1 && echo yes || echo no)\"',\n'echo \"== 数据面 ==\"',\n'echo \"LEDGER_ROWS=$(wc -l < /opt/xiaozhi/data/aitoy_music_ledger.jsonl 2>/dev/null || echo 0)\"',\n'echo \"MUSIC_FILES=$(ls -1 /opt/xiaozhi/data/aitoy_music/ 2>/dev/null | tr \\'\\\\n\\' \\',\\')\"',\n'echo \"LAST_LEDGER_LINE=$(tail -1 /opt/xiaozhi/data/aitoy_music_ledger.jsonl 2>/dev/null | cut -c1-700)\"',\n'echo \"== 备份目录（最近 5） ==\"',\n'ls -1dt /opt/xiaozhi/backup/*/ 2>/dev/null | head -5',\n'echo \"PREFLIGHT_R10_DONE\"',\n''\n].join(\"\\n\");\n\nconst w2 = await tools.write({ file_path: DIR + \"_verify_r10.sh\", content: verify });\nconst w3 = await tools.write({ file_path: DIR + \"_preflight_r10.sh\", content: preflight });\nconsole.log(w2.operation + \" \" + w2.path);\nconsole.log(w3.operation + \" \" + w3.path);\n\n// 语法自检：找 bash 并对三个 .sh 跑 bash -n；同时确认没有会被 bash 误读的 ${ 片段\nconst r = await tools.pwsh({\n  command: `$b = (Get-Command bash -ErrorAction SilentlyContinue)\nif ($b) { \"BASH=\" + $b.Source } else { \"BASH=none\" }\nforeach ($f in @(\"_deploy_music_r10.sh\",\"_verify_r10.sh\",\"_preflight_r10.sh\")) {\n  $p = \"C:\\\\AITOY\\\\_tmp\\\\takeover-20261013\\\\_music-round10\\\\$f\"\n  $crlf = (Get-Content -LiteralPath $p -Raw).Contains(\"\\`r\\`n\")\n  $brace = ([regex]::Matches((Get-Content -LiteralPath $p -Raw), '\\\\$\\\\{')).Count\n  \"$f CRLF=$crlf dollarBrace=$brace bytes=$((Get-Item -LiteralPath $p).Length)\"\n}`,\n  description: \"Check bash availability and script hygiene\" });\nconsole.log(r.kind === \"foreground\" ? r.stdout.text : JSON.stringify(r));\n","description":"Write verify/preflight scripts and check hygiene"}
+
+[tool • run_code]
+create C:\AITOY\_tmp\takeover-20261013\_music-round10\_verify_r10.sh
+create C:\AITOY\_tmp\takeover-20261013\_music-round10\_preflight_r10.sh
+BASH=C:\Windows\system32\bash.exe
+_deploy_music_r10.sh CRLF=False dollarBrace=0 bytes=8786
+_verify_r10.sh CRLF=False dollarBrace=0 bytes=4378
+_preflight_r10.sh CRLF=False dollarBrace=0 bytes=2924
+
+
+[assistant]
+Let me compress the two ranges as instructed, then continue with bash -n syntax check and the local self-check of the parse script.
+
+Range m03879–m04072: covers the offset-proving tool work, the ROUND10 evidence compressions, my test adaptations and instability fixes, gain8 verify references, and the reading of gain8 scripts. A lot of it is already in active blocks b22/b23 (which cover m03931–m03980 and m04021–m04057). So this block should focus on what's NOT in b22/b23: 
+- m03879 (timestamps) and the offset tool work: `_offset_verify.py` (sha `ed36cd7e…`) — the D3/2 byte-window verifier: 3423423 bytes → 24622 lines → 24124 non-empty events; window for 11283340-11382289ms finds exactly 1 open `<<话术` (11283340 text), open-before-window ends 11283750+7 chars (the shadowed partial), last close 11382288, inside-window closes 2, unmatched 0. Conclusion: the second intro text arrival didn't match a `<<话术` form; the real second-screen line 11298850 is likely `[Debug] Update text` without `<<`. Right — that's a key finding for the duplicate-intro evidence!
+- verify of sha256 on server, and the "如何核验日志证据" procedure.
+- gain8 script skeletons read (deploy/verify/preflight/parse) — summarized into the b23 "next steps" already, but the detailed structure facts I just read are useful to keep in this block: exact paths/hashes of frozen files, `_parse_check_gain8.py` shape (checks list), `_verify_gain8.sh` structure, `_deploy_music_gain8.sh` gate structure. That's genuinely needed for building round10 scripts (already built actually). Keep a compact list.
+- Candidate symbol counts for the parse check (needed if I rewrite): `_clear_tts_text` def@1670 + call@2122; `store_tts_text` call@1663 only in `_say`@1651; `_arm_slow_notice` def@1704 + call@1961 in `_play_after_intro`@1971... wait call at 1961 is before def 1971? `_arm_slow_notice(conn, state, gen, sid)` at 1961 and `_play_after_intro` def at 1971 — so 1961 is inside a *different* function (the delivery段 maybe `_deliver`?). Hmm! My parse check asserts `_arm_slow_notice` called exactly once and inside `_play_after_intro` — that may FAIL. Line 1961 is before 1971, so it's in the preceding function. Let me note: need to verify locally. My local selfcheck runner will catch this. Important!
+- Also `LOADING_ZH` used at 1952/1954/1956 — three intro branches (`mood+genre`, `genre`-only, mood-only) — the genre branch uses LOADING_GENRE_ZH.
+- `SLOW_NOTICE_SECONDS = 25.0` module constant, no env var; `_cancel_slow_notice` at 1732/2124/2155/2227 (4 calls) + def.
+
+Range m04074–m04094: the round10 script writing work (deploy/verify/preflight/parse-check), hygiene check results (bash at C:\Windows\system32\bash.exe, no CRLF, no `${`).
+
+Let me write two tight blocks and continue.
+
+Note the summary must be careful about the `_arm_slow_notice` line-1961-vs-def-1971 issue: I should record "assert `_arm_slow_notice in delivery` must be verified locally; call site at :1961 sits BEFORE `def _play_after_intro` at :1971 ⇒ 它很可能在另一个函数里（本地自检会确认）".
+
+Also record: parse check asserts to be validated locally via a runner that installs the candidate as `patches.aitoy_music_route` using harness stubs.
+
+Let me write the compress and simultaneously run the local self-check (needs the runner file, which I haven't written yet — so in this same program: write `_selfcheck_parse_r10.py`, then run bash -n on the three scripts + run the selfcheck). That's efficient: one program doing compress + write + two runs. But compress as a tool inside a program is fine (I did it before).
+
+Order in the program: first compress (independent), then write selfcheck runner, then pwsh runs (bash -n; python selfcheck). Let me write the selfcheck runner content carefully.
+
+```python
+# -*- coding: utf-8 -*-
+"""_selfcheck_parse_r10.py —— 本机预演容器内 _parse_check_r10.py（零网络、零资源）。
+
+做法：用 _regress8/base/selftest_music.py 的桩包，把候选模块装成 `patches.aitoy_music_route`，
+再原样执行 _parse_check_r10.py（容器里就是 `from patches import aitoy_music_route`）。
+用法：python _selfcheck_parse_r10.py [候选.py 路径]
+"""
+import importlib.util, sys, types
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+BASE = Path(r"C:\AITOY\_tmp\takeover-20261013\_regress8\base")
+CAND = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "cand" / "aitoy_music_route.py"
+PARSE = HERE / "_parse_check_r10.py"
+
+sys.path.insert(0, str(BASE))
+import selftest_music as st   # noqa: E402
+
+st._stub_packages()
+
+pkg = types.ModuleType("patches")
+pkg.__path__ = [str(CAND.parent)]
+sys.modules.setdefault("patches", pkg)
+spec = importlib.util.spec_from_file_location("patches.aitoy_music_route", str(CAND))
+m = importlib.util.module_from_spec(spec)
+sys.modules["patches.aitoy_music_route"] = m
+spec.loader.exec_module(m)
+setattr(pkg, "aitoy_music_route", m)
+
+code = compile(PARSE.read_text(encoding="utf-8"), str(PARSE), "exec")
+exec(code, {"__name__": "__main__", "__file__": str(PARSE)})
+```
+
+Careful: `st._stub_packages()` might already create a `patches` stub module? Probably not; it stubs core.* etc. `sys.modules.setdefault` handles that.
+
+Potential issue: the parse check does `sys.path.insert(0, "/opt/xiaozhi-esp32-server")` — harmless on Windows (nonexistent path).
+
+Another: the parse check imports `from core.handle import receiveAudioHandle as H` inside try → harness stub provides something; if it fails it prints HOOK_BINDING_SKIP. Fine.
+
+Let me go. Also bash -n on the 3 scripts.
+
+[assistant • run_code]
+{"code":"\nconst A = [\n\"m03879–m04072（历史）重复引导语证据的独立复核 + round8 脚本骨架通读 + 候选符号清单\",\n\"TASK AS OF THIS BLOCK（历史）：为 round10 定案前把「板端第二次上屏」与现役模块的簿记缺陷各自钉死，并把部署/复核/解析脚本的骨架摸清（round10 脚本随后已写，见 b25）。\",\n\"## 板端日志独立复核（偏移工具，2026-10-14）\",\n\"- 工具 `C:\\\\AITOY\\\\_tmp\\\\takeover-20261013\\\\_tmp\\\\offset_verify.py`（本地 sha256 `ed36cd7e019a4795fd00d691a83fe18e878e1c28a5b4d04d8ee8b984d1d833d6`）；窗口 `11283340–11382289ms`（约 98.9s）：`bytes=3423423 lines=24622 nonempty=24124`。\",\n\"- 结论要点：窗口内 `<<话术` 只出现 1 次未闭合（11283340 的「我想听点轻快的音乐」文本）；跨窗口边界的开标签在 11283750 起 7 字后被覆盖（部分文本）；最后一个闭合在 11382288；窗口内闭合 2 次、不匹配 0 次 ⇒ 第二次上屏（11298850）**不是** `<<话术` 形态，最可能是 `[Debug] Update text` 一类的裸文本行 —— 这与云侧「同一 sid 的 sentence_start 被发两次」互补，不冲突。\",\n\"- 复核姿势（可复用）：把日志取证文件与 sha256 一起留档；服务器侧用 `sha256sum` 对账后再引用行号，避免拿未校验的本地副本当证据。\",\n\"## round8 脚本骨架（已在 b23 记为下一步，这里记录结构要点，round10 脚本照此改造）\",\n\"- 冻结哈希（部署前必须命中，否则 die）：`_deploy_music_gain8.sh` 里 `HOOK_SHA=456525401cbd93b65b42c81137408b342f9bd15b4ceb2074e75117e96a42d807`、`COMPOSE_SHA=776bb67688f25ba46c2cdebc1cd5d00c275dcc1cd13c84876af86ef98081bc71`、`ENV_SHA=12bfa0fc78588568ebd8bdfb3e44191be8c3f7161504d61df3661ca38722dd4b`；模块路径 `/opt/xiaozhi/patches/aitoy_music_route.py`、hook `/opt/xiaozhi/patches/receiveAudioHandle.py`、compose `/opt/xiaozhi/docker-compose.cloud.yml`、env `/opt/xiaozhi/.env`、项目 `/opt/xiaozhi`。\",\n\"- `_deploy_music_gain8.sh`（139 行）流程：候选 sha/大小 + `grep def music_gain` → 现役==PREV + hook/compose/.env 冻结 + 现役不含新代码 → 容器内增益 env 未设置 → **硬空闲门**（`ESTABLISHED_800X=0`、近 2 分钟业务日志 0 行（排除 `aitoy-mtrim`）、`healthy`、loadavg）→ 唯一私有备份 `/opt/xiaozhi/backup/music-gain8-$TS`（700，模块/hook/compose/env + `docker logs --tail 5000` 快照 + `BACKUP-SHA256.txt`）→ `cat \"$STAGE\" > \"$MOD\"` 原地覆盖并断言 inode 不变 → `docker compose config -q` → `up -d --force-recreate --no-deps xiaozhi-esp32-server` → 30×2s 轮询 health → 宿主 sha == 容器内 sha + hook sha 一致 → printenv 抓开关 + `MUSIC_GAIN_ENV_AFTER` → 四容器 `docker ps`、healthz 8000/8002/8002-ota/8003、Traceback/MUSIC_LOG 计数 → 容器内 `docker exec -i ... python -u - < $PARSE` → 邻居 5 模块 sha → 数据面计数 → 末行 `DEPLOY_GAIN8_DONE`。\",\n\"- `_verify_gain8.sh`（55 行，只读）：宿主文件 sha/size/inode/mode/owner → 容器内绑定 sha → `CONT_STARTED`/`CONT_RESTARTS` → printenv（把 `AITOY_JAMENDO_CLIENT_ID|AITOY_DB_PASSWORD|AITOY_REDIS_PASSWORD` 值 sed 成 `<set>`）→ 四容器 + 四个 healthz + Traceback/ERROR/MUSIC_LOG 计数 → 邻居 5 模块 sha → 最近备份 `ls -1dt head -3` + 备份模块 sha → 数据面与末行台账 → 容器内 parse → 空闲门复核 → `POST_VERIFY_DONE`。\",\n\"- `_parse_check_gain8.py`（97 行，容器内）：`sys.path.insert(0, \\\"/opt/xiaozhi-esp32-server\\\")` + `from patches import aitoy_music_route as M`；`check(tag, ok, got)` 统计 `bad`；断言 `DEFAULT_MUSIC_GAIN==0.25`/`HARD_MUSIC_GAIN==1.0`/`GAIN_FILTER_FMT=='volume=%.6f'`/`ENV_GAIN=='AITOY_MUSIC_GAIN'`、`trim_to_wav` 签名含 `gain` 且默认 None、10 例增益矩阵、`parse_request` 正/负/换曲基线、`tokenize` 去注释后无 `set_volume`、`gain = music_gain()` 恰 1 次、hook 绑定 `H._aitoy_music_route is M.route_music_command`；末行 `PARSE_CHECK_GAIN8 PASS/FAIL bad=N`。\",\n\"## round10 候选符号清单（写容器内解析脚本时用；行号基于候选 0f583397…/114658 B）\",\n\"- 常量：`LOADING_ZH = \\\"正在给你找{mood}的音乐，大概要等十几到二十几秒，准备好就播放。\\\"`(`:193`)、`LOADING_GENRE_ZH`（同句式，`{genre}风格`，`:194`）、`SLOW_ZH = \\\"这次加载有点慢，我还在准备。\\\"`(`:196`)、`SLOW_NOTICE_SECONDS = 25.0`(`:197`，**模块常量、没有 env 开关**，`<=0` 关闭)、`DEFAULT_MUSIC_GAIN = 0.25`(`:183`)、`HARD_MUSIC_GAIN = 1.0`(`:184`)、`ENV_GAIN = \\\"AITOY_MUSIC_GAIN\\\"`(`:182`)、`MAX_TITLE_CHARS = 40`(`:137`)、`HARD_MAX_SECONDS = 30`(`:132`)。\",\n\"- 三个引导分支：`:1952` `intro = LOADING_ZH.format(mood=\\\"%s的%s风格\\\" % (mood, genre))[:MAX_TITLE_CHARS]`、`:1954` `LOADING_GENRE_ZH.format(genre=genre)`、`:1956` `LOADING_ZH.format(mood=mood or \\\"轻快\\\")`。\",\n\"- 函数：`def _say(conn, tts, sid, text, *, final=False)`(`:1651`)、`def _clear_tts_text(tts, sid: str) -> None`(`:1670`)、`def _cancel_slow_notice(state)`(`:1697`，调用点 `:1732`/`:2124`/`:2155`/`:2227`)、`def _arm_slow_notice(conn, state, gen, sid)`(`:1704`，调用点 `:1961`)、`def trim_to_wav`(`:1336`)、`def _fail_once`(`:2219`)、`def _play_after_intro`(`:1971`)、`def music_gain()`(`:2173`，调用点 `:2031` `gain = music_gain()`)。\",\n\"- `store_tts_text` 在新代码里只有 1 处：`:1663` 在 `_say` 内；`_clear_tts_text(tts, sid)` 只有一处调用 `:2122`（交付段）。**注意 `:1961` 的 `_arm_slow_notice(...)` 在 `def _play_after_intro`(`:1971`) 之前 ⇒ 它在交付前那个函数里，不是 `_play_after_intro` 内部；解析脚本若断言「`_arm_slow_notice` 在 `_play_after_intro` 内」会误报，本地自检必须先跑一遍（见 b25）。**\",\n].join(\"\\n\");\n\nconst B = [\n\"m04074–m04094（历史）round10 服务器脚本三件套写成 + 卫生自检\",\n\"TASK AS OF THIS BLOCK（历史）：`_music-round10\\\\` 下新增三个服务器侧脚本与容器内解析脚本，尚未上传、尚未预检、尚未部署。\",\n\"- 新增文件（全 LF、无 `${` 片段）：`C:\\\\AITOY\\\\_tmp\\\\takeover-20261013\\\\_music-round10\\\\_parse_check_r10.py`（6428 字符）、`_deploy_music_r10.sh`（8786 B）、`_verify_r10.sh`（4378 B）、`_preflight_r10.sh`（2924 B）。\",\n\"- 部署脚本关键常量：`NEW_SHA=0f5833976267378313d5824cc0f0d941899b3e423198ef18ed26234bf66e8e28`/`NEW_SIZE=114658`、`PREV_SHA=8f1642d9a7081fddc78523d41cc7c5f29ee9813a879335fd7bd25617e82b856a`/`PREV_SIZE=109630`、`STAGE=/tmp/_mv10/aitoy_music_route.py`、`PARSE=/tmp/_mv10/_parse_check_r10.py`、备份 `/opt/xiaozhi/backup/music-r10-$TS`（模块备份名 `aitoy_music_route.py.before-r10`）；die 输出 `GATE_FAIL: …` + `DEPLOY_R10_ABORTED`，末行 `DEPLOY_R10_DONE`；复核末行 `POST_VERIFY_R10_DONE`；预检末行 `PREFLIGHT_R10_DONE`。\",\n\"- 部署脚本新增的 round10 门：候选必须含 `LOADING_ZH`/`SLOW_NOTICE_SECONDS`/`_clear_tts_text`/`_arm_slow_notice`/`music_gain`；现役模块必须 **不含** `LOADING_ZH`、**不含** `_clear_tts_text`、且 `grep -c music_gain` 恰为 2；另打印 `SLOW_NOTICE_DEFAULT=$(grep -m1 '^SLOW_NOTICE_SECONDS' $MOD)`。\",\n\"- 容器内解析脚本 `_parse_check_r10.py` 断言分组：加载口径文本逐字（含 `LOADING_GENRE_ZH`）、渲染含「十几到二十几秒」且**不含数字**（不假称精确倒计时）、`20.0 < SLOW_NOTICE_SECONDS <= 60.0` 且 `>= 25.0`、音量契约（`DEFAULT_MUSIC_GAIN==0.25`、`HARD_MUSIC_GAIN==1.0`、`GAIN_FILTER_FMT`、`ENV_GAIN`、`HARD_MAX_SECONDS==30`）＋ 10 例增益矩阵、`trim_to_wav` 含 `gain` 且默认 None、**AST 结构**（`store_tts_text` 全模块恰 1 次且只在 `_say` 内；交付函数调 `_clear_tts_text` 恰 1 次且不写文本表；`_arm_slow_notice` 恰 1 次；`_cancel_slow_notice` ≥3 次；`music_gain` 恰 1 次）、`tokenize` 去注释后无 `set_volume`、意图基线（4 正/3 负/换一首）、hook 绑定；末行 `PARSE_CHECK_R10 PASS/FAIL bad=N`。\",\n\"- 卫生自检结果：本机 `bash` 在 `C:\\\\Windows\\\\system32\\\\bash.exe`（可用于 `bash -n` 语法检查）；三个 .sh 都 `CRLF=False`、`${` 计数 0。\",\n].join(\"\\n\");\n\nlet ok = \"?\";\ntry {\n  const r = await tools.compress({ content: [\n    { startId: \"m03879\", endId: \"m04072\", summary: A },\n    { startId: \"m04074\", endId: \"m04094\", summary: B },\n  ] as any });\n  ok = String(r).slice(0, 200);\n} catch (e) { ok = \"FAILED \" + String((e as any).message).slice(0, 300); }\nconsole.log(\"compress: \" + ok);\n\n// ---- 本地自检器：把候选装成 patches.aitoy_music_route 后原样跑容器解析脚本 ----\nconst DIR = \"C:/AITOY/_tmp/takeover-20261013/_music-round10/\";\nconst selfcheck = [\n'# -*- coding: utf-8 -*-',\n'\"\"\"_selfcheck_parse_r10.py —— 本机预演容器内的 _parse_check_r10.py（零网络、零资源）。',\n'',\n'做法：借 _regress8/base/selftest_music.py 的桩包，把候选模块装成 `patches.aitoy_music_route`，',\n'再原样执行 _parse_check_r10.py（容器里就是 `from patches import aitoy_music_route`）。',\n'用法：python _selfcheck_parse_r10.py [候选 .py 路径]',\n'\"\"\"',\n'import importlib.util',\n'import sys',\n'import types',\n'from pathlib import Path',\n'',\n'HERE = Path(__file__).resolve().parent',\n'BASE = Path(r\"C:\\\\AITOY\\\\_tmp\\\\takeover-20261013\\\\_regress8\\\\base\")',\n'CAND = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / \"cand\" / \"aitoy_music_route.py\"',\n'PARSE = HERE / \"_parse_check_r10.py\"',\n'',\n'sys.path.insert(0, str(BASE))',\n'import selftest_music as st  # noqa: E402',\n'',\n'st._stub_packages()',\n'',\n'pkg = types.ModuleType(\"patches\")',\n'pkg.__path__ = [str(CAND.parent)]',\n'sys.modules.setdefault(\"patches\", pkg)',\n'spec = importlib.util.spec_from_file_location(\"patches.aitoy_music_route\", str(CAND))',\n'mod = importlib.util.module_from_spec(spec)',\n'sys.modules[\"patches.aitoy_music_route\"] = mod',\n'spec.loader.exec_module(mod)',\n'setattr(pkg, \"aitoy_music_route\", mod)',\n'',\n'print(\"[selfcheck] module=%s sha=%s\" % (CAND.name, __import__(\"hashlib\").sha256(CAND.read_bytes()).hexdigest()[:16]))',\n'code = compile(PARSE.read_text(encoding=\"utf-8\"), str(PARSE), \"exec\")',\n'exec(code, {\"__name__\": \"__main__\", \"__file__\": str(PARSE)})',\n''\n].join(\"\\n\");\nconst w = await tools.write({ file_path: DIR + \"_selfcheck_parse_r10.py\", content: selfcheck });\nconsole.log(w.operation + \" \" + w.path);\n\nconst PY = \"C:\\\\Users\\\\26922\\\\.dsh\\\\dsh-runtimes\\\\dsh-primary-runtime\\\\dependencies\\\\python\\\\python.exe\";\nconst R10 = \"C:\\\\AITOY\\\\_tmp\\\\takeover-20261013\\\\_music-round10\";\nconst r1 = await tools.pwsh({\n  command: `foreach ($f in @(\"_deploy_music_r10.sh\",\"_verify_r10.sh\",\"_preflight_r10.sh\")) { \"--- $f\"; bash -n (\"/c/AITOY/_tmp/takeover-20261013/_music-round10/\" + $f) 2>&1; \"bash -n rc=$LASTEXITCODE\" }`,\n  description: \"Syntax check round10 shell scripts\", workdir: R10, timeoutMs: 120000 });\nconsole.log(r1.kind === \"foreground\" ? r1.stdout.text + (r1.stderr.text || \"\") : JSON.stringify(r1));\n\nconst r2 = await tools.pwsh({\n  command: `$env:PYTHONIOENCODING=\"utf-8\"; & \"${PY}\" _selfcheck_parse_r10.py > _selfcheck_parse_r10.log 2>&1; \"EXIT=$LASTEXITCODE\"; Get-Content _selfcheck_parse_r10.log`,\n  description: \"Run local parse-check rehearsal\", workdir: R10, timeoutMs: 300000 });\nif (r2.kind === \"foreground\") { console.log(\"rc=\" + r2.exitCode + \"\\n\" + r2.stdout.text.slice(-4000)); if (r2.stderr.text.trim()) console.log(\"ERR:\" + r2.stderr.text.slice(0, 800)); }\nelse console.log(JSON.stringify(r2));\n","description":"Compress, write self-check, syntax-check scripts and rehearse parse check"}
+
+[tool • run_code]
+Error: code run failed (exception): Expected ',', got 'ident'
+File sandbox: danger-full-access.
+
+[assistant]
+A TS syntax error. Likely in my template strings: I used `\\1` inside sed in... no, the error "Expected ',', got 'ident'" — in the compress summaries I have strings with `"` escaped properly? Let me look: in block A I have `\"正在给你找{mood}的音乐...\"` inside a double-quoted TS string — fine. But there's a `${`? In block A: "`max`"? I wrote "**模块常量、没有 env 开关**" fine. Hmm — what about block B: "`SLOW_NOTICE_DEFAULT=$(grep -m1 '^SLOW_NOTICE_SECONDS' $MOD)`" — inside a double-quoted TS string, `$(` is fine... but wait: `$(` is fine, however I wrote `\$`? Let me find the actual issue: I wrote in block B: "备份 `/opt/xiaozhi/backup/music-r10-$TS`" fine.
+
+Hmm, "Expected ',', got 'ident'" suggests a stray identifier in an array of strings — e.g., a line where a string wasn't properly quoted because a `"` inside a double-quoted string terminated it early. In block A: `- 三个引导分支：`:1952` `intro = LOADING_ZH.format(mood=\"%s的%s风格\" % (mood, genre))[:MAX_TITLE_CHARS]`` — escaped ✓. In block A: `- 常量：`LOADING_ZH = \"正在给你找{mood}的音乐，大概要等十几到二十几秒，准备好就播放。\"`(`:193`)` ✓.
+
+Block A: "`def _say(conn, tts, sid, text, *, final=False)`" ✓.
+
+Wait — in the selfcheck script there's this line:
+`'print("[selfcheck] module=%s sha=%s" % (CAND.name, __import__("hashlib").sha256(CAND.read_bytes()).hexdigest()[:16]))',`
+That's inside single quotes ✓.
+
+Hmm, in the selfcheck: `'BASE = Path(r"C:\\AITOY\\_tmp\\takeover-20261013\\_regress8\\base")',` ✓.
+
+What about block B line: "- 部署脚本新增的 round10 门：候选必须含 `LOADING_ZH`/..." ✓.
+
+Maybe the issue: in block A I wrote `- 复核姿势（可复用）...` ✓.
+
+Hold on: in block B, the sed text: "`docker exec xiaozhi-esp32-server printenv | grep -E '^AITOY_(MUSIC|JAMENDO|...)" ✓.
+
+Hmm, what about the earlier `_verify_r10.sh` content from the previous step? That already ran fine. The new code is: A/B arrays, compress call, selfcheck array, write, two pwsh.
+
+Possible culprit: in block B I have "die 输出 `GATE_FAIL: …`" ✓ ... 
+
+Wait — in block A: "`_deploy_music_gain8.sh`（139 行）流程" contains `docker logs --tail 5000` ✓. And "`ESTABLISHED_800X=0`、近 2 分钟业务日志 0 行（排除 `aitoy-mtrim`）" ✓.
+
+Hmm, maybe: "- 工具 `C:\\AITOY\\_tmp\\takeover-20261013\\_tmp\\offset_verify.py`（本地 sha256 `ed36cd7e...`）" ✓.
+
+Let me consider the `{` characters: in TS template literal, `${` starts interpolation. Do I have `${` anywhere? In block A: "`{mood}`" fine. "`%s的%s风格`" fine. But: "- 部署脚本关键常量" no.
+
+OH WAIT. I see it: in block B: "`SLOW_NOTICE_DEFAULT=$(grep -m1 '^SLOW_NOTICE_SECONDS' $MOD)`" — no `${`. Hmm.
+
+But in the deploy script content earlier I had `'NEW_SHA=...'`... that ran fine.
+
+Let me look for a `$` immediately followed by `{`: In block A: "- 常量：`LOADING_ZH = \"正在给你找{mood}的音乐..." — the `$` isn't there.
+
+Hmm, maybe the issue is in the second pwsh command string: `command: \`$env:PYTHONIOENCODING="utf-8"; & "${PY}" _selfcheck_parse_r10.py > _selfcheck_parse_r10.log 2>&1; "EXIT=$LASTEXITCODE"; Get-Content _selfcheck_parse_r10.log\`` — here `${PY}` IS inside a template literal → TS interpolation, fine (PY defined). But `"EXIT=$LASTEXITCODE"` fine.
+
+Wait, the first pwsh command: 
+```
+command: `foreach ($f in @("_deploy_music_r10.sh","_verify_r10.sh","_preflight_r10.sh")) { "--- $f"; bash -n ("/c/AITOY/.../" + $f) 2>&1; "bash -n rc=$LASTEXITCODE" }`,
+```
+This template literal contains `{ "--- $f"; ... }` — that's fine in a template literal... unless... hmm, `$f` is fine.
+
+Hmm! But it also contains a `"` sequence — fine in template literal.
+
+Actually: `{ "--- $f"; ...}` — no `${`. OK.
+
+Let me think about "Expected ',', got 'ident'": that's an object/array literal parse error. Which suggests somewhere in the code, an array element boundary got broken — e.g., a string ended early due to an unescaped `"` in a double-quoted TS string, then the following text parsed as identifiers → "got 'ident'". So find a stray `"` in the A/B arrays.
+
+Block A: `- 复核姿势（可复用）：把日志取证文件与 sha256 一起留档；服务器侧用 `sha256sum` 对账后再引用行号，避免拿未校验的本地副本当证据。` ✓
+
+Block A: "- `_parse_check_gain8.py`（97 行，容器内）：`sys.path.insert(0, \"/opt/xiaozhi-esp32-server\")` + `from patches import aitoy_music_route as M`；..." — escaped ✓
+
+Block B: "- 容器内解析脚本 `_parse_check_r10.py` 断言分组：加载口径文本逐字（含 `LOADING_GENRE_ZH`）、渲染含「十几到二十几秒」且**不含数字**（不假称精确倒计时）、`20.0 < SLOW_NOTICE_SECONDS <= 60.0` 且 `>= 25.0`、音量契约（...）＋ 10 例增益矩阵、`trim_to_wav` 含 `gain` 且默认 None、**AST 结构**（...）、`tokenize` 去注释后无 `set_volume`、意图基线（4 正/3 负/换一首）、hook 绑定；末行 `PARSE_CHECK_R10 PASS/FAIL bad=N`。" ✓ no quotes.
+
+Hmm, block B: "- 卫生自检结果：本机 `bash` 在 `C:\\Windows\\system32\\bash.exe`（可用于 `bash -n` 语法检查）；三个 .sh 都 `CRLF=False`、`${` 计数 0。" — **THERE IT IS**: "`${` 计数 0" contains `${` inside a template literal → TS tries to interpolate `${` 计数 0。`...` → syntax error! Yes: `${` 计数 0。`...` — interpolation parse fails.
+
+Fix: write it as "$" + "{" or use '${' ... simplest: reword to "「$ 大括号」计数 0" or escape as `$\{`? In TS template literal, `\${` escapes. Since I'm re-running the whole program, I'll write `CRLF=False`、`无 \${ 片段`.
+
+Let me rerun with that fix. Also double check for other `${`:
+- Block A: "`${`"? No.
+- selfcheck text: no.
+- pwsh commands: `${PY}` intentional.
+
+Let me resend the program with the fix.
+
+[assistant • run_code]
+{"code":"\nconst A = [\n\"m03879–m04072（历史）重复引导语证据的独立复核 + round8 脚本骨架通读 + 候选符号清单\",\n\"TASK AS OF THIS BLOCK（历史）：为 round10 定案前把「板端第二次上屏」与现役模块的簿记缺陷各自钉死，并把部署/复核/解析脚本的骨架摸清（round10 脚本随后已写，见 b25）。\",\n\"## 板端日志独立复核（偏移工具，2026-10-14）\",\n\"- 工具 `C:\\\\AITOY\\\\_tmp\\\\takeover-20261013\\\\_tmp\\\\offset_verify.py`（本地 sha256 `ed36cd7e019a4795fd00d691a83fe18e878e1c28a5b4d04d8ee8b984d1d833d6`）；窗口 `11283340–11382289ms`（约 98.9s）：`bytes=3423423 lines=24622 nonempty=24124`。\",\n\"- 结论要点：窗口内 `<<话术` 只出现 1 次未闭合（11283340 的「我想听点轻快的音乐」文本）；跨窗口边界的开标签在 11283750 起 7 字后被覆盖（部分文本）；最后一个闭合在 11382288；窗口内闭合 2 次、不匹配 0 次 ⇒ 第二次上屏（11298850）**不是** `<<话术` 形态，最可能是 `[Debug] Update text` 一类的裸文本行 —— 这与云侧「同一 sid 的 sentence_start 被发两次」互补，不冲突。\",\n\"- 复核姿势（可复用）：把日志取证文件与 sha256 一起留档；服务器侧用 `sha256sum` 对账后再引用行号，避免拿未校验的本地副本当证据。\",\n\"## round8 脚本骨架（已在 b23 记为下一步，这里记录结构要点，round10 脚本照此改造）\",\n\"- 冻结哈希（部署前必须命中，否则 die）：`_deploy_music_gain8.sh` 里 `HOOK_SHA=456525401cbd93b65b42c81137408b342f9bd15b4ceb2074e75117e96a42d807`、`COMPOSE_SHA=776bb67688f25ba46c2cdebc1cd5d00c275dcc1cd13c84876af86ef98081bc71`、`ENV_SHA=12bfa0fc78588568ebd8bdfb3e44191be8c3f7161504d61df3661ca38722dd4b`；模块路径 `/opt/xiaozhi/patches/aitoy_music_route.py`、hook `/opt/xiaozhi/patches/receiveAudioHandle.py`、compose `/opt/xiaozhi/docker-compose.cloud.yml`、env `/opt/xiaozhi/.env`、项目 `/opt/xiaozhi`。\",\n\"- `_deploy_music_gain8.sh`（139 行）流程：候选 sha/大小 + `grep def music_gain` → 现役==PREV + hook/compose/.env 冻结 + 现役不含新代码 → 容器内增益 env 未设置 → **硬空闲门**（`ESTABLISHED_800X=0`、近 2 分钟业务日志 0 行（排除 `aitoy-mtrim`）、`healthy`、loadavg）→ 唯一私有备份 `/opt/xiaozhi/backup/music-gain8-$TS`（700，模块/hook/compose/env + `docker logs --tail 5000` 快照 + `BACKUP-SHA256.txt`）→ `cat \\\"$STAGE\\\" > \\\"$MOD\\\"` 原地覆盖并断言 inode 不变 → `docker compose config -q` → `up -d --force-recreate --no-deps xiaozhi-esp32-server` → 30×2s 轮询 health → 宿主 sha == 容器内 sha + hook sha 一致 → printenv 抓开关 + `MUSIC_GAIN_ENV_AFTER` → 四容器 `docker ps`、healthz 8000/8002/8002-ota/8003、Traceback/MUSIC_LOG 计数 → 容器内 `docker exec -i ... python -u - < $PARSE` → 邻居 5 模块 sha → 数据面计数 → 末行 `DEPLOY_GAIN8_DONE`。\",\n\"- `_verify_gain8.sh`（55 行，只读）：宿主文件 sha/size/inode/mode/owner → 容器内绑定 sha → `CONT_STARTED`/`CONT_RESTARTS` → printenv（把 `AITOY_JAMENDO_CLIENT_ID|AITOY_DB_PASSWORD|AITOY_REDIS_PASSWORD` 值 sed 成 `<set>`）→ 四容器 + 四个 healthz + Traceback/ERROR/MUSIC_LOG 计数 → 邻居 5 模块 sha → 最近备份 `ls -1dt head -3` + 备份模块 sha → 数据面与末行台账 → 容器内 parse → 空闲门复核 → `POST_VERIFY_DONE`。\",\n\"- `_parse_check_gain8.py`（97 行，容器内）：`sys.path.insert(0, /opt/xiaozhi-esp32-server)` + `from patches import aitoy_music_route as M`；`check(tag, ok, got)` 统计 `bad`；断言 `DEFAULT_MUSIC_GAIN==0.25`/`HARD_MUSIC_GAIN==1.0`/`GAIN_FILTER_FMT`（`volume=%.6f`）/`ENV_GAIN=='AITOY_MUSIC_GAIN'`、`trim_to_wav` 签名含 `gain` 且默认 None、10 例增益矩阵、`parse_request` 正/负/换曲基线、`tokenize` 去注释后无 `set_volume`、`gain = music_gain()` 恰 1 次、hook 绑定 `H._aitoy_music_route is M.route_music_command`；末行 `PARSE_CHECK_GAIN8 PASS/FAIL bad=N`。\",\n\"## round10 候选符号清单（写容器内解析脚本时用；行号基于候选 0f583397…/114658 B）\",\n\"- 常量：`LOADING_ZH`（`正在给你找{mood}的音乐，大概要等十几到二十几秒，准备好就播放。`，`:193`）、`LOADING_GENRE_ZH`（同句式，`{genre}风格`，`:194`）、`SLOW_ZH`（`这次加载有点慢，我还在准备。`，`:196`）、`SLOW_NOTICE_SECONDS = 25.0`（`:197`，**模块常量、没有 env 开关**，`<=0` 关闭）、`DEFAULT_MUSIC_GAIN = 0.25`（`:183`）、`HARD_MUSIC_GAIN = 1.0`（`:184`）、`ENV_GAIN = \\\"AITOY_MUSIC_GAIN\\\"`（`:182`）、`MAX_TITLE_CHARS = 40`（`:137`）、`HARD_MAX_SECONDS = 30`（`:132`）。\",\n\"- 三个引导分支：`:1952` `intro = LOADING_ZH.format(mood=\\\"%s的%s风格\\\" % (mood, genre))[:MAX_TITLE_CHARS]`、`:1954` `LOADING_GENRE_ZH.format(genre=genre)`、`:1956` `LOADING_ZH.format(mood=mood or \\\"轻快\\\")`。\",\n\"- 函数：`def _say(conn, tts, sid, text, *, final=False)`（`:1651`）、`def _clear_tts_text(tts, sid: str) -> None`（`:1670`）、`def _cancel_slow_notice(state)`（`:1697`，调用点 `:1732`/`:2124`/`:2155`/`:2227`）、`def _arm_slow_notice(conn, state, gen, sid)`（`:1704`，调用点 `:1961`）、`def trim_to_wav`（`:1336`）、`def _fail_once`（`:2219`）、`def _play_after_intro`（`:1971`）、`def music_gain()`（`:2173`，调用点 `:2031` `gain = music_gain()`）。\",\n\"- `store_tts_text` 在新代码里只有 1 处：`:1663` 在 `_say` 内；`_clear_tts_text(tts, sid)` 只有一处调用 `:2122`（交付段）。**注意 `:1961` 的 `_arm_slow_notice(...)` 在 `def _play_after_intro`（`:1971`）之前 ⇒ 它在交付前那个函数里，不是 `_play_after_intro` 内部；解析脚本若断言「`_arm_slow_notice` 在 `_play_after_intro` 内」会误报，本地自检必须先跑一遍（见 b25）。**\",\n].join(\"\\n\");\n\nconst B = [\n\"m04074–m04094（历史）round10 服务器脚本三件套写成 + 卫生自检\",\n\"TASK AS OF THIS BLOCK（历史）：`_music-round10\\\\` 下新增三个服务器侧脚本与容器内解析脚本，尚未上传、尚未预检、尚未部署。\",\n\"- 新增文件（全 LF、无美元大括号片段）：`C:\\\\AITOY\\\\_tmp\\\\takeover-20261013\\\\_music-round10\\\\_parse_check_r10.py`（6428 字符）、`_deploy_music_r10.sh`（8786 B）、`_verify_r10.sh`（4378 B）、`_preflight_r10.sh`（2924 B）。\",\n\"- 部署脚本关键常量：`NEW_SHA=0f5833976267378313d5824cc0f0d941899b3e423198ef18ed26234bf66e8e28`/`NEW_SIZE=114658`、`PREV_SHA=8f1642d9a7081fddc78523d41cc7c5f29ee9813a879335fd7bd25617e82b856a`/`PREV_SIZE=109630`、`STAGE=/tmp/_mv10/aitoy_music_route.py`、`PARSE=/tmp/_mv10/_parse_check_r10.py`、备份 `/opt/xiaozhi/backup/music-r10-$TS`（模块备份名 `aitoy_music_route.py.before-r10`）；die 输出 `GATE_FAIL: …` + `DEPLOY_R10_ABORTED`，末行 `DEPLOY_R10_DONE`；复核末行 `POST_VERIFY_R10_DONE`；预检末行 `PREFLIGHT_R10_DONE`。\",\n\"- 部署脚本新增的 round10 门：候选必须含 `LOADING_ZH`/`SLOW_NOTICE_SECONDS`/`_clear_tts_text`/`_arm_slow_notice`/`music_gain`；现役模块必须 **不含** `LOADING_ZH`、**不含** `_clear_tts_text`、且 `grep -c music_gain` 恰为 2；另打印 `SLOW_NOTICE_DEFAULT`（`grep -m1 '^SLOW_NOTICE_SECONDS' $MOD`）。\",\n\"- 容器内解析脚本 `_parse_check_r10.py` 断言分组：加载口径文本逐字（含 `LOADING_GENRE_ZH`）、渲染含「十几到二十几秒」且**不含数字**（不假称精确倒计时）、`20.0 < SLOW_NOTICE_SECONDS <= 60.0` 且 `>= 25.0`、音量契约（`DEFAULT_MUSIC_GAIN==0.25`、`HARD_MUSIC_GAIN==1.0`、`GAIN_FILTER_FMT`、`ENV_GAIN`、`HARD_MAX_SECONDS==30`）＋ 10 例增益矩阵、`trim_to_wav` 含 `gain` 且默认 None、**AST 结构**（`store_tts_text` 全模块恰 1 次且只在 `_say` 内；交付函数调 `_clear_tts_text` 恰 1 次且不写文本表；`_arm_slow_notice` 恰 1 次；`_cancel_slow_notice` ≥3 次；`music_gain` 恰 1 次）、`tokenize` 去注释后无 `set_volume`、意图基线（4 正/3 负/换一首）、hook 绑定；末行 `PARSE_CHECK_R10 PASS/FAIL bad=N`。\",\n\"- 卫生自检结果：本机 `bash` 在 `C:\\\\Windows\\\\system32\\\\bash.exe`（可用于 `bash -n` 语法检查）；三个 .sh 都 `CRLF=False`、无美元大括号片段。\",\n].join(\"\\n\");\n\nlet ok = \"?\";\ntry {\n  const r = await tools.compress({ content: [\n    { startId: \"m03879\", endId: \"m04072\", summary: A },\n    { startId: \"m04074\", endId: \"m04094\", summary: B },\n  ] as any });\n  ok = String(r).slice(0, 200);\n} catch (e) { ok = \"FAILED \" + String((e as any).message).slice(0, 300); }\nconsole.log(\"compress: \" + ok);\n\nconst DIR = \"C:/AITOY/_tmp/takeover-20261013/_music-round10/\";\nconst selfcheck = [\n'# -*- coding: utf-8 -*-',\n'\"\"\"_selfcheck_parse_r10.py —— 本机预演容器内的 _parse_check_r10.py（零网络、零资源）。',\n'',\n'做法：借 _regress8/base/selftest_music.py 的桩包，把候选模块装成 `patches.aitoy_music_route`，',\n'再原样执行 _parse_check_r10.py（容器里就是 `from patches import aitoy_music_route`）。',\n'用法：python _selfcheck_parse_r10.py [候选 .py 路径]',\n'\"\"\"',\n'import hashlib',\n'import importlib.util',\n'import sys',\n'import types',\n'from pathlib import Path',\n'',\n'HERE = Path(__file__).resolve().parent',\n'BASE = Path(r\"C:\\\\AITOY\\\\_tmp\\\\takeover-20261013\\\\_regress8\\\\base\")',\n'CAND = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / \"cand\" / \"aitoy_music_route.py\"',\n'PARSE = HERE / \"_parse_check_r10.py\"',\n'',\n'sys.path.insert(0, str(BASE))',\n'import selftest_music as st  # noqa: E402',\n'',\n'st._stub_packages()',\n'',\n'pkg = types.ModuleType(\"patches\")',\n'pkg.__path__ = [str(CAND.parent)]',\n'sys.modules.setdefault(\"patches\", pkg)',\n'spec = importlib.util.spec_from_file_location(\"patches.aitoy_music_route\", str(CAND))',\n'mod = importlib.util.module_from_spec(spec)',\n'sys.modules[\"patches.aitoy_music_route\"] = mod',\n'spec.loader.exec_module(mod)',\n'setattr(pkg, \"aitoy_music_route\", mod)',\n'',\n'print(\"[selfcheck] module=%s sha=%s\" % (CAND.name, hashlib.sha256(CAND.read_bytes()).hexdigest()[:16]))',\n'code = compile(PARSE.read_text(encoding=\"utf-8\"), str(PARSE), \"exec\")',\n'exec(code, {\"__name__\": \"__main__\", \"__file__\": str(PARSE)})',\n''\n].join(\"\\n\");\nconst w = await tools.write({ file_path: DIR + \"_selfcheck_parse_r10.py\", content: selfcheck });\nconsole.log(w.operation + \" \" + w.path);\n\nconst PY = \"C:\\\\Users\\\\26922\\\\.dsh\\\\dsh-runtimes\\\\dsh-primary-runtime\\\\dependencies\\\\python\\\\python.exe\";\nconst R10 = \"C:\\\\AITOY\\\\_tmp\\\\takeover-20261013\\\\_music-round10\";\nconst r1 = await tools.pwsh({\n  command: `foreach ($f in @(\"_deploy_music_r10.sh\",\"_verify_r10.sh\",\"_preflight_r10.sh\")) { \"--- $f\"; bash -n (\"/c/AITOY/_tmp/takeover-20261013/_music-round10/\" + $f) 2>&1; \"bash -n rc=$LASTEXITCODE\" }`,\n  description: \"Syntax check round10 shell scripts\", workdir: R10, timeoutMs: 120000 });\nconsole.log(r1.kind === \"foreground\" ? r1.stdout.text + (r1.stderr.text || \"\") : JSON.stringify(r1));\n\nconst r2 = await tools.pwsh({\n  command: `$env:PYTHONIOENCODING=\"utf-8\"; & \"${PY}\" _selfcheck_parse_r10.py > _selfcheck_parse_r10.log 2>&1; \"EXIT=$LASTEXITCODE\"; Get-Content _selfcheck_parse_r10.log`,\n  description: \"Run local parse-check rehearsal\", workdir: R10, timeoutMs: 300000 });\nif (r2.kind === \"foreground\") { console.log(\"rc=\" + r2.exitCode + \"\\n\" + r2.stdout.text.slice(-4000)); if (r2.stderr.text.trim()) console.log(\"ERR:\" + r2.stderr.text.slice(0, 800)); }\nelse console.log(JSON.stringify(r2));\n","description":"Compress, write self-check, syntax-check scripts and rehearse parse check"}
+
+[tool • run_code]
+compress: [Compressed m03879–m04072, m04074–m04094 → 2 block(s), ~53435 tokens saved.]
+ · b24 full summary 4149ch · head "m03879–m04072（历史）重复引导语证据的独立复核 " … tail "是 `_play_after_intro` 内部；解析脚本若断言「`_arm_slow_noti
+create C:\AITOY\_tmp\takeover-20261013\_music-round10\_selfcheck_parse_r10.py
+--- _deploy_music_r10.sh
+bash -n rc=1
+--- _verify_r10.sh
+bash -n rc=1
+--- _preflight_r10.sh
+bash -n rc=1
+bash : w s l :   �hKm0R  l o c a l h o s t   �NtM�n�FO*g\��P0R  W S L 0N A T   !j_N�v  W S L   
+所在位置 行:1 字符: 220
++ ... { "--- $f"; bash -n ("/c/AITOY/_tmp/takeover-20261013/_music-round10/ ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (w s l :   �hKm0..._N�v  W S L   :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+N/ec  l o c a l h o s t   �Nt0
+ 
+ <3>WSL (10 - Relay) ERROR: CreateProcessCommon:800: execvpe(/bin/bash) failed: No such file or directory
+bash : w s l :   �hKm0R  l o c a l h o s t   �NtM�n�FO*g\��P0R  W S L 0N A T   !j_N�v  W S L   
+所在位置 行:1 字符: 220
++ ... { "--- $f"; bash -n ("/c/AITOY/_tmp/takeover-20261013/_music-round10/ ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (w s l :   �hKm0..._N�v  W S L   :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+N/ec  l o c a l h o s t   �Nt0
+ 
+ <3>WSL (13 - Relay) ERROR: CreateProcessCommon:800: execvpe(/bin/bash) failed: No such file or directory
+bash : w s l :   �hKm0R  l o c a l h o s t   �NtM�n�FO*g\��P0R  W S L 0N A T   !j_N�v  W S L   
+所在位置 行:1 字符: 220
++ ... { "--- $f"; bash -n ("/c/AITOY/_tmp/takeover-20261013/_music-round10/ ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (w s l :   �hKm0..._N�v  W S L   :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+N/ec  l o c a l h o s t   �Nt0
+ 
+ <3>WSL (16 - Relay) ERROR: CreateProcessCommon:800: execvpe(/bin/bash) failed: No such file or directory
+
+rc=0
+EXIT=0
+[selfcheck] module=aitoy_music_route.py sha=0f58339762673783
+ENABLED False
+LOADING_ZH_TEXT                    OK 正在给你找{mood}的音乐，大概要等十几到二十几秒，准备好就播放。
+LOADING_GENRE_ZH_TEXT              OK 正在给你找{genre}风格的音乐，大概要等十几到二十几秒，准备好就播放。
+SLOW_ZH_TEXT                       OK 这次加载有点慢，我还在准备。
+LOADING_MOOD_RENDER                OK 正在给你找轻快的音乐，大概要等十几到二十几秒，准备好就播放。
+LOADING_GENRE_RENDER               OK 正在给你找圣诞风格的音乐，大概要等十几到二十几秒，准备好就播放。
+LOADING_NO_LEFTOVER_BRACE          OK ('正在给你找轻快的音乐，大概要等十几到二十几秒，准备好就播放。', '正在给你找圣诞风格的音乐，大概要等十几到二十几秒，准备好就播放。')
+LOADING_NOT_EXACT_COUNTDOWN        OK ('正在给你找轻快的音乐，大概要等十几到二十几秒，准备好就播放。', '正在给你找圣诞风格的音乐，大概要等十几到二十几秒，准备好就播放。')
+SLOW_NOTICE_SECONDS                OK 25.0
+SLOW_NOTICE_AFTER_ESTIMATE         OK 25.0
+DEFAULT_GAIN_CONST                 OK 0.25
+HARD_GAIN_CONST                    OK 1.0
+FILTER_FMT                         OK volume=%.6f
+ENV_GAIN_NAME                      OK AITOY_MUSIC_GAIN
+HARD_MAX_SECONDS_STILL_30          OK 30
+GAIN None                          OK got=0.25 want=0.25 (未设置 => 默认)
+GAIN '0'                           OK got=0.0 want=0.0 (0 => 静音)
+GAIN '0.25'                        OK got=0.25 want=0.25 (0.25 原样)
+GAIN '1'                           OK got=1.0 want=1.0 (1.0 允许)
+GAIN '2.0'                         OK got=1.0 want=1.0 (>1 夹到 1.0)
+GAIN '-0.5'                        OK got=0.0 want=0.0 (<0 夹到 0.0)
+GAIN 'abc'                         OK got=0.25 want=0.25 (非法 => 默认)
+GAIN ''                            OK got=0.25 want=0.25 (空 => 默认)
+GAIN 'nan'                         OK got=0.25 want=0.25 (nan => 默认)
+GAIN 'inf'                         OK got=0.25 want=0.25 (inf => 默认)
+TRIM_HAS_GAIN_KW                   OK (state: 'Optional[Dict[str, Any]]', src: 'Path', dst: 'Path', *, seconds: 'float', sample_rate: 'int', gain: 'Optional[float]' = None) -> 'None'
+TRIM_GAIN_DEFAULT_NONE             OK None
+CALLS store_tts_text == 1          OK 1
+store_tts_text only in _say        OK 1
+delivery calls _clear_tts_text     OK 1
+delivery does NOT store text       OK 0
+_arm_slow_notice called once       OK 1
+_arm_slow_notice in delivery       BAD 0
+_cancel_slow_notice >= 3           OK 4
+music_gain() called once           OK 1
+SRC_NO_SET_VOLUME_CALL             OK 去注释后的代码里没有 set_volume
+SRC_COMMENT_EXPLAINS               OK 注释里说明未调用设备音量
+POS 我想听点轻快的音乐                      OK kind=play
+POS 放音乐                            OK kind=play
+POS 我要听音乐                          OK kind=play
+POS 放一首圣诞音乐                        OK kind=play
+NEG 圣诞兔子                           OK None
+NEG 不要放音乐                          OK None
+NEG 今天天气怎么样                        OK None
+NEXT 换一首                           OK next
+HOOK_BINDING_SKIP ImportError cannot import name 'receiveAudioHandle' from 'core.handle' (unknown location)
+PARSE_CHECK_R10 FAIL bad=1

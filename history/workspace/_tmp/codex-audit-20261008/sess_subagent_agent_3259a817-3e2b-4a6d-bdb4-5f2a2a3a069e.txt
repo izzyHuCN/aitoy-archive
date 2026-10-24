@@ -1,0 +1,248 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + Git Bash）。**只读排查任务，不要改任何文件、不要写 DB。**
+
+## 起因
+前序西语验证路报告：`voices.json` 的 `rate` 与云端 agent 实际 `tts_rate` 有偏差 —— hat 14→10、rabbit 18→16、cookie 14→8（"→"右边是云端实际值）。若属实，说明这 3 套的云端语速与"以本地为准"的口径不一致，用户会听出差异；也可能只是**比错了字段**（voices.json 里同时存在面向本地合成的字段和面向火山的字段）。
+
+## 你要查清并回答的问题
+1. **字段语义**：`C:\AITOY\doll-voice\voices.json` 里每个槽位的 11 个字段分别是什么含义（`engine` / `volc_voice` / `speech_rate` / `pitch` / `fx` / `voice` / `rate` / `name` / `wake` / `wake_display` / `lang_code`）。**尤其**：对火山（volc）槽位，哪个字段是"要发给火山的语速"？`rate` 是不是 edge-tts 时代遗留的旧字段（对火山槽位可能根本不生效/不该比对）？给出证据（读 `C:\AITOY\doll-voice\make-pack-tts.ps1`、`C:\AITOY\doll-voice\make-voice-fx.py`、`C:\AITOY\tools\loadtest\apply-voice-matrix.ps1` 里各自读的是哪个字段、写到哪）。
+2. **45 槽逐槽对照表**（核心交付）：每槽列
+   `角色 | 语言 | voices.json 的 volc_voice | voices.json 的 speech_rate | DB ai_agent.tts_voice_id → ai_tts_voice.tts_voice | DB ai_agent.tts_rate | DB ai_agent.tts_pitch | 与 voices.json 是否一致`
+   - DB 连接方式参考 `C:\AITOY\tools\loadtest\apply-voice-matrix.ps1` 里现成的用法（mysql 容器 `xiaozhi-esp32-server-db`，库 `ai_agent`/`ai_tts_voice`/`ai_device`）；**只 SELECT，不写**
+   - 语速的换算口径按 apply-voice-matrix.ps1 现在实际写库的规则来（如果它写的就是 voices.json 的 `speech_rate`，那"不一致"的判据就是 speech_rate 对不上；如果它写的是 `rate`，就按 rate 比）
+3. **前序报告的偏差是真问题还是字段混淆**：给出明确结论。若是真问题，列出受影响的槽位、差异值、以及"以本地为准"应当写进云端的目标值；若是字段混淆（例如把 edge 时代的 `rate` 当成了火山语速），明确说明并给出该字段的真实作用。
+4. **顺带检查我的一致性预检有没有盲点**：`C:\AITOY\tools\check-consistency.ps1` 上次报 45/45 全部一致——它比的是哪些字段？是否漏掉"云端实际 tts_rate 与 voices.json 应发语速不一致"这种情况？如果漏了，指出是代码哪一行/哪个比较条件漏了（不用改，只报告）。
+
+## 汇报格式
+1. 字段语义结论（含代码证据：文件:行号 + 原文片段）
+2. 45 槽对照表（可分语种三张表，但 45 行齐全；一致的槽位可以合并说明"其余 N 槽全部一致"并给出它们的清单/编号，但**有差异的必须逐行列全**）
+3. 真问题 vs 字段混淆的明确结论
+4. check-consistency.ps1 是否有盲点（有/无 + 位置）
+5. 若确认是真问题，给出**建议的修复命令**（不要执行；写清楚是走 `apply-voice-matrix.ps1` 还是需要先改 voices.json 哪个字段）
+
+## 硬约束
+- **只读**：不改任何文件（含 voices.json / 脚本 / DB）、不 RESTART 容器、不发任何火山合成请求
+- 不烧录、不碰 COM5、不 `docker compose down -v`
+- 密钥不外发、不打印完整值（查到 key 只写 `***`）
+- 不编造数据；查不到就说查不到并说明卡在哪
+
+assistant: I'll start by reading the key files in parallel.
+
+assistant: Now let me read the other key files.
+
+assistant: Now let me read the consistency checker and the cloud helper.
+
+assistant: Now let me check the DB (read-only SELECT).
+
+assistant: All 45 rows retrieved. Let me now verify programmatically (in-memory, no files written) and trace consumers of each field.
+
+assistant: The heredoc got mangled by the pipe. Let me use printf instead.
+
+assistant: 45/45 match. Now let me verify the runtime path — which DB field the server actually sends to Volc.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me check whether the prior Spanish-validation report exists in the repo, to pin down exactly what it compared.
+
+assistant: Let me pull the runtime log evidence — the actual rate the cloud used.
+
+assistant: Let me verify the most recent consistency CSV to confirm what the pre-check compared.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: 只读排查完成。所有数据来自 4 个脚本 + `voices.json` + 本机 DB 的 SELECT + 运行日志/历史 CSV；未改任何文件、未写 DB、未重启容器、未调用火山接口（用完的临时文件已删）。
+
+---
+
+# 1. 字段语义结论（含代码证据）
+
+`C:\AITOY\doll-voice\voices.json:2` 的 `_comment` 已经把契约写死了：
+
+> `engine=volc 时用 volc_voice + speech_rate + fx；voice/rate 是 edge 腿的字段，仅用于回滚（make-pack-tts.ps1 -Engine edge）`
+
+代码逐字段验证（谁读、写到哪）：
+
+| 字段 | 真实作用 | 证据（文件:行 + 原文） |
+|---|---|---|
+| `engine` | 选腿（volc=现役 / edge=回滚） | `make-pack-tts.ps1:80` `if (... -contains "engine" -and $cfg.engine) { $useEngine = [string]$cfg.engine }`；`apply-voice-matrix.ps1:117` 同款；`make-voice-fx.py:41` `engine = cfg.get("engine","edge")` |
+| `volc_voice` | **火山音色 ID**，本地合成腿 `--speaker` + 云端 `ai_tts_voice.tts_voice` | `make-pack-tts.ps1:121` `$volcVoice = [string]$cfg.volc_voice` → `:237` `--speaker $volcVoice`；`apply-voice-matrix.ps1:119` `$voiceStr = [string]$cfg.volc_voice` → `:174` INSERT `tts_voice` |
+| **`speech_rate`** | **火山原生语速 = 唯一"要发给火山的语速"** | `make-pack-tts.ps1:123` `$speechRate = [int]$cfg.speech_rate` → `:238` `--speech-rate $speechRate`；`apply-voice-matrix.ps1:120` `$rate = [int]$cfg.speech_rate` → `:212` `tts_rate={2}`；`make-voice-fx.py:43` `rate = cfg.get("speech_rate")`（配方键） |
+| `pitch` | rubberband 变调系数（1.0=不变），本地 `rubberband=pitch=X:formant=shifted`；云端换算成**半音** `round(12*log2(x))` | `make-pack-tts.ps1:85,97`；`apply-voice-matrix.ps1:122-127`（注释：火山 pitch 单位是半音，钳位 ±12，旧代码按百分点算错 8.33 倍） |
+| `fx` | 滤镜链**最前段**（幽灵的 `aecho=...`），本地 ffmpeg + 云端流式 FIR 复刻同一条链 | `make-pack-tts.ps1:86-87,93` `$preFilters += $fx`；`make-voice-fx.py:45` 写进配方 `fx` |
+| `voice` | **edge-tts 音色名，仅回滚腿** | `make-pack-tts.ps1:83` `$voice = [string]$cfg.voice`，只在 `:242` edge 分支用；`make-voice-fx.py:58-66` 另发一条 edge 配方 |
+| `rate` | **edge-tts 语速百分比，仅回滚腿。对 volc 槽位不发出、不进云端、不影响本地现役音频** | `make-pack-tts.ps1:84` `$rateArg = "{0}{1}%" -f ..., [int]$cfg.rate`，只在 `:242` edge 调用用；`make-voice-fx.py:64` `"rate": int(cfg.get("rate", 0))`（edge 配方键）；`apply-voice-matrix.ps1:137` `$rate = [int]$cfg.rate`（仅 edge 分支） |
+| `name` | 展示名 → `ai_agent.agent_name = name·中文/English/Espanol` | `apply-voice-matrix.ps1:204` `$name = "{0}·{1}" -f $cfg.name, $langSuffix[$lang]` → `:213` `agent_name='{4}'` |
+| `wake` | 设备端唤醒词文本（烧进资源包） | `build-pack.ps1:59` `CONFIG_CUSTOM_WAKE_WORD="{0}" -f $cfg.wake` |
+| `wake_display` | 唤醒词显示文本 | `build-pack.ps1:60` `CONFIG_CUSTOM_WAKE_WORD_DISPLAY=...` |
+| `lang_code` | 选片上 MultiNet 模型（cn/en）并写进包的 index.json | `build-pack.ps1:49-51` `$langCode = $cfg.lang_code` → `if cn { MN_CN } else { MN_EN }` |
+
+**结论：对volc槽位，"要发给火山的语速"=`speech_rate`；`rate` 是 edge 回滚腿字段，现役链路里完全不生效。** 直接把全部 `.rate` 消费者列一遍即可证明——`make-pack-tts.ps1:208`（volc 时取 `$speechRate`）、`clip-audit.ps1:80-81`（volc 取 `speech_rate`，否则 `rate`）、`tail-ab.ps1:69`、`make-voice-audition-volc.ps1:479`、`check-consistency.ps1:205/209`、`apply-voice-matrix.ps1:120/137`、`make-voice-fx.py:43/64`：**没有任何 volc 路径读 `rate`**。
+
+云端运行时的同一口径（`C:\AITOY\xiaozhi-server\patches\REDACTED.py:100-113`）:
+
+```python
+# ⚠️ 语速标度：上游把智控台的 tts_rate 当 **edge 百分比**做非对称换算…
+# 而火山腿需要的是**它自己的原生 speech_rate**（我们的 voices.json 里就是这个值…
+raw_rate = config.get("ttsRate")
+    self.audio_params["speech_rate"] = int(float(raw_rate))
+voice = self.voice
+rate = int(self.audio_params.get("speech_rate", 0))
+for r in recipes:
+    if r.get("voice") == voice and int(r.get("rate", 0)) == rate:   # 配方键=(volc_voice, speech_rate)
+```
+
+即：`ai_agent.tts_rate`（=`speech_rate`）既下发火山、又是云端配方键。
+
+---
+
+# 2. 45 槽逐槽对照表
+
+DB 与 voices.json 的 `volc_voice` 45/45 完全相同（故下表语音色列直接给值）。判据 = `speech_rate`↔`tts_rate`、`round(12*log2(pitch))`↔`tts_pitch`、`volc_voice`↔`ai_tts_voice.tts_voice`。
+
+### 中文（15 槽，全部一致）
+
+| # | 角色 | 语言 | voices.json.volc_voice | vj.speech_rate | vj.rate(edge) | DB tts_voice_id → ai_tts_voice.tts_voice | DB tts_rate | DB tts_pitch | 一致 |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 圣诞老人 | zh | zh_male_yizhipiannan_uranus_bigtts | -6 | -6 | TTS_HuoshanApiKey_0001 → zh_male_yizhipiannan_uranus_bigtts | -6 | 0 | 是 |
+| 2 | 圣诞小孩 | zh | zh_male_naiqimengwa_uranus_bigtts | 0 | 0 | ..._0004 → zh_male_naiqimengwa_uranus_bigtts | 0 | 0 | 是 |
+| 3 | 圣诞小熊 | zh | zh_male_wennuanahu_uranus_bigtts | -8 | -8 | ..._0007 → zh_male_wennuanahu_uranus_bigtts | -8 | 0 | 是 |
+| 4 | 圣诞麋鹿 | zh | zh_female_liuchangnv_uranus_bigtts | 2 | 2 | ..._0010 → zh_female_liuchangnv_uranus_bigtts | 2 | 0 | 是 |
+| 5 | 圣诞鸭子 | zh | zh_female_yingtaowanzi_uranus_bigtts | 8 | 8 | ..._0012 → zh_female_yingtaowanzi_uranus_bigtts | 8 | 0 | 是 |
+| 6 | 万圣幽灵 | zh | zh_male_xuanyijieshuo_uranus_bigtts | -24 | -24 | ..._0015 → zh_male_xuanyijieshuo_uranus_bigtts | -24 | -3 | 是 |
+| 7 | 南瓜怪 | zh | zh_male_zhubajie_uranus_bigtts | -7 | -7 | ..._0017 → zh_male_zhubajie_uranus_bigtts | -7 | -7 | 是 |
+| 8 | 圣诞精灵 | zh | saturn_zh_female_keainvsheng_tob | 12 | 12 | ..._0022 → saturn_zh_female_keainvsheng_tob | 12 | 0 | 是 |
+| 9 | 圣诞帽子 | zh | zh_female_jitangnv_uranus_bigtts | 12 | 12 | ..._0040 → zh_female_jitangnv_uranus_bigtts | 12 | 0 | 是 |
+| 10 | 圣诞雪人 | zh | zh_male_taocheng_uranus_bigtts | **-14** | *-12* | ..._0025 → zh_male_taocheng_uranus_bigtts | **-14** | -1 | 是 |
+| 11 | 圣诞兔子 | zh | zh_female_tianmeixiaoyuan_uranus_bigtts | **14** | *16* | ..._0028 → zh_female_tianmeixiaoyuan_uranus_bigtts | **14** | 1 | 是 |
+| 12 | 圣诞饼干 | zh | zh_female_tianmeitaozi_uranus_bigtts | **10** | *14* | ..._0031 → zh_female_tianmeitaozi_uranus_bigtts | **10** | 0 | 是 |
+| 13 | 骷髅怪 | zh | zh_male_baqiqingshu_uranus_bigtts | **-20** | *-26* | ..._0043 → zh_male_baqiqingshu_uranus_bigtts | **-20** | -1 | 是 |
+| 14 | 圣诞树 | zh | zh_male_tangseng_uranus_bigtts | **-8** | *-16* | ..._0034 → zh_male_tangseng_uranus_bigtts | **-8** | -2 | 是 |
+| 15 | 圣诞胡须 | zh | zh_male_baqiqingshu_uranus_bigtts | **-12** | *-14* | ..._0043 → zh_male_baqiqingshu_uranus_bigtts | **-12** | 0 | 是 |
+
+### English（15 槽，全部一致）
+
+| # | 角色 | 语言 | voices.json.volc_voice | vj.speech_rate | vj.rate(edge) | DB tts_voice_id → ai_tts_voice.tts_voice | DB tts_rate | DB tts_pitch | 一致 |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | Santa | en | en_male_father-christmas_uranus_bigtts | -6 | -6 | ..._0002 → 同左 | -6 | 0 | 是 |
+| 2 | Kid | en | zh_female_peiqi_uranus_bigtts | 0 | 0 | ..._0005 → 同左 | 0 | 0 | 是 |
+| 3 | Bear | en | en_male_simba_p1_uranus_bigtts | -6 | -6 | ..._0008 → 同左 | -6 | 0 | 是 |
+| 4 | Reindeer | en | en_female_rachel_p1_uranus_bigtts | 6 | 6 | ..._0011 → 同左 | 6 | 0 | 是 |
+| 5 | Duck | en | en_male_gollum_uranus_bigtts | 12 | 12 | ..._0013 → 同左 | 12 | 4 | 是 |
+| 6 | Ghost | en | en_male_gollum_uranus_bigtts | -20 | -20 | ..._0013 → 同左 | -20 | -2 | 是 |
+| 7 | Pumpkin Monster | en | en_male_gollum_uranus_bigtts | -7 | -7 | ..._0013 → 同左 | -7 | -7 | 是 |
+| 8 | Elf | en | en_female_allison_uranus_bigtts | 12 | 12 | ..._0023 → 同左 | 12 | 1 | 是 |
+| 9 | Hat | en | en_female_dacey_uranus_bigtts | **12** | *14* | ..._0032 → 同左 | **12** | 0 | 是 |
+| 10 | Snowman | en | en_male_josh_uranus_bigtts | **-14** | *-12* | ..._0041 → 同左 | **-14** | 0 | 是 |
+| 11 | Rabbit | en | en_female_allison_uranus_bigtts | 16 | 16 | ..._0023 → 同左 | 16 | 0 | 是 |
+| 12 | Cookie | en | en_female_stokie_uranus_bigtts | **10** | *14* | ..._0042 → 同左 | **10** | 0 | 是 |
+| 13 | Skeleton | en | en_male_david_uranus_bigtts | **-20** | *-26* | ..._0044 → 同左 | **-20** | 0 | 是 |
+| 14 | Tree | en | en_male_ronald_uranus_bigtts | **-15** | *-16* | ..._0037 → 同左 | **-15** | 0 | 是 |
+| 15 | Beard | en | en_male_cowboy-bob_uranus_bigtts | -14 | -14 | ..._0039 → 同左 | -14 | 0 | 是 |
+
+### Español（15 槽，全部一致）
+
+| # | 角色 | 语言 | voices.json.volc_voice | vj.speech_rate | vj.rate(edge) | DB tts_voice_id → ai_tts_voice.tts_voice | DB tts_rate | DB tts_pitch | 一致 |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | Papá Noel | es | es_male_dani_uranus_bigtts | -6 | -6 | ..._0003 → 同左 | -6 | 0 | 是 |
+| 2 | Niño de Navidad | es | mx_female_leslie_uranus_bigtts | 0 | 0 | ..._0006 → 同左 | 0 | 2 | 是 |
+| 3 | Osito de Navidad | es | es_male_guillem_uranus_bigtts | -6 | -6 | ..._0009 → 同左 | -6 | 0 | 是 |
+| 4 | Reno de Navidad | es | mx_female_leslie_uranus_bigtts | 6 | 6 | ..._0006 → 同左 | 6 | 0 | 是 |
+| 5 | Patito de Navidad | es | es_female_ht_mx_f6_uranus_bigtts | 12 | 12 | ..._0014 → 同左 | 12 | 4 | 是 |
+| 6 | Fantasma de Halloween | es | mx_female_bv065_uranus_bigtts | -20 | -20 | ..._0016 → 同左 | -20 | -2 | 是 |
+| 7 | Monstruo Calabaza | es | mx_male_bv165narrator_uranus_bigtts | -7 | -7 | ..._0018 → 同左 | -7 | -7 | 是 |
+| 8 | Elfo de Navidad | es | mx_female_bv166emotion_uranus_bigtts | 10 | 10 | ..._0024 → 同左 | 10 | 1 | 是 |
+| 9 | **Gorro de Navidad** | es | en_female_allison_uranus_bigtts | **10** | ***14*** | ..._0023 → en_female_allison_uranus_bigtts | **10** | 0 | 是 |
+| 10 | Muñeco de Nieve | es | es_male_guillem_uranus_bigtts | -12 | -12 | ..._0009 → 同左 | -12 | -1 | 是 |
+| 11 | **Conejo de Navidad** | es | es_female_bv084_uranus_bigtts | **16** | ***18*** | ..._0033 → es_female_bv084_uranus_bigtts | **16** | 2 | 是 |
+| 12 | **Galleta de Navidad** | es | mx_female_bv166emotion_uranus_bigtts | **8** | ***14*** | ..._0024 → mx_female_bv166emotion_uranus_bigtts | **8** | 0 | 是 |
+| 13 | Esqueleto | es | es_male_dani_uranus_bigtts | **-20** | *-26* | ..._0003 → 同左 | **-20** | -4 | 是 |
+| 14 | Árbol de Navidad | es | es_male_guillem_uranus_bigtts | **-14** | *-18* | ..._0009 → 同左 | **-14** | -3 | 是 |
+| 15 | Barba de Navidad | es | es_male_dani_uranus_bigtts | -14 | -14 | ..._0003 → 同左 | -14 | -2 | 是 |
+
+**45/45 全部一致（0 处不一致）**：以 `speech_rate`↔`tts_rate` 为判据时 DB 完全等于 voices.json；带 *斜体* 的 `rate` 列只是对照用的 edge 回滚值，不参与 volc 判定。全 45 槽中 `rate != speech_rate` 的共 **16 个**（zh 6 / en 5 / es 5，即上表加粗行的并集）。
+
+---
+
+# 3. 真问题 vs 字段混淆：**明确是字段混淆，不是真问题**
+
+前序报告的三个数 `hat 14→10`、`rabbit 18→16`、`cookie 14→8` 与下表完全吻合——左值是 voices.json 的 **edge 回滚字段 `rate`**，右值是 **volc 的 `speech_rate`**（=DB `tts_rate`）：
+
+| 槽位 | voices.json.rate（edge，报告左值） | voices.json.speech_rate（火山，报告右值） | DB/Runtime 实际 | 判定 |
+|---|---|---|---|---|
+| ag_hat_es | 14 | 10 | 10 | 字段混淆 |
+| ag_rabbit_es | 18 | 16 | 16 | 字段混淆 |
+| ag_cookie_es | 14 | 8 | 8 | 字段混淆 |
+
+三点旁证：
+
+1. **报告本身不完整**：按同一错误口径，es 里差异应是 **5 个**，除上述 3 个还有 `skeleton_es`（-26→-20）与 `tree_es`（-18→-14）未被列出；说明报告是抽查而非全量。
+2. **历史 CSV 用的是错字段**：`C:\AITOY\christmas-assets\consistency-20260928.csv` 明确写 `hat-es 期望rate 10 / rabbit-es 16 / cookie-es 8`（=speech_rate），45 行判定全"一致"。
+3. **运行时实测（最强证据）**：`docker logs --since 90m xiaozhi-esp32-server` 里今天 11:19–11:21 的西语验证会话：
+   - `[aitoy] 语速用火山原生标度：speech_rate=10` + `同源后期已装配 voice=en_female_allison_uranus_bigtts rate=10 pitch_factor=1.0`（hat/es）
+   - `speech_rate=16` / `rate=16 pitch_factor=1.12`（rabbit/es）
+   - `speech_rate=8` / `rate=8 pitch_factor=1.0`（cookie/es）
+
+   云端**实际发的就是 speech_rate**。并且 `后期处理=已应用` 只有在配方命中时才打印（`REDACTED.py:118-121` 未命中会打 `无配方`），而配方键是 `(volc_voice, speech_rate)`——若云端真在用 14/18/14，就会"无配方"，`C:\AITOY\christmas-assets\cloud-sweep-es-20260928-final.csv` 里这三行的 `后期处理=已应用`、`云端滤镜=pitch=1.0/1.12/1.0` 正好反证。
+4. **成因定位（文档坑）**：`C:\AITOY\tools\loadtest\apply-voice-matrix.ps1:17-19` 的注释是**过时的**：
+   > `⚠️ 为什么 tts_rate 必须同步：云端语速来自 ai_agent.tts_rate，本地语速来自 voices.json.rate。`
+
+   对 `engine=volc` 的槽位，本地语速来自 `speech_rate`（`make-pack-tts.ps1:123`）而不是 `rate`。谁照着这句注释去比 `rate`，就会复现这份假报告。
+5. **`rate` 为何"看起来像真值"**：`doll-voice\voices.edge-backup-20260926.json` 只存了 7 个老角色（21 槽），这 21 槽的 `rate` 与备份逐值相同（-6/0/-8/2/6/8/12/-24/-20/-7 全等），且 21 槽 `rate == speech_rate`；**11 处 `rate != speech_rate` 全部落在 2026-09-27 新增的 8 个角色**上（火山时代出生，`rate` 从一开始就没有被 edge 渲染过，纯属回滚占位）。所以 `rate` 不是"更早的真源"，而是被冻结的回滚字段。
+
+**因此：本地与云端语速一致，用户不会听出差异，无需修数据。** 唯一可议的是"当初定的 speech_rate 是不是想要的听感"（例如 cookie/es 8 是否偏慢），那属于听感决策，不是数据不一致。
+
+---
+
+# 4. check-consistency.ps1 盲点：**没有该盲点**（rate 判据是对的），但有 4 处相邻盲区
+
+**先回答核心**：`C:\AITOY\tools\check-consistency.ps1:203-211` 对 volc 槽取的是 `speech_rate`——
+```powershell
+if ($engine -eq "volc") { $expVoice = [string]$cfg.volc_voice; $expRate = [int]$cfg.speech_rate; $expModel = $VolcModel }
+```
+`:285` `if ($clRate -eq "$expRate") { $rateOk = $true }`，与 `apply-voice-matrix.ps1:120/212` 的写库口径、以及云端 patch 的读法完全同源。**"云端 tts_rate ≠ voices.json 应发语速"这种情况它抓得住**，所以 45/45 一致是可信的。它比对的字段：`a.tts_model_id`+`v.tts_voice`+`agent_name`(`:277-279`)、`a.tts_rate`(`:285`)、`a.tts_pitch`(`:290`，口径 `round(12*log2(pitch))`，与 `apply-voice-matrix.ps1:127` 同一个 `[Math]::Round`，无舍入差)、`voice_fx.json` 配方的 pitch/fx(`:316-324`)、包的字节数+index.json 的 wake/display/lang(`:223-264`)。
+
+**真正的盲区（都不影响本次结论，但值得知道）**：
+
+1. **`v.tts_model_id` 查了但没比**：`:161-163` 把它 `COALESCE(v.tts_model_id,'')` 查回来，`:177` 存进 `$db[...].vmodel`，**全脚本再无引用（grep 只命中 177 行）**。比的是 `a.tts_model_id`（`:277`）。若某音色行自己挂在另一个 provider 下（如 volc 槽指向一条 `TTS_EdgeTTS` 行），只要 `tts_voice` 字符串对得上就照样"一致"。实测当前库该错配数 = 0（SQL 查过）。
+2. **只查 MySQL，不查运行时/缓存**：它不读 Redis，也不看进程实际生效值。项目自己的写库流程是"改库 → 清 `server:config`/`sys:params`/`model:data:*`/`timbre:details:*` → 重启"（`apply-voice-matrix.ps1:269-275`、`cloud.ps1:105-111`）。**谁绕过脚本手写 SQL，正在跑的进程可能仍用旧 tts_rate，而预检照样报"一致"**——这才是"云端实际值"这一类风险的漏点（今天实测运行时=DB，无此问题；`sweep_variants.ps1` 的 `后期处理/云端滤镜` 列才是运行时证据）。
+3. **不校验包内音频内容**：`:223-264` 只看文件存在/`>1MB`/index.json 的 wake·display·language，**不校验 10 段 ogg 是不是用当前 `speech_rate/pitch/fx` 渲的**。用旧矩阵打出来的包能全绿通过。
+4. **只按 voices.json 遍历**（`:193`），库里多出来的 `ag_*`（不在矩阵里的）不会被点名；`$agentCount` 只打印不比较。当前库正好 45 个，无隐藏项。另：volc 槽**缺 edge 配方不报警**（`:303-306` 只"找到就加进 legNames"），当前 `voice_fx.json` 是 45 volc + 45 edge = 90 条，全覆盖。
+
+---
+
+# 5. 建议的修复命令（**不要执行**，本次确认无需修数据）
+
+**结论：不需要跑任何修复命令。** `voices.json` 不用改、DB 不用改、云端不用动。
+
+如果将来**真要改语速**（听感决策），注意 `rate` 改了等于没改，必须按这个顺序动 `speech_rate`——中间那步漏了会"静默掉后期"：
+
+```powershell
+# 0) 先只改 voices.json 的 speech_rate（volc 口径）；rate 同步改只是为了回滚腿一致
+#    千万不要只改 rate —— 它对 volc 槽位不生效
+
+# 1) 重新派生云端配方（键 =(volc_voice, speech_rate)，不改这一步云端会打"无配方"、静默丢 pitch+fx）
+python C:\AITOY\doll-voice\make-voice-fx.py            # 加 --check 可先只校验
+
+# 2) 重渲受影响槽位的本地音频（10 段/槽）
+powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\doll-voice\make-pack-tts.ps1 -Role <role> -Lang <lang> [-Install]
+
+# 3) 重打资源包
+powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\doll-voice\build-all-packs.ps1   # 或 build-pack.ps1 -Role X -Lang Y
+
+# 4) 同步云端（先 -WhatIf 看差异表，再落库；它会清缓存+重启）
+powershell -NoProfile -File C:\AITOY\tools\loadtest\apply-voice-matrix.ps1 -WhatIf
+powershell -NoProfile -File C:\AITOY\tools\loadtest\apply-voice-matrix.ps1
+
+# 5) 预检 + 运行时抽验
+powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\tools\check-consistency.ps1
+powershell -NoProfile -File C:\AITOY\tools\loadtest\sweep_variants.ps1 -Variants <lang> -Clip wake.ogg
+```
+
+**顺带两条"文档债"（只报告，未改）**：
+- `C:\AITOY\tools\loadtest\apply-voice-matrix.ps1:17-19` 注释"本地语速来自 voices.json.rate"对 volc 槽是错的，建议改成"本地语音包（火山腿）语速来自 voices.json.speech_rate；rate 仅供 edge 回滚腿"。这极可能就是假报告的源头。
+- `C:\AITOY\xiaozhi-server\seed_agents.sql:2` 注释写"21 智能体"，实际是 45（内容本身正确：我把该文件里 45 条 `ai_agent` 的 model/voice_id/rate/pitch 与线上库逐值 diff，**完全一致**；44 条火山音色行也与库逐值一致）——所以云端从这份 seed 重部署不会引入差异。
+
+**未做的事**：没改任何文件、没写 DB（全程 SELECT）、没重启容器、没调用火山合成；`voices.json` 与 4 个脚本一字未动，临时文件已清理。

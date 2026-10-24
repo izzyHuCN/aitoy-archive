@@ -1,0 +1,192 @@
+user: Read-only research task. Do NOT modify or write any file.
+
+TASK A — extract the full text of a Word document:
+File: C:\Users\26922\Documents\xwechat_files\wxid_wjer1f9z7owy22_4184\msg\file\2026-09\选品(1).docx
+The file is ~1.7 MB (it contains images), so do not try to read it as plain text. Extract the text with a read-only Python one-liner (no file writes), e.g.:
+  python -c "import zipfile,re; z=zipfile.ZipFile(r'<path>'); xml=z.read('word/document.xml').decode('utf-8','ignore'); paras=re.split(r'</w:p>',xml); ..."
+Split on </w:p>, strip XML tags with re.findall(r'<w:t[^>]*>(.*?)</w:t>', ...), and print every non-empty paragraph. Also print how many image files (word/media/*) the docx contains and their names/sizes, and whether there are any tables (word/document.xml will contain <w:tbl>).
+Report back: the COMPLETE extracted text (verbatim, do not summarize away product names/IDs/descriptions/prices/voice notes), plus the image inventory. If the text is very long, report it in full anyway — it is a product-selection list and every row matters. If extraction fails, report the exact error and try an alternative read-only approach (e.g. python-docx if installed, or streaming the zip entries and printing their sizes).
+
+TASK B — inventory the audio assets that are stored ON the device and triggered by touch/gesture, in this repository:
+Root: C:\AITOY\esp-spot\example
+- Find every example project that plays audio from flash/embedded data when the user touches or moves the board (look especially at example\adf\touch_play_mp3, example\simple_touch, and any other example with touch or tone/audio in its name).
+- For each: the project path, the audio container file(s) (e.g. tools\audio_tone.bin), their sizes, how many clips they hold if discoverable, and the code that decides which clip plays (file:line).
+Report concisely with file paths and line numbers; do not paste large code blocks — summarize the mechanism and cite locations.
+
+assistant: I'll start with Task A (Word doc extraction) and Task B (audio inventory) in parallel.
+
+assistant: The docx extraction hit a regex bug (`<w:tblPr>` matched `<w:t[^>]*>`). Let me redo it correctly with table structure, and start Task B in parallel.
+
+assistant: The docx text came out suspiciously short for 36 images. Let me run diagnostics and fix extraction, plus get a clean file listing for Task B.
+
+assistant: Docx total text is only 476 chars — I'll verify with python-docx and read the audio mechanism files in parallel.
+
+assistant: Task A is confirmed complete (the docx is 476 chars of text + 36 images + 3 single-row tables). Now let me finish Task B: find the tone_stream format and parse the audio bin, plus check other examples.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Header confirms 15 tones (total_num=0x000f, format v1). Let me read the rest of the format spec and parse the bin.
+
+assistant: Parse is exact (tail 0xDFAC matches; file size 0xEAC1A = 961562). Now let me check the other projects for gesture/touch-triggered audio and compute clip durations.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Both tasks are complete. Findings below.
+
+---
+
+# TASK A — `选品(1).docx`
+
+**File:** `C:\Users\26922\Documents\xwechat_files\wxid_wjer1f9z7owy22_4184\msg\file\2026-09\选品(1).docx` — exists, 1,747,002 bytes, valid OOXML zip.
+
+**Extraction:** done twice, independently, with read-only Python (no writes):
+1. `zipfile` + regex over `word/document.xml` (structure-preserving: table/row/cell markers, `<w:drawing>` collapsed to `[IMG]`).
+2. `python-docx` 1.1.0 iterating `document.element.body` in true document order.
+
+Both agree exactly. Word's own `docProps/app.xml` says `Words=92, Characters=526, Pages=6`. WARNING: **`word/document.xml` is only 84,757 bytes and contains only 476 characters of text total** (86 `<w:t>` nodes). The document is an image-driven sheet: essentially every product photo/screenshot is an embedded image, and the text layer holds only category labels and 3 product rows. There is nothing else to extract: no headers/footers (both empty), no text boxes (`<w:txbxContent>` count = 0), no SmartArt/diagrams, no tracked-change text, no other document parts (`word/document2.xml` etc. do not exist).
+
+## Complete verbatim text (document order, 44 non-empty paragraphs + 3 tables)
+
+```
+2.2cm*2.7cm*2cm（元器件最小尺寸）
+玩偶/摆件
+圣诞老人（无眼）
+站姿
+大
+中
+小
+坐姿
+发光
+小/中
+大
+圣诞老人（有眼）
+大
+[TABLE 1 row x 3 cols]  货号：EE3-11-16 | size：63*22*18CM | 45.65
+中 摆件 价格实惠   自带音乐舞蹈，手按开关 388838
+38.5r
+其他
+人偶有眼睛四肢（中）
+人偶有眼睛四肢（大）
+动物 四肢无五官齐全
+小
+中
+扁平类
+带发光 有手脚眼睛
+大
+[TABLE 2 row x 3 cols]  港恋 货号：D1-1/2 | size：11*11*24cm | ￥13.75
+中
+[TABLE 3 row x 3 cols]  港恋 货号：E2-1/2 | size：34*17*8CM | 7.7
+自带音乐发光公仔       通体发光      中型摆件（有脸有手）
+熊 便宜 四肢五官
+小（四肢不可动）
+小(四肢可动)
+大
+动物 四肢着地
+无四肢无头部
+挂件
+尺寸小，建议简单语音控制，或者基础对话
+圣诞老人
+有身子小
+有身子大
+有头没身
+头发光
+大挂件
+其他
+有头手脚 大
+动物 有嘴巴四肢
+抱枕
+```
+
+Full precision on the 3 tables (each is a 1-row, 3-column table; only these carry SKU/size/price):
+
+| # | Cell 1 (name/SKU) | Cell 2 (size) | Cell 3 (price) |
+|---|---|---|---|
+| 1 | 货号：EE3-11-16 (image1 `word/media/image8.jpeg`) | size：63*22*18CM | 45.65 |
+| 2 | 港恋 货号：D1-1/2 (image2 `word/media/image17.jpeg`) | size：11*11*24cm | ￥13.75 |
+| 3 | 港恋 货号：E2-1/2 (image3 `word/media/image18.jpeg`) | size：34*17*8CM | 7.7 |
+
+There are no "voice notes" (no embedded audio parts, no `w:object`/`w:audio`), no comments part, no hyperlinks.
+
+## Image inventory — 36 files in `word/media/` (~1.66 MB of the 1.67 MB archive)
+
+| Name | Bytes | Name | Bytes | Name | Bytes |
+|---|---|---|---|---|---|
+| image1.png | 17,815 | image13.png | 88,485 | image25.png | 4,070 |
+| image2.png | 23,011 | image14.png | 33,118 | image26.png | 43,212 |
+| image3.png | 44,050 | image15.png | 72,524 | image27.png | 44,757 |
+| image4.png | 18,432 | image16.png | 49,054 | image28.png | 44,708 |
+| image5.png | 20,218 | image17.jpeg | 19,198 | image29.png | 67,547 |
+| image6.png | 16,016 | image18.jpeg | 16,727 | image30.png | 23,414 |
+| image7.png | 51,093 | image19.png | 126,322 | image31.png | 35,813 |
+| image8.jpeg | 20,278 | image20.png | 112,296 | image32.png | 88,350 |
+| image9.png | 82,717 | image21.png | 85,669 | image33.png | 23,338 |
+| image10.png | 89,932 | image22.jpeg | 61,203 | image34.png | 68,831 |
+| image11.png | 78,578 | image23.png | 4,196 | image35.png | 40,885 |
+| image12.png | 26,167 | image24.png | 7,528 | image36.png | 71,493 |
+
+All 36 are referenced in `word/document.xml` in order via `rId4..rId39` → `media/image1..image36` (relationship map from `word/_rels/document.xml.rels`; `image33`/`image34` are stored out of order in the zip but referenced sequentially). Image order in the body: 8 media images appear before/between the tables, 3 inside the tables (image8, image17, image18), the remaining 25 after — i.e. the visual product catalogue.
+
+I could not OCR the images: they live inside the zip and this task forbids writing temp files, so there is no on-disk path for the image reader. If the product rows in the pictures matter, the docx must be unzipped by someone with write permission.
+
+**Metadata:** creator/lastModifiedBy `jiayi zheng`, revision 2, created 2026-09-20T10:47Z, modified 2026-09-20T12:23Z, template Normal.dotm.
+
+---
+
+# TASK B — on-device audio triggered by touch / movement
+
+Only **two** examples fit "flash audio triggered by touch", and they share the **byte-identical** tone image. Others are listed for completeness with what they actually do.
+
+## 1. `C:\AITOY\esp-spot\example\adf\touch_play_mp3` (primary)
+
+- **Audio container:** `C:\AITOY\esp-spot\example\adf\touch_play_mp3\tools\audio_tone.bin` — **961,562 bytes**, md5 `65a0355e55b9b3cebc1f32eab3ee1810`.
+- **Where it lives on device:** raw `flash_tone` data partition (subtype 0xff), declared in `...\partitions_flash_tone.csv` line 6 as `flash_tone,data, 0xff, 0x110000 ,5M`; `...\CMakeLists.txt:12` wires `esptool_py_flash_to_partition(flash "flash_tone" .../tools/audio_tone.bin)` so `idf.py flash` writes it; manual command at `...\README_CN.md:80` (0x110000).
+- **Format / clip count — verified by parsing the binary, not guessed:** ADF tone-partition v1 (magic `0x2053`, `total_num=0x000F=15`, `format=1`) = 8-byte header + 256-byte `esp_app_desc_t` + 15 x 64-byte `tone_file_info_t` table starting at 0x108 + MP3 payloads + CRC + tail `0xDFAC`. Cross-check: last clip ends at 0xEAC12, tail word at 0xEAC18 == `0xDFAC` (matches `FLASH_TONE_TAIL`), file size 0xEAC1A == 961,562 exactly. Format definition: `C:\AITOY\esp-adf\components\tone_partition\include\tone_partition.h:40-76` and `...\tone_partition.c:61-90,133-145`.
+- **The 15 clips** (index, `flash://tone/...` URI from `...\components\audio_flash_tone\audio_tone_uri.c:3-19`, payload bytes, first-frame bitrate/samplerate, estimated duration; VBR-flagged clips marked ~):
+
+| idx | URI (`flash://tone/`) | bytes | kbps | Hz | sec (est) |
+|---|---|---|---|---|---|
+| 0 | 0_belly_1.mp3 | 37,440 | 320 | 48000 | 0.9 |
+| 1 | 1_belly_2.mp3 | 97,440 | 320 | 48000 | 2.4 |
+| 2 | 2_belly_3.mp3 | 55,680 | 320 | 48000 | 1.4 |
+| 3 | 3_belly_4.mp3 | 38,400 | 320 | 48000 | 1.0 |
+| 4 | 4_bread_1.mp3 | 70,251 | 112 | 48000 | ~5.0 |
+| 5 | 5_bread_2.mp3 | 75,360 | 320 | 48000 | 1.9 |
+| 6 | 6_capybara_song_1.mp3 | 212,784 | 112 | 48000 | ~15.2 |
+| 7 | 7_hat_1.mp3 | 48,960 | 320 | 48000 | 1.2 |
+| 8 | 8_neck_1.mp3 | 45,600 | 320 | 48000 | 1.1 |
+| 9 | 9_neck_2.mp3 | 51,840 | 320 | 48000 | 1.3 |
+| 10 | 10_reverse.mp3 | 72,000 | 320 | 48000 | 1.8 |
+| 11 | 11_screaming.mp3 | 51,980 | 160 | 44100 | 2.6 |
+| 12 | 12_shake.mp3 | 71,520 | 320 | 48000 | 1.8 |
+| 13 | 13_touch_nose.mp3 | 20,016 | 160 | 48000 | 1.0 |
+| 14 | 14_woohoo.mp3 | 11,058 | 56 | 44100 | ~1.6 |
+
+  Enum order (`...\audio_tone_uri.h:6-23`): `TONE_TYPE_BELLY_1..4, BREAD_1, BREAD_2, CAPYBARA_SONG_1, HAT_1, NECK_1, NECK_2, REVERSE, SCREAMING, SHAKE, TOUCH_NOSE, WOOHOO` — the enum value is literally the clip index, and `get_tone_uri_num()` (`audio_tone_uri.c:21-24`) returns 14 due to the `-1`, a latent off-by-one if ever used as a bound.
+- **It is a flash-URI stream:** `example\adf\components\tone_stream.c:63-83` parses `flash://tone/<N>_<name>.mp3`, takes the leading digits as the index, and `tone_partition_get_file_info()` resolves offset+length; playback chain `tone_stream -> mp3_decoder -> i2s_stream` built in `main\touch_play_mp3.c:256-297`.
+- **Clip-selection code (the answer to "what decides which clip plays"):**
+  - `main\touch_play_mp3.c:80` — nose tap → `tone_uri[TONE_TYPE_TOUCH_NOSE]` (13); `:95` — nose long-press (≥2 s) → `TONE_TYPE_SCREAMING` (11)
+  - `main\touch_play_mp3.c:104-121`, set at `:111` — hat tap toggles `TONE_TYPE_HAT_1` (7) ↔ `TONE_TYPE_CAPYBARA_SONG_1` (6) on alternate taps, and switches LED mode 4 when the capybara song is chosen
+  - `main\touch_play_mp3.c:130-149`, set at `:138` — belly: cycles indices 0,1,2,3 then 11 (screaming), then back to 0 (static counter, `:143-148`)
+  - Startup plays `TONE_TYPE_SCREAMING` (`:287`); LED off when the pipeline reports `AEL_STATUS_STATE_FINISHED` (`:321-326`)
+  - Triggers: 4 capacitive-touch channels `TOUCH_CHANNEL_1..4 = GPIO3/9/13/14` (`:42-45`), thresholds light 0.06 / heavy 0.25 (`:47-48`), buttons created and callbacks registered at `:186-206` (nose/hat/belly) and `:222-229`. Heavy-press variant is commented out at `:190-194`. Touch stack: `components\touch_button\touch_button.c` + `touch_sensor_lowlevel`.
+- Note: this repo's `tone_stream.c` already carries the community fix for >9 clips — `char find_num[3]` at `C:\AITOY\esp-spot\example\adf\components\tone_stream.c:67` (documented as required in `...\touch_play_mp3\README_CN.md:58-59`).
+
+## 2. `C:\AITOY\esp-spot\example\adf\llm_touch_toy`
+
+- **Same container, same 15 clips:** `...\llm_touch_toy\tools\audio_tone.bin`, 961,562 bytes, md5 `65a0355e55b9b3cebc1f32eab3ee1810` (byte-for-byte identical to project 1; verified by direct comparison).
+- **Partition:** `...\llm_touch_toy\partitions.csv:7` → `flash_tone,data, 0xff, 0x720000 ,2M` (the README at `README.md:82` says 500K at the same 0x720000 — the CSV is authoritative and is what the build uses).
+- **Selection code:** central helper `main\audio_processor.c:335` `audio_tone_play(tone_type_t)` → `:343` `audio_element_set_uri(s_audio_player->tone_stream_reader, tone_uri[tone_url])`; tone stream created at `:416-419`, registered/linked at `:444-450`. Callers in `main\main.c`: nose → `TONE_TYPE_TOUCH_NOSE` (`:163`), nose long-press → `TONE_TYPE_SCREAMING` (`:175`), hat toggle `HAT_1` ↔ `CAPYBARA_SONG_1` (`:178-199`, set at `:187/191/194/196`), belly cycle `BELLY_1..BELLY_4` → `SCREAMING` (`:201-220`, set at `:214-219`), **neck toggle `NECK_2` ↔ `NECK_1` which simultaneously stops/starts the Coze cloud chat and recording pipeline** (`:223-247`). Registration `:328-338`; channels GPIO3/9/13/14 at `:280/292/304/316`. Each handler first calls `player_pipeline_stop()` + `audio_tone_stop()` (e.g. `:161-163`) so touch audio preempts cloud audio.
+- No IMU/gesture code exists in this project (`grep bmi270|gesture|imu` in `main\main.c` and `main\audio_processor.c` = 0 hits); gesture support is only aspirational, per `README.md:46-48`.
+
+## 3. `C:\AITOY\esp-spot\example\simple_touch` — touch only, NO audio
+
+- `...\simple_touch\main\main.c` (143 lines) contains zero occurrences of `audio|i2s|mp3|codec`. Callbacks `light_button_event_cb` (`:28`), `heavy_button_event_cb` (`:34`), `touch_event_light_2` (`:40`), `touch_event_light_3` (`:46`) only print logs; registration `:122-131`; same GPIO3/9/13/14 channels and 0.06/0.25 thresholds (`:20-26`). No `.bin`/`.mp3`/`.wav` anywhere in the project.
+
+## 4. Other examples — what actually triggers their on-device audio
+
+- `C:\AITOY\esp-spot\example\adf\volc_rtc_spot` — `spiffs\dingding.wav`, 12,024 bytes, mounted from the `spiffs_data` partition (`main\main.c:78-88`). Played on **wake-word detection**, not touch: `main\volc_rtc.c:208` sets `"spiffs://spiffs/dingding.wav"`, dispatched through `dispatcher_audio_play` (`volc_rtc.c:195-199`), gated by `CONFIG_LANGUAGE_WAKEUP_MODE`; decoded by a WAV decoder element (`components\audio_processor\audio_stream_dual_microphones.c:118-127,182-189`).
+- `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up` (the cwd project) — 636 `.ogg` files, 3.7 MB, in `main\assets\locales\<lang>\` and `main\assets\common\` (e.g. `activation.ogg`, `welcome.ogg`, `popup.ogg`, digit `0.ogg`…`9.ogg`). They are compiled into the app via `EMBED_FILES` (`main\CMakeLists.txt:216`, sources globbed at `:178-201`) and/or flashed to the `assets` partition (`main\CMakeLists.txt:406-419`, mmap loader `main\assets.cc:47-60`). Playback is **state/button/wake-word driven, not touch**: `main\application.cc:647` (`OGG_POPUP` on wake-word detect), `:226`/`:545` (activation + digit sounds via `Alert`), `:238` (any `Alert(...)` sound), wrapper at `:899-901`.
+  Gesture path (movement, not touch): board files `main\boards\esp-spot\esp_spot_board_push.cc` (software push/pull detection via `components\motion_detect`, sampling task at `:122-139`, callback `:103-120`, handler `HandleImuPushInterrupt` → `TriggerUplinkWakeWord()` at `:661`) and `...\esp_spot_board_roll.cc` (BMI270 toy-rolling engine `:108-143`, `HandleRollingInterrupt` `:597-661`, double-same-orientation → `TriggerPushPullEvent` `:638-641`). Both call `Application::GetInstance().WakeWordInvoke("҉up")` (`push.cc:557-559`, `roll.cc:511-513`) which lands in the wake-word handler that plays `OGG_POPUP` (`application.cc:647`). Button clicks also feed `ToggleChatState()` (`push.cc:409`, `roll.cc:363`).
+- No local audio at all (no bins, no tone/audio includes): `example\imu_led\main\main.c`, `example\workout_pushpull\main\main.c`, `example\any_wake_deepsleep`, `example\bmi270_basic_examples\*`, `example\espnow_ctrl_demo\gesture_ctrl_esphi\*` (gestures are transmitted over ESP-NOW, no speaker path), and `example\adf\coze_websocket`.
+
+**Bottom line for Task B:** the only projects that play embedded/flash audio on touch are `example\adf\touch_play_mp3` and `example\adf\llm_touch_toy`; both ship the same 15-clip, 961,562-byte `tools\audio_tone.bin` in an ADF tone-partition v1 layout, and clip choice is index arithmetic on the `tone_uri[]` table driven by the 4 touch channels (toggle for hat/neck, round-robin for belly, direct for nose, screaming on long-press). `simple_touch` is touch-only with no audio; `volc_rtc_spot` and `xiaozhi_wakeword_up` do have on-device audio but it is wake-word/state/gesture triggered rather than touch triggered.

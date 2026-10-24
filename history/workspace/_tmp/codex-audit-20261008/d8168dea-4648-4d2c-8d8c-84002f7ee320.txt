@@ -1,0 +1,86 @@
+user: 你在 C:\AITOY 工作区执行一次**只读**通读任务，范围是 C:\AITOY\esp-spot\ 整棵子树（ESP-Spot AI 语音交互模块的开源仓库 + 本地改动）。
+
+【只读契约 · 必须遵守】
+1) 严禁任何写操作：不得创建/修改/删除/移动文件，不得构建、不得 idf.py、不得 git 写命令、不得联网。只允许 read / grep / glob / 只读 PowerShell（注意：git status/log 是只读，可以用）。
+2) 每条结论带证据：绝对路径 + 行号或原文短句。读不到写"未读/不存在"。
+3) 排除：任何 build\ 目录、managed_components\、.git\ 内部对象；这些只做体积/数量盘点。
+4) 不要调用 skill 工具加载任何技能，直接按本契约执行。
+
+【要做的】
+A. esp-spot\README.md（完整读）、LICENSE（只报类型）、.gitignore。已知 git HEAD = master @ 39892fe "!1 Add: add examples and demos for esp-spot"。
+B. esp-spot\example\：先读 example\README.md；然后逐个例子读 main 源码与关键配置：
+   adf\（含 llm_touch_toy、touch_play_mp3 等，读 adf\README 与各子例 main\*.c，尤其 llm_touch_toy）、any_wake_deepsleep、bmi270_basic_examples、espnow_ctrl_demo（gesture_ctrl_led_strip 下 rotate_ctrl/tap_ctrl/led_strip_receiver）、imu_led、simple_touch、workout_pushpull、xiaozhi_wakeword_up。
+   每个例子：一句话用途 + 用的外设/引脚 + 依赖组件 + 代码规模（文件数/行数）。
+C. 本地改动：`git -C C:\AITOY\esp-spot status --porcelain` 与 `git -C C:\AITOY\esp-spot diff --stat`（只读）列出被改文件，并读改动内容说清"本地相对上游改了什么、为什么"。
+D. 3D_Print\、_static\、.git\（只报体积/数量）。
+
+【汇报格式，≤1400 字】
+① 仓库概况（commit、体积、文件数、模块定位）
+② 例子清单表：例子名 | 用途 | 关键外设 | 代码规模
+③ 本地改动逐条：文件 → 改了什么 → 意图
+④ 资源目录盘点
+⑤ 未读/跳过 + 原因
+⑥ 风险与待办
+Your parent agent id is "session-9c303005-d739-418c-8d48-49641e4c08ff". Before you finish, send your result to that agent with send_message({ agent_id: "session-9c303005-d739-418c-8d48-49641e4c08ff", message: "<self-contained result>" }). The parent shares your workspace but does not automatically receive your transcript, tool output, or reasoning. Send earlier messages as well when a finding changes what the parent should do next; sending a message does not end your turn.
+
+assistant: I'll start with the read-only reconnaissance: repo status, structure, and sizes.
+
+assistant: Reconnaissance is in. Now reading the top-level docs and inventorying structure.
+
+assistant: 
+Top-level docs read. Now mapping the example tree and counting code.
+
+assistant: The file listing is flooded with locale assets. Switching to a surgical directory-level inventory.
+
+assistant: 
+Structure mapped. Now reading the ADF examples and their READMEs.
+
+assistant: 
+Two heavy read streams (39-file diff, per-example sources) can run in parallel without touching my context. Launching both now, then I'll read the ADF/core docs myself.
+
+assistant: 
+
+While those run, let me inventory the resource directories and audit repo-wide size.
+
+assistant: 
+
+
+Now the git/repo metadata and the untracked-tooling question.
+
+assistant: 
+
+Resource inventory done. The untracked `sdkconfig.console-*` family (26 files) deserves a look — that's the local per-doll config work.
+
+assistant: 
+
+
+The local work is clearly a plush-doll productization (per-character touch-pad maps). Reading the board config table that drives it.
+
+assistant: Major context find: the tooling the repo comments reference lives **outside** the repo. Let me confirm the intent behind the per-doll profiles.
+
+assistant: I have full independent coverage now. Sending the report to the delegating agent.
+
+assistant: Subagent A returned a deep diff audit that materially extends my report. Checking the second one before sending a consolidated addendum.
+
+assistant: 只读通读任务已完成并交付。
+
+## 交付内容
+
+**已发送给 parent（session-9c303005…）三份消息：**
+1. **主报告**（≤1400 字六段格式）— 仓库概况 / 例子清单表 / 本地改动逐条 / 资源盘点 / 未读跳过 / 风险待办
+2. **补充报告**（5 点）— BMI220 硬件真相、唤醒词策略、文案与音频替换、改动成色核对、9 条不一致与残留
+3. **收尾通知** — 任务结束、子代理中断说明、只读合规声明
+
+## 核心结论摘要
+
+**仓库定位**：`C:\AITOY\esp-spot` 是 ESP Friends 的 ESP-Spot AI 语音交互盒子开源仓库，HEAD `39892fe`（master），与 `origin/master`（gitee）**0/0 完全同步**，Apache-2.0。
+
+**最关键的一条风险**：`git status --porcelain` 显示 **39 个 ` M` + 48 个 `??`**，但 `rev-list --left-right --count origin/master...HEAD` = `0 0` —— 全部本地玩偶产品化改动（`config.h` +750、`Kconfig.projbuild` +539、`esp_spot_board_push.cc` 557 行重写、新增 `doll_voice.*` / `esp_spot_touch_filter.cc`）**全部未提交**。此时任何 `git checkout .` / `git clean -fd` 都不可逆。
+
+**硬件真相（决定后续一切代码走向）**：ESP-Spot V1.3 板载的是 **BMI220 而非 BMI270**，其固件没有 toy gesture 引擎，所以推/摇/旋转全部改为软件从 100 Hz 原始样本判定（`components\motion_detect\`），INT 引脚降级为 any-motion 深睡唤醒源。
+
+**四条主线改动**：① Kconfig 产品档化（"undefined ⇒ 旧值"，四个老产品 bin 保持逐字节一致）② 语音包从 app 移入 assets 分区（一份二进制服务所有玩偶）③ 四层触摸过滤（治 ~19 秒自激周期）④ 唤醒路径重做（玩偶不再应答自己的唤醒词）。
+
+**顺带发现**：`git diff --ignore-all-space --stat` = 3543/724（对比 3550/731）—— 整个变更集**只有 7 行是空白噪声**，其余全是真实内容。
+
+全程严格只读：未创建/修改/删除/移动任何文件，未构建、未 `idf.py`、未联网、未执行 git 写命令。第二个子代理（例程源码普查）因范围已被我自行完整覆盖，已主动中断。

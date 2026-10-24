@@ -1,0 +1,42 @@
+=== DRY_ON_SERVER
+WINDOW_BEGIN mode=dry at=2026-10-16 01:25:27 CST host=iZ7xv11mdnfom15jxy272gZ
+WINDOW_FILES deploy=/tmp/final-deploy/_host_final_deploy.sh check=/tmp/final-deploy/_host_post_deploy_check.sh log=/tmp/final-deploy/window-20261016-012527.log self=/tmp/final-deploy/_host_window_run.sh
+WINDOW_STEP plan begin
+PLAN mode=plan compose=/opt/xiaozhi/docker-compose.cloud.yml hostp=/opt/xiaozhi/patches src=/tmp/final-deploy/patches container=xiaozhi-esp32-server service=xiaozhi-esp32-server
+SRC_SHA_OK
+time="2026-10-16T01:25:27+08:00" level=warning msg="/opt/xiaozhi/docker-compose.cloud.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+COMPOSE_CONFIG_OK
+CURRENT_STATE_KNOWN host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+--- current ---
+HOST send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+CONT send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+HEALTH status=running health=healthy restarts=0
+--- staged ---
+STAGED sendAudioHandle.py sha=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 bytes=14585
+STAGED audioRateController.py sha=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 bytes=8748
+STAGED aitoy_music_route.py sha=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef bytes=271171
+--- target ---
+TARGET send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+--- plan ---
+1) backup compose -> /opt/xiaozhi/docker-compose.cloud.yml.bak.<ts> ; 备份三个宿主件 -> /tmp/final-deploy/backup-<ts>/
+2) compose 保证两条 core mount 行（route 行已在）；需要时插入 # [17] 注记
+3) install 三个宿主件到 /opt/xiaozhi/patches/
+4) sudo -n docker compose -f /opt/xiaozhi/docker-compose.cloud.yml up -d --no-deps xiaozhi-esp32-server
+5) 门禁 healthy（最多 120 s）+ 三件 SHA（宿主/容器）+ import 探针；任一失败自动回滚
+6) 成功打 FINAL_DEPLOY_OK；失败打 AUTO_ROLLBACK_OK
+FINAL_PLAN_DONE
+WINDOW_STEP plan rc=0
+WINDOW_PLAN_OK
+WINDOW_DRY_OK 只读预演结束，生产未被触碰
+WINDOW_GO_HINT 真跑：sudo -n bash /tmp/final-deploy/_host_window_run.sh go
+DRY_RC=0
+=== LOG_TAIL
+6) 成功打 FINAL_DEPLOY_OK；失败打 AUTO_ROLLBACK_OK
+FINAL_PLAN_DONE
+WINDOW_STEP plan rc=0
+WINDOW_PLAN_OK
+WINDOW_DRY_OK 只读预演结束，生产未被触碰
+WINDOW_GO_HINT 真跑：sudo -n bash /tmp/final-deploy/_host_window_run.sh go
+=== STEPFILES
+total 4
+-rw-r--r-- 1 root root 2463 Oct 16 01:25 plan.out

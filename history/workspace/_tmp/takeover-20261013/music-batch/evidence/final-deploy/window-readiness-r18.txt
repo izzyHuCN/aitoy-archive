@@ -1,0 +1,112 @@
+WINDOW READINESS PROBE —— 窗口前只读漂移探针（R18，2026-10-16 02:00 CST）
+对象：生产主机 ecs-user@8.138.210.26（容器 xiaozhi-esp32-server） + 暂存面 /tmp/final-deploy/
+性质：**只读**。不写文件、不改宿主/容器件、不跑 apply/rollback/up；只读命令 + docker inspect/exec/sha256sum。
+目的：给负责人一个「现在能不能开窗」的实测快照，并与 01:18 CST 的基线逐项对照，确认**没有漂移**。
+
+== A. 探针 v1 抓到的路径混淆（教训，保留） ==
+A1 首版探针按**宿主**路径读日志/台账/音乐目录，实测全部不存在：
+   /tmp/b9-drift-r18.sh: line 33: /opt/xiaozhi-esp32-server/tmp/server.log: No such file or directory
+   SRVLOG lines=0 bytes=0 ws_conn=0
+   /tmp/b9-drift-r18.sh: line 35: /opt/xiaozhi-esp32-server/data/aitoy_music_ledger.jsonl: No such file or directory
+   LEDGER lines=0 bytes=0   MUSDIR count=0 du=(空)
+A2 结论：`/opt/xiaozhi-esp32-server/{tmp/server.log,data/aitoy_music_ledger.jsonl,data/aitoy_music}` 是**容器内**路径，宿主上没有这两条路径
+   （宿主只挂 `patches/` 与 compose；台账/音乐目录落在容器可写层）。⇒ 任何新写的取证/备份命令都必须走 `docker exec` / `docker cp`，
+   直接 ssh 到宿主 `tail`/`cat` 会得到「文件不存在」，看起来像「台账丢了」，其实是看错了文件系统。`_host_listen_evidence.sh` 用的正是 exec，口径正确。
+
+== B. 探针 v2（容器内只读实测，2026-10-16 02:00:55 CST） ==
+B1 原文（`sudo -n bash /tmp/b9-drift-r18-v2.sh`，upload → ssh，exit=0）：
+---- begin ----
+PROBE_AT local=2026-10-16 02:00:55 utc=2026-10-15T18:00:55Z
+C_DATE 2026-10-16 02:00:55 / 2026-10-15T18:00:55Z
+C_SRVLOG lines=12 bytes=1556 info=11 warn=0 err=0 debug=0
+C_SRVLOG_TAIL
+  | 2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - 如想测试websocket请启动digital-human模块，打开浏览器交互测试
+  | 2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - =============================================================
+  |
+C_LEDGER lines=9 bytes=18140
+C_LEDGER_LAST {"agent": "ag_rabbit_r26_zh", "artist": "David Amber", "audiodownload_allowed": true, "delivered": true, "download_bytes": 2385408, "fetch_query": "happy", "gain": 0.25, "genre": "", "license_ccurl": "http://creativecommons.org/licenses/by/
+C_MUSDIR count=0 size=4.0K
+C_WS_CONN 1        （= server.log 里含 xiaozhi/v1 的行数，只有启动那一行；**没有**设备连接过）
+C_AITOY_MARKERS 0  C_B9_MARKERS 0  C_EXC 0
+V2_DONE
+---- end ----
+B2 探针 v1（宿主侧状态，2026-10-16 02:00:44 CST，exit=0）：
+---- begin ----
+HOST_UPTIME 02:00:44 up 5 days,  1:13,  0 users,  load average: 0.00, 0.01, 0.00
+HEALTH status=running health=healthy restarts=0 started=2026-10-15T16:34:28.072462193Z
+HOST_SHA send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+CONT_SHA send=5bb3f075…（同） rate=338cca5f…（同） route=96ddf454…（同）
+ROUTE_STATE route=R12_FINAL shas=host_eq_cont host_route_bytes=192341
+COMPOSE_Q rc=0 msg=time="2026-10-16T02:00:44+08:00" level=warning msg="/opt/xiaozhi/docker-compose.cloud.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+RESIDUAL_FFMPEG 0
+DF_TMP /dev/nvme0n1p3 79G 21G 55G 28% /      DF_ROOT 同
+STAGE_COUNT files=41
+STAGE_TARGET send=5bb3f075… rate=338cca5f… route=a4d907e3…（= 目标三件）
+STAGE_SCRIPTS window=1e90cfce03b68f0777cda4ec9b4e15826ccf5712d3bf1a655ede827a05f9e59e deploy=002965e60d04a9055aa84b5b68331ff9f3ec073d23e72740cb6e84cd5e5c7c07 postcheck=1978353830cdbdcffd1733e1ba69f12e8c0307189b3dba8b6225795134157646 listen=4a856e508f854eb2485b9b252010707f1e6251a982414448f753c7de3c857f19
+STAGE_OTHER drylog=1 backups=0 marks=4
+PROBE_DONE
+---- end ----
+
+== C. 与 01:18 CST 基线逐项对照（无漂移） ==
+| 项 | 01:18 CST 基线 | 02:00:55 CST 实测 | 结论 |
+| --- | --- | --- | --- |
+| 容器状态 | running / healthy / restarts=0 | 同 | 未重建、未重启 |
+| 容器 StartedAt | 2026-10-15T16:34:28.072Z（本地 00:34:28） | 同 | B9 核心上线以来没再动过 |
+| 路由（宿主=容器） | R12-FINAL `96ddf454…` 192341 B | 同 | 未漂移 |
+| 核心两件 | `5bb3f075…` / `338cca5f…` | 同 | 未漂移 |
+| server.log | 12 行 / 1556 B / 11 INFO / 0 WARNING / 0 ERROR / 0 DEBUG | 同 | 无新日志（**无设备会话**） |
+| 台账 | 9 行 / 18140 B，末条 2026-10-14 17:24 | 同 | 仍未产生新点歌 |
+| 音乐目录 | count=0 | count=0 / 4.0K | 无残留母本 |
+| ffmpeg 残留 | 0 | 0 | 无残留进程 |
+| compose config -q | rc=0（仅 version obsolete 警告） | rc=0（同） | 部署前置条件成立 |
+| 暂存面 | 41 文件、33 条载荷 33/33 | 41 文件、四脚本三件 sha 全等 | 未漂移 |
+| 磁盘 | — | / 55G free（28% 使用） | 备份目录空间充足 |
+
+== D. 现在开窗会发生什么（判据不变） ==
+D1 `sudo -n bash /tmp/final-deploy/_host_window_run.sh dry` ⇒ 期望 rc=0 + `WINDOW_PLAN_OK` + `WINDOW_DRY_OK`（01:25:27 已实跑过）。
+D2 `sudo -n bash /tmp/final-deploy/_host_window_run.sh go` ⇒ 四标记 `FINAL_PLAN_DONE` → `FINAL_DEPLOY_OK` → `FINAL_VERIFY_OK` → `POSTDEPLOY_OK verdict=DEPLOYED_B9B7`，rc=0；
+   apply ≈40–70 s（容器 `--force-recreate --no-deps`），失败自动五步回滚（`AUTO_ROLLBACK_OK` / `AUTO_ROLLBACK_FAILED step=…`，退 10/11）；
+   apply 之后容器内 `tmp/server.log` 会随重建清空 ⇒ **试听开始前必须先 `mark before`**（执行单 §0 已列），否则报告窗口取不到部署前基线。
+D3 试听按 `LISTEN-RUNSHEET-B9B7.md`（152 行 / 11604 B / `c96ce7ce…`）走，20–30 分钟；证据用 `_host_listen_evidence.sh mark/snap/report/all`。
+
+== E. 本轮对执行单的唯一改动（不涉锚点/判句） ==
+E1 在 §2 之后新增一段「取证命令速记」：把 §3–§6 表格里的 `mark/snap/report/all <标签>` 明确指成
+   `sudo -n bash /tmp/final-deploy/_host_listen_evidence.sh <子命令> <标签>`（避免临场手敲命令时漏路径/漏子命令）。
+E2 执行单新值：152 行 / **11604 B** / sha `c96ce7ce855e0c56024fa65e1cd02bc31a45e66006c413f1423d11bc163e1b30`（旧值 11154 / `452152b8…`）。
+E3 配套证据 `evidence/final-deploy/runsheet-anchor-check.txt` 已同步：第 3 行换成新 sha/字节，§G 追加一行说明；
+   该证据现为 19302 B / 245 行 / sha `dbbffe3f216a0ddeb5a1c8bc1a4d7f3bfe2e930b53de6e0eca4e720ae1259d1b`。§B/§C/§D/§E 的 24 锚点 + 12 形态 + 21 判句 + 1365 判据结论**均未变**（本次只动解释文字）。
+
+== F. 探针 v2 脚本全文（可复现；只读） ==
+#!/usr/bin/env bash
+# ============================================================================
+# 只读：窗口前「现状漂移」探针 v2（R18）——修正 v1 的宿主/容器路径混淆：
+#   台账/日志/音乐目录都在**容器内**（/opt/xiaozhi-esp32-server/...），宿主上没有；
+#   一律用 docker exec 读。全部只读。
+# 锚点：PROBE_AT / HEALTH / ROUTE_STATE / C_SRVLOG / C_LEDGER / C_MUSDIR / V2_DONE
+# ============================================================================
+set -u
+C=xiaozhi-esp32-server; D="sudo -n docker"; STAGE=/tmp/final-deploy
+APP=/opt/xiaozhi-esp32-server
+say() { printf "%s\n" "$*"; }
+ex() { $D exec "$C" sh -lc "$1" 2>&1; }
+say "PROBE_AT local=$(date "+%F %T") utc=$(date -u "+%FT%TZ")"
+say "C_DATE $(ex "date \"+%F %T\" ; date -u \"+%FT%TZ\"")"
+S=/tmp/probe-srv.log; ex "tail -n 0 /dev/null; wc -l < $APP/tmp/server.log; wc -c < $APP/tmp/server.log" > /tmp/probe-srv.log
+say "C_SRVLOG lines=$(sed -n 1p /tmp/probe-srv.log) bytes=$(sed -n 2p /tmp/probe-srv.log) info=$(ex "grep -c \" - INFO - \" $APP/tmp/server.log || true") warn=$(ex "grep -c \" - WARNING - \" $APP/tmp/server.log || true") err=$(ex "grep -c \" - ERROR - \" $APP/tmp/server.log || true") debug=$(ex "grep -c \" - DEBUG - \" $APP/tmp/server.log || true")"
+say "C_SRVLOG_TAIL"; ex "tail -n 3 $APP/tmp/server.log | sed \"s/^/  | /\"" | head -5
+say "C_LEDGER lines=$(ex "wc -l < $APP/data/aitoy_music_ledger.jsonl 2>/dev/null || echo 0") bytes=$(ex "wc -c < $APP/data/aitoy_music_ledger.jsonl 2>/dev/null || echo 0")"
+LL=$(ex "tail -n 1 $APP/data/aitoy_music_ledger.jsonl 2>/dev/null | cut -c1-240"); [ -n "$LL" ] && say "C_LEDGER_LAST $LL"
+say "C_MUSDIR count=$(ex "ls -1 $APP/data/aitoy_music 2>/dev/null | wc -l") size=$(ex "du -sh $APP/data/aitoy_music 2>/dev/null | cut -f1")"
+say "C_WS_CONN $(ex "grep -c xiaozhi/v1 $APP/tmp/server.log 2>/dev/null || echo 0")"
+say "C_AITOY_MARKERS $(ex "grep -c \"aitoy music\" $APP/tmp/server.log 2>/dev/null || echo 0")"
+say "C_B9_MARKERS $(ex "grep -cE \"B9-CORE|本轮已被取代|在途音频批次已作废\" $APP/tmp/server.log 2>/dev/null || echo 0")"
+say "C_EXC $(ex "grep -cE \"Traceback|Exception|TimeoutError|CancelledError|AssertionError|WebSocketDisconnect\" $APP/tmp/server.log 2>/dev/null || echo 0")"
+say "V2_DONE"
+---- end ----
+
+== G. 结论与边界 ==
+结论：截至 2026-10-16 02:00:55 CST，生产**没有任何漂移**——B9 核心两件在跑（44 分钟零 WARNING/ERROR/异常）、路由仍是 R12-FINAL `96ddf454…`、
+      台账 9 行未增、音乐目录空、无 ffmpeg 残留、compose 配置可解析、暂存面 41 文件与交付面 sha 全等、磁盘 55G 空闲。
+      ⇒ 窗口随时可以开：一条 `go` + 按执行单试听即可。唯一前置仍是负责人给时间段（以及试听时设备在线）。
+边界：本文件是**只读取证**，不入 `SHA256SUMS-B9B7.txt` 交付面、不上传 /tmp/final-deploy/、不改任何交付件、不动生产；
+      探针 v1 的路径混淆与 v2 的修正都如实记录；与 `DEPLOY-B9B7.md` / `LISTEN-KIT-B9B7.md` / `OPERATE-B6.md` / `RECORD-LISTEN-B9B7.md` 冲突时以那四份为准。

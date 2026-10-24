@@ -1,0 +1,301 @@
+user: You are exploring a Windows repo at C:\AITOY (an ESP32 AI plush-toy product with two cloud backends). Search breadth: very thorough. Report file paths + line numbers + exact values. Do not propose changes.
+
+CONTEXT: There are two product lines. Line A = 小智官方平台 (official cloud console at xiaozhi.me, voices configured in their web console). Line B = 自建 (self-hosted): a 4-container Docker stack in C:\AITOY\xiaozhi-server (Python voice server + Java 智控台 management console + MySQL + Redis), where models/voices/personas live in MySQL and are edited via the 智控台 web UI at port 8002. The device plays LOCAL pre-recorded audio (a "voice pack" of 10 clips per doll) for touch/wake/boot, and CLOUD-synthesized TTS for AI dialogue replies.
+
+I need to understand EXACTLY how the cloud-side TTS voice is chosen on each line, and how it could be kept identical to the local pack's voice.
+
+Please find and report:
+
+1. C:\AITOY\xiaozhi-server\seed_agents.sql — for each of the 21 agents (ids like ag_santa_zh): the exact tts_voice_id value, tts_model_id, tts_language, and which persona text is used. Summarize as a 21-row table. Also note any comments explaining why each voice was chosen.
+
+2. The 智控台's TTS voice catalog: in C:\AITOY\xiaozhi-server\ there may be SQL dumps, docs, or config listing the ai_tts_voice rows. Find how many voices exist, which providers (EdgeTTS / 火山 Doubao / others), and how a voice row is structured (fields like tts_voice, voice name, provider). Look for docs: C:\AITOY\ESP-Spot玩偶_自建侧完整版说明.md and C:\AITOY\ESP-Spot玩偶_交接文档_20260923.md. Report the counts and the provider list.
+
+3. Is there any voice-cloning capability? Look for `ai_voice_clone` table, voice cloning docs, or modules in the self-hosted stack (e.g. under C:\AITOY\xiaozhi-server\, the patches folder, or docs mentioning 声音克隆/voice clone/复刻). Report what's supported and what it needs.
+
+4. How the LOCAL pack voice and the CLOUD voice are asserted to match: read C:\AITOY\tools\loadtest\sweep_variants.ps1 and C:\AITOY\tools\loadtest\device_sim.py. Report exactly: where the expected local voice comes from (voices.json?), how the script reads the cloud's actual voice from the server log/response (what string does it grep for, e.g. private_voice), and what it asserts. Quote the key lines.
+
+5. The 小智官方 line's voice story: read C:\AITOY\christmas-assets\小智控制台_21智能体操作单.md and any other doc describing the official console. Report: how many voices the official platform offers (if stated), which voice name each of the 21 agents was assigned, and any noted limitations (commercial licensing, voice count, per-language support). Also check C:\AITOY\doll-voice\README.md section 6 (音色建议) and section 8 (音色一致性约定) and quote them.
+
+6. Any place that documents expected audio latency/quality differences between local clips and cloud TTS (e.g. loudness normalization, sample rate) — the local clips are Opus/OGG 16 kHz ~-18 LUFS; report what the cloud TTS outputs and whether docs address matching.
+
+Report structured findings with exact values (voice ids, counts, quoted assertions).
+
+assistant: I'll start by exploring the repository structure and then dig into each of the six areas in parallel.
+
+assistant: Let me read the key files in parallel.
+
+assistant: Now let me extract the agent seed rows and the TTS voice catalog.
+
+assistant: Now let me find the base zh voice rows (TTS_EdgeTTS0001-0006) and read the header of the seed file.
+
+assistant: Found a full DB dump at deploy/out/db.sql. Let me extract the complete voice catalog.
+
+assistant: Now let me count voices per provider and read the remaining docs.
+
+assistant: Now let me read device_sim.py and search the two main docs for voice content.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Findings below. All paths absolute.
+
+---
+
+## 1. `C:\AITOY\xiaozhi-server\seed_agents.sql` — the 21 agents
+
+File layout: line 1-2 header comments, line 3 `USE xiaozhi_esp32_server;`, lines 6-11 model config (ASR/TTS/LLM), lines 13-26 the 14 custom `ai_tts_voice` rows, lines 28-426 the 21 `ai_agent` INSERTs (one per role/lang, blank line between), last line = `ai_device` row binding `d0:cf:13:31:64:4c` → `ag_bear_zh`.
+
+Every agent row has the same non-voice values: `tts_model_id='TTS_EdgeTTS'`, `tts_volume=50`, `tts_rate=0`, `tts_pitch=0`, `asr_model_id='ASR_DoubaoStreamASRApiKey'` (later overridden to `ASR_Qwen3Flash` / `ASR_VoskASR` for the 7 `*_es` agents), `llm_model_id='LLM_DeepSeekLLM'`, `vad_model_id='VAD_SileroVAD'`, `mem_model_id='Memory_nomem'`, `intent_model_id='Intent_nointent'`.
+
+| # | line | agent id | tts_voice_id | tts_language | cloud voice string | local pack voice (voices.json) | match |
+|---|---|---|---|---|---|---|---|
+| 1 | 28 | `ag_santa_zh` | `TTS_EdgeTTS0004` | `zh-CN` | `zh-CN-YunjianNeural` | `zh-CN-YunjianNeural` | yes |
+| 2 | 49 | `ag_santa_en` | `TTS_EdgeTTS9100` | `en-US` | `en-US-ChristopherNeural` | `en-US-ChristopherNeural` | yes |
+| 3 | 70 | `ag_santa_es` | `TTS_EdgeTTS9101` | `es-MX` | `es-MX-JorgeNeural` | `es-MX-JorgeNeural` | yes |
+| 4 | 91 | `ag_child_zh` | `TTS_EdgeTTS0006` | `zh-CN` | `zh-CN-YunxiaNeural` | `zh-CN-YunxiaNeural` | yes |
+| 5 | 108 | `ag_child_en` | `TTS_EdgeTTS9102` | `en-US` | `en-US-AnaNeural` | `en-US-AnaNeural` | yes |
+| 6 | 125 | `ag_child_es` | `TTS_EdgeTTS9103` | `es-MX` | `es-MX-DaliaNeural` | `es-MX-DaliaNeural` | yes |
+| 7 | 142 | `ag_bear_zh` | `TTS_EdgeTTS0005` | `zh-CN` | `zh-CN-YunxiNeural` | `zh-CN-YunxiNeural` | yes |
+| 8 | 161 | `ag_bear_en` | `TTS_EdgeTTS9104` | `en-US` | `en-US-GuyNeural` | `en-US-GuyNeural` | yes |
+| 9 | 180 | `ag_bear_es` | `TTS_EdgeTTS9105` | `es-MX` | `es-MX-JorgeNeural` | `es-MX-JorgeNeural` | yes |
+| 10 | 199 | `ag_reindeer_zh` | `TTS_EdgeTTS0001` | `zh-CN` | `zh-CN-XiaoxiaoNeural` | `zh-CN-XiaoxiaoNeural` | yes |
+| 11 | 218 | `ag_reindeer_en` | `TTS_EdgeTTS9106` | `en-US` | `en-US-AriaNeural` | `en-US-AriaNeural` | yes |
+| 12 | 237 | `ag_reindeer_es` | `TTS_EdgeTTS9107` | `es-MX` | `es-MX-DaliaNeural` | `es-MX-DaliaNeural` | yes |
+| 13 | 256 | `ag_duck_zh` | `TTS_EdgeTTS0003` | `zh-CN` | `zh-CN-XiaoyiNeural` | `zh-CN-XiaoyiNeural` | yes |
+| 14 | 275 | `ag_duck_en` | `TTS_EdgeTTS9108` | `en-US` | `en-US-JennyNeural` | `en-US-JennyNeural` | yes |
+| 15 | 294 | `ag_duck_es` | `TTS_EdgeTTS9109` | `es-MX` | `es-MX-DaliaNeural` | `es-MX-DaliaNeural` | yes |
+| 16 | 313 | `ag_pumpkin_pillow_zh` | `TTS_EdgeTTS0001` | `zh-CN` | `zh-CN-XiaoxiaoNeural` | `zh-CN-XiaoxiaoNeural` | yes |
+| 17 | 332 | `ag_pumpkin_pillow_en` | `TTS_EdgeTTS9110` | `en-US` | `en-US-JennyNeural` | `en-US-JennyNeural` | yes |
+| 18 | 351 | `ag_pumpkin_pillow_es` | `TTS_EdgeTTS9111` | `es-MX` | `es-MX-DaliaNeural` | `es-MX-DaliaNeural` | yes |
+| 19 | 370 | `ag_pumpkin_monster_zh` | `TTS_EdgeTTS0004` | `zh-CN` | `zh-CN-YunjianNeural` | `zh-CN-YunjianNeural` | yes |
+| 20 | 389 | `ag_pumpkin_monster_en` | `TTS_EdgeTTS9112` | `en-US` | `en-US-GuyNeural` | `en-US-GuyNeural` | yes |
+| 21 | 408 | `ag_pumpkin_monster_es` | `TTS_EdgeTTS9113` | `es-MX` | `es-MX-JorgeNeural` | `es-MX-JorgeNeural` | yes |
+
+Note the deliberate voice sharing (11 distinct voices over 21 agents): reindeer_zh and pumpkin_pillow_zh both use `TTS_EdgeTTS0001` (`zh-CN-XiaoxiaoNeural`); santa_zh and pumpkin_monster_zh both use `TTS_EdgeTTS0004` (`zh-CN-YunjianNeural`).
+
+**Persona text used — verified by exact string compare** (I compared each row's `system_prompt` against the files on disk, un-escaping SQL `''` → `'`). All 21 rows are an **EXACT** copy of `C:\AITOY\doll-voice\<role>\<lang>\persona.txt` — including the 14 en/es agents, which use the **full** `persona.txt` (4217-6051 chars), not `persona-short.txt`. This contradicts the official-console instruction to use the short version (that constraint applies only to line A / the web console's character limit).
+
+Prompts contain un-replaced placeholders `〔孩子名字〕〔年龄〕〔爱好〕〔礼物〕〔家人称呼〕〔家里规矩〕` (see `C:\AITOY\doll-voice\README.md` lines 220-226 and `小智控制台_21智能体操作单.md` §3).
+
+**Comments explaining voice choice: there are NONE in the seed file.** The only comment lines are 1, 2, 5 (`grep -n "^--"` returns exactly 3 hits). No per-agent rationale is documented in SQL. The rationale lives in prose instead:
+- `C:\AITOY\ESP-Spot玩偶_自建侧完整版说明.md:16` — "音色 = 与触摸语音包同一位 edge 音色"
+- `C:\AITOY\ESP-Spot玩偶_自建侧完整版说明.md:80` — "音色来源 | 智控台目录里有 ≠ 能出声 | en/es 我们改用 **EdgeTTS**（与触摸语音包同一批音色，零采购）；火山音色需另行开通"
+- `C:\AITOY\ESP-Spot玩偶_交接文档_20260923.md:109` — "`tts_voice_id` = **与该角色触摸包同一音色**"
+- `C:\AITOY\ESP-Spot玩偶_交接文档_20260923.md:113-114` — "`zh_female_vv_uranus_bigtts` ✅ / `mx_male_marcelo_uranus_bigtts` ✅ / `en_male_tim_*`、`en_female_dacey_*` ❌（未授权，0 字节）。因此 **en/es 全部改用 Edge 音色**（与本地语音包同一位，零成本、三语齐全）"
+- `C:\AITOY\ESP-Spot玩偶_交接文档_20260923.md:159` — pitfall table row 16: "音色'目录里有 ≠ 已授权' | 选了个音色但 0 字节 | 配置时用'能否出声'判定，不看目录"
+
+---
+
+## 2. 智控台 TTS voice catalog
+
+Authoritative source: **`C:\AITOY\deploy\out\db.sql`** (full `mysqldump` of the running stack, taken 2026-09-23 21:31, 329 KB). Table DDL at `db.sql:741-766`, data at `db.sql:773` (single giant INSERT).
+
+- **Total `ai_tts_voice` rows: 242**
+- **Distinct providers (`tts_model_id`): 21**
+
+| provider (`tts_model_id`) | rows |
+|---|---|
+| `TTS_VolcesAiGatewayTTS` | 45 |
+| `TTS_HSDSTTS_V2` (火山豆包 TTS 2.0) | 40 |
+| `TTS_MinimaxStreamTTS` | 37 |
+| `TTS_HuoshanDoubleStreamTTS` | 26 |
+| **`TTS_EdgeTTS`** | **25** |
+| `TTS_AliyunStreamTTS` | 20 |
+| `TTS_AliBLStreamTTS` | 17 |
+| `TTS_XunFeiStreamTTS` | 14 |
+| `TTS_DoubaoTTS` | 5 |
+| `TTS_CosyVoiceSiliconflow` | 2 |
+| `TTS_AliyunTTS`, `TTS_CozeCnTTS`, `TTS_CustomTTS`, `TTS_FishSpeech`, `TTS_GPT_SOVITS_V2`, `TTS_GPT_SOVITS_V3`, `TTS_IndexStreamTTS`, `TTS_OpenAITTS`, `TTS_PaddleSpeechTTS`, `TTS_TencentTTS`, `TTS_TTS302AI` | 1 each |
+
+**Row structure** (`db.sql:747-766`): `id, tts_model_id, name, tts_voice, languages, reference_audio, remark, sort, …` — i.e. the human-readable `name` comes *before* the engine's `tts_voice` id in the column order, e.g.
+`('TTS_EdgeTTS0004','TTS_EdgeTTS','EdgeTTS男声-云健','zh-CN-YunjianNeural','普通话',…)`.
+
+The **25 EdgeTTS rows** = 11 upstream defaults + the 14 added by this project:
+- `TTS_EdgeTTS0001` `zh-CN-XiaoxiaoNeural` 晓晓女声
+- `0002` `zh-CN-YunyangNeural` 云扬男声
+- `0003` `zh-CN-XiaoyiNeural` 晓伊女声
+- `0004` `zh-CN-YunjianNeural` 云健男声
+- `0005` `zh-CN-YunxiNeural` 云希男声
+- `0006` `zh-CN-YunxiaNeural` 云夏男声
+- `0007` `zh-CN-liaoning-XiaobeiNeural`, `0008` `zh-CN-shaanxi-XiaoniNeural`, `0009-0011` `zh-HK-*` (粤语)
+- `TTS_EdgeTTS9100`-`9113` = the 14 project rows, all `name='<Name>(edge)'`, `languages='en-US'|'es-MX'`, `sort=200` (defined at `seed_agents.sql:13-26`, identical in `db.sql:773`)
+
+The EdgeTTS engine row itself: `('TTS_EdgeTTS','TTS','EdgeTTS','Edge语音合成',1,1,'{"type": "edge", "voice": "zh-CN-XiaoxiaoNeural", "output_dir": "tmp/"}',…)`, remark "免费使用，无需注册…语速：-100~100…音量：0~100，50为正常音量…音调：-100~100".
+
+Docs: `C:\AITOY\ESP-Spot玩偶_自建侧完整版说明.md` (full 4-container / 智控台 story, 161 lines) and `C:\AITOY\ESP-Spot玩偶_交接文档_20260923.md` lines 99-115 (stack table + voice-authorization notes). The doc line `ESP-Spot玩偶_自建侧完整版说明.md:80` states the catalog ≠ usable distinction.
+
+---
+
+## 3. Voice cloning
+
+**Yes, a table exists; it is present but unused/disabled.**
+
+- Table DDL: `C:\AITOY\deploy\out\db.sql:784-801`, `CREATE TABLE ai_voice_clone (…) COMMENT='声音克隆表'`. Columns: `id varchar(32)`, `name`, `model_id`, `voice_id`, `languages`, `user_id`, `voice longblob COMMENT '声音'`, `train_status tinyint(1) DEFAULT '0' COMMENT '训练状态：0待训练 1训练中 2训练成功 3训练失败'`, `train_error`, `creator`, `create_date`.
+- **Zero rows**: `db.sql:808-811` — `LOCK TABLES ai_voice_clone WRITE; /*!40000 ALTER TABLE … DISABLE KEYS */; /*!40000 … ENABLE KEYS */; UNLOCK TABLES;` with no INSERT.
+- **Feature flag is OFF**: `db.sql:969`, `sys_params` row id 600 `system-web.menu` contains `"voiceClone": {"name": "feature.voiceClone.name", "enabled": false, "description": "feature.voiceClone.description"}` (in the `featureManagement` group alongside `voiceprintRecognition`, `knowledgeBase`, `mcpAccessPoint` — all `false`).
+- No voice-clone module in `C:\AITOY\xiaozhi-server\patches\` — that folder holds only two files: `REDACTED.py` (1895 B) and `REDACTED.py` (2923 B), both single-Key auth patches mounted read-only in `docker-compose.full.yml`. No clone provider in `server-config-template.yaml` (grep for `clone|Clone|复刻` returns nothing there).
+- What the project actually plans for custom voices is **火山声音复刻 (Volcengine voice replication)**, a paid console feature, not the self-hosted clone table:
+  - `C:\AITOY\doll-product\内部报价与成本表.md:65` — "**专属音色（可选）**：火山声音复刻按音色计费，预付费约 **28~138 元/音色**（按购买数量递减），另可能有训练次数费用。"
+  - `C:\AITOY\doll-product\技术选型与成本对比_内部.md:26` — "声音复刻 ¥99~150/年另计"; `:48` — "专属音色（声音复刻） | 预付费按档 | 28~138 元/音色（按数量递减） | 15 次训练"; `:140` — open checklist item "专属音色制作流程（录样音 → 火山复刻 → 面板挂到角色）"
+- The 智控台's built-in "voice catalog" alternative is the raw `ai_tts_voice` list, i.e. no training step; requirements for a new voice are only a provider row in `ai_model_config` + a voice row, plus **purchased authorization** on the provider side (`ESP-Spot玩偶_交接文档_20260923.md:232` — "火山英文/角色音色 | 未授权（en_* 0 字节）；要贴'圣诞老人沧桑感'需购买（约 30 元起）").
+
+---
+
+## 4. How local-pack voice and cloud voice are asserted to match
+
+**`C:\AITOY\tools\loadtest\sweep_variants.ps1`** (153 lines). It is the executable form of the consistency convention.
+
+- Header comment, lines 9-15, states the contract verbatim:
+  `4. asserts  cloud voice == the voice of that variant's local pack` and `and that the reply is in the variant's language`
+- **Expected local voice source** — lines 43-44:
+  ```powershell
+  $voicesPath = "C:\AITOY\doll-voice\voices.json"
+  $voices = [System.IO.File]::ReadAllText($voicesPath) | ConvertFrom-Json
+  ```
+  used at line 84-87:
+  ```powershell
+  $cfg = $voices.$role.$lang
+  if ($null -eq $cfg) { Write-Host ("  [{0}/{1}] {2}/{3} 无此变体，跳过" …); continue }
+  $agentId = ("ag_{0}_{1}" -f $role, $lang)
+  $expectedVoice = [string]$cfg.voice
+  ```
+- **Cloud actual voice read from the server log**, lines 52-57 — greps `docker logs` for the JSON field `private_voice` and takes the **last** occurrence:
+  ```powershell
+  function Get-CloudVoice {
+      $log = ($(docker logs --since 90s $Container 2>&1) -join "`n")
+      $m = [regex]::Matches($log, '"private_voice":\s*"([^"]+)"')
+      if ($m.Count -gt 0) { return $m[$m.Count - 1].Groups[1].Value }
+      return ""
+  }
+  ```
+- **The assertion**, lines 103-110:
+  ```powershell
+  $cloudVoice = Get-CloudVoice
+  $voiceOk = ($cloudVoice -ne "" -and $cloudVoice -eq $expectedVoice)
+  $langOk = if ($lang -eq "es") { Test-Spanish $reply } else { Test-English $reply }
+  $verdict = if ($ok -and $voiceOk -and $langOk) { "PASS" } else { "FAIL" }
+  $note = @()
+  if (-not $ok) { $note += "无音频/会话失败" }
+  if (-not $voiceOk) { $note += ("音色不一致(云端 " + $cloudVoice + ")") }
+  if (-not $langOk) { $note += "回复语言不符" }
+  ```
+  Line 119 writes the column `音色一致 = $(if ($voiceOk) { "是" } else { "否" })`.
+- Device binding is set by direct SQL before each variant (lines 46-50): `UPDATE ai_device SET agent_id='$agentId' WHERE mac_address='$DeviceId'`, default device `d0:cf:13:31:64:4c` (line 23), default `-Clip nose_1.ogg` (line 22), default `-RestoreAgent ag_bear_zh` (line 23), scope `$roles = santa, child, bear, reindeer, duck, pumpkin_pillow, pumpkin_monster` × `-Variants en,es` = 14 (line 41).
+- Output CSV header (line 134): `时间,变体,Agent,ASR,回复原文,首字ms,TTS字节,云端音色,期望音色,音色一致,语言判定,结果,备注` → `C:\AITOY\christmas-assets\cloud-sweep-<yyyyMMdd>.csv`.
+- **Actual passing run**: `C:\AITOY\christmas-assets\cloud-sweep-20260923.csv` — 14 rows, all `PASS`, each with `云端音色` == `期望音色`. e.g. `13:34:42,santa/en,ag_santa_en,…,40041,en-US-ChristopherNeural,en-US-ChristopherNeural,是,OK,PASS,` and `13:38:49,child/es,ag_child_es,…,es-MX-DaliaNeural,es-MX-DaliaNeural,是,OK,PASS,`. Corresponds to `ESP-Spot玩偶_交接文档_20260923.md:224` "Edge 音色与本地包一致（14/14 自动验证）".
+
+**`C:\AITOY\tools\loadtest\device_sim.py`** (223 lines) does **not** itself assert voices — it produces the evidence. Key facts:
+- It loads the *same* local pack the doll uses as its "child speech": line 68 `self.packets, self.pack_path = ogg_opus.load_pack(self.role, self.lang, clip=self.clip)`; `ogg_opus.py:55-67` resolves `C:\AITOY\doll-voice\<role>\<lang>\ogg\<clip>`.
+- Hello advertises `"sample_rate": 16000, "frame_duration": 60` (lines 140-141) and frames are sent as raw Opus at 60 ms pacing (lines 153-160).
+- It never receives the voice id — the voice is only visible in the server-side log, which is why `sweep_variants.ps1` has to grep `private_voice`. Its only internal assertion is line 183: `self.result["ok"] = all(t["tts_bytes"] > 0 for t in self.result["turns"])`, printed as `result   : OK|FAIL` (line 218). The PowerShell side lifts this with `if ($simOut -match "result\s*:\s*OK") { $ok = $true }` (sweep line 101) plus `ASR/REPLY/first_tts/tts=(\d+) bytes` scrapes (lines 97-100).
+
+The convention is stated in prose at `C:\AITOY\doll-voice\README.md:244-250` (quoted in §6 below) and referenced from `C:\AITOY\21套验收_完整测试流程.md:127`.
+
+---
+
+## 5. Line A (小智官方) voice story
+
+**`C:\AITOY\christmas-assets\小智控制台_21智能体操作单.md`** (117 lines).
+
+- **Voice count: 55.** Line 61-62: "> 音色名以控制台实际列表为准（55 个）。**没有对应角色音色时，宁可选'语气接近'的**，也别选音色完全相反（例如给孩子角色配老年音）。想买更好音色的话见 `doll-voice\README.md` §6。" Also `ESP-Spot玩偶_交接文档_20260923.md:87` — "音色 | 由平台 55 个音色里选".
+- **Per-agent voice assignment** (§2 table, lines 37-59; note these are *descriptive suggestions*, not console IDs — the sheet says the operator must audition and pick):
+
+| # | name | persona file | voice suggestion |
+|---|---|---|---|
+| 1 | 圣诞老人·中文 | `santa\zh\persona.txt` | **幽默大爷**（已配好，不用动） |
+| 2 | 圣诞老人·English | `santa\en\persona-short.txt` | 温暖阿虎·Alvin（中英双语） |
+| 3 | 圣诞老人·Español | `santa\es\persona-short.txt` | 阿虎·Alvin 或西语音色 |
+| 4 | 圣诞小孩·中文 | `child\zh\persona.txt` | 童声（男童/女童） |
+| 5 | 圣诞小孩·English | `child\en\persona-short.txt` | 童声（双语优先） |
+| 6 | 圣诞小孩·Español | `child\es\persona-short.txt` | 童声/清亮女声 |
+| 7 | 圣诞小熊·中文 | `bear\zh\persona.txt` | **熊二**（憨厚） |
+| 8 | 圣诞小熊·English | `bear\en\persona-short.txt` | 低沉男声 |
+| 9 | 圣诞小熊·Español | `bear\es\persona-short.txt` | 低沉男声 |
+| 10 | 圣诞麋鹿·中文 | `reindeer\zh\persona.txt` | 年轻活泼（女声/少年） |
+| 11 | 圣诞麋鹿·English | `reindeer\en\persona-short.txt` | 年轻活泼 |
+| 12 | 圣诞麋鹿·Español | `reindeer\es\persona-short.txt` | 年轻活泼 |
+| 13 | 圣诞鸭子·中文 | `duck\zh\persona.txt` | 卡通夸张 |
+| 14 | 圣诞鸭子·English | `duck\en\persona-short.txt` | 卡通夸张 |
+| 15 | 圣诞鸭子·Español | `duck\es\persona-short.txt` | 卡通夸张 |
+| 16 | 南瓜抱枕·中文 | `pumpkin_pillow\zh\persona.txt` | 温柔女声（低语感） |
+| 17 | 南瓜抱枕·English | `pumpkin_pillow\en\persona-short.txt` | 温柔女声 |
+| 18 | 南瓜抱枕·Español | `pumpkin_pillow\es\persona-short.txt` | 温柔女声 |
+| 19 | 南瓜怪·中文 | `pumpkin_monster\zh\persona.txt` | **熊二**或沙哑男声 |
+| 20 | 南瓜怪·English | `pumpkin_monster\en\persona-short.txt` | 沙哑/夸张男声 |
+| 21 | 南瓜怪·Español | `pumpkin_monster\es\persona-short.txt` | 沙哑/夸张男声 |
+
+- **Noted limitations**
+  - One device ↔ one agent (line 3, line 80-85): "**一台设备一次只能绑定一个智能体**，切换演示必须由你在网页上解绑/重绑"; production = one agent per doll, bound once at the factory (line 85).
+  - Line 13: "**免费账号只有'小智 Lite'可用**（Qwen3.6 / DeepSeek V4 / 豆包 Seed 2.0 都禁用）；这是平台档位限制，不影响人设与音色。"
+  - Line 12: config only takes effect after a **device restart**.
+  - Persona length cap → en/es must use `persona-short.txt` (lines 27-29): "英文/西语用 **`persona-short.txt`**（约 2400~3000 字符）——因为同样内容用英文写会膨胀到 4000+，控制台可能截断。"
+  - Line 113-115 (云侧语言通道实测, 2026-09-22): 中文 ASR+TTS 全通; 英文 ASR ✅ 但 "**音色需在火山控制台购买**（试用账号下的 `en_male_tim_*` / `en_female_dacey_*` 无授权）… 小智侧音色另算——控制台里的 55 个音色里挑英文/双语音色不受火山音色授权影响"; 西语 "**能说（TTS ✅，拉美西语音色可用）但听不懂（ASR ❌）**".
+  - Line 87: binding code is spoken **once only** (no screen).
+
+**`C:\AITOY\doll-voice\README.md` §6 (lines 172-206)** — 音色对照表.
+Quoting §6.1 (174-178):
+> ### 6.1 本地语音包（现在用的，edge-tts 预览音色）
+> 见 §4。**这套音色是"预览/占位"性质**：它决定触摸时的本地出声（以及断网降级时的体验），
+> 最终量产建议换成与云端对话同一套音色（见 6.2），做法是把 `voices.json` 的 `voice` 换成云音色、
+> `pitch` 归 1.0，其余流程不变（`make-pack-tts.ps1` 只改合成那一步）。
+
+Quoting §6.2 (180-206):
+> ### 6.2 云端对话音色（正式音色，需要你确认/购买）
+> **线路 A · 小智官方控制台（55 个音色可选）**
+> | 角色 | 建议音色 | 说明 |
+> | 圣诞老人（中文） | **幽默大爷**（已用，实机验收过） | 现役；备选「渊博小叔」 |
+> | 圣诞小孩 | 童声类 | 控制台里挑"男童/女童" |
+> | 圣诞小熊 | 憨厚/低沉男声 | 备选「熊二」 |
+> | 圣诞麋鹿 | 年轻有活力 | 备选活泼女声 |
+> | 圣诞鸭子 | 活泼/夸张 | 卡通感强的音色 |
+> | 万圣南瓜抱枕 | 温柔女声/低语 | 越软越好 |
+> | 万圣南瓜怪 | 「熊二」或沙哑男声 | 装凶不真凶 |
+> | 英文版 | **温暖阿虎·Alvin（中英双语）** | 控制台少见的双语音色，适合 en 版 |
+> > 一台设备一次只能绑定一个智能体 → 21 套就要 21 个智能体（量产时一玩偶一智能体）。
+> > 音色候选清单我无法离线枚举，需要在控制台逐条试听确认。
+> **线路 B · 自建服务器（火山豆包 TTS 2.0）**
+> | 现役音色 | `zh_female_vv_uranus_bigtts`（女声，非角色音色） |
+> | 配置模板里出现过的候选 | `zh_female_wanwanxiaohe_moon_bigtts`（湾湾小何）、`zh_male_shaonianzixin_moon_bigtts`、`zh_male_bvlazysheep`、`zh_male_ahu_conversation_wvae_bigtts`（阿虎·对话） |
+> | 缺口 | 账号内**只有童声/女声，没有"老年男声/角色音色"** → 圣诞老人的沧桑感做不出来 |
+> | 采购 | 火山控制台按音色购买，**约 30 元起 / 100 并发**；建议先买 3~5 个角色音色（老人、憨厚男、活泼女、童声、沙哑男） |
+> | 西语对话 | 需确认豆包是否提供西语音色；若无，西语版对话只能用中文/英文音色（与唤醒词同类问题） |
+
+**§8 (音色一致性约定) — `C:\AITOY\doll-voice\README.md` lines 242-254**, verbatim:
+> ## 8. 规格与质检
+>
+> > ⚠️ **音色一致性约定（重要）**：一个玩偶"**触摸时的声音**"（本地包）和"**对话时的声音**"（云端 TTS）**必须是同一位音色**，
+> > 否则同一个角色会出现两副嗓子。落地方式：
+> > - 本地包音色 = `voices.json` 里该角色该语言的 `voice`；
+> > - 云端音色 = 智控台里对应智能体的 `tts_voice_id`（完整版模式下由它下发 `private_voice`）；
+> > - **改任一侧都必须同时改另一侧**：改 `voices.json` 后用 `make-pack-tts.ps1` 重生成包，
+> >   并同步改智控台该智能体的音色（或用 `tools\loadtest\sweep_variants.ps1` 跑一遍，它会断言"云端音色 == 本地包音色"并报警）。
+> > - 2026-09-23 核对结果：**21 套全部一致**（中/英/西三语、7 角色）。
+>
+> **固件播放格式（不可随意改）**：Opus-in-OGG、**16 kHz 单声道**、**60 ms 帧**、24 kbps；
+> 响度对齐到 **−18 LUFS**（与原型机验收过的包同档，避免"新音效比旧的响一截"）。
+> 固件按文件里声明的采样率重建 Opus 解码器，帧长写死 60 ms，所以这两个参数是硬要求。
+
+---
+
+## 6. Local clips vs cloud TTS — format, loudness, latency
+
+**Local clip spec (firmware-enforced)**
+- `C:\AITOY\doll-voice\README.md:252-254`: Opus-in-OGG, 16 kHz mono, 60 ms frames, 24 kbps, **−18 LUFS**.
+- Actual encoder command, `C:\AITOY\doll-voice\make-pack-tts.ps1:42` and `:90`:
+  ```powershell
+  $pitchFilter = "rubberband=pitch=$pitch`:formant=shifted,loudnorm=I=-18:TP=-1.5:LRA=11"
+  & ffmpeg -y -v error -i "$mp3" -af "$pitchFilter" -c:a libopus -b:a 24k -ac 1 -ar 16000 -frame_duration 60 "$ogg"
+  ```
+  (older SAPI path `make-pack.ps1:88` uses the same `-18` loudnorm).
+- Delivery-package restatement: `C:\AITOY\doll-voice\make-delivery-audio.ps1:167-171` and the generated `C:\AITOY\交付素材_方案一_中文音频\README.md:26-30` — "容器/编码 Opus in OGG | 声道 单声道 | 原始采样率 **16 kHz**（Opus 解码端按 48 kHz 输出）| 帧长 60 ms | 响度 约 −18 LUFS（与其他本地音一致）".
+- Historical rationale, `C:\AITOY\ESP-Spot圣诞个性化说明.md:278-280`: "音效格式严格对齐原厂：**Opus-in-OGG，16kbps、单声道、OpusHead 声明 16000Hz、60ms 帧**… 固件会**按文件里声明的采样率重建 Opus 解码器**（`audio_service.cc:SetDecodeSampleRate`），用非标采样率会在唤醒路径上多引一条重采样分支。 / 响度对齐原厂（用 RMS 对齐，不是简单压峰值）：新 popup 与原版 popup 都在 **≈ -18 dBFS** 一档，避免'唤醒音比原厂响一截'的突兀感。"
+
+**Cloud TTS output spec**
+- Device-facing protocol sample rate is **24000**, not 16000: `C:\AITOY\xiaozhi-server\server-config-template.yaml:92-95` (`audio_params: format: opus, sample_rate: 24000`), and the console param `sys_params` id 309 `xiaozhi` in `C:\AITOY\deploy\out\db.sql:969` also declares `{"format":"opus","sample_rate":24000,"channels":1,"frame_duration":60}`.
+- `device_sim.py:140-141` deliberately advertises **16000** (`"audio_params": {"format": "opus", "sample_rate": 16000, "channels": 1, "frame_duration": 60}`) so the simulated doll matches the local pack — the doc `C:\AITOY\tools\loadtest\README.md:16` calls this out: "二进制帧：**裸 Opus 包**（60ms/包，16 kHz）——正好等于我们语音包的格式".
+- TTS providers expose per-voice tuning knobs that the project does **not** use for the 21 agents: `server-config-template.yaml:813-826` (`audio_params: speech_rate: 0, loudness_rate: 0`, `additions.post_process.pitch: 0`) for the 火山 path. All 21 `ai_agent` rows carry `tts_volume=50, tts_rate=0, tts_pitch=0`.
+
+**Gap the docs do NOT address — per-role rate/pitch is not carried to the cloud.** `C:\AITOY\doll-voice\voices.json` defines a per-role `rate` (%) and `pitch` factor applied by ffmpeg rubberband/formant-shift when building the local pack (santa `-10%/0.88`, child `0%/1.15`, bear `-8%/0.86`, reindeer `+6%/1.10`, duck `+12%/1.28`, pumpkin_pillow `-8%/0.96`, pumpkin_monster `-6%/0.68`), but every seeded cloud agent uses `tts_rate=0, tts_pitch=0`. So the cloud voice is the same **voice id** but without the character pitch/speed transformation — the only place this is acknowledged is the advisory in `README.md:177-178`: "把 `voices.json` 的 `voice` 换成云音色、`pitch` 归 1.0" (i.e. normalise pitch instead of porting it). No doc states an expected loudness/LUFS figure for cloud TTS, and no doc addresses matching cloud TTS loudness to the −18 LUFS local target.
+
+**Latency figures actually recorded** (`C:\AITOY\christmas-assets\cloud-sweep-20260923.csv`, column `首字ms`, i.e. end-of-speech → first TTS byte): 0 ms (santa/en, reindeer/en — likely a cached/greeting reply), 78, 1169, 1448, 1471, 1529 ms for en; 2896, 3297, 3483, 3561, 3754, 3940, 4743 ms for es (es is slower because of the extra Vosk/百炼 ASR hop). TTS payload sizes 11.5 KB – 40 KB per turn. The only prose on latency targets is qualitative — `C:\AITOY\tools\loadtest\README.md:45` ("**`first TTS` P50/P95**：从'说完话'到'听到第一个音'——用户感知的响应速度") and `C:\AITOY\ESP-Spot玩偶_十万台架构设计.md:159` (load test must output 首字延迟 P50/P95); there is no stated pass/fail latency budget for the dolls.

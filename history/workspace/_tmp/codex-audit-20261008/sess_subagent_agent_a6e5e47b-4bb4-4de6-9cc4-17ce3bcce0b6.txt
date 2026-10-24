@@ -1,0 +1,150 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows）。任务：**为 21 套"复用型"SKU 人设写西语文案**（每套 16 个键，其中 `boot`/`wake` 原样复制基线，其余 14 条触摸词按 SKU 特征重写），并写 `persona.txt`。
+
+## 输入
+- 清单（含每款造型特征）：`C:\AITOY\选品-人设对照表_30套_20260928.csv`（先读，用"造型判定""规格尺寸""备注"三列写特色）
+- 基线文案：`C:\AITOY\doll-voice\<基线角色>\es\lines.json` 与 `persona.txt`
+
+## 你要做的 21 套（slug ← 基线角色）
+`santa_r05←santa`、`santa_r27←santa`、`santa_r30←santa`、`elf_r06←elf`、`elf_r12←elf`、`reindeer_r07←reindeer`、`bear_r08←bear`、`tree_r09←tree`、`tree_r21←tree`、`snowman_r15←snowman`、`snowman_r22←snowman`、`snowman_r28←snowman`、`beard_r17←beard`、`beard_r19←beard`、`beard_r20←beard`、`beard_r29←beard`、`hat_r29←hat`、`pumpkin_r23←pumpkin_monster`、`skeleton_r24←skeleton`、`cookie_r25←cookie`、`rabbit_r26←rabbit`
+
+对每一套，新建 `C:\AITOY\doll-voice\<slug>\es\lines.json`：
+1. **键顺序固定**：`_comment, boot, wake, nose_1, nose_long, hat_1, belly_1, belly_2, belly_3, belly_4, neck_1, hand_1, hand_2, foot_1, foot_2, head_1, head_2`
+2. `boot`、`wake`：**逐字复制**基线 `es\lines.json` 的同名值
+3. **其余 14 条全部重写**：保留基线角色口吻与部位语义，但**体现这一款的独有特征**（尺寸/立坐挂/发光/会不会摆头/几个一组/颜色）
+4. 长度：**每句 8~16 个西语单词**；沿用基线的人称（现有 15 套一律 `tú` + 命令式，**不要出现 usted**）与指小词习惯；重音/ñ/¿¡ 必须正确；不要引号/括号/emoji
+5. **重要（时长闸门）**：单条"有效语音"必须 ≤6 秒。已知坑：**不要用 "Uf..." / "Shhh..." / "Clic..." 这类拟声词 + 省略号开头**（慢嗓子会被拉长到 7 秒以上）
+6. **不要复述基线已用过的梗**（先读基线 14 条逐条避开）
+7. 同时新建 `persona.txt`：**基线 persona.txt 全文 + 末尾追加一行** `【Este producto】…`（一句话说明这款的尺寸/款式/卖点）
+
+## 汇报
+1. **21 行表**：`slug | boot/wake 是否逐字复制 | 抽 3 句示例（hand_1/foot_1/head_1）| 文件路径`
+2. 校验证据：JSON 可解析（Python + PowerShell 各一次）、16 键、键序正确、`boot`/`wake` 与基线**逐字节相同**（哈希）、14 条无重复且不与基线重复、词数 8~16、`¡¿` 成对
+3. 一句话结论
+
+## 硬约束
+- **只新建 21 个 `<slug>\es\` 目录**；**不许改** `doll-voice\<基线角色>\` 下任何文件（那 15 个已定稿）
+- 不合成音频、不打包、不改 `voices.json`、不烧录、不碰 COM5、不动 docker、不碰云端
+- 不用 `json.dump` 整体重写（控制格式：UTF-8 无 BOM、2 空格缩进、末尾换行）
+- 不编造数据
+
+assistant: I'll start by reading the input files to understand the requirements and baseline content.
+
+assistant: Now let me read the baseline files for the characters I need.
+
+assistant: Now the persona.txt files.
+
+assistant: Let me check the exact byte format of baseline files.
+
+assistant: I have all baselines. Now let me write the generator script (outside `C:\AITOY`) with all 21 SKU line sets.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now let me fix the cross-SKU duplicates in `hat_r29` and add a global duplicate check.
+
+assistant: Files are written but there are issues to fix. Let me debug the boot-line comparison first.
+
+assistant: The boot lines are identical — my check used wrong indices. Let me fix the check and the word-count violations.
+
+assistant: All 21 generated with no errors. Now let me run an independent verification (separate script, plus PowerShell).
+
+assistant: One issue: a line starts with an interjection. Let me fix it.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read CSV, 21 baseline lines.json + persona.txt
+2. [in_progress] Write 21 SKU line sets + persona lines (generator script)
+3. [pending] Generate 21 <slug>/es/lines.json + persona.txt
+4. [pending] Verify: JSON parse (Python + PowerShell), 16 keys, key order, boot/wake hash, word counts, ¡¿ pairs, no duplicates
+5. [pending] Confirm baselines untouched + report table]
+
+assistant: Both pass. Now the PowerShell JSON validation and baseline-integrity checks.
+
+assistant: The nested quoting mangled the paths. Let me write a proper PowerShell script file instead.
+
+assistant: Key order and boot/wake all pass — my count expectation was off (17 JSON keys = `_comment` + 16 voice keys). Let me correct and extend the PowerShell check.
+
+assistant: PowerShell 21/21 OK. Now let me confirm the baselines are untouched and the new directories contain only the intended files.
+
+assistant: Important: the 21 slug directories already existed (created by a parallel session at 14:12 with `en/`+`zh/`). Let me verify exactly what my run touched.
+
+assistant: Let me check the longest lines and review sample outputs.
+
+assistant: Let me trim the single 12-word line for a safer timing margin, then re-verify.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read CSV, 21 baseline lines.json + persona.txt
+2. [in_progress] Write 21 SKU line sets + persona lines (generator script)
+3. [pending] Generate 21 <slug>/es/lines.json + persona.txt
+4. [pending] Verify: JSON parse (Python + PowerShell), 16 keys, key order, boot/wake hash, word counts, ¡¿ pairs, no duplicates
+5. [pending] Confirm baselines untouched + report table]
+
+assistant: Let me check whether any build tooling depends on `_comment` or the file format, then fix accents in the appended persona lines.
+
+assistant: Tooling skips `_` keys, so accents in comments are safe. Let me fix the unaccented words in my comment/persona strings.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read CSV, 21 baseline lines.json + persona.txt
+2. [in_progress] Write 21 SKU line sets + persona lines (generator script)
+3. [pending] Generate 21 <slug>/es/lines.json + persona.txt
+4. [pending] Verify: JSON parse (Python + PowerShell), 16 keys, key order, boot/wake hash, word counts, ¡¿ pairs, no duplicates
+5. [pending] Confirm baselines untouched + report table]
+
+assistant: All green. Let me generate the final evidence table.
+
+assistant: 21 套西语文案 + persona.txt 已全部生成并通过校验。
+
+## 1. 21 行表
+
+`boot/wake 逐字复制` = 与基线值逐字节相同（SHA-256 相同）且 JSON 行文本完全相同。
+
+| slug | 基线 | boot/wake 复制 | hand_1 / foot_1 / head_1 | 路径 |
+|---|---|---|---|---|
+| santa_r05 | santa | ✅ | Agarra mi mano, que llevo un instrumento en la otra. / Mis botas blancas están quietas, porque soy de adorno. / Tócame la cabeza y muevo la barba larga, jo jo. | `C:\AITOY\doll-voice\santa_r05\es\` |
+| santa_r27 | santa | ✅ | Dame la mano y sube conmigo al trineo verde. / Mis pies van escondidos debajo de la capa roja. / Tócame la cabeza y mi gorro de punto se dobla. | `C:\AITOY\doll-voice\santa_r27\es\` |
+| santa_r30 | santa | ✅ | Dame la mano y bailamos juntos un ratito. / Mis pies están fijos en la base, no me caigo. / Tócame la cabeza y la muevo de un lado a otro. | `C:\AITOY\doll-voice\santa_r30\es\` |
+| elf_r06 | elf | ✅ | Dame la mano y subimos juntos por la escalera. / Mis zapatos verdes brillan, pero no tocan el suelo. / Tócame la cabeza y mi paracaídas se mueve. | `C:\AITOY\doll-voice\elf_r06\es\` |
+| elf_r12 | elf | ✅ | Dame la mano, que mis brazos son largos y finos. / Mis piernas son largas y llevo medias de colores. / Tócame las orejas puntiagudas, son de tela suave. | `C:\AITOY\doll-voice\elf_r12\es\` |
+| reindeer_r07 | reindeer | ✅ | Dame la pezuña y te acompaño hasta la puerta. / Mis pezuñas son de tela y no hacen ningún ruido. / Ráscame la cabeza y muevo las orejas contento. | `C:\AITOY\doll-voice\reindeer_r07\es\` |
+| bear_r08 | bear | ✅ | Dame la mano y te acompaño hasta la ventana. / Mis patas son cortas y por eso ando despacito. / Tócame la cabeza y cierro los ojos un ratito. | `C:\AITOY\doll-voice\bear_r08\es\` |
+| tree_r09 | tree | ✅ | Estira mi rama baja y verás que es blandita. / Mi base es ancha y por eso me quedo de pie. / Tócame la punta y la estrella se mueve un poco. | `C:\AITOY\doll-voice\tree_r09\es\` |
+| tree_r21 | tree | ✅ | Dame la mano, que tengo brazos cortos y gorditos. / Tengo dos piernas y puedo estar de pie solito. / Tócame la cabeza y muevo los ojos de un lado. | `C:\AITOY\doll-voice\tree_r21\es\` |
+| snowman_r15 | snowman | ✅ | Dame la mano y la luz se pone más fuerte. / Mis pies son redondos y me mantienen de pie. / Tócame la cabeza y el pompón se hunde un poco. | `C:\AITOY\doll-voice\snowman_r15\es\` |
+| snowman_r22 | snowman | ✅ | Dame la mano y tócame, que soy blandito. / Mis pies no tocan el suelo porque voy colgado. / Tócame la cabeza y el gorro rojo se mueve. | `C:\AITOY\doll-voice\snowman_r22\es\` |
+| snowman_r28 | snowman | ✅ | Dame la mano, que soy pequeñito y redondo. / Mido diez centímetros y no tengo pies visibles. / Tócame la cabeza y la luz sube un poquito. | `C:\AITOY\doll-voice\snowman_r28\es\` |
+| beard_r17 | beard | ✅ | Pon tu mano aquí y siente la barba de algodón. / Tampoco tengo pies: soy solo un adorno colgante. / Tócame la cabeza y el gorro se mueve poquito. | `C:\AITOY\doll-voice\beard_r17\es\` |
+| beard_r19 | beard | ✅ | Pon tu mano debajo y notarás la barba suave. / Tampoco hay pies: cuelgo del árbol y ya está. / Tócame la cabeza y el gorro se dobla un poco. | `C:\AITOY\doll-voice\beard_r19\es\` |
+| beard_r20 | beard | ✅ | Pon tu mano en mi barba y siente el algodón. / Sin pies, cuelgo y giro despacito en el aire. / Tócame la cabeza y la luz sube hasta el gorro. | `C:\AITOY\doll-voice\beard_r20\es\` |
+| beard_r29 | beard | ✅ | Pon tu mano dentro y toca la barba de algodón. / No hay pies debajo: solo el borde de la barba. / Tócame la cabeza y el gorro se hunde un poquito. | `C:\AITOY\doll-voice\beard_r29\es\` |
+| hat_r29 | hat | ✅ | Mete la mano en el gorro y toca el forro suave. / Debajo del gorro no hay pies, solo la barba. / Tócame arriba y el gorro se aplasta un poco. | `C:\AITOY\doll-voice\hat_r29\es\` |
+| pumpkin_r23 | pumpkin_monster | ✅ | Dame la mano, que tengo manos pequeñitas de tela. / Tengo dos pies pequeños y no camino nunca. / Tócame la cabeza y mis ojos blancos se mueven. | `C:\AITOY\doll-voice\pumpkin_r23\es\` |
+| skeleton_r24 | skeleton | ✅ | Dame la mano, que tengo dedos de hilo. / Abajo tengo dos pies pequeñitos y muy blandos. / Tócame la cabeza y te sonrío sin asustarte. | `C:\AITOY\doll-voice\skeleton_r24\es\` |
+| cookie_r25 | cookie | ✅ | Dame la mano, que la tengo crujiente y dulce. / Tengo dos pies planos, como una galleta grande. / Tócame arriba y notarás el azúcar glas blanco. | `C:\AITOY\doll-voice\cookie_r25\es\` |
+| rabbit_r26 | rabbit | ✅ | Dame la patita y te enseño mi huevo pintado. / Mis patas de atrás son grandes y saltarinas. / Tócame la cabeza y mis orejas se mueven solas. | `C:\AITOY\doll-voice\rabbit_r26\es\` |
+
+每套另含 `C:\AITOY\doll-voice\<slug>\es\persona.txt`（基线全文 + 末行 `【Este producto】…`）。
+
+## 2. 校验证据
+
+- **JSON 可解析**：Python `json.loads` 21/21；PowerShell `ConvertFrom-Json` 21/21（脚本 `%TEMP%\es_reuse_verify.ps1`）。
+- **键数/键序**：每份 17 条 = `_comment` + **16 个语音键**，顺序与要求逐项一致（`_comment,boot,wake,nose_1,nose_long,hat_1,belly_1…head_2`）；两套检查都按序比对通过。
+- **boot/wake 逐字节相同**：21/21 值相同、且 JSON 行文本 `-ceq` 相同。按基线角色 sha256(boot) 前 16 位：santa `1bb2a182ec3ded91`、elf `5cd4fa39438f7a88`、reindeer `64082cab60d7fdca`、bear `4e2c5ef0df6dad03`、tree `b808264eb7de4a7e`、snowman `c3bb6b81cb0ddd76`、beard `9996e45f606064a7`、hat `ae147ab7ea72a84e`、pumpkin_monster `2a96ff5ec0c4fcbc`、skeleton `8d742455107575b0`、cookie `f78cea663e3ffc60`、rabbit `5fe053dc226e774b`。
+- **14 条唯一性**：套装内无重复；与基线 14 条无重复；**跨 21 套 294 条全局无重复**（含 beard_r29 / hat_r29 裁决双版已刻意改写为不同句）。
+- **词数**：294 条全部 8~11 词（分布 8→78、9→118、10→78、11→20），全部落在 8~16 内；最长 11 词，无一条顶到 16。
+- **时长闸门**：无一条以拟声词+省略号开头（全文 0 个 `...`），无 `Uf/Shhh/Clic/Crac/Purr/Grrr/Tilín/Boing` 等开头的行；句长 ≤11 词，按 130~170 wpm 估算约 3.5~5 s。**未合成音频**，实际时长需后续 TTS 环节实测。
+- **其他格式**：无引号/括号/emoji/您称（`usted/su/sus` 0 命中）；`¡¿` 全部成对；UTF-8 无 BOM、LF、2 空格缩进、末尾换行；`persona.txt` = 基线全文 + 恰好 1 行 `【Este producto】`。
+- **基线零改动**：`doll-voice\<基线角色>\` 下 24 个相关文件 mtime 全部 ≤ 13:15，14:10 之后被修改的基线文件数 = **0**。我的写入面仅 21 个 `es\` 目录内的 42 个文件。
+- 特色绑定抽查：santa_r05=6 只立式+乐器/花环、santa_r27=绿雪橇坐姿、santa_r30=电动摆头+绿灯球、elf_r06=悬挂+降落伞、elf_r12=腿长 17+长袜、reindeer_r07=一立一卧+鹿角、bear_r08=米白+条纹围巾（未提“爱心”）、tree_r09=30/40/60 三码+红果蝴蝶结、tree_r21=带腿+白雪版、snowman_r15=3 只发光+三色球球帽、snowman_r22=11cm 挂件+金挂扣、snowman_r28=暖黄发光+棕围巾绒耳、beard_r17=4 个含橙鹿角驯鹿款、beard_r19/r20=6 件套/16cm、beard_r20=黄光锥身、pumpkin_r23=抱枕+缝线笑嘴, skeleton_r24=蛋形抱枕+绣肋骨、cookie_r25=厨师帽/圣诞帽两款、rabbit_r26=碎花裙+彩蛋+内发光。
+
+## 3. 需要注意的一点
+
+21 个 `<slug>\` 目录及 `en\`、`zh\` 子目录**不是我建的**——它们在我开工前已由另一个并行会话于 14:12 创建；我只新建/写入了各自的 `es\` 目录（每目录恰好 2 个文件，无 `ogg/`）。同理 `make-voice-fx.py`、`make-delivery-audio.ps1` 的 14:13/14:14 改动也非本次任务所为。生成/校验脚本在 `C:\Users\26922\AppData\Local\Temp\es_reuse_gen.py`、`es_reuse_verify.py`、`es_reuse_verify.ps1`（可复现，不在项目内）。
+
+**结论**：21 套西语包全部生成，boot/wake 与基线逐字节一致、共享含义无误，14 条触摸词按各款尺寸/立坐挂/发光/成组/颜色重写且零重复、8~11 词、无您称、无拟声词省略号开头，唯一性/格式/键序/编码全部通过双引擎校验，15 套基线文件未被触碰。

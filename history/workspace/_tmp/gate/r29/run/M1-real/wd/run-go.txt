@@ -1,0 +1,76 @@
+WINDOW_BEGIN mode=go at=2026-10-16 02:59:19     host=IzzyHu
+WINDOW_FILES deploy=C:/AITOY/_tmp/gate/r29/run/M1-real/wd/_host_final_deploy.sh check=C:/AITOY/_tmp/gate/r29/run/M1-real/wd/check.sh log=C:/AITOY/_tmp/gate/r29/run/M1-real/wd/window-go.log self=/tmp/final-deploy/_host_window_run.sh
+WINDOW_STEP plan begin
+PLAN mode=plan compose=C:/AITOY/_tmp/gate/r29/run/M1-real/opt/xiaozhi/docker-compose.cloud.yml hostp=C:/AITOY/_tmp/gate/r29/run/M1-real/opt/xiaozhi/patches src=C:/AITOY/_tmp/gate/r29/run/M1-real/stage container=xiaozhi-esp32-server service=xiaozhi-esp32-server
+SRC_SHA_OK
+COMPOSE_CONFIG_OK
+CURRENT_STATE_KNOWN host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+--- current ---
+HOST send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+CONT send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+HEALTH status=running health=healthy restarts=0
+--- staged ---
+STAGED sendAudioHandle.py sha=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 bytes=14585
+STAGED audioRateController.py sha=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 bytes=8748
+STAGED aitoy_music_route.py sha=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef bytes=271171
+--- target ---
+TARGET send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+--- plan ---
+1) backup compose -> C:/AITOY/_tmp/gate/r29/run/M1-real/opt/xiaozhi/docker-compose.cloud.yml.bak.<ts> ; 备份三个宿主件 -> /tmp/final-deploy/backup-<ts>/ ; 记录 PRE_HOST_* 与 PRE_CONT_* 到 C:/AITOY/_tmp/gate/r29/run/M1-real/state/last-apply.env
+2) compose 保证两条 core mount 行（route 行已在）；需要时插入 # [17] 注记
+3) install 三个宿主件到 C:/AITOY/_tmp/gate/r29/run/M1-real/opt/xiaozhi/patches/
+4) C:/AITOY/_tmp/gate/r29/run/M1-real/bin/docker compose -f C:/AITOY/_tmp/gate/r29/run/M1-real/opt/xiaozhi/docker-compose.cloud.yml up -d --force-recreate --no-deps xiaozhi-esp32-server
+5) 门禁 healthy（最多 8 s）+ 三件 SHA（宿主/容器）+ import 探针；任一失败进入 auto_rollback
+6) auto_rollback 五步复核（还原 cmp / config -q / force-recreate / healthy / PRE_HOST_*+PRE_CONT_* 全等）后才打 AUTO_ROLLBACK_OK；否则 AUTO_ROLLBACK_FAILED + 退 10 或 11
+7) 成功打 FINAL_DEPLOY_OK
+FINAL_PLAN_DONE
+WINDOW_STEP plan rc=0
+WINDOW_PLAN_OK
+WINDOW_STEP apply begin
+APPLY_BEGIN compose=C:/AITOY/_tmp/gate/r29/run/M1-real/opt/xiaozhi/docker-compose.cloud.yml hostp=C:/AITOY/_tmp/gate/r29/run/M1-real/opt/xiaozhi/patches src=C:/AITOY/_tmp/gate/r29/run/M1-real/stage container=xiaozhi-esp32-server service=xiaozhi-esp32-server
+SRC_SHA_OK
+COMPOSE_CONFIG_OK
+CURRENT_STATE_KNOWN host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+BACKUP compose=C:/AITOY/_tmp/gate/r29/run/M1-real/opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-025923 hosts=/tmp/final-deploy/backup-20261016-025923 pre_host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df pre_cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+COMPOSE_EDIT mode=insert total_lines=18
+COMPOSE_CONFIG_OK
+INSTALLED host send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+FAKE_RECREATE upn=2 force=yes
+FAKE_MOUNTS_SYNCED 3 upn=2 modes=
+UP_DONE force-recreate --no-deps service=xiaozhi-esp32-server
+GATE_HEALTH status=running health=healthy restarts=0
+GATE_SHA cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+GATE_SHA host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+GATE_IMPORT IMPORT_OK 0.05 True True True
+FINAL_DEPLOY_STATE host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef state=FINAL_DEPLOYED
+FINAL_DEPLOY_OK
+FINAL_DEPLOY_ROLLBACK sudo -n bash /tmp/final-deploy/_host_final_deploy.sh rollback
+WINDOW_STEP apply rc=0
+WINDOW_APPLY_OK
+WINDOW_STEP verify begin
+VERIFY_BEGIN
+HOST send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+CONT send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+HEALTH status=running health=healthy restarts=0
+GATE_HEALTH status=running health=healthy restarts=0
+GATE_SHA cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+GATE_SHA host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+GATE_IMPORT IMPORT_OK 0.05 True True True
+FINAL_VERIFY_OK
+WINDOW_STEP verify rc=0
+WINDOW_VERIFY_OK
+WINDOW_STEP postcheck begin
+POSTDEPLOY_CHECK_AT stub
+HEALTH status=running health=healthy restarts=0
+CORE_STATE B9
+ROUTE_STATE B7
+POSTDEPLOY_SUMMARY verdict=DEPLOYED_B9B7 checks_failed=0 b7_rc=0
+POSTDEPLOY_OK verdict=DEPLOYED_B9B7
+WINDOW_STEP postcheck rc=0
+WINDOW_POSTDEPLOY_OK
+LISTEN_MARK label=before epoch=1792090768 local=2026-10-16 02:59:28 utc=2026-10-15T18:59:28Z
+WINDOW_MARK before 已打（试听取证窗口起点；每次换曲/换卷再打 mark <label>）
+WINDOW_OK 2026-10-16 02:59:28    
+WINDOW_NEXT 1) 按 OPERATE-B6 九条 + B9-1..B9-4 + B7-1..B7-3 试听
+WINDOW_NEXT 2) 每条口令/每首：sudo -n bash C:/AITOY/_tmp/gate/r29/run/M1-real/wd/_host_listen_evidence.sh mark <label>
+WINDOW_NEXT 3) 结束后：sudo -n bash C:/AITOY/_tmp/gate/r29/run/M1-real/wd/_host_listen_evidence.sh report before <last-label>（填 RECORD-LISTEN-B9B7.md）

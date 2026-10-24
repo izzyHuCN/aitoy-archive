@@ -1,0 +1,214 @@
+user: Read-only research task. Do NOT modify or write any files.
+
+CONTEXT: On this machine there is an ESP-Spot (ESP32-S3) plush-toy project. Two example firmwares play LOCAL audio clips stored in a flash partition when the toy's capacitive pads are touched:
+- `C:\AITOY\esp-spot\example\adf\touch_play_mp3` (clip selection logic in main\touch_play_mp3.c)
+- `C:\AITOY\esp-spot\example\adf\llm_touch_toy`
+Both use `tools\audio_tone.bin` (961,562 bytes) in "ADF tone partition" format: 8-byte header (magic 0x2053, total_num=15, format=1) + 256-byte esp_app_desc_t + 15 × 64-byte tone_file_info_t table at offset 0x108 + MP3 payloads + CRC + tail 0xDFAC. The format is defined in `C:\AITOY\esp-adf\components\tone_partition\include\tone_partition.h` and `...\tone_partition.c`.
+
+The GOAL (for planning only) is to build NEW persona-specific tone images: e.g. ~8-15 short spoken MP3 clips per character (Christmas Santa / child / bear / reindeer / duck / Halloween pumpkin), in Chinese and English, replacing the current capybara-themed clips.
+
+INVESTIGATE AND REPORT:
+
+1. BUILD TOOLING for audio_tone.bin — is there an existing packer script/tool anywhere on this machine? Check:
+   - `C:\AITOY\esp-adf\components\tone_partition\` (look for any .py/.sh/Makefile/CMake helper, and read the .c/.h to document the exact on-disk layout and CRC algorithm, including how `total_num`, offsets and the trailing tail word are computed)
+   - `C:\AITOY\esp-adf\components\audio_flash_tone\` and any `tone_*` components
+   - `C:\AITOY\esp-spot\example\adf\` (README/README_CN, tools\ folders of the two projects above)
+   - Any script named like *tone*, *pack*, *audio_tone*, *build_* under `C:\AITOY` (search the whole tree but skip `build/`, `managed_components/`, and node_modules-like dirs)
+   Report: exact path + exact invocation, or state clearly that no packer exists and the image would have to be written by a new script that follows the documented layout.
+
+2. AUDIO FORMAT CONSTRAINTS for MP3 playback in this pipeline (the chain is tone_stream → mp3_decoder → i2s_stream, see `main\touch_play_mp3.c`):
+   - Which decoder element is used and what are its documented limits (check the mp3_decoder / esp_mp3_dec / audio_stream headers under `C:\AITOY\esp-adf\components\`)? Specifically: supported sample rates, channels, bitrates, MPEG layer versions, and any "not supported" notes.
+   - Does this tone_stream support only MP3, or also WAV/OPUS/AAC? (Read `C:\AITOY\esp-spot\example\adf\components\tone_stream.c` if present, and the ADF tone/raw stream implementations.)
+   - Note the existing clips are 44.1/48 kHz, 56–320 kbps, mono/stereo? (verify by probing 2-3 clips from the bin if you can do so read-only).
+
+3. CAPACITY: For the `flash_tone` partition declared in `C:\AITOY\esp-spot\example\adf\touch_play_mp3\partitions_flash_tone.csv` (5M at 0x110000) — how many clips and how much audio could it hold given the 64-byte per-file table and uint16 total_num? Is there a documented maximum number of files (check tone_partition.h/.c)? Could a single image hold several "persona packs" (e.g. 7 personas × 10 clips = 70 clips)?
+
+4. CODE-CHANGE SURFACE: If we wanted ONE firmware to support multiple persona packs (e.g. select pack at runtime from NVS/settings instead of reflashing), what exactly would have to change in `touch_play_mp3`? List the specific functions/lines that build the URI table and choose indices (`main\touch_play_mp3.c`, `components\audio_flash_tone\audio_tone_uri.c/.h`, `components\tone_stream.c`). Keep it factual and cite file:line.
+
+5. REFERENCE: In `C:\AITOY\esp-spot\example\adf\llm_touch_toy`, how does touch-triggered local audio coexist with cloud audio playback (the arbitration/stop-start logic)? Cite file:line and summarize the mechanism briefly.
+
+Deliver a structured report with absolute paths, file:line citations, and explicit "not found / uncertain" markers. Do not paste large code blocks.
+
+assistant: I'll investigate this systematically. Let me start with parallel searches across the key directories.
+
+assistant: Key finding on CRC already. Now let me hunt for packer tooling and explore the example projects.
+
+assistant: Found the packer. Let me read it plus the project files.
+
+assistant: Now the main firmware and URI table.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me do a proper MP3 frame walk and simultaneously investigate llm_touch_toy.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: ## Report: persona tone-image feasibility for ESP-Spot
+
+All findings verified read-only on this machine. Line numbers are from the files as they exist now.
+
+---
+
+### 1. BUILD TOOLING — a packer EXISTS and is stock ADF
+
+**`C:\AITOY\esp-adf\tools\audio_tone\mk_audio_tone.py`** (v1.2, 301 lines, unmodified upstream script — there is no esp-spot-specific copy anywhere).
+
+Invocation (args are `-f` = output folder for generated `.c`/`.h`, `-r` = folder holding the source `.mp3`/`.wav`; the script also writes the `.bin` **into the `-r` folder**):
+
+```
+python3 C:\AITOY\esp-adf\tools\audio_tone\mk_audio_tone.py \
+    -f <dir for audio_tone_uri.c/.h> -r <dir with source clips> \
+    [-t audio_tone.bin] [-c audio_tone_uri.c] [-H audio_tone_uri.h] [-F 1] [-v v1.0]
+```
+
+- Documented usage in `C:\AITOY\esp-spot\example\adf\touch_play_mp3\README_CN.md` ("预备知识" section): `python3 $ADF_PATH/tools/audio_tone/mk_audio_tone.py -f ./ -r tone_mp3_folder`.
+- **Caveat 1:** line 284 requires an interactive `y` on stdin (`The bin version will be: ... Continue?(y/N):`). Pipe `echo y |` for automation.
+- **Caveat 2:** because the bin lands in the `-r` folder (line 296), and both projects flash from `tools\audio_tone.bin` (`touch_play_mp3\CMakeLists.txt:12` uses `esptool_py_flash_to_partition(flash "flash_tone" "${CMAKE_CURRENT_LIST_DIR}/tools/audio_tone.bin")`), the practical invocation is either `-r tools` with the raw clips sitting in `tools\`, or `-r <clips_dir>` + copy the bin to `tools\`.
+- **Caveat 3:** the file list is built by `os.listdir` + `file_list.sort()` (lines 285-286). Index assignment is lexicographic, so with >9 clips you must zero-pad (`00_`, `01_`, …) or ordering becomes `10_` before `2_`. The generated `tone_type_t` enum order matches the same sorted list, so it stays self-consistent — but any hand-written enum ordering assumption breaks.
+- Nothing else exists: `C:\AITOY\esp-adf\tools\audio_tone\` contains only `mk_audio_tone.py` and `mk_embed_flash.py` (the latter is for the unrelated `pipeline_embed_flash_tone` example). A tree-wide grep for the tone magic numbers across all `.py/.sh/.ps1/.bat` under `C:\AITOY` returns only `mk_audio_tone.py` (plus a pytest that just asserts the constants). `C:\AITOY\esp-adf\components\tone_partition\` contains **no** helper script — only `CMakeLists.txt`, `component.mk`, `include\tone_partition.h`, `tone_partition.c`. There is no `audio_flash_tone` component under `esp-adf\components` (only under examples); the projects' `components\audio_flash_tone\` holds just the generated `audio_tone_uri.c/.h` + build glue.
+- The original source MP3s for the current capybara clips are **NOT on this machine** (no `belly_1.mp3`, `*capybara*`, `screaming.mp3`, `woohoo.mp3` anywhere under `C:\AITOY`). New persona clips have to be produced from scratch regardless.
+
+#### Exact on-disk layout (confirmed against the real bin)
+
+| Offset | Size | Content |
+|---|---|---|
+| `0x00` | 8 | `uint16 header_tag`=0x2053, `uint16 total_num`, `uint32 format`=1 — `tone_partition.h:53-59`, packed `"<HHI"` at `mk_audio_tone.py:132-137` |
+| `0x08` | 256 | `esp_app_desc_t`: `<I` magic 0xF55F9876, `<I` secure_version=0, `<2I` reserved, `<32s` version, `<32s` project_name="ESP_TONE_BIN", `<16s` time, `<16s` date, `<32s` idf_ver, 32×`<1c` sha256, `<20I` reserved — `mk_audio_tone.py:139-181` |
+| `0x108` | `64*N` | per-file `tone_file_info_t` = `<BBBBII` (file_tag 0x28, song_index, file_type 0=mp3/1=wav, song_ver 0, song_adr, song_len) + `<12I` RFU zeros + `<I` info_crc — `mk_audio_tone.py:202-211`, struct at `tone_partition.h:65-76` |
+| `0x108+64*N` | sum | MP3 payloads, each padded to 4-byte alignment with `0xFF` bytes (`mk_audio_tone.py:190,200,232`) |
+| after last pad | 4 | `uint32` LE `zlib.crc32(...)` — `mk_audio_tone.py:236-243` |
+| last 2 | 2 | `uint16` 0xDFAC tail — `mk_audio_tone.py:245-251` |
+
+Verified numerically on `C:\AITOY\esp-spot\example\adf\touch_play_mp3\tools\audio_tone.bin` (961,562 B): header `(0x2053, 15, 1)`; table entries all tag `0x28`, `song_adr` contiguous with 4-byte alignment (e.g. entry 4 at `0x38328` len 70251 → pad byte `0xFF` → next `0x49594`, matching the table); `zlib.crc32(bin[:-6]) == 0x7dcbc76f` == bytes at `[-6:-2]`; tail word == `0xDFAC`; tail address computed by the runtime (`tone_partition.c:140`, `song_adr + song_len + ((4-len%4)%4) + 4`) == `len(bin)-2`. Reproduced exactly.
+
+#### CRC algorithm — important practical point
+
+- Global CRC = `zlib.crc32()` over **everything assembled so far** (header + desc + table + padded payloads), stored as `<I` LE. Per-entry `info_crc` is written as **literal 0** (`mk_audio_tone.py:211`).
+- **Runtime verifies neither.** `tone_partition.c:110` is literally `//TODO check crc`; `info_crc` is never read (grep for `info_crc|file_type|song_index|song_ver` in `tone_partition.c` and `audio_stream\tone_stream.c` returns nothing). Only the header tag (`tone_partition.c:182`) and the tail word (`tone_partition.c:188`) are checked at `tone_partition_init`.
+- ⇒ A hand-rolled writer only needs correct `header_tag`, `total_num`, `format=1`, a 64-byte-per-file table with `file_tag=0x28` + valid `song_adr`/`song_len`, plus the trailing `0xDFAC`. The crc32 should still be emitted (cheap, and future ADF versions may start checking it).
+
+---
+
+### 2. AUDIO FORMAT CONSTRAINTS
+
+**Decoder identity.** The element is `mp3_decoder_init()` (ADF's mp3_decoder). Its implementation is **prebuilt**, not in the source tree: `C:\AITOY\esp-adf\components\esp-adf-libs\esp_codec\lib\esp32s3\libesp_processing.a (mp3_decoder.c.obj)` — confirmed in `C:\AITOY\esp-spot\example\adf\touch_play_mp3\build\touch_play_mp3.map:383`. Symbol scan of that archive shows a Helix-lineage decoder: `mp3dec_init`, `mp3dec_decode_frame`, `pvmp3_framedecoder`, plus ADF wrappers `mpeg_parse_mp3_header`, `mpeg_check_mp3_header`, `mpeg_skip_mp3_id3_header`, `mp3_decoder_get_id3_info`.
+
+**Documented limits: effectively none for our purposes.**
+- `C:\AITOY\esp-adf\components\esp-adf-libs\esp_codec\include\codec\mp3_decoder.h` documents only buffer/stack/prio and `id3_parse_enable=false` (`:16-40`) — no rate/channel/bitrate/layer limits.
+- `C:\AITOY\esp-adf\docs\en\api-reference\codecs\mp3_decoder.rst` says only "Decode an audio data stream provided in MP3 format" — no limit table.
+- The sibling library's docs are more informative but are a *different* library than the one linked here: `...\esp-adf-libs\esp_audio_codec\README.md:208` → "MP3 | Supports layer 1, 2, 3"; perf table `:265` → MP3 44100 Hz / 2 ch / 28 KB / 8.17 % CPU on ESP32-S3.
+- The only hard numeric constraint I found in the linked blob is for the **resampler**, not the MP3 decoder: `sample rate is out of range [8000 96000]` (string in `libesp_processing.a`). This only matters for `llm_touch_toy`, which inserts `rsp_filter` (`main\audio_processor.c:439`); `touch_play_mp3` goes `mp3 → i2s` directly and re-clocks i2s from the decoder's reported info (`main\touch_play_mp3.c:316`).
+- ⇒ **Uncertain:** no authoritative statement of supported MPEG versions is available locally for the *linked* decoder; only empirical evidence (below) plus the Helix lineage.
+
+**tone_stream is format-agnostic → the bin can hold WAV, but the pipeline can't play it.**
+- `_tone_read` (`C:\AITOY\esp-adf\components\audio_stream\tone_stream.c:94-116`) blindly copies bytes via `tone_partition_file_read`; it never inspects `file_type` or any container field. So the container format is decided entirely by the *downstream decoder element*.
+- Both firmwares hardcode `mp3_decoder` (`main\touch_play_mp3.c:273-275`; `llm_touch_toy\main\audio_processor.c:422-423`). The packer does tag WAVs as `file_type=1` (`mk_audio_tone.py:193`), but nothing reads it. WAV would require swapping in a `wav_decoder` element. No OPUS/AAC path exists in the *tone* pipeline; OPUS appears in `llm_touch_toy` only on the cloud path (`opus_decoder_stream`, `audio_processor.c:251`).
+- **URI grammar is rigid** (this constrains filenames): `_tone_open` at `...\audio_stream\tone_stream.c:63-76` strips the literal prefix `"flash://tone/"`, finds the first `_`, and parses the preceding decimal digits as the file index. Nothing after `_` is used. So URIs must be `flash://tone/<idx>_<anything>.mp3`.
+- **Hard index cap:** line 67 is `char find_num[3]`. Espressif's README flags this (touch_play_mp3 `README_CN.md`, item 3: "MP3 数量大于 9 则需要修改 `char find_num[2]` → `char find_num[3]`") and it is **already patched on this machine** (`tone_stream.c.adf-orig:67` has `[2]`, live file has `[3]`). With `[3]` you get 2-digit indices → **max 100 clips (0–99)**; index ≥100 would `strncpy` 3 chars into a 3-byte buffer with no NUL room.
+- **WARNING — dead file:** `C:\AITOY\esp-spot\example\adf\components\tone_stream.c` is a stray duplicate (a bare `.c` in a `components\` dir, not a component). It is byte-identical to the compiled one today (`diff` → empty), but `main\CMakeLists.txt` lists `REQUIRES ... audio_stream`, so the file actually compiled is **`C:\AITOY\esp-adf\components\audio_stream\tone_stream.c`**. Editing the esp-spot copy would do nothing.
+
+**Measured clip formats** (walked frame headers read-only across all 15 clips in the bin):
+- 12 of 15 clips: **MPEG-2 Layer III, 24 kHz, mono, 160 kbps** (480 B/frame) — this is the dominant format, *not* 44.1/48 kHz.
+- idx 11 `screaming`: MPEG-1, 44.1 kHz, **joint stereo**, 160 kbps, 2.35 s
+- idx 13 `touch_nose`: MPEG-1, 48 kHz, **stereo**, 160 kbps, 0.82 s
+- idx 14 `woohoo`: MPEG-1, 44.1 kHz, mono, **56 kbps**, 1.28 s
+- Total ≈ **52.4 s** of audio over 960,329 payload bytes ≈ 18.3 kB/s ≈ 146 kbps average.
+- Two clips (idx 1, idx 14) carry ID3v2 tags before the first frame (257 B / 707 B) — harmless, `id3_parse_enable` is false but the Helix decoder skips tags.
+
+---
+
+### 3. CAPACITY
+
+Partition: `flash_tone, data, 0xff, 0x110000, 5M` = **5,242,880 B** (`touch_play_mp3\partitions_flash_tone.csv:6`). Subtype `0xff` is found via `ESP_PARTITION_SUBTYPE_ANY` (`tone_partition.c:173`); the runtime label is `"flash_tone"` from `TONE_STREAM_CFG_DEFAULT()` (`tone_stream.h:67`) — both match.
+
+- Overhead for N files = `8 + 256 + 64N + 4 + 2`. For **N=70 → 4,750 B**. Negligible; table size is a non-issue.
+- `total_num` is `uint16_t` (`tone_partition.h:57`) → format ceiling **65,535** entries. Also not binding.
+- **Binding limit is the URI parser: 100 clips** (`find_num[3]`).
+- Additional (minor) defect worth knowing: `tone_partition.c:95` uses `total_num < index` (should be `<=`), so `index == total_num` is attempted and only fails later via the `0x28` tag check; and on tag mismatch the function still returns `ESP_OK` with a zeroed `info` (caught downstream by `song_len <= 0` at `tone_stream.c:80`).
+- Payload budget = 5,242,880 − 4,750 = **5,238,130 B (5.00 MB)**:
+
+| encoding (mono) | total audio | per clip @70 clips | per clip @100 clips |
+|---|---|---|---|
+| 160 kbps (current quality) | 262 s | 3.7 s | 2.6 s |
+| 96 kbps | 437 s | 6.2 s | 4.4 s |
+| 64 kbps | 655 s | 9.4 s | 6.5 s |
+| 48 kbps | 873 s | 12.5 s | 8.7 s |
+| 32 kbps | 1310 s | 18.7 s | 13.1 s |
+
+Answers:
+- **7 personas × 10 clips = 70 clips fits easily** — in one image, even at the current 160 kbps. At 64 kbps mono you get ~9 s per clip, which is generous for a plush toy. The current 15-clip bin is 961,562 B = **18.3 % of the 5 M partition** (and 45.9 % of llm_touch_toy's 2 M partition — the two projects ship byte-identical bins, md5 `65a0355e55b9b3cebc1f32eab3ee1810`).
+- **Two viable pack models.** (a) One image with all personas at global indices 0–99 (recommended: zero runtime layout changes, persona = index range). (b) Separate images flashed over each other into the same partition (works too; nothing in the format is per-pack).
+- **Caveat for `llm_touch_toy` only:** its `partitions.csv:7` declares `flash_tone,0x720000,2M`, while `sdkconfig.defaults:4` sets `CONFIG_ESPTOOLPY_FLASHSIZE_8MB`. The table already ends at `0x920000` (9.57 MB), i.e. it is already inconsistent with 8 MB and implies a 16 MB module. Growing `flash_tone` there (e.g. to 5 M @0x720000 → ends 12.7 MB) needs a flash-size bump and a fresh partition-table check. **Uncertain** whether the shipping ESP-SPOT module is 16 MB here — `touch_play_mp3\sdkconfig.defaults` does set `CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y`, which is suggestive.
+
+---
+
+### 4. CODE-CHANGE SURFACE for multi-persona-selectable firmware
+
+**Recommended minimal design:** keep the single `flash_tone` partition, assign each persona a contiguous index base, and switch a `const char **g_active_pack` pointer at boot from NVS. This needs **no change to `tone_stream.c` or `tone_partition.c`** — the URI format stays `flash://tone/<global_idx>_<name>.mp3`.
+
+Files/functions to touch:
+
+`C:\AITOY\esp-spot\example\adf\touch_play_mp3\components\audio_flash_tone\audio_tone_uri.c`
+- `:3` `const char* tone_uri[]` — 15 string literals, one per clip. Becomes per-persona arrays (`tone_uri_santa[]`, …) or one flat array with a base offset.
+- `:21` `get_tone_uri_num()` — note it is already off-by-one (`sizeof/sizeof - 1`); unused by the app.
+
+`C:\AITOY\esp-spot\example\adf\touch_play_mp3\components\audio_flash_tone\audio_tone_uri.h`
+- `tone_type_t` enum (generated) — currently 15 values `TONE_TYPE_BELLY_1 … TONE_TYPE_WOOHOO` + `TONE_TYPE_MAX`. Personas need either per-persona enums or a slot enum.
+- The semantics are already muddled: the enum values are used both as *indices* and as *counters* — `main\touch_play_mp3.c:138` passes `audio_belly_count_g` (a plain `int`, values 0..3 then `TONE_TYPE_SCREAMING`) straight as an array subscript, and `:115` compares `hat_state` against `TONE_TYPE_CAPYBARA_SONG_1`. Any persona scheme must fix this conflation.
+
+`C:\AITOY\esp-spot\example\adf\touch_play_mp3\main\touch_play_mp3.c` — every place the array is indexed:
+- `:34-38` `#include "audio_tone_uri.h"` guard
+- `:80` `tone_uri[TONE_TYPE_TOUCH_NOSE]` (nose)
+- `:95` `tone_uri[TONE_TYPE_SCREAMING]` (nose long)
+- `:104` `hat_state` init, `:111` `tone_uri[hat_state]`, `:115`/`:119-120` toggle between `TONE_TYPE_CAPYBARA_SONG_1` and `TONE_TYPE_HAT_1`
+- `:138` `tone_uri[audio_belly_count_g]`, `:143-148` counter advance
+- `:287` initial URI `tone_uri[TONE_TYPE_SCREAMING]`
+- Plus: **there is no NVS code in this project at all** — `nvs_flash_init()` is never called (grep of `main\` is empty) even though the CSV declares an nvs partition. Adding runtime persona selection requires adding `nvs_flash_init` + a read at the top of `app_main` (or a menuconfig default). `CONFIG_ESP32_S3_SPOT_BOARD` etc. are available for a compile-time default.
+
+`C:\AITOY\esp-adf\components\audio_stream\tone_stream.c` — **no change needed** for the index-base design. Would need change only if you want a different URI scheme:
+- `:63-76` prefix strip + first-`_` index parse + `char find_num[3]` (the 100-clip cap)
+- `:58` `tone_partition_init(stream->partition_label, …)`; label comes from `tone_stream.h:67` (`.label = "flash_tone"`). A **per-persona-partition** design (separate `flash_tone_santa`, `flash_tone_bear`, … partitions) would set `tone_cfg.label` per persona — but `tone_stream_init` is called exactly once per pipeline (`touch_play_mp3.c:259`), so you would need to re-init the stream or deinit/`tone_partition_deinit` and re-open with a new label. Also note `_tone_open` refuses re-open while `is_open` (`:54-57`), so a label change must happen after `audio_pipeline_reset_elements` has closed the stream.
+- Empty label is fatal: `:180-185` errors out if `config->label == NULL`.
+
+For `llm_touch_toy` the change is far cleaner — exactly **one** chokepoint plus one signature:
+- `main\audio_processor.c:343` `audio_element_set_uri(s_audio_player->tone_stream_reader, tone_uri[tone_url]);` — the only URI-selection site.
+- `main\audio_processor.h:195` `esp_err_t audio_tone_play(tone_type_t tone_url);` — would become an index or `(persona, slot)` pair.
+- Call sites: `main\main.c:163, 175, 188, 211, 240, 243`; the same `components\audio_flash_tone\audio_tone_uri.c` (currently byte-identical to the touch_play_mp3 one, `diff` → empty).
+
+---
+
+### 5. REFERENCE — how `llm_touch_toy` arbitrates local tones vs. cloud audio
+
+Files: `C:\AITOY\esp-spot\example\adf\llm_touch_toy\main\main.c`, `...\main\audio_processor.c`.
+
+**Architecture.** Three pipelines share one I2S sink element:
+- Cloud player pipeline `raw_stream → opus_decoder → rsp_filter` (`audio_processor.c:250-255`), owned by `s_player_pipeline`, which owns `i2s_writer` (`:60`, `:219`).
+- Tone pipeline `tone_stream → mp3_decoder → rsp_filter` (`:444-450`), where the trailing filter's write callback is `_player_write_mp3_cb` (`:400-403`) — it pushes into **`s_player_pipeline->i2s_writer`**, i.e. the *same* element.
+- Recorder pipeline (`:88-134`) for the Coze uplink.
+
+So arbitration is not "stop one, start the other" at the pipeline level — it is **who currently has their write callback pointed at I2S**.
+
+**Mechanism.**
+1. Handlers do a fixed 3-step: `player_pipeline_stop()` → `audio_tone_stop()` → `audio_tone_play(...)`. See `main.c:154-164` (nose), `:166-176` (nose long), `:178-199` (hat), `:201-221` (belly), `:223-249` (neck).
+2. `player_pipeline_stop()` (`audio_processor.c:303-315`) does **not** tear down the OPUS pipeline. It only re-points the rsp_filter's write callback from `_player_i2s_write_cb` (`:279-282`) to `_player_write_nop_cb` (`:284-287`, returns `len` and drops the buffer), and flips `player_state` to `PIPE_STATE_IDLE`. Cloud audio is therefore silently muted while its pipeline keeps running (cheap, no re-buffering, no WebSocket disturbance). `player_pipeline_run()` (`:289-301`) restores the real callback.
+3. `audio_tone_play()` (`audio_processor.c:335-347`) is **non-preemptive**: it returns `ESP_FAIL` if `player_state == PIPE_STATE_RUNNING`. Interruption is instead handled by step 1's preceding `audio_tone_stop()`.
+4. `audio_tone_stop()` (`:349-362`) is the heavyweight path: `audio_pipeline_stop` → `wait_for_stop` → `terminate` → `reset_ringbuffer` → `reset_elements` → state IDLE. This is what frees the tone stream for the next URI.
+5. **Local tone end-of-play → cloud auto-resume.** The tone state task (`:364-398`) listens for `AEL_STATUS_STATE_FINISHED` from the tone pipeline's tail element. On receipt (`:387-396`) it waits 20 ms ("To suppress unwanted transition noise"), calls `player_pipeline_run()` to unmute the cloud path, then fires `s_audio_player->tone_cb(AEL_STATUS_STATE_FINISHED)`. The app-level callback is `main.c:147-152` and is currently a no-op stub.
+6. **Neck is special-cased** (`main.c:223-249`): it additionally pauses/resumes the Coze session — `xEventGroupClearBits(s_audio_event_group, BIT_RECORDING_START)`, `recorder_pipeline_stop`, `coze_chat_stop` on one toggle; the reverse on the other (see the record loop at `main.c:132-145` gated by that event-group bit).
+7. Sample-rate handoff: the tone task also handles `AEL_MSG_CMD_REPORT_MUSIC_INFO` from the tone mp3 decoder (`:376-385`) by calling `rsp_filter_set_src_info(...)` — so clips of different rates may be mixed, but the resampler's documented window is 8000–96000 Hz.
+
+**Contrast with `touch_play_mp3`** (no cloud audio, so no callback indirection): it uses ADF's flat 5-call reset — `audio_pipeline_stop` / `wait_for_stop` / `reset_ringbuffer` / `reset_elements` / `reset_items_state` — repeated verbatim in each handler before `audio_element_set_uri` + `audio_pipeline_run`. See `main\touch_play_mp3.c:74-81` (nose), `:89-96` (nose long), `:105-112` (hat), `:132-140` (belly), and the initial `:287`/`:297`.
+
+---
+
+### Prior art worth noting (different pipeline, not reusable directly)
+
+`C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\` — the project this shell is rooted in — already has an unrelated audio-asset toolchain: `scripts\build_default_assets.py` (builds the xiaozhi spiffs `assets` partition, `assets_size: 0x400000`), `scripts\ogg_converter\xiaozhi_ogg_converter.py` (ffmpeg → `libopus`, 16 kHz mono, 16 kbps, 60 ms frames), and `scripts\p3_tools\`. Those produce OGG/OPUS for a different partition format and are **not** interchangeable with the ADF tone partition. There is also an unexplained `sdkconfig.bak-christmas` in that project (byte-identical to its `sdkconfig` — likely a stray backup, no code content).
+
+### Explicit "not found / uncertain"
+- **Not found:** any packer other than `mk_audio_tone.py`; any local esp-spot fork of it; the original source MP3s for the 15 capybara clips; any tone-packer test harness.
+- **Not found:** rsync/pytest/CI test for the tone bin under the two ADF example projects (only `esp-adf\examples\...\pytest_*.py` referencing the magic constant).
+- **Uncertain:** the exact supported sample-rate / channel / layer set of the *linked* decoder (`libesp_processing.a`'s `mp3_decoder.c.obj`). No local documentation states it; the only evidence is the Helix lineage symbols and the empirically-observed MPEG-1/MPEG-2 Layer III, 24/44.1/48 kHz, mono/stereo clips. Practical guidance: stay within 16–48 kHz, mono, ≤160 kbps — everything observed in the working image.
+- **Uncertain:** whether the target ESP-SPOT module is 16 MB (implied by `touch_play_mp3\sdkconfig.defaults`) — the `llm_touch_toy` 8 MB default contradicts its own partition table, so flash growth there should be validated on hardware.

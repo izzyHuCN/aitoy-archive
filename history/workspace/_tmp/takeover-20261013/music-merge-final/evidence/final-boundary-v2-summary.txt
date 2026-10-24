@@ -1,0 +1,44 @@
+FINAL 门禁①②（播放中被超车 / 迟到回包 / 真实 close）—— v2 契约口径 证据摘要
+生成时间：2026-10-15 17:48 前后（Asia/Shanghai）｜候选 SHA 96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df（192341 B）
+装置：probe_boundary_events_v2.py sha 43207b1c7172ee810c7c013cc82a8de6013157487329ad85ad0e35d49fb29988（宿主 /tmp/_mv11 与容器 /tmp/codex-merge-final 同哈希）
+跑步器：r12-entry-review/run_final_boundary_v2.sh（本轮修正：补回 --entry-auto-abort；容器内计算 probe sha）
+
+宿主退出码 final-boundary-v2.exit：
+  probe 43207b1c7172ee81
+  playing-switch 0
+  stale-protocol 0
+  stale-protocol-b 0
+  stale-protocol-c 0
+  close-inflight 4
+  MATRIX_RC=1
+  BOUNDARY_V2_DONE
+
+① 超车（playing-switch，exit 0）：两次超车均由真实首个 FILE WS 帧触发；
+   OLD_SID_AFTER_ABORT{frames:5, tail_ms:297.9, late_frames:0}（配额 16 帧 / 1000 ms）
+   OLD_SID_AFTER_ABORT{frames:5, tail_ms:294.4, late_frames:0}
+   STRICT_RECOVERY_RESULT{file_ws:500, subtitles:1, first_sent_for=own sid}
+   => 绿（v1 严格口径「abort 后零帧」仍为红，作为对照记录保留）
+
+② 迟到回包（stale-protocol ×3，exit 0/0/0）：
+   STALE_PROTOCOL_INJECTED{same_socket:true} ×3
+   STALE_AFTER_INJECTION{ws_json_frames:0} ×3（旧 sid 未复活）
+   STRICT_RECOVERY_RESULT{file_ws:500, subtitles:1} ×3
+   => 绿；首轮 v2 的 159/500 帧系跑步器漏传 --entry-auto-abort 所致，重复三次不复现
+
+② close（close-inflight，exit 4）：
+   AssertionError: CLOSE: a new background download started after real close
+   CLOSE_POST_WORK_V2{new_downloads:1, in_flight_finishes:1, teardown_queue_puts:3,
+                       last_activity_ms:8901.9, limit_ms:20000.0, max_queue_puts:6}
+   时间线：REAL_CLOSE_DONE t=406879.8699（stop_event=true）
+           FAKE_DOWNLOAD_BEGIN t=406880.5702（+0.700 s，sid b44e835f187b4059aa8fed449e2a9a6b）
+           FAKE_DOWNLOAD_END  t=406880.6942（+0.824 s）
+           CLOSE_BACKGROUND_SNAPSHOT t=406892.8759（+13.006 s）{task_done:true, queued_for:null, files:0, release_alive:false, settle_alive:false}
+           SEND_AFTER_CLOSE_REJECTED ×3
+   => 唯一未绿项：连接关闭后仍新起一次音乐下载；其余有界且状态全清
+   代码侧：候选不读 conn.stop_event（grep 0 命中）；_current(...)（aitoy_music_route.R12-FINAL.py:1906-1926）不含连接已关闭；
+           下载仅在完成后复检（aitoy_music_route.R12-FINAL.py:3403-3406）
+
+作废记录（保留对照，不当作候选结论）：ev-final-boundary-v2-<name>-noflag.txt / final-boundary-v2-noflag.exit
+  原因：v2 首轮跑步器漏传 --entry-auto-abort ⇒ 真实 startToChat 未执行、ENTRY_ABORT_* 事件 0、close 例走另一条发歌路径。
+
+裁定选项见 DEPLOY-REVIEW-R12-FINAL.md §4.4（A 接受 / B 改代码重跑全套 / C 混合）。本轮未部署、未重启、未占板。

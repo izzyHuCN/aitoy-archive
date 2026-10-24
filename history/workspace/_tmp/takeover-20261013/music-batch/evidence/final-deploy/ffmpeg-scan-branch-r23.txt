@@ -1,0 +1,86 @@
+# R23：`RESIDUAL_FFMPEG` 扫描器分支补测（交付件里最后一个未演练的分支）
+
+时间：2026-10-16 02:31–02:33 CST；地点：本机（合成 proc 根，不接触生产）。
+被测逻辑：交付件 `tasks/_host_listen_evidence.sh:85`（8279 B / `4a856e50…`）里那条 one-liner：
+
+```sh
+n=0; for f in /proc/[0-9]*/cmdline; do p=$(basename $(dirname $f)); [ "$p" = "$$" ] && continue; c=$(tr "\0" " " < $f 2>/dev/null); case "$c" in *ffmpeg*) n=$((n+1));; esac; done; echo $n
+```
+
+R22 §4 把「真有 ffmpeg 时计数 ≥1」列为**未演练分支**（本机 MSYS 的 `/proc` 没有逐 PID 目录；生产空闲态实测 0 只覆盖了「没有」这一侧）。本文件把两侧都关上。
+
+## §0 结论（五条）
+
+1. **计数在两个方向都可信**：无 ffmpeg ⇒ 0（A/F/G）；1 个 ⇒ 1（B）；2 个 ⇒ 2（H）。生产空闲态 `RESIDUAL_FFMPEG 0`（`listen-kit-selftest.txt`）与 B/H 的「能数出来」互相补齐。
+2. **自跳过守卫有效且必要**（关键）：扫描命令自身的 cmdline 里**必然含字面 `ffmpeg`**（脚本正文里就是这个词），若不跳过自己就会恒 ≥1。C/D 两个用例把它钉死：自身 + 1 个真 ffmpeg ⇒ **1**；只有自身 ⇒ **0**。
+3. **匹配是「整条 cmdline 含子串 ffmpeg」**：E（`/opt/ffmpeg-tools/bin/runner`，只是路径里带 ffmpeg）与 I（`python3 … /tmp/ffmpeg_helper.py`，ffmpeg 出现在后面的参数里）都命中 ⇒ 语义是「有进程在跑带 ffmpeg 字样的东西」，不是「有 ffmpeg 二进制」。判读时按此口径。
+4. **不会误报也不会崩**：G（`ffprobe` ⇒ 0，不命中）、F（cmdline 为空/不可读的僵尸 ⇒ 0，`2>/dev/null` 吞掉读失败）。
+5. **已知无害噪声**：`/proc/[0-9]*/cmdline` 在某个 PID 目录 vanishes（或被合成根整段为空）时，shell 会往 **stderr** 打一行 `No such file or directory`；交付件那行的写法 `say "RESIDUAL_FFMPEG $(… sh -lc '…' 2>/dev/null)"` 已把 stderr 丢弃，所以生产输出里看不到它。
+
+## §1 方法
+
+- 逐字复刻 :85 的 one-liner，**唯一改动**是把 `/proc/[0-9]*/cmdline` 换成 `"$ROOT"/[0-9]*/cmdline`（合成 proc 根）。自跳过守卫 `[ "$p" = "$$" ]`、`tr '\0' ' '`、`case … in *ffmpeg*`、`echo $n` 全部原文照抄。
+- 夹具按真实 `/proc/<pid>/cmdline` 格式构造：**NUL 分隔、无结尾换行**（见 §2 末尾 `od -c`）。
+- C/D 两例把「扫描命令自身」也造进合成 proc：`$ROOT/$$/cmdline` = `/bin/sh\0-lc\0<n=0;…*ffmpeg*…>` —— 与容器里 `docker exec … sh -lc '<脚本正文>'` 的实况同形。
+- 本地跑法：`bash scan.sh /c/AITOY/_tmp/gate/ffmpeg-scan-r23/proc`（脚本 1997 B / `9742d5e7d8d8646aab38f94af6f0f40a12934cd01128a345833bfae8125f7af5`）。
+
+## §2 复刻脚本（本地，非交付件）
+
+```sh
+#!/bin/sh
+# R23: 逐字复刻交付件 tasks/_host_listen_evidence.sh:85 的 RESIDUAL_FFMPEG 扫描逻辑。
+# 唯一改动：/proc -> $ROOT（合成 proc 根）。其余（自跳过守卫、tr、case 匹配、echo）一字不动。
+ROOT="$1"
+SCRIPT_TEXT='n=0; for f in /proc/[0-9]*/cmdline; do p=$(basename $(dirname $f)); [ "$p" = "$$" ] && continue; c=$(tr "\0" " " < $f 2>/dev/null); case "$c" in *ffmpeg*) n=$((n+1));; esac; done; echo $n'
+fixtures() {
+  case "$1" in
+    B|C|H|I|E) : ;;
+  esac
+  if [ "$1" = B ] || [ "$1" = C ]; then mkdir -p "$ROOT/4242"; printf 'ffmpeg\0-f\0-i\0/tmp/x.mp3\0' > "$ROOT/4242/cmdline"; fi
+  if [ "$1" = H ]; then mkdir -p "$ROOT/4242" "$ROOT/4243"; printf 'ffmpeg\0-i\0/tmp/a.mp3\0' > "$ROOT/4242/cmdline"; printf 'ffmpeg\0-i\0/tmp/b.mp3\0' > "$ROOT/4243/cmdline"; fi
+  if [ "$1" = E ]; then mkdir -p "$ROOT/5150"; printf '/opt/ffmpeg-tools/bin/runner\0--job\0' > "$ROOT/5150/cmdline"; fi
+  if [ "$1" = I ]; then mkdir -p "$ROOT/5250"; printf 'python3\0-x\0/tmp/ffmpeg_helper.py\0' > "$ROOT/5250/cmdline"; fi
+  if [ "$1" = F ]; then mkdir -p "$ROOT/6262"; : > "$ROOT/6262/cmdline"; fi
+  if [ "$1" = G ]; then mkdir -p "$ROOT/7373"; printf 'ffprobe\0-v\0quiet\0' > "$ROOT/7373/cmdline"; fi
+  if [ "$1" = C ] || [ "$1" = D ]; then mkdir -p "$ROOT/$$"
+    printf '/bin/sh\0-lc\0%s\0' "$SCRIPT_TEXT" > "$ROOT/$$/cmdline"; fi
+}
+run() {
+  rm -rf "$ROOT"; mkdir -p "$ROOT"; fixtures "$1"
+  N=$(n=0; for f in "$ROOT"/[0-9]*/cmdline; do p=$(basename $(dirname $f)); [ "$p" = "$$" ] && continue; c=$(tr '\0' ' ' < $f 2>/dev/null); case "$c" in *ffmpeg*) n=$((n+1));; esac; done; echo $n)
+  echo "CASE $1 pid_dirs=[$(ls -1 "$ROOT" | tr '\n' ' ')] RESIDUAL_FFMPEG=$N"
+}
+echo "self_pid=$$ proc_root=$ROOT"
+for c in A B C D E F G H I; do run $c; done
+rm -rf "$ROOT"; mkdir -p "$ROOT/4242"
+printf 'ffmpeg\0-f\0-i\0/tmp/x.mp3\0' > "$ROOT/4242/cmdline"
+echo "--- 夹具字节（/proc/<pid>/cmdline 为 NUL 分隔，无结尾换行）---"
+od -c "$ROOT/4242/cmdline" | head -3
+```
+
+## §3 原始输出（逐字）
+
+```text
+self_pid=183 proc_root=/c/AITOY/_tmp/gate/ffmpeg-scan-r23/proc
+CASE A pid_dirs=[] RESIDUAL_FFMPEG=0
+CASE B pid_dirs=[4242 ] RESIDUAL_FFMPEG=1
+CASE C pid_dirs=[183 4242 ] RESIDUAL_FFMPEG=1
+CASE D pid_dirs=[183 ] RESIDUAL_FFMPEG=0
+CASE E pid_dirs=[5150 ] RESIDUAL_FFMPEG=1
+CASE F pid_dirs=[6262 ] RESIDUAL_FFMPEG=0
+CASE G pid_dirs=[7373 ] RESIDUAL_FFMPEG=0
+CASE H pid_dirs=[4242 4243 ] RESIDUAL_FFMPEG=2
+CASE I pid_dirs=[5250 ] RESIDUAL_FFMPEG=1
+--- 夹具字节（/proc/<pid>/cmdline 为 NUL 分隔，无结尾换行）---
+0000000   f   f   m   p   e   g  \0   -   f  \0   -   i  \0   /   t   m
+0000020   p   /   x   .   m   p   3  \0
+0000030
+```
+
+九个用例对应关系：`A`=空 proc／`B`=1 个真 ffmpeg／`C`=1 个真 ffmpeg + 自身／`D`=只有自身／`E`=路径里含 ffmpeg／`F`=空 cmdline（僵尸）／`G`=ffprobe／`H`=2 个 ffmpeg／`I`=ffmpeg 出现在后续参数。
+
+## §4 对试听的意义与边界
+
+- 试听时 `snap` 打印的 `RESIDUAL_FFMPEG 0` **可以直接当作「没有泄漏的 ffmpeg 转码进程」**；若出现 `1/2…`，先看该标记前后是否真有在途曲目（暂停/换曲瞬间本来就可能有），再看 `MUSDIR` 与台账是否一致。
+- 边界（如实标注）：① 这是**快照**计数，起止都在两次扫描之间的极短命进程理论上看不见（试听判据里真正的保障是代码 `finally` 清理 + `MUSDIR` + 台账）；② 只扫**容器内**（扫描通过 `docker exec` 在 `$C` 里执行），宿主机上的 ffmpeg 不在计数内；③ 计数含子串命中（结论 3），若容器里有别的工具路径带 ffmpeg 字样，会被算进来 —— 本批生产环境为空闲 0，未见该情形。
+- 本文件与 `scan.sh` 均为**本机预演物，不入交付面**：交付件 `tasks/_host_listen_evidence.sh` 一字未改（仍 8279 B / `4a856e50…`）。

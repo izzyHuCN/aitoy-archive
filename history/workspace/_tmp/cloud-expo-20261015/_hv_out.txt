@@ -1,0 +1,39 @@
+roles cur=59 old=50 new=['pumpkin_light', 'swing_ghost', 'skeleton_mirror', 'pumpkin_hat', 'glow_spider', 'one_eye_doorbell', 'witch_tallhat', 'witch_green', 'mummy']
+_comment=音色矩阵（唯一真源）。engine=volc 时用 volc_voice + speech_rate + fx；voice/rate 是 edge 腿的字段，仅用于回滚（make-pack-tts.ps1 -Engine edge）。pitch 是 rubberband 变调系数（1.0=不变调），本地滤镜里固定写 formant=shifted —— 实测（ffmpeg -h filter=rubberband）语义：**shifted(0) = 共振峰跟着音高一起搬，preserved(1) = 保共振峰**，本项目继续用 shifted（实测小系数下两者差别 <2%，故不动这 45 套已定稿音频；别改成 preserved，那会让本地音频全部与已验收的听感不一致）；fx 是滤镜链最前面的一段（如幽灵的 aecho）——本地与云端跑**同一条链**：fx -> rubberband -> loudnorm -18。改这里必须同步改 xiaozhi-server\patches\voice_fx.json（云端配方）。2026-09-26 现役=火山（豆包）2.0；旧 edge 矩阵备份在 voices.edge-backup-20260926.json
+_todo=【音色已定稿 2026-09-28；原「占位、等试听定稿」状态作废。试听件 = C:\AITOY\音色试听10_新角色9槽_20260928（9 槽 mp3 + 清单.csv，已逐条核对音色 ID）】gnome_r10/r11/r13/r16/r19/r20（小矮人一族，6 个槽位必须整族同音色）定稿：zh=zh_male_liufei_uranus_bigtts pitch 1.0；en=en_male_joker_uranus_bigtts pitch 0.93；es=en_male_godfather_uranus_bigtts pitch 0.92 —— 三语 speech_rate 均 -6。mouse_r18 定稿：zh=saturn_zh_female_tiaopigongzhu_tob pitch 1.06；en=en_male_adam-imitation_uranus_bigtts pitch 1.18；es=en_female_joanne_uranus_bigtts pitch 1.12 —— 三语 speech_rate 均 +8。kangaroo_r18 定稿：zh=saturn_zh_male_shuanglangshaonian_tob pitch 1.04；en=en_male_valentino_uranus_bigtts pitch 1.05；es=en_male_valentino_uranus_bigtts pitch 1.05 —— 三语 speech_rate 均 +6。**本次同时调整了这 8 槽 edge 回滚腿的 rate（-6/-12/-6、10/8/8、6/6/10），原因**：make-voice-fx.py 的配方键 = (voice, rate)，而 pitch 是**整槽共享**给 volc 与 edge 两条腿的；占位期这 8 槽整槽复用 beard/duck/child 的 11 个字段，edge 键与基线**同键**，一旦按定稿改 pitch 就会「同键不同 pitch」→ 抛配方键冲突（云端按 (voice, rate) 首个命中即用，会二义）。故 edge 的 voice 字段一律不动，只把 rate 挪到空闲键，让 (voice, rate) 重新唯一。elf_elder_r14 按用户指定复用 santa 的音色，属定稿口径、不是占位。新角色唤醒词（zh 拼音 / en+es 共用英文短语）仍为待用户确认的候选：gnome=sheng dan xiao ai ren / christmas gnome；mouse=sheng dan lao shu / christmas mouse；kangaroo=sheng dan dai shu / christmas kangaroo；elf_elder=sheng dan lao jing ling / christmas elf elder。
+=== pumpkin_light ===
+  zh: volc_voice=zh_male_zhubajie_uranus_bigtts rate=-7 pitch=0.68 fx='' edge=zh-CN-YunxiNeural edgerate=-7 name=南瓜灯怪 wake=nan gua deng guai wake_display=南瓜灯怪 lang_code=cn persona=618 short=False
+  en: volc_voice=en_male_knightley_uranus_bigtts rate=-6 pitch=0.95 fx='' edge=en-US-BrianNeural edgerate=-6 name=Jack-o'-Lantern wake=jack lantern wake_display=Jack-o'-Lantern lang_code=en persona=1916 short=False
+  es: volc_voice=mx_male_bv165narrator_uranus_bigtts rate=-7 pitch=0.68 fx='' edge=es-MX-DaliaNeural edgerate=-7 name=Calabaza Linterna wake=jack lantern wake_display=Calabaza Linterna lang_code=en persona=1992 short=False
+=== swing_ghost ===
+  zh: volc_voice=zh_male_xuanyijieshuo_uranus_bigtts rate=-24 pitch=0.82 fx='aecho=0.8:0.9:200|400|650:0.5|0.35|0.2' edge=zh-CN-YunxiNeural edgerate=-12 name=秋千幽灵 wake=qiu qian you ling wake_display=秋千幽灵 lang_code=cn persona=567 short=False
+  en: volc_voice=en_male_gollum_uranus_bigtts rate=-20 pitch=0.9 fx='aecho=0.8:0.9:200|400|650:0.5|0.35|0.2' edge=en-US-BrianNeural edgerate=-12 name=Swing Ghost wake=swing ghost wake_display=Swing Ghost lang_code=en persona=1526 short=False
+  es: volc_voice=mx_female_bv065_uranus_bigtts rate=-20 pitch=0.9 fx='aecho=0.8:0.9:200|400|650:0.5|0.35|0.2' edge=es-MX-DaliaNeural edgerate=-12 name=Fantasma del Columpio wake=swing ghost wake_display=Fantasma del Columpio lang_code=en persona=1538 short=False
+=== skeleton_mirror ===
+  zh: volc_voice=zh_male_baqiqingshu_uranus_bigtts rate=-20 pitch=0.94 fx='' edge=zh-CN-YunxiNeural edgerate=-6 name=骷髅怪·魔镜款 wake=ku lou guai wake_display=骷髅怪·魔镜款 lang_code=cn persona=612 short=False
+  en: volc_voice=en_male_fernando-martinez_uranus_bigtts rate=-4 pitch=0.96 fx='' edge=en-US-BrianNeural edgerate=-6 name=Skeleton · Mirror wake=christmas skeleton wake_display=Skeleton · Mirror lang_code=en persona=1705 short=False
+  es: volc_voice=es_male_dani_uranus_bigtts rate=-20 pitch=0.78 fx='' edge=es-MX-DaliaNeural edgerate=-6 name=Esqueleto · Espejo wake=christmas skeleton wake_display=Esqueleto · Espejo lang_code=en persona=1735 short=False
+=== pumpkin_hat ===
+  zh: volc_voice=zh_male_zhubajie_uranus_bigtts rate=-7 pitch=0.68 fx='' edge=zh-CN-YunxiNeural edgerate=-7 name=南瓜怪·吊饰款 wake=nan gua guai wake_display=南瓜怪·吊饰款 lang_code=cn persona=530 short=False
+  en: volc_voice=en_male_gollum_uranus_bigtts rate=-7 pitch=0.68 fx='' edge=en-US-BrianNeural edgerate=-7 name=Pumpkin Monster · Hanging wake=pumpkin monster wake_display=Pumpkin Monster · Hanging lang_code=en persona=1474 short=False
+  es: volc_voice=mx_male_bv165narrator_uranus_bigtts rate=-7 pitch=0.68 fx='' edge=es-MX-DaliaNeural edgerate=-7 name=Monstruo Calabaza · Colgante wake=pumpkin monster wake_display=Monstruo Calabaza · Colgante lang_code=en persona=1538 short=False
+=== glow_spider ===
+  zh: volc_voice=zh_male_liufei_uranus_bigtts rate=-6 pitch=0.9 fx='' edge=zh-CN-YunxiNeural edgerate=-6 name=荧光蜘蛛 wake=ying guang zhi zhu wake_display=荧光蜘蛛 lang_code=cn persona=583 short=False
+  en: volc_voice=en_male_knightley_uranus_bigtts rate=-6 pitch=0.92 fx='' edge=en-US-BrianNeural edgerate=-6 name=Glow Spider wake=glow spider wake_display=Glow Spider lang_code=en persona=1633 short=False
+  es: volc_voice=en_male_marcus_uranus_bigtts rate=-6 pitch=0.92 fx='' edge=es-MX-DaliaNeural edgerate=-6 name=Araña Brillante wake=glow spider wake_display=Araña Brillante lang_code=en persona=1685 short=False
+=== one_eye_doorbell ===
+  zh: volc_voice=zh_male_tangseng_uranus_bigtts rate=8 pitch=1.04 fx='' edge=zh-CN-YunxiNeural edgerate=8 name=独眼门铃怪 wake=du yan men ling wake_display=独眼门铃怪 lang_code=cn persona=556 short=False
+  en: volc_voice=en_male_tim_uranus_bigtts rate=8 pitch=1.06 fx='' edge=en-US-BrianNeural edgerate=8 name=One-Eyed Doorbell wake=one eyed bell wake_display=One-Eyed Doorbell lang_code=en persona=1481 short=False
+  es: volc_voice=mx_male_marcelo_uranus_bigtts rate=8 pitch=1.06 fx='' edge=es-MX-DaliaNeural edgerate=8 name=Timbre Tuerto wake=one eyed bell wake_display=Timbre Tuerto lang_code=en persona=1517 short=False
+=== witch_tallhat ===
+  zh: volc_voice=zh_female_popo_uranus_bigtts rate=-12 pitch=0.8 fx='' edge=zh-CN-YunxiNeural edgerate=-12 name=高帽巫婆 wake=gao mao wu po wake_display=高帽巫婆 lang_code=cn persona=650 short=False
+  en: volc_voice=en_female_dacey_uranus_bigtts rate=-10 pitch=0.85 fx='' edge=en-US-BrianNeural edgerate=-10 name=Tall-Hat Witch wake=hat witch wake_display=Tall-Hat Witch lang_code=en persona=1931 short=False
+  es: volc_voice=mx_female_bv166narrator_uranus_bigtts rate=-12 pitch=0.8 fx='' edge=es-MX-DaliaNeural edgerate=-12 name=Bruja del Sombrero wake=hat witch wake_display=Bruja del Sombrero lang_code=en persona=1936 short=False
+=== witch_green ===
+  zh: volc_voice=zh_female_popo_uranus_bigtts rate=-12 pitch=0.8 fx='' edge=zh-CN-YunxiNeural edgerate=-12 name=绿袍巫婆 wake=lv pao wu po wake_display=绿袍巫婆 lang_code=cn persona=595 short=False
+  en: volc_voice=en_female_dacey_uranus_bigtts rate=-10 pitch=0.85 fx='' edge=en-US-BrianNeural edgerate=-10 name=Green Witch wake=green witch wake_display=Green Witch lang_code=en persona=1692 short=False
+  es: volc_voice=mx_female_bv166narrator_uranus_bigtts rate=-12 pitch=0.8 fx='' edge=es-MX-DaliaNeural edgerate=-12 name=Bruja Verde wake=green witch wake_display=Bruja Verde lang_code=en persona=1761 short=False
+=== mummy ===
+  zh: volc_voice=zh_male_xuanyijieshuo_uranus_bigtts rate=-6 pitch=0.9 fx='' edge=zh-CN-YunxiNeural edgerate=-6 name=绷带怪 wake=beng dai guai wake_display=绷带怪 lang_code=cn persona=605 short=False
+  en: volc_voice=en_male_marcus_uranus_bigtts rate=-8 pitch=0.9 fx='' edge=en-US-BrianNeural edgerate=-8 name=Mummy wake=mummy wake_display=Mummy lang_code=en persona=1704 short=False
+  es: volc_voice=mx_male_marcelo_uranus_bigtts rate=-8 pitch=0.9 fx='' edge=es-MX-DaliaNeural edgerate=-8 name=Momia wake=mummy wake_display=Momia lang_code=en persona=1766 short=False

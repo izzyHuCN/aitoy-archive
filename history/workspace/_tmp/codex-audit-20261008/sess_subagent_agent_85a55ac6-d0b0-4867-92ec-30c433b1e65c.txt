@@ -1,0 +1,384 @@
+user: 你是只读探查代理，在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + Git Bash）。任务：**查清"给每一套人设新增 3 个部位音频（手/脚/头）"会牵动哪些文件、哪些硬编码清单、哪些校验闸门**，以及**"每套人设每种语言的音频总大小与总时长"这类报表现在从哪里产出**。只探查，不改任何文件。
+
+## 背景
+- 现在每套人设（角色 × 语言）有 **10 条语音**：`boot, wake, nose_1, nose_long, hat_1, belly_1, belly_2, belly_3, belly_4, neck_1`，定义在 `C:\AITOY\doll-voice\<角色>\<语言>\lines.json`。
+- 用户要新增 **手/脚/头** 三个部位的触摸词（每套人设、三种语言都要），**不新增 GPIO 引脚**，音频只是"放进总的音频文件里"（因为硬件部门要从十几条里挑三四条烧进硬件）。
+- 每个资源包现在应是 13 条：10 条语音 + 3 条 BGM（`bgm_1..3.ogg`）。
+
+## 你要查清并回答
+1. **谁定义了"一套有哪几条音频"**：读 `C:\AITOY\doll-voice\make-pack-tts.ps1`，说明它是**遍历 `lines.json` 的键**，还是**硬编码了 10 个键名**？把关键代码原文（文件:行号）贴出来。
+2. **打包/校验链路**：读 `C:\AITOY\doll-voice\build-pack.ps1`、`build-all-packs.ps1`、`show-pack.py`、`verify-packs.ps1`：
+   - 打包时音频是怎么进包里的（遍历目录？还是按固定键名列表）？
+   - `verify-packs.ps1` 的"结构 100%"判据是什么？**是否硬编码期望 13 条 / 10 条语音**？把判定代码原文贴出来。
+   - `show-pack.py` 打印的 `clips: 13` 是从包里读出来的还是算出来的？
+3. **固件侧**：在 `C:\AITOY\xiaozhi-esp32-server` 之外的固件工程里（先找一下主工程目录，例如 `C:\AITOY\esp-spot*` / `C:\AITOY\xiaozhi-esp32*` / 含 `main\doll_voice.cc` 的目录，用 glob/find 定位）：
+   - `doll_voice` 查找音频文件名的**键名清单**在哪（`main\doll_voice.cc`？），**是否硬编码 10 个名字**？贴原文
+   - 触摸引脚 → 键名的映射表（哪个文件、哪些引脚、哪些键）
+   - 若将来要加 `hand_1/foot_1/head_1` 这类键，固件需要改哪几处（只说位置，不改）
+4. **体积/时长报表**：找出项目里现成的"音频体积核算"能力：`C:\AITOY\音频体积核算_20260926.md`（读它的口径：它按什么统计、单位、是否含 BGM、是否含开机音）、`C:\AITOY\tools\clip-audit.ps1`（它输出哪些列）、`show-pack.py` 的输出。回答：**要给硬件部门出一份"每套人设每种语言：所有音频的总大小 + 总时长"的表，现在有什么可以直接用、缺什么**（例如缺"总时长"、缺"按部位分组"）。
+5. **预算闸门**：`verify-packs.ps1` 里单条语音的时长/体积闸门（触摸 ≤6s、boot ≤7s 之类）具体是多少、在哪几行；新增 3 条音频后这些闸门是否需要为它们单独定规则（现在闸门是按键名区分还是全部一视同仁）。
+6. **试听/交付脚本**：`C:\AITOY\tools\make-slot-audition.ps1`（每套 10 句连播）、`C:\AITOY\chromas...`（若有）以及交付件目录 `C:\AITOY\交付素材_方案一_*`（列一下结构，说明若多 3 条音频，哪些脚本/目录会漏掉它们）。
+
+## 汇报格式（每条结论都带 文件:行号 + 原文片段）
+1. "一套有哪几条音频"的定义点（遍历 vs 硬编码）
+2. 打包/校验链路的硬编码点清单（含 13/10 这类数字出现的所有位置）
+3. 固件侧键名与引脚映射的位置 + 加键要改哪几处
+4. 体积/时长报表现状（能直接用的 / 缺的）
+5. 闸门清单（数值 + 行号）
+6. 会漏掉新音频的脚本/目录清单
+7. 一句话结论：**加 3 条部位音频，最少要改哪些文件；有没有"只加音频不改代码"的可能**
+
+## 硬约束
+- **只读**：不改任何文件、不跑合成、不烧录、不碰 COM5、不动 docker
+- 不编造：找不到就说找不到，并说明搜了哪些路径/关键词
+
+assistant: I'll start by exploring the project structure and locating the key files mentioned in the task.
+
+assistant: Let me locate the key scripts and read them in parallel.
+
+assistant: make-pack-tts.ps1 appears to iterate dynamically. Let me read the exact code.
+
+assistant: Now let me read the pack scripts in full.
+
+assistant: Now let me read build-pack.ps1, build-all-packs.ps1, and the structure validator.
+
+assistant: Now the firmware side. Let me locate doll_voice.cc and the key name lists.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now let me find the pin definitions and search for all hardcoded 10/13 numbers across the project.
+
+assistant: Now let me do a comprehensive grep for the clip-name list across the entire project.
+
+assistant: Critical find in doll-test-21.ps1. Let me examine it and search for other "10/10" gates.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Critical: hard gate at exactly 10 clips. Let me get exact line numbers.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me confirm where the ogg files are written relative to the 10-clip gate.
+
+assistant: 探查完成。以下是全部结论，每条带 `文件:行号` 与原文。
+
+---
+
+# 1. "一套有哪几条音频"的定义点：**遍历 lines.json 的键**，但出口有硬编码 `10`
+
+**权威定义点 = `lines.json` 的键**，`make-pack-tts.ps1` 完全动态遍历：
+
+`C:\AITOY\doll-voice\make-pack-tts.ps1:106`
+```powershell
+$lines = [System.IO.File]::ReadAllText($linesPath) | ConvertFrom-Json
+```
+`C:\AITOY\doll-voice\make-pack-tts.ps1:196-201`
+```powershell
+foreach ($prop in $lines.PSObject.Properties) {
+    if ($prop.Name -like "_*") { continue }
+    $name = $prop.Name
+    if ($name -notmatch '^[a-z0-9_]{1,32}$') { throw "unsafe clip name: $name" }
+    $text = [string]$prop.Value
+    if ([string]::IsNullOrWhiteSpace($text)) { continue }
+```
+- `santa/zh/lines.json` 实测 11 个键：`_comment, boot, wake, nose_1, nose_long, hat_1, belly_1..4, neck_1`（`_comment` 被 `_*` 规则跳过）→ 所以加 `hand_1/foot_1/head_1` 只需往 lines.json 加键，**键名规则 `^[a-z0-9_]{1,32}$` 天然接受它们**。
+
+**但出口有 2 个硬编码 `10` 闸门（会直接 throw，是本任务第一个拦路虎）：**
+
+`C:\AITOY\doll-voice\make-pack-tts.ps1:407`
+```powershell
+if ($clipNames.Count -ne 10) { throw ("clips={0}（应为 10）—— 有片段没生成，别继续" -f $clipNames.Count) }
+```
+`C:\AITOY\doll-voice\make-pack-tts.ps1:415`
+```powershell
+    if ($installed -ne 10) { throw ("installed={0}（应为 10）" -f $installed) }
+```
+注意：ogg 是**在循环里逐条落盘**的（`:351` `if ($LASTEXITCODE -ne 0 -or -not (Test-Path $ogg))`），`:407` 在循环之后才 fire → 13 条音频会**全部生成成功**，然后脚本非零退出报"应为 10"。
+
+---
+
+# 2. 打包/校验链路的硬编码点清单
+
+## 2.1 打包：**遍历目录，不是固定键名列表**
+
+`C:\AITOY\doll-voice\build-pack.ps1:94`（语音）
+```powershell
+Copy-Item -Path (Join-Path $oggDir "*.ogg") -Destination $stageDir -Force
+```
+`C:\AITOY\doll-voice\build-pack.ps1:96-103`（BGM，白名单式 glob，但目录扫描）
+```powershell
+    foreach ($f in @(Get-ChildItem -Path $bgmDir -Filter "bgm_*.ogg")) {
+        if ($f.Name -notmatch '^bgm_[1-9]\.ogg$') { continue }
+```
+上游 Espressif 脚本也是目录遍历：`esp-spot\example\xiaozhi_wakeword_up\scripts\build_default_assets.py:257` `for root, dirs, files in os.walk(extra_files_dir):` → **新 ogg 放进 `<role>/<lang>/ogg/` 就会自动进包**。
+
+打包自检只有 4 个名字，不构成阻塞：
+`C:\AITOY\doll-voice\build-pack.ps1:118-119`
+```powershell
+$checks = @("index.json", "boot.ogg", "wake.ogg", "multinet_model")
+if ($bgmCount -gt 0) { $checks += "bgm_1.ogg" }
+```
+
+## 2.2 `verify-packs.ps1`：**硬编码 10 个名字**（`13` 一次都没出现）
+
+`C:\AITOY\doll-voice\verify-packs.ps1:51-52`
+```powershell
+$clips = @("boot.ogg", "wake.ogg", "nose_1.ogg", "nose_long.ogg", "hat_1.ogg",
+           "belly_1.ogg", "belly_2.ogg", "belly_3.ogg", "belly_4.ogg", "neck_1.ogg")
+```
+`C:\AITOY\doll-voice\verify-packs.ps1:75` → 只有这 10 个参与 MISSING 判定：
+```powershell
+$missing = $clips | Where-Object { $_ -notin $present }
+```
+`C:\AITOY\doll-voice\verify-packs.ps1:82` → 度量是**动态遍历实际文件**（新音频会被量到）：
+```powershell
+foreach ($c in $present) {
+```
+注释也写死"ten clips"：`verify-packs.ps1:7-8` `#  For each <role>\<lang> it checks that all ten clips the firmware looks`
+
+**"结构 100%"判据**（`verify-packs.ps1:118-141`）：把**所有 ogg 目录下的全部 `*.ogg` 动态收集**，逐个跑 `christmas-assets\check_ogg_structure.py`，比较 OK 行数与文件数的**相等**，不含任何 13/10 常量：
+```powershell
+120	    Write-Host "structure check (16 kHz / 60 ms frames)..."
+125	            if (Test-Path $oggDir) { $all += (Get-ChildItem -Path $oggDir -Filter *.ogg | Select-Object -ExpandProperty FullName) }
+133	        Write-Host ("  structure OK for {0} of {1} clips" -f $okCount, $all.Count)
+134	        if ($okCount -ne $all.Count) {
+135	            $problems += "structure check failed for $($all.Count - $okCount) clips"
+```
+判据本体在 `C:\AITOY\christmas-assets\check_ogg_structure.py:86-87`：`ok = (head == b'OpusHead' and tags == b'OpusTags' and len(audio) > 0)` → `structure: OK`。**100% = 每个 ogg 都是 OpusHead+OpusTags+有音频包**，与条数无关。
+
+## 2.3 `show-pack.py`：`clips: 13` 是**算出来的**
+
+`C:\AITOY\doll-voice\show-pack.py:74`
+```python
+oggs = sorted(n for n in files if n.endswith(".ogg"))
+```
+`C:\AITOY\doll-voice\show-pack.py:78`
+```python
+print("  checksum  : 0x%04X   files: %d   clips: %d" % (pack["checksum"], pack["count"], len(oggs)))
+```
+→ `clips` 是"包里 `.ogg` 文件个数"（读包里文件表后计数），**当前 13 = 10 语音 + 3 BGM**；`files:` 是包里全部条目数（含 `index.json`/模型）。加 3 条 + BGM 后会变成 `clips: 16`，无需改代码。
+
+## 2.4 全项目 `10 / 13 / 91` 数字出现位置（已核对，`13` 只出现在生成物里，不在脚本闸门里）
+
+| 位置 | 内容 | 性质 |
+|---|---|---|
+| `doll-voice\make-pack-tts.ps1:407,415` | `-ne 10` throw | **硬闸门** |
+| `doll-voice\verify-packs.ps1:51-52,7` | 10 个名字 / "ten clips" | 硬清单 |
+| `doll-voice\build-pack.ps1:87,105` | 注释"10 段触摸/唤醒音频" | 注释 |
+| `doll-voice\make-delivery-audio.ps1:184,239` | "每套 **10 段**"、"角色 N 个 × 10 段" | 文案（**已与实际不符**：实测 README 表显示 13 段、195 段） |
+| `doll-voice\make-checklist.ps1:80,128` | "voice pack: 10/10 clips present" | 文案 |
+| `doll-test-21.ps1:143-144` | `-match "voice pack:\s*10/10 clips present"` / `(\d+)/10` | **硬正则闸门（会误判）** |
+| `tools\make-slot-audition.ps1:24` | `$ORDER` 10 个键 | 硬清单 |
+| `doll-voice\README.md:305,316` | "clips checked: 210"、注释 | 文档 |
+| `make-delivery-all.bat:9` | "7 roles x 10 clips" | 注释过期 |
+| `ESP-Spot测试菜单.bat` 第 11 项 | "三语 91 段" | 文案过期 |
+
+**注意 `tools\check-alignment.ps1:190` 与 `tools\doll-identity.ps1:190` 用的是通用正则 `voice pack:\s*(\d+)/(\d+)\s*clips present`**，会自动适应 `13/13`；只有 `doll-test-21.ps1` 写死了分母。
+
+---
+
+# 3. 固件侧：键名清单 + 引脚映射 + 加键要改哪几处
+
+主工程：`C:\AITOY\esp-spot\example\xiaozhi_wakeword_up`（唯一的 `main\doll_voice.cc` 所在）。
+
+## 3.1 键名清单：**硬编码 10 个**（`doll_voice.cc:24-35`）
+```cpp
+constexpr const char* kClipNames[] = {
+    "boot.ogg",       // played once when the doll finishes booting
+    "wake.ogg",       // answer to the wake word (see CONFIG_SEND_WAKE_WORD_DATA)
+    "nose_1.ogg",     // touch pad IO3, short tap
+    "nose_long.ogg",  // touch pad IO3, long press
+    "hat_1.ogg",      // touch pad IO9
+    "belly_1.ogg",    // touch pad IO13, rotating group of 4
+    "belly_2.ogg",
+    "belly_3.ogg",
+    "belly_4.ogg",
+    "neck_1.ogg",     // touch pad IO14
+};
+```
+BGM 上限：`doll_voice.cc:40` `constexpr int kBgmMax = 3;`
+
+这张表**唯一的用途是开机日志**（分母即数组长度，加键后自动变 `13/13`）：
+`doll_voice.cc:246-254`
+```cpp
+void doll_voice::LogPackStatus() {
+    int found = 0;
+    const int total = sizeof(kClipNames) / sizeof(kClipNames[0]);
+    ...
+    ESP_LOGI(TAG, "voice pack: %d/%d clips present", found, total);
+```
+**播放路径完全不查这张表** —— `doll_voice::Play(name)` 直接 `Assets::GetAssetData(name)`（`:63-75`、`:159-167`），所以**新键只要在包里，固件不改也能播**（只要能触发）。
+
+## 3.2 触摸引脚 → 键名映射表
+
+引脚定义：`main\boards\esp-spot\config.h:53-56,70,75`
+```c
+#define TOUCH_PAD_NOSE_CHANNEL   3
+#define TOUCH_PAD_HAT_CHANNEL    9
+#define TOUCH_PAD_BELLY_CHANNEL  13
+#define TOUCH_PAD_NECK_CHANNEL   14
+#define TOUCH_PAD_BGM_CHANNEL    CONFIG_ESP_SPOT_BGM_TOUCH_CHANNEL   // IO7
+#define DOLL_TOUCH_THRESHOLD        (0.06)
+```
+映射（引脚 → 回调 → 键名），`main\boards\esp-spot\esp_spot_board_push.cc:463-494`：
+```cpp
+    static void OnNoseTouch(...)     { PlayTouchClip(..., "nose_1.ogg"); }
+    static void OnNoseLongTouch(...) { PlayTouchClip(..., "nose_long.ogg"); }
+    static void OnHatTouch(...)      { PlayTouchClip(..., "hat_1.ogg"); }
+    static void OnBellyTouch(...)    { ... doll_voice::PlayRotating("belly_", tap_count++, 4); }
+    static void OnNeckTouch(...)     { PlayTouchClip(..., "neck_1.ogg"); }
+```
+注册：`esp_spot_board_push.cc:567-570` `add_pad(TOUCH_PAD_NOSE_CHANNEL, OnNoseTouch, OnNoseLongTouch);` 等 4 行；通道数组 `:512-521`；日志 `:573-580`。
+
+## 3.3 若将来要加 `hand_1/foot_1/head_1`，要改的位置（只列位置）
+
+固件侧（**只有当你需要固件自己触发时才需要**）：
+1. `main\doll_voice.cc:24-35` — 往 `kClipNames` 加 3 个名字（否则日志分母仍是 10，`10/13` 会误导验收）
+2. `main\boards\esp-spot\esp_spot_board_push.cc:463-494` — 加回调（或改现有回调轮流播）
+3. `esp_spot_board_push.cc:512-521` / `:567-570` — 若走新 GPIO 才需要（你说不新增引脚 → **这一步可跳**）
+4. `main\boards\esp-spot\config.h:53-56` — 同理，不新增引脚就不改
+5. 重烧固件内置默认包目录 `main\doll_voice_pack\`（由 `main\CMakeLists.txt:305` `set(DEFAULT_ASSETS_EXTRA_FILES "${CMAKE_CURRENT_SOURCE_DIR}/doll_voice_pack")` 引用）
+
+---
+
+# 4. 体积/时长报表现状
+
+## 4.1 `C:\AITOY\音频体积核算_20260926.md` 口径
+
+- 口径：**实测**，`du/stat` 真实文件 + 真实 ffmpeg 编码（`:3` `> 2026-09-26 实测（不是估算）`）
+- 单位：**MB / KB（字节数）**，另有一列**秒**只用于 BGM 档位说明（`:13-18` 每首 30 秒）
+- **含 BGM**：是（`:13-18` 四档码率 87/116/228/330 KB；`BGM 3 首合计 0.25/0.34/0.67/0.97 MB`）
+- **含开机音**：是，但藏在"一套语音包（该角色的 10 段 ogg）平均 85 KB"（`:12`）里，**没有单列 boot**
+- **含模型**：是（`mn7_cn 2.55 MB` / `mn7_en 2.62 MB`，`:10-11`），并明确"音频只占约 3%"（`:19`）
+- **数据已过期**：按 21 套口径写的，现在 45 套；**没有任何脚本可重跑**，纯手工文档。
+
+## 4.2 `C:\AITOY\tools\clip-audit.ps1` 输出列
+
+`clip-audit.ps1:128-129` 写 CSV 的列：
+```powershell
+$out = $rows | Select-Object 槽位, 语言, 片段, @{n = "总时长"; e = ...}, @{n = "末尾静音"; e = ...},
+    @{n = "有效语音"; e = ...}, 期望, 比值, 判定, 字数, 语速
+```
+即 `槽位,语言,片段,总时长,末尾静音,有效语音,期望,比值,判定,字数,语速`（实测表头在 `christmas-assets\clip-audit-final.csv:1`，450 行 = 45 套 × 10 条）。**有总时长（每条秒数），无任何字节/大小列**；**不含 BGM**（只 glob `<role>/<lang>/ogg`，`:72-73`）；**含 boot**。判定列 = `正常 / 尾部贴字 / 疑似缺内容`（`:119-121`）。**扫描是动态的**（`:83` `Get-ChildItem -Path $oggDir -Filter "*.ogg"`）→ 新音频自动纳入。
+
+## 4.3 最接近"能直接用"的：`make-delivery-audio.ps1`
+
+逐条 `时长(秒)` + `大小(KB)`、含 `类别`/`触发部位`/`文件名`/`台词`（`:107-117`），**含 BGM**（`:146-156`，类别=背景音乐）、**含 boot**（`:30`）。角色级累加器齐全：
+```powershell
+99	        if ($dur) { $roleSec += $dur; $totalSec += $dur }
+100	        $roleKB += ($fi.Length / 1024)
+101	        $totalBytes += $fi.Length
+```
+但 **`$roleKB` 从未被输出**（`:173` 只塞进 summary；README 表 `:198` 只打 `$s.Files` 和 `$s.Sec`）：
+```powershell
+198	    [void]$md.Add(("| {0} | {1} | ``{2}`` | {3} | {4:N1} 秒 |" -f $nameZh, $spec.name, $spec.wake, $s.Files, $s.Sec))
+```
+实测交付 README 的角色表只有「段数 / 总时长」两列，**没有角色级总大小**。
+
+## 4.4 其他相关产物
+
+- `verify-packs.ps1:63,107` 输出 `pack / clips / total(K) / longest(s) / state` → **有总大小、无总时长、只有 10 条不含 BGM**（`:84` `$total += (Get-Item $file).Length`）
+- `doll-voice\_packs-summary.csv` + `build-all-packs.ps1:50-52` → 列 `槽位,字节,MB,状态,备注`。**这是整个 assets.bin（含模型）的体积，不是音频体积**；实测只有 24 行（8 个新角色），45 套未跑全
+- `show-pack.py:77-78` → 包文件总字节 + `clips` 计数，同样含模型
+
+## 4.5 结论：给硬件部门出"每套人设 × 每种语言：总大小 + 总时长"
+
+**能直接用的**：
+- `make-delivery-audio.ps1`（唯一同时有 size + duration、含 boot + BGM、且按角色分组的脚本）
+- `clip-audit.ps1`（时长侧最准，带"有效语音"口径）
+
+**缺的**：
+1. **角色级总大小没输出**（`$roleKB` 是死变量，`make-delivery-audio.ps1:100,143,173` vs `:198`）
+2. **没有"一个脚本一次跑完全部 45 套 × 语言"的表**（`make-delivery-audio.ps1` 一次只出一种语言，靠 `make-delivery-all.bat` 串三次）
+3. **没有"按部位分组"统计**（`类别` 只有 `开机问候/唤醒应答/触摸反馈/背景音乐`；`触发部位` 列有 `鼻子（IO3）` 这类文本但没有分组小计；加 hand/foot/head 后仍是"触摸反馈"，无法一眼看出部位分布）
+4. 口径不统一：`verify-packs` 用"总长−尾垫"、`clip-audit` 用"有效语音"、`音频体积核算` 用"文件字节" → 三者不能直接拼接
+5. `音频体积核算_20260926.md` 是过期手工数据（21 套口径 + 旧码率）
+
+**最小补齐方式**：改 `make-delivery-audio.ps1` 的 README 表多打一列 `$s.KB`（1 行），并把 `:184`/`:239` 写死的 `10 段` 改成实际值；再写一个 45 套汇总（或直接复用 `clip-audit` + `$totalSec`）。
+
+---
+
+# 5. 预算闸门清单（数值 + 行号）
+
+## `C:\AITOY\doll-voice\verify-packs.ps1`（最终验收闸门）
+| 行号 | 参数/代码 | 值 |
+|---|---|---|
+| `:14` | `[double]$MaxSeconds = 6.0` | **触摸类一律 6.0s** |
+| `:15` | `[double]$MaxBootSeconds = 7.0` | 仅 boot 7.0s |
+| `:17` | `[double]$EchoTailSeconds = 2.5` | 仅 `pumpkin_pillow` 放宽 |
+| `:21` | `[double]$MinTailSilence = 0.35` | 末尾静音下限 |
+| `:91` | `$limit = if ($c -eq "boot.ogg") { $MaxBootSeconds } else { $MaxSeconds }` | **按键名区分，全项目仅 boot 一个例外** |
+| `:95` | `if ($role -eq "pumpkin_pillow") { $limit = $limit + $EchoTailSeconds }` | 角色级唯一例外 |
+| `:98` | `if ($speech -gt $limit) { $tooLong += ... }` | 超限只记录 |
+| `:106` | `elseif ($longest -gt $longestLimit) { $state = "LONG ($longestName)" }` | 表格标 LONG |
+| `:151-154` | `if ($problems.Count -gt 0) { ... exit 1 }` | 唯一 exit 1 来源（MISSING / 结构 / 尾垫）|
+
+注意：`$MaxSeconds=6.0` **不是 `exit 1`** —— 超限只打印在 `tooLong` 列表（`:113-116`），只有 MISSING/结构/尾垫才会让脚本失败。
+
+## `C:\AITOY\doll-voice\make-pack-tts.ps1`（合成期闸门）
+| 行号 | 代码 | 值 |
+|---|---|---|
+| `:211-212` | `$expectedMin = ... 0.35 * ...`，地板 `0.6` | 下限 |
+| `:222` | `$expectedMax = [math]::Max(8.0, 3.5 * $text.Length * $perChar / ...)` | 上限（3.5 倍 / 8s 地板）|
+| `:254` | `$lenOk = ($probeOk -and $rawSec -ge $expectedMin -and $rawSec -le $expectedMax)` | 截断/异常长判定 |
+| `:395` | `if ($speech -gt 6.0) { $mark = "  <-- too long (有效语音)"; $over++ }` | **6.0 写死，只统计不 throw** |
+| `:396` | `if ($tail -lt 0.35) { ... $tailBad++ }` + `:408` throw | 尾垫闸门（会 throw）|
+| `:407` | `if ($clipNames.Count -ne 10) { throw ... }` | **硬闸门** |
+| `:415` | `if ($installed -ne 10) { throw ... }` | **硬闸门**（仅 -Install 时）|
+
+**新增 3 条后这些闸门是否需要单独定规则？**
+- 现在闸门是**按键名区分**（只有 `boot.ogg` 例外），**不是按部位**。
+- `verify-packs.ps1:82` 遍历 `$present`（实际文件）→ 新音频会**自动套 6.0s 触摸闸门**。如果手/脚/头台词比 6s 长，会直接进 `tooLong` 清单（不 exit 1，但报表变脏）。
+- `make-pack-tts.ps1:395` 同理会自动对它们打 `too long` 标记。
+- 因此：**要么让新台词保持在 6s 内（推荐，零代码），要么在 `:91` 加一条 `$c -like "boot.ogg"` / 新增 `$MaxPartSeconds` 分支**。
+
+---
+
+# 6. 会漏掉新音频的脚本/目录清单
+
+**A. 会直接拦死（必须改）**
+1. `doll-voice\make-pack-tts.ps1:407` — `-ne 10` throw
+2. `doll-voice\make-pack-tts.ps1:415` — `-ne 10` throw
+
+**B. 静默漏检（不改不报错，但等于没验收）**
+3. `doll-voice\verify-packs.ps1:51-52` — `$clips` 白名单不含新键 → **新音频缺失不会被发现**
+4. `doll-voice\build-pack.ps1:118-119` — 打包自检只看 `index.json/boot.ogg/wake.ogg/multinet_model`
+
+**C. 交付件/试听/验收卡会漏（人工可见）**
+5. `doll-voice\make-delivery-audio.ps1:29-40` — `$CLIPS` 白名单（**这是那句注释"这张表就是白名单"**）→ `交付素材_方案一_*` 三个目录 + `音频清单.csv` + README + `make-delivery-all.bat:26` 的 zip 全都不会包含新音频
+6. `tools\make-slot-audition.ps1:24` — `$ORDER` 10 键 → 每套 10 句连播缺 3 句（`:59` 只对 `$ORDER` 里的键报"[缺]"）
+7. `doll-voice\make-checklist.ps1:32-43` — `$clipLabels`（含 GPIO 文案 `摸帽子 IO9`）→ `21套验收清单.md` 每套的"触摸语音核对表"少 3 行；`:80`/`:128` 的 `10/10` 文案过期
+8. `C:\AITOY\doll-test-21.ps1:52`（`$clipOrder`）、`:55-56`（`$clipLabels`）、`:183`、`:193`（台词卡循环）→ 少 3 句
+9. `C:\AITOY\doll-test-21.ps1:143-144` — **判据正则硬编码分母**：
+```powershell
+    $autoPack = if ($text -match "voice pack:\s*10/10 clips present") { "OK" }
+                elseif ($text -match "voice pack:\s*(\d+)/10") { "FAIL($($Matches[1])/10)" }
+```
+若固件 `kClipNames` 改成 13，日志变 `13/13` → 这里**永远判 `无日志`**（既不是 OK 也不是 FAIL，静默漏判）
+10. `tools\loadtest\prep-group.ps1:367-375` — 打印的台词卡只列 4 部位
+11. `esp-spot\example\xiaozhi_wakeword_up\main\doll_voice_pack\` — 固件内置默认包（`main\CMakeLists.txt:305`），需重新 `-Install` 同步
+12. `ESP-Spot测试菜单.bat` 第 11 项文案 `（三语 91 段 + mp3 + zip）` 过期
+
+**D. 生成物/文档过期（重跑即可，但会误导）**
+13. `C:\AITOY\21套验收清单.md`（40+ 处 `10/10 clips present`）
+14. `doll-voice\_packs-summary.csv`（24/45 行）
+15. `doll-voice\README.md:4,47,52,63-64,305,312,316`（"10 条触摸语音"、`clips checked: 210`）
+16. `ESP-Spot开发指南.md:62`（"各 91 段"）、`:204`（"每个都要人设 + 10 段语音"）
+17. `ESP-Spot玩偶_交接文档_20260926.md:144,332`（"每语言 91 段 = 7 角色 ×（10 段语音 + 3 首 BGM）"）、`:392`（`voice pack: 10/10 clips present`）
+18. `音频体积核算_20260926.md` 全文（21 套口径）
+
+**E. 会自动适配（不用改，可放心）**
+- `build-pack.ps1:94`（目录 glob）、`build_default_assets.py:257`（os.walk）
+- `verify-packs.ps1:82`（度量）、`:121-133`（结构检查，动态计数）
+- `show-pack.py:74,78`（`clips` 算出来）
+- `tools\clip-audit.ps1:83`（目录 glob）
+- `tools\check-alignment.ps1:190`、`tools\doll-identity.ps1:190`（正则 `(\d+)/(\d+)` 通用）
+- `doll_voice.cc:248`（`sizeof(kClipNames)/sizeof(...)` 自算分母）
+
+---
+
+# 7. 一句话结论
+
+**"只加音频不改代码"在当前链路上不成立**：`lines.json` 加 3 个键后跑 `make-pack-tts.ps1` 会在 `:407` 被 `-ne 10` 直接 throw（音频其实已落盘，但脚本非零退出）→ **最少必须改 `C:\AITOY\doll-voice\make-pack-tts.ps1:407` 和 `:415` 这两行**（改成 13 或改成动态计数）。改完这两行后，`build-pack.ps1`（目录 glob）、`show-pack.py`（计数算出来）、`verify-packs.ps1`（结构检查动态、6.0s 闸门自动套用）、`tools\clip-audit.ps1`（目录 glob）**都能自动带上新音频**，但 `verify-packs.ps1:51-52` 的 MISSING 白名单、`make-delivery-audio.ps1:29-40` 的交付白名单、`make-slot-audition.ps1:24` 的试听顺序、`make-checklist.ps1:32-43` 的验收卡、`doll-test-21.ps1:143-144` 的 `/10` 正则会**静默漏掉或不认**新音频 —— 交付/试听/验收三类都必须改。固件侧（`doll_voice.cc:24-35` + `esp_spot_board_push.cc:463-494`）**只在"固件自己触发这三条"时才需要改**；若只是"放进总音频文件让硬件部门挑"，固件可以一行不动，但日志会停在 `10/13`（因为 `kClipNames` 没加名字），且 `doll-test-21.ps1:143` 会因此判 `无日志`。
+
+**没有找到**任何"手/脚/头"相关的既有实现、spec 或占位（已搜 `hand_|foot_|head_1|手部|脚部|头部`，命中均为 `mcp_server.cc` 的"文件字段头部"等无关内容）→ 确认是全新需求，无历史包袱。

@@ -1,0 +1,69 @@
+# R36 真机 Linux 全链排练：plan → apply → verify → postcheck → rollback（假 docker + 真 compose 字节 + 真暂存件）
+# 生成：2026-10-16 03:36 CST（第 36 轮）｜宿主 ecs-user@8.138.210.26（登录即 root）｜**生产只读，写只落 /tmp/rb36**
+
+## §0 结论
+
+* 窗口前最后一个未验证的假设（「这套脚本在 Linux 上从没跑过 `apply`」）已补上：四例 **40/40 断言全过、0 失败**，`ASSERT_OK=40 ASSERT_FAIL=0`。
+* 排练跑在 `/tmp/rb36` 的假世界里：compose 用**生产真字节**、补丁用 `/tmp/final-deploy/patches` 的**真暂存件**、三份宿主脚本从 `/tmp/final-deploy` 原样拷入，只有 `docker` 被替换成桩。因此它证明的是**脚本逻辑 + 真实文件字节**在 Linux 上跑得通，不构成生产验收。
+* 生产快照（compose / 三件宿主补丁 / `.env` / 健康 / `*.bak.*` 计数 / 暂存面计数）**前后逐字相等**（两份快照文件 sha 同为 `3820e55dc9050b4c`）。
+
+## §1 真机入口与工具链（本轮确定）
+
+* 登录：`ssh -i C:/Users/26922/.ssh/aitoy-expo-key.pem ecs-user@8.138.210.26`，`id -un` = **root**（`sudo -n` 可用）；`python3 = 3.10.12`、`hostname = iZ7xv11mdnfom15jxy272gZ`、`df /tmp = 55G`。
+* 执行面：`scp` 上传脚本 → `ssh ... 'sudo -n bash /tmp/r36-kit.sh'`；**远程命令必须整段单引号、内部不要出现双引号**（pwsh 会吞掉转义引号，导致远端 `bash: syntax error near unexpected token` 且整条命令不执行）。
+* 本机校验面：`bash` 在 PATH 里是 `C:\Windows\system32\bash.exe`（WSL，无发行版 ⇒ 报 `execvpe(/bin/bash) failed`，**不是**语法错）；要用 **Git-Bash** `C:\Program Files\Git\bin\bash.exe -n` 才能做 `bash -n`。内嵌 python 用本机 bundled python 做 `ast.parse` 预检。
+
+## §2 排练设计
+
+* 套件：`C:\AITOY\_tmp\gate\r36\r36-rehearse.sh`（17,387 B / 261 行；`bash -n` 通过），产物全部留在宿主机 `/tmp/rb36/out/` 后回落本机 `C:\AITOY\_tmp\gate\r36\hostout\`。
+* 假世界 `/tmp/rb36`：`opt/xiaozhi/`（宿主补丁只读拷贝 + 生产 compose 拷贝）、`image/`（镜像占位）、`bin/docker`（桩：`compose config/up`、`inspect`、`exec sha256sum|python3`）、`tools/sync_mounts.py`（按 compose 的 `- ./patches/X:/dest:ro` 行把宿主件同步进容器镜像目录）、`tools/import_probe.py`（容器模块四标记）、`wd/`（三份真脚本 + `check.sh` 桩：打 `POSTDEPLOY_OK` 退 0）、`state/`。先跑一次 setup `up`（upn=1），使 `apply` 的 `up` = upn=2。
+* 四例：
+  * `L0` **真默认路径 dry**：`WLOG=<本地> bash /tmp/final-deploy/_host_window_run.sh dry`（只覆盖 `WLOG`）⇒ 验证操作者字面上的第一条命令与默认路径解析。
+  * `L1` 无档位行：`go` + `rollback`。
+  * `L2` 档位 180：先 `python3 /tmp/final-deploy/tier-apply.py set 180 --file <副本> --bakroot …` 造基线，再 `go` + `rollback`。
+  * `L3` 故障注入：`FAKE_FAIL=sha` ⇒ 这次 `up` 的 `audioRateController.py` 挂载**不落地**（连镜像里的旧文件一并移除）⇒ 期望 sha 门禁失败 + 自动回滚。
+* **故意不拷 `_host_listen_evidence.sh`**：它的 `MARKS=/tmp/final-deploy/listen-marks` 是硬编码生产路径，缺件时 runner 走 `WINDOW_MARK_SKIPPED`（本轮顺带覆盖这条降级路径，且不写暂存面）。
+
+## §3 断言结果（40/40）
+
+| 例 | 断言 | 内容 |
+| --- | --- | --- |
+| L0 | 3 | rc=0；`WINDOW_PLAN_OK` ×1；`WINDOW_DRY_OK` ×1（`WINDOW_FILES deploy=/tmp/final-deploy/_host_final_deploy.sh check=/tmp/final-deploy/_host_post_deploy_check.sh self=/tmp/final-deploy/_host_window_run.sh` ⇒ 生产默认路径解析正确） |
+| L1 | 15 | 基线 12,792/`00102cfc…`；setup synced 31 mounts；`go` rc=0 且链 `plan=1 apply=1 verify=1 post=1 ok=1`；apply 后 13,270/`703485de…`；`# [17]` ≥1；档位行 0；宿主/容器三件 = `5bb3f075…,338cca5f…,a4d907e3…`；`backup-*` 三件 + compose 备份 1 件；`--force-recreate` ×2；`WINDOW_MARK_SKIPPED` ×1；`unsupported.log` 不存在；rollback rc=0 且 compose 回到 12,792/`00102cfc…`、`# [17]` 归 0、宿主 route 回 `96ddf454…`、容器同 |
+| L2 | 12 | `tier-apply set 180` rc=0；基线 12,856/`c47ec582…`；`go` rc=0 且链全绿；apply 后 13,334/`ceddf221…`；档位行仍在 ×1；宿主 route = `a4d907e3…`；rollback rc=0 ⇒ compose 回 **12,856/`c47ec582…`** 且档位行**仍为 1**；宿主 route 回 `96ddf454…` |
+| L3 | 8 | `go` rc=**5**、`WINDOW_STOP step=apply`（脚本自身 rc=**9**）；`AUTO_ROLLBACK_OK`；compose 回 12,792/`00102cfc…`；宿主回 `5bb3f075…,338cca5f…,96ddf454…`；`WINDOW_NOTE … 已自动回滚`、`GATE_FAIL` ×1、`WINDOW_HINT … rollback` |
+| 全局 | 2 | 生产快照 `before==after`；`ASSERT_FAIL=0` |
+
+* L3 的门禁现场（逐字）：`GATE_SHA cont=5bb3f075…,MISSING,a4d907e3…` / `GATE_SHA host=5bb3f075…,338cca5f…,a4d907e3…` / `GATE_FAIL container sha mismatch want=5bb3f075…,338cca5f…,a4d907e3…` / `AUTO_ROLLBACK_BEGIN reason=gate_failed code=9` / `AUTO_ROLLBACK_STATE host=…,cont=…（两侧都回到 T,T,U）` / `AUTO_ROLLBACK_OK pre_state_restored reason=gate_failed`。
+* apply 成功路径现场（逐字）：`SRC_SHA_OK` → `GATE_HEALTH status=running health=healthy restarts=0` → `GATE_SHA …` → `GATE_IMPORT IMPORT_OK 0.05 True True True` → `UP_DONE force-recreate --no-deps service=xiaozhi-esp32-server` → `FINAL_DEPLOY_STATE … state=FINAL_DEPLOYED` → `FINAL_DEPLOY_OK`（文件 `go-L1.log` 7,353 B / `5c3562ac6750f9fe`）。
+* rollback 现场（逐字）：`ROLLBACK_BEGIN` → `RESTORED compose=…bak.<ts> hosts=…backup-<ts>` → `FAKE_RECREATE upn=3 force=yes` → `ROLLBACK_STATE host=…,cont=…` → `ROLLBACK_OK`（`rb-L1.log` 633 B / `1b5da227d915cb75`、`rb-L2.log` 633 B / `315dd0673a0b1a87`）。
+
+## §4 对窗口执行口径的三点实测结论
+
+1. **apply 门禁失败的码是 9、窗口换算成 5**：`AUTO_ROLLBACK_BEGIN reason=gate_failed code=9`，同时窗口打 `WINDOW_STOP step=apply rc=9`、窗口自身 rc=**5**（执行单 §1 的「5 apply 未过」口径正确，但日志里会出现 9）。
+2. **档位行在回滚基线之内**：L2 把 compose 从「生产 12,792」推到「档位 180 的 12,856」后才 `go`；`rollback` 后回到 **12,856**（不是 12,792）、档位行仍在 ⇒ 回滚只撤 `apply` 的改动，不撤 T−10 的档位改动。
+3. **apply 之后 compose 一定变**（12,792→13,270 / 12,856→13,334，增量恒为 478 B），`# [17]` 注记 rollback 后归 0 —— 与第 28 轮归档件逐字节复算一致，本轮在 Linux 上复现。
+
+## §5 本轮自造的缺陷与修法（全部在工具侧，与交付物无关）
+
+| # | 缺陷 | 现象 | 修法 |
+| --- | --- | --- | --- |
+| 1 | 内嵌 python 里用`@N@`当「换行」替换符（本文件生成器的占位符） | 生成出跨行字符串字面量 ⇒ `SyntaxError` | 改成 `\n` 转义；并用 bundled python 做 `ast.parse` 预检 |
+| 2 | `$SRC_STAGED` 未定义 | `set -u` 下要报 unbound variable | 删掉该变量，改成字面标签 |
+| 3 | L3 注入无效 | 镜像目录用了**生产件**（rate 已是目标 sha）⇒ 漏挂后容器里仍有正确文件，`go` rc=0 | `sync_mounts.py` 在 skip 分支**删除目标文件**，让容器真的缺件 ⇒ 门禁按预期失败 |
+| 4 | 两条断言写错 | `force_recreate` 当时只数到 1（rollback 的那次还没跑）、`L3 hint` 硬编码了生产路径（假世界里 `DEPLOY` 指向 `/tmp/rb36/wd/`） | 断言挪到 rollback 之后并改判 ≥2；hint 改判「有 `WINDOW_HINT` 且含 rollback」 |
+
+* 三次真机运行：第 1 次（03:32）L0–L2 全绿、L3 因缺陷 3 假通过（6 条失败）；第 2 次（03:33）38/2（两条断言笔误）；第 3 次（03:36）**40/0**。前两次的失败全部由上面的工具缺陷解释，未出现任何部署脚本行为异常。
+
+## §6 对生产与暂存面的影响
+
+* 生产：compose / 三件宿主补丁 / `.env` / 健康 / `*.bak.*` 计数 / 暂存面顶层计数**前后逐字相等**（`prod-before.txt` 与 `prod-after.txt` sha 均 `3820e55dc9050b4c`）。
+* 暂存面：顶层仍 16 项、`patches/` 仍 3 件；唯一写入是 L0 那次**真默认路径 dry** 覆盖了 `/tmp/final-deploy/window-steps/plan.out`（runner 的 `STEPS=$BASE/window-steps` 不可单独覆盖）。01:25 旧轨迹已先拷到 `/tmp/rb36/out/window-steps-prev/` 再跑，未丢。
+* 未跑真 `_host_post_deploy_check.sh`：读脚本后确认它**不是只读**——`:90-97` 在**容器内** `rm -rf /tmp/postdeploy-check` 后重建并 `docker cp` 两份 B9 套件跑起来，`:116-139` 对 B7 同理。本轮要「生产零写入」，故只留桩 `check.sh`，并把这一事实写进执行单 §2。
+* 宿主 `/tmp/rb36`、`/tmp/r36-kit.sh`、`/tmp/r36-stdout.txt` 收尾已删（残留 0）。
+
+## §7 边界与遗留
+
+* 本轮的假 docker **只**模拟 `compose config/up` + `inspect` + `exec sha256sum|python3`；真实 docker 的镜像层、健康检查时序、`--force-recreate --no-deps` 的实际重建行为**仍需窗口内一次真跑**验证（本轮的桩把 up 之后挂载同步写进镜像目录，时间序是理想化的）。
+* 01:25 那份 `window-20261016-012527.log` 是**旧 revision 脚本的一次 dry**（plan 文本里的第 4 步写 `up -d --no-deps`，无 `--force-recreate`；当前暂存件已带该 flag）⇒ 只当历史留档，不作为现行演练记录。
+* 遗留：真机 `apply` 的实际耗时、`GATE_WAIT=120` 在真镜像健康检查上的充分性，仍要靠窗口内那一次 `go` 才能定论 —— 本轮只把「逻辑与字节」这一层做实。

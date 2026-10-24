@@ -1,0 +1,178 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。用现成脚本重新生成下列 5 个槽位的语音音频。
+
+**绝对不要修改任何文件**（不改脚本、不改 voices.json / lines.json / 任何配置），只运行脚本。
+
+## 你负责的槽位（只跑这些；**不要动任何 zh 槽位**）
+elf-es, hat-en, hat-es, snowman-en, snowman-es
+
+## 怎么跑（每个槽位一条命令，避免单次命令超时）
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only <槽位名> -OutCsv 'C:\AITOY\doll-voice\_regen-S4.csv'
+```
+单个槽位约 2~6 分钟，5 个约 15~30 分钟。某槽位输出含 `FAIL` 就等 60 秒对那个槽位再跑一次（最多 2 轮）。
+
+## 汇报（每条都要给原始数据）
+1. 5 个槽位各自的成果行原文
+2. **每个槽位的 `[拆段修复]` 行数**（"有没有拼接接缝"的客观判据，**目标 0**）。日志是 UTF-16LE，用：
+   `iconv -f UTF-16LE -t UTF-8 "$LOCALAPPDATA/Temp/regen-hat-en.log" | grep -c "拆段修复"`
+   逐个槽位给数字；若 >0，把那几行原文也贴出来。
+3. 每个槽位的 10 段时长（同一条命令把 `grep -c "拆段修复"` 换成 `grep -a "bytes"` 再看输出）
+
+不要跑 verify-packs、不要烧录、不要动 docker、不要改任何文件。
+
+assistant: I'll start by looking at the project structure and the regen script to understand what I'm working with.
+
+assistant: Let me examine the regen script to confirm the parameters.
+
+assistant: All 5 slots exist in `voices.json` (roles elf/hat/snowman). Starting with the first slot.
+
+assistant: elf-es OK. Next slot.
+
+assistant: snowman-es FAILed. Waiting 60s and retrying per instructions.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: The `wake` clip keeps exceeding the 4.00s limit (4.78/6.22/4.52s). Waiting 60s and retrying round 2.
+
+assistant: Round 2 also failed — I've now hit the 2-round limit for snowman-es. Collecting the reporting data for all 5 slots.
+
+assistant: All 5 logs show 0 `[拆段修复]`. Let me pull the full snowman-es failure log and verify the outputs.
+
+assistant: Marker spelling confirmed. Now verifying which audio files were actually written.
+
+assistant: Let me check the script's file handling to accurately describe the snowman-es state.
+
+assistant: Confirmed the deletion behavior. Let me get the wake text and duration for the diagnostic.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: All 5 slots attempted. Here is the full report.
+
+## 1. 成果行原文（console 输出，逐字）
+
+```
+[1] elf-es ...  OK  10 段 89.2 KB 最长 3.38s 超6秒 0
+汇总：1 套，失败 0 套
+```
+```
+[1] hat-en ...  OK  10 段 98.0 KB 最长 4.09s 超6秒 0
+汇总：1 套，失败 0 套
+```
+```
+[1] hat-es ...  OK  10 段 79.3 KB 最长 2.99s 超6秒 0
+汇总：1 套，失败 0 套
+```
+```
+[1] snowman-en ...  OK  10 段 111.2 KB 最长 4.70s 超6秒 0
+汇总：1 套，失败 0 套
+```
+```
+[1] snowman-es ...  FAIL  + FullyQualifiedErrorId : TTS failed on wake (engine=volc)
+汇总：1 套，失败 1 套
+  失败槽位：snowman-es
+```
+（第 2 轮重试输出完全相同，exit code 1。）
+
+注意：`-OutCsv` 是同一个文件、每次运行都整体覆盖，所以 `C:\AITOY\doll-voice\_regen-S4.csv` 现在只剩 snowman-es 一行；上面 4 条 OK 行是逐次运行的 console 原文。
+
+## 2. `[拆段修复]` 行数（目标 0）— 全部达标
+
+| 槽位 | 拆段修复 行数 |
+|---|---|
+| elf-es | **0** |
+| hat-en | **0** |
+| hat-es | **0** |
+| snowman-en | **0** |
+| snowman-es | **0** |
+
+5 个槽位**全部 0**，没有任何拼接接缝，无需贴原文。编码确认无误（同一条管道能正常解出「语音/尾垫」中文，`make-pack-tts.ps1` 第 248/281/303/305/307 行的标记拼写也核对过）。
+
+## 3. 每个槽位的 10 段时长（`grep -a "bytes"`）
+
+**elf-es**（total=91352 bytes, over_6s=0）
+```
+  boot         9695 bytes  语音  3.11s + 尾垫 0.99s
+  wake         7455 bytes  语音  2.28s + 尾垫 1.01s
+  nose_1       8832 bytes  语音  2.76s + 尾垫 0.95s
+  nose_long    9525 bytes  语音  2.88s + 尾垫 1.03s
+  hat_1        8314 bytes  语音  2.33s + 尾垫 1.13s
+  belly_1      7517 bytes  语音  2.36s + 尾垫 0.93s
+  belly_2      9163 bytes  语音  2.82s + 尾垫 0.89s
+  belly_3      9953 bytes  语音  2.80s + 尾垫 0.91s
+  belly_4     11428 bytes  语音  3.38s + 尾垫 0.83s
+  neck_1       9470 bytes  语音  2.81s + 尾垫 0.90s
+```
+
+**hat-en**（total=100345 bytes, over_6s=0）
+```
+  boot         9804 bytes  语音  3.23s + 尾垫 0.77s
+  wake        10942 bytes  语音  3.46s + 尾垫 0.75s
+  nose_1       7893 bytes  语音  2.67s + 尾垫 0.58s
+  nose_long   13869 bytes  语音  4.09s + 尾垫 0.82s
+  hat_1        8601 bytes  语音  2.77s + 尾垫 0.64s
+  belly_1      8045 bytes  语音  2.47s + 尾垫 0.74s
+  belly_2      8445 bytes  语音  2.71s + 尾垫 0.70s
+  belly_3     12029 bytes  语音  4.00s + 尾垫 0.71s
+  belly_4     10634 bytes  语音  3.11s + 尾垫 0.69s
+  neck_1      10083 bytes  语音  3.24s + 尾垫 0.77s
+```
+
+**hat-es**（total=81200 bytes, over_6s=0）
+```
+  boot         9651 bytes  语音  2.99s + 尾垫 0.92s
+  wake         9497 bytes  语音  2.66s + 尾垫 1.24s
+  nose_1       7670 bytes  语音  2.41s + 尾垫 0.69s
+  nose_long    8379 bytes  语音  1.63s + 尾垫 1.83s
+  hat_1        7917 bytes  语音  2.31s + 尾垫 0.79s
+  belly_1      7527 bytes  语音  2.42s + 尾垫 0.68s
+  belly_2      7395 bytes  语音  1.68s + 尾垫 1.42s
+  belly_3      8072 bytes  语音  2.42s + 尾垫 0.89s
+  belly_4      7905 bytes  语音  2.28s + 尾垫 0.82s
+  neck_1       7187 bytes  语音  2.10s + 尾垫 0.83s
+```
+
+**snowman-en**（total=113848 bytes, over_6s=0）
+```
+  boot        11671 bytes  语音  3.95s + 尾垫 0.66s
+  wake        12033 bytes  语音  4.06s + 尾垫 0.65s
+  nose_1       8255 bytes  语音  2.62s + 尾垫 0.69s
+  nose_long   10381 bytes  语音  3.29s + 尾垫 0.82s
+  hat_1       10390 bytes  语音  3.35s + 尾垫 0.76s
+  belly_1     12287 bytes  语音  3.96s + 尾垫 0.85s
+  belly_2     14157 bytes  语音  4.60s + 尾垫 0.81s
+  belly_3      8199 bytes  语音  2.62s + 尾垫 0.72s
+  belly_4     11973 bytes  语音  4.10s + 尾垫 0.71s
+  neck_1      14502 bytes  语音  4.70s + 尾垫 0.71s
+```
+
+**snowman-es — 只有 1 段，第 2 段 wake 就挂了，10 段不齐**
+```
+  boot        11931 bytes  语音  3.72s + 尾垫 0.69s
+  retry 1 on wake  (疑似异常偏长 4.40s > 上限 4.00s)
+  retry 2 on wake  (疑似异常偏长 4.76s > 上限 4.00s)
+  retry 3 on wake  (疑似异常偏长 5.05s > 上限 4.00s)
+```
+（第一轮的三次是 4.78 / 6.22 / 4.52s。两轮共 6 次合成，**没有一次低于 4.00s 上限**。）
+
+## snowman-es 失败原因（可复现，非偶发）
+
+- 目标：`snowman/es/lines.json` 的 `wake` = `"Uf... aquí estoy, con calma."`（26 字符）
+- 配音：`es_male_guillem_uranus_bigtts`, `speech_rate=-12`, `pitch=0.96`
+- 闸门（`make-pack-tts.ps1:188`）：`$expectedMax = [math]::Max(4.0, 2.0*26*0.062/(1-0.12))` = `max(4.0, 3.66)` = **4.00s**（踩的是 4 秒地板值）
+- 按脚本标定常数，这句"应有"时长只有 ~1.83s，但 volc 实际稳定返回 **4.40~6.22s**，是期望值的 2.4~3.4 倍 —— 正是脚本注释里说的"服务端把一句合成成近两倍长"的异常，只是对这个 `voice × text × rate` 组合是**必然复现**而非偶发。
+- 结论：**继续重试不会成功**。要过闸门只能动配置（调 `voices.json` 里 snowman/es 的 `speech_rate`、或缩短 `lines.json` 的 wake 文案、或换 volc_voice），这三样都在"禁止修改"范围内，我没有动。
+
+## 需要你知道的副作用（我没有修复，按要求未改任何文件）
+
+失败的 `make-pack-tts.ps1` 在合成每段**之前**会先删掉旧产物（第 191-192 行 `Remove-Item $mp3/$ogg`），而在 `for try` 循环里抛异常，所以：
+
+1. `C:\AITOY\doll-voice\snowman\es\ogg\` 现在只有 **9 个文件，`wake.ogg` 缺失**（旧 wake.ogg 已被删掉、新的没生成）。`boot.ogg` 是本次新产物（11931 bytes），其余 8 段仍是 17:23–17:26 的旧文件。
+2. 抛异常发生在第 333 行的 `Remove-Item $ttsDir` **之前**，所以留下了一个残留目录 `C:\AITOY\doll-voice\snowman\es\tts\`（含 `boot.mp3`、`boot.txt`、`wake.mp3`、`wake.txt`）。其余 4 个槽位成功后该目录已自动清掉。
+
+**snowman-es 现在是"缺 wake.ogg 的混合状态"**，等配置定案后需要重跑该槽位才能补齐。
+
+## 其他确认
+
+- 4 个 OK 槽位的 `ogg` 目录均为 10 个文件、时间戳为本次运行（elf/es 20:36-20:38、hat/en 20:38-20:40、hat/es 20:40-20:42、snowman/en 20:42-20:46）。
+- 未运行 verify-packs、未烧录、未碰 docker、未修改任何文件。
+- 日志路径：`%LOCALAPPDATA%\Temp\regen-{elf-es,hat-en,hat-es,snowman-en,snowman-es}.log`（UTF-16LE）。

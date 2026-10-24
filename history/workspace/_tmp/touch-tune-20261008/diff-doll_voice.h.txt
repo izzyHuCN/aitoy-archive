@@ -1,0 +1,48 @@
+diff --git "a/C:\\AITOY\\_tmp\\touch-tune-20261008\\doll_voice.h.before" "b/C:\\AITOY\\esp-spot\\example\\xiaozhi_wakeword_up\\main\\doll_voice.h"
+index 89f67a9..99604b7 100644
+--- "a/C:\\AITOY\\_tmp\\touch-tune-20261008\\doll_voice.h.before"
++++ "b/C:\\AITOY\\esp-spot\\example\\xiaozhi_wakeword_up\\main\\doll_voice.h"
+@@ -10,15 +10,16 @@
+ // build_default_assets.py --extra_files <pack dir>.
+ namespace doll_voice {
+ 
+ // 谁在占着喇叭（B4 打断优先级，用户第 2 条）：
+-//   云端对话 > 触摸词 > BGM；触摸↔BGM 可以互相打断，但两者都打断不了云端。
++//   云端发声 > 触摸词 > 本地唤醒应答 > BGM；叫名字走独立的主动唤醒入口。
+ // 数字越大优先级越高，用于"低优先级不许打断高优先级"的判断。
+ enum PlaySource {
+     kSrcNone = 0,
+     kSrcBgm = 1,
+-    kSrcTouch = 2,
+-    kSrcCloud = 3,
++    kSrcWake = 2,
++    kSrcTouch = 3,
++    kSrcCloud = 4,
+ };
+ 
+ // True when the given clip exists in the assets image currently flashed.
+ bool Available(const char* name);
+@@ -38,10 +39,10 @@ bool Available(const char* name);
+ bool IsLocalAudioPlaying();
+ 
+ // True while a cloud conversation is live (audio channel open), i.e. the doll is
+ // either uploading what the child says or playing the cloud's answer. The cloud
+-// outranks both local sources: touch lines and BGM are suppressed while this is
+-// true, and entering Speaking stops whatever local clip is playing.
++// is diagnostic session state. Playback arbitration uses IsCloudSpeaking(),
++// so an open but quiet connection does not indefinitely disable touch.
+ bool IsCloudSessionActive();
+ /* 云端**此刻正在播 TTS**（= 设备状态 Speaking）。与 IsCloudSessionActive() 的区别：
+  * 会话开着但云端没在说话（待机）时返回 false —— 那种时候触摸/BGM 该正常工作
+  * （用户 2026-10-07 明确口径：说完话、云端还在待机，触摸词要能触发；
+@@ -56,9 +57,9 @@ PlaySource CurrentSource();
+ // bookkeeping (IsLocalAudioPlaying) clears itself as the play loop unwinds.
+ void StopLocalAudio(const char* why);
+ 
+ // Play a clip in response to a touch. The cloud wins: while a cloud session is
+-// live the touch is ignored (one log line, no playback, no AbortSpeaking) so the
++// speaking the touch is ignored (one log line, no playback, no AbortSpeaking) so the
+ // child's conversation is never cut by a touch. Otherwise the touch takes the
+ // speaker from BGM (touch > BGM) and replaces an earlier touch line.
+ // Returns false only when the clip is missing from this pack.
+ bool Play(const char* name);

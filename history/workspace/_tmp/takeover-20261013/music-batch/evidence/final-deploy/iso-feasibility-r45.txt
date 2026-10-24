@@ -1,0 +1,43 @@
+# R45 隔离联调可行性核对（只读轮）
+时间：2026-10-16 10:49:48–11:06 CST（宿主 UTC 02:49:48 起）
+窗口：负责人指定 2026-10-16 约 40 分钟联调窗口，测试板 = 西语圣诞兔子 d0:cf:13:31:65:38（当前 COM8）。
+边界：本轮不授权修改/重建共享生产服务；板侧（备份、串口、改接入地址）由 Codex 负责，Harness 不占用串口。
+
+## 1. 三件 SHA（宿主 == 容器，10:49:48 CST）
+sendAudioHandle.py   5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3  14585 B  host=/opt/xiaozhi/patches/ cont=/opt/xiaozhi-esp32-server/core/handle/
+audioRateController.py 338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68   8748 B  host=/opt/xiaozhi/patches/ cont=/opt/xiaozhi-esp32-server/core/utils/
+aitoy_music_route.py 96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df 192341 B  host=/opt/xiaozhi/patches/ cont=/opt/xiaozhi-esp32-server/patches/
+待部署候选 /tmp/final-deploy/patches/aitoy_music_route.py a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef 271171 B
+容器 xiaozhi-esp32-server：Up 10 hours (healthy)，restarts 0（未触碰；本轮全部命令为 sha256sum / cat / grep / SELECT）。
+
+## 2. 回滚面（存在性核对，未执行）
+/opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-003422 / -003506 / -003530 三份（10-16 00:34–00:35）
+/opt/xiaozhi/backup 67 项；/opt/xiaozhi/patches/*.bak-* 3 个；dog-ai-backup-20261015T141337Z / -141357Z 两套
+三档回滚口径：①只退路由 bolt 脚本 rollback ②删 compose :107/:108 两条核心件 mount + --force-recreate ③整条卸载删 route mount 行；窗口一键 _host_window_run.sh dry|go。
+
+## 3. 隔离现状与可行性
+- 宿主只有一套服务：docker compose 项目 xiaozhi，4 容器（server/web/redis/db）。**不存在任何既有隔离实例**；scripts/loadtest/staging 里 grep 8100/8101/8103/iso 命中 0。
+- 端口：0.0.0.0:8000（server）、127.0.0.1:8003（server http）、127.0.0.1:8002（web）、0.0.0.0:80（宿主 nginx，非本项目容器）。
+- 镜像本地已具备：server_latest 10.6GB / web_latest 572MB / mysql:8.0 1.08GB / redis:7-alpine 61.2MB ⇒ 起第二套无需拉镜像。
+- 资源：4 vCPU；内存 7522MB 总、已用 2616MB、可用 4580MB；磁盘 / 55G 可用 28% 使用。⇒ 新增 1–2 个容器（限 2GB 内）可行；与生产争内存是本轮唯一真实影响面。
+- 配置面：/opt/xiaozhi/data/.config.yaml 仅 513 B（server 8000 / http_port 8003 / manager-api url=http://xiaozhi-esp32-server-web:8002/xiaozhi / secret 36 字符）。LLM/ASR/TTS/agent 配置都在 manager-api（web+mysql）里 ⇒ 隔离实例若要零生产写入，需要自带 web + 新 schema + 新 redis 逻辑库。
+
+## 4. 测试板 65:38 的两个闸门（代码实测）
+- 人设闸门：aitoy_music_route.py:203 AGENT_WHITELIST = ("ag_rabbit_r26_zh", "ag_rabbit_r26_en", "ag_rabbit_r26_es")；:344-354 _agent_allowed()。库内实测 65:38 → agent_id=ag_rabbit_r26_es ⇒ **在名单内，无需改动**（西语人设保留前提下音乐可用）。
+- MAC 闸门：:202 TARGET_MAC = "d0:cf:13:31:63:d4"；:3776-3779 `if not enabled(): return False` / `if (_mac(conn) or "") != TARGET_MAC: return False` —— 不匹配即静默 False（无日志）。⇒ 测试板 65:38 在隔离副本里**必须**改这一行（一行参数），否则永远进不了音乐路径。交付面 37 件与 /tmp/final-deploy 的 a4d907e3 不动。
+- 其他闸门：enabled() 依赖 AITOY_MUSIC=1（生产 env 已开）；_mac() 取 (device_id, mac_address) 再 strip().lower()（R42 已实证）。
+
+## 5. 设备/绑定实测（ai_device，只读 SELECT）
+d0:cf:13:31:65:38  id=d0:cf:13:31:65:38            agent=ag_rabbit_r26_es  esp-spot 2.0.5   ← 测试板（西语圣诞兔子）
+d0:cf:13:31:63:d4  id=dev_d0cf133163d4              agent=ag_rabbit_r26_zh  esp-spot 2.0.5   ← 台架/音乐线（MAC 白名单）
+d0:cf:13:31:64:48  ag_santa_r05_zh / 64:4c ag_gnome_r10_en / 64:f4 ag_bear_r08_zh（其余三块板）
+a4:cb:8f:ee:26:60  ag_dog_xiaoxing_en  ToyDogRemote 2026-10-14（机器狗）
+另有 10 行 aa:bb:cc:00:00:01..0a loadtest 设备（07-seed-test-devices.sql 幂等种入）+ mem_clean/mem_repro 两行。ai_device 共 20 行，ai_agent 181 行。
+近 24h 生产日志：65:38 出现 0 次；63:d4 出现 4 次（近 60 分钟 4 次）⇒ 测试板当前不在线上（与 COM8 台架状态一致），音乐线台架板在线。
+
+## 6. 驱动手段（既有工具，无需板子）
+/opt/xiaozhi/loadtest/device_sim_cloud.py：显式 --device-id/--agent-id/--role/--lang(zh|en|es)/--host/--port/--scheme/--path/--wake-text/--turns/--duration；协议注释明确可发 {"type":"listen","state":"detect","text":"..."}，并能读回 tts sentence_start 文本。⇒ 可在隔离实例上以指定身份跑「普通对话→首曲→第二曲→播放中唤醒→暂停/继续/换曲」，并把回话原文与 R44 判活卡 21 条逐条比对。局限：无真实麦克风/唤醒词链路与听感。
+
+## 7. 本轮未做（明确边界）
+未建任何容器/未写任何生产文件/未执行任何回滚；未占用 COM8、未与板子通信；未改 compose、未改 `.env`、未动交付面 37 件；未改档位（默认 300s 保持：候选 :210 DEFAULT_MAX_SECONDS = 300，无 compose 档位行）。
+本轮唯一写入：本证据文件（面外）与宿主 /tmp 下临时脚本（已清）。

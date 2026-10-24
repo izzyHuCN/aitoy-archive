@@ -1,0 +1,444 @@
+user: 只读侦察（绝对不要修改/删除/新建任何文件，只在 `D:\音频（需操作）` 内读取）。目标：把这两个文件夹的结构、命名规律与体积摸清楚，供我制定"删除 + 替换 + 裁剪"的操作方案。
+
+在 Git Bash 里路径写作 `/d/音频（需操作）/...`（注意中文与全角括号；建议整体加引号）。可用：ls / find / du / file / ffprobe（若装了）/ python（只读）。**不要用 rm / mv / cp / 重定向写文件 / mkdir**。
+
+两个文件夹：
+- A = `D:\音频（需操作）\被替换的音频 汇总`
+- B = `D:\音频（需操作）\用这个来替换被替换的音频 汇总`
+
+请回答：
+
+1. **整体结构**：A、B 各列目录树（2~3 层），说明层级含义（例：`<人设名>\<语言>\<部位文件>`？还是别的组织方式）。有没有 README/索引/清单？各自总大小（`du -sh`）。
+2. **人设清单**：A 里有哪些人设、B 里有哪些——名字**逐字列出**（中文名/编号/slug 照抄；B 若很多，全部列出不要省略）。B 里有没有与 A 同名的？有没有"同类别多款"（如多个圣诞老人系）？命名上如何区分（santa / santa_r05 / 圣诞老人·立式摆件 …）？
+3. **语言**：中/英/西 怎么体现（zh/en/es 子目录？文件名后缀？），给出实际写法。
+4. **文件与部位命名**：每个语言目录下都有哪些部位/片段文件（如 `belly_1`、`hat_1`、`nose_long`、`wake`、`boot`、`bgm_1`…）？**逐字给样例文件名**（每类 2~3 个）。特别确认：
+   - `bgm*` 叫什么、在哪一层、共几个；
+   - "唤醒词"相关文件叫什么（`wake*`？`wakeword*`？`boot*` 开机问候？）——把见到的都列出；
+   - belly 有几条（belly_1..4?）、hand/foot/head 各几条、nose 是否短按+长按两条。
+5. **体积**：表格：A 里**每个人设**总大小 + 每人设**每个语言**大小；B 同样（人设多就每人设总大小全给 + 若干语言明细样例）。A/B 各自总大小。另报单文件大小范围（最小/最大，给文件名）。
+6. **一致性抽查**：随机抽 2~3 个人设，把其语言目录下完整文件清单打印（文件名 + 大小 + 时长（若 ffprobe 可用）），确认 A 与 B 命名是否同一套规则、可一一对应。
+7. **可疑点**：非音频文件（txt/json/csv/图）、空目录、带"副本/old/新/待删"标记的名字——照实列出。
+
+输出中文、分组清晰；目录/文件名**逐字照抄**，不要"等等/类似"含糊带过。
+
+assistant: I'll start the reconnaissance. Let me look at the top-level structure first.
+
+assistant: Both folders exist. Now let me explore their internal structure.
+
+assistant: Now let me explore deeper into the character folders and read the README/manifest files.
+
+assistant: A is clear. B's output was too large and got garbled in the log. Let me query B in smaller chunks.
+
+assistant: Now let me get the sizes and check the depth-2 contents.
+
+assistant: A has 10 segments; B has 17 plus a `bgm/` folder. Let me examine those.
+
+assistant: B's README mentions 19.2 MB but the folder is 221 MB. Let me investigate the discrepancy and check per-character sizes.
+
+assistant: ffprobe is available. Now let me check the file-type breakdown and find what accounts for B's 221 MB.
+
+assistant: B README's "19.2 MB" only counts .ogg. Let me verify the counts, the txt distribution, and non-audio files.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now let me check variant folders and verify consistency.
+
+assistant: Now let me spot-check A's file lists and compare audio specs between A and B with ffprobe.
+
+assistant: Let me read the mapping CSV fully and check the zip/xlsx.
+
+assistant: The zip has a nested structure. Let me decode it properly with Python.
+
+assistant: Let me finish the zip analysis and check the xlsx.
+
+assistant: Let me get min/max sizes, verify bgm cross-language identity, and read the B English README table.
+
+assistant: Now let me do the full file-list comparison for sampled characters with durations.
+
+assistant: Let me verify sizes by type and do two more A-vs-B spot comparisons.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me extract the language-specific name mappings from the manifests.
+
+assistant: One final verification of the per-folder mp3 counts and belly label mapping.
+
+assistant: Let me get the zip's full slug list and remaining notes for completeness.
+
+assistant: Let me compute the per-character totals across all three languages for B.
+
+assistant: # 只读侦察报告：`D:\音频（需操作）` 两个汇总文件夹
+
+侦察方式：`ls / find / du / ffprobe / python(只读) / md5sum / unzip -l`，未做任何写操作。以下目录名、文件名均逐字照抄。
+
+---
+
+## 0. 速览
+
+| | A `被替换的音频 汇总` | B `用这个来替换被替换的音频 汇总` |
+|---|---|---|
+| 结构 | `<语言>/<人设>/<部位文件>` + `mp3/` | `总/<语言>/<人设>/<部位文件>` + `bgm/` + `mp3/` |
+| 语言层 | 3 个（中文/英文/西语） | 3 个（同名，套在 `总/` 下） |
+| 人设数 | 7 个（每个语言 7 个） | 45 个（每个语言 45 个） |
+| 每套语音段数 | 10 段 | 16 段 + 3 首 BGM |
+| 文件总数 | **426** | **5184** |
+| 实际字节 | **7.5 MB**（du） | **≈209 MB**（du 221 MB，含 26.7 MB 的 zip） |
+| 索引 | 各语言 `README.md` + `音频清单.csv` | 各语言 `README.md` + `音频清单.csv`，另有 3 个总表 + zip |
+
+B 在命名上**完全包含** A：A 的 10 个文件名在 B 里同名存在，B 多出 `hand_1/2`、`foot_1/2`、`head_1/2`、`bgm/bgm_1~3`，且所有段都更长、码率更高。
+
+---
+
+## 1. 整体结构
+
+### A = `D:\音频（需操作）\被替换的音频 汇总`（7.5 MB）
+
+```
+被替换的音频 汇总\
+├── 交付素材_方案一_中文音频\        2.6 MB（ogg 0.62 MB / mp3 1.59 MB）
+│   ├── README.md
+│   ├── 音频清单.csv                71 行（70 条 + 表头）
+│   └── <人设中文名>\  ×7
+│       ├── belly_1.ogg belly_2.ogg belly_3.ogg belly_4.ogg boot.ogg
+│       │   hat_1.ogg neck_1.ogg nose_1.ogg nose_long.ogg wake.ogg     ← 固定 10 个
+│       └── mp3\                    ← 10 个同名 .mp3 试听副本
+├── 交付素材_方案一_英文音频\        2.4 MB（ogg 0.54 MB / mp3 1.50 MB）
+│   └── <English Name（中文名）>\   ×7，文件名与中文版完全一致
+└── 交付素材_方案一_西语音频\        2.6 MB（ogg 0.58 MB / mp3 1.62 MB）
+    └── <Nombre（中文名）>\         ×7，文件名同上
+```
+
+层级含义：**语言 → 人设 → 部位文件**（外加一层 `mp3\` 试听副本）。**A 全程没有 `bgm\`**（`find -type d -name bgm` 命中 0 个）。
+
+### B = `D:\音频（需操作）\用这个来替换被替换的音频 汇总`（221 MB）
+
+```
+用这个来替换被替换的音频 汇总\
+└── 总\                                            ← 唯一子目录，所有东西都在这一层
+    ├── BGM全量_20260928.zip             26.7 MB（227 个条目）
+    ├── 硬件选型_音频清单_20260928.xlsx   181 KB（3 个 sheet：逐条明细 / 每套小计 / 按角色汇总）
+    ├── 选品-人设对照表_20260928.csv      8.5 KB（26 行数据）
+    ├── 交付素材_方案一_中文音频\          66 MB（ogg 19.2 MB / mp3 41.8 MB）
+    │   ├── README.md
+    │   ├── 音频清单.csv                856 行（855 条 + 表头）
+    │   └── <人设中文名>\  ×45
+    │       ├── belly_1~4.ogg boot.ogg foot_1.ogg foot_2.ogg hand_1.ogg hand_2.ogg
+    │       │   hat_1.ogg head_1.ogg head_2.ogg neck_1.ogg nose_1.ogg nose_long.ogg wake.ogg   ← 固定 16 个
+    │       ├── bgm\
+    │       │   ├── bgm_1.ogg bgm_2.ogg bgm_3.ogg          ← 3 首
+    │       │   ├── mp3\bgm_1.mp3 bgm_2.mp3 bgm_3.mp3
+    │       │   └── 来源与许可.txt                          ← 只有 15 个基础角色有
+    │       └── mp3\                                        ← 16 个同名 .mp3 试听副本
+    ├── 交付素材_方案一_英文音频\          65 MB（ogg 19.2 MB / mp3 41.3 MB）
+    └── 交付素材_方案一_西语音频\          64 MB（ogg 18.8 MB / mp3 40.7 MB）
+```
+
+每个角色目录文件数实测：**基础角色 39 个文件，款式（SKU）角色 38 个文件**（差 1 个即 `来源与许可.txt`），45 个角色**无例外地都是 19 个 .ogg（16 语音 + 3 bgm）+ 19 个 .mp3 + 3 个 bgm ogg**。
+
+### 索引 / 清单
+
+- A：每个语言目录内 `README.md` + `音频清单.csv`（9 列：角色 / 名称(该语言) / 唤醒词(设备端注册文本) / 类别 / 触发部位 / 文件名 / 时长(秒) / 大小(KB) / 台词）。A 根目录**没有**总索引。
+- B：同上（同 9 列表头），另在 `总\` 下有 3 个总表：
+  - `选品-人设对照表_20260928.csv` — 12 列，把人设与货号/slug 对齐（`santa_r05` 这类 slug **只出现在这里和 xlsx 里，不出现在任何目录/文件名中**）
+  - `硬件选型_音频清单_20260928.xlsx` — 2295 行逐条明细 + 每套小计 + 按角色汇总
+  - `BGM全量_20260928.zip` — 内含 `00_说明.txt`、`01_清单.csv`（135 行 BGM 全量，带 MD5）、`02_ogg原文件\<45 个 slug>\`、`03_mp3试听\<slug>_bgm_1~3.mp3`（45 个）
+
+---
+
+## 2. 人设清单
+
+### A（7 个，三语对照，目录名逐字）
+
+| # | 中文目录名 | 英文目录名 | 西语目录名 |
+|---|---|---|---|
+| 1 | `圣诞老人` | `Santa Claus（圣诞老人）` | `Papá Noel（圣诞老人）` |
+| 2 | `圣诞小孩` | `Christmas Kid（圣诞小孩）` | `Niño de Navidad（圣诞小孩）` |
+| 3 | `圣诞小熊` | `Christmas Bear（圣诞小熊）` | `Osito de Navidad（圣诞小熊）` |
+| 4 | `圣诞麋鹿` | `Christmas Reindeer（圣诞麋鹿）` | `Reno de Navidad（圣诞麋鹿）` |
+| 5 | `圣诞鸭子` | `Christmas Duck（圣诞鸭子）` | `Patito de Navidad（圣诞鸭子）` |
+| 6 | `万圣幽灵` | `Halloween Ghost（万圣幽灵）` | `Fantasma de Halloween（万圣幽灵）` |
+| 7 | `南瓜怪` | `Pumpkin Monster（南瓜怪）` | `Monstruo Calabaza（南瓜怪）` |
+
+### B（45 个，逐字全列，按"同类别多款"分组）
+
+括号内为该人设在英/西语目录中"名称(该语言)"的写法（括号里的中文名一律不变）。
+
+**圣诞老人系 ×4**
+1. `圣诞老人`（Santa Claus / Papá Noel）
+2. `圣诞老人·立式摆件`（Santa Claus · Standing / Papá Noel · De Pie）
+3. `圣诞老人·雪橇款`（Santa Claus · Sleigh / Papá Noel · Trineo）
+4. `圣诞老人·电动扭动款`（Santa Claus · Dancing / Papá Noel · Bailarín）
+
+**圣诞小孩 ×1**：5. `圣诞小孩`（Christmas Kid / Niño de Navidad）
+**圣诞小熊系 ×2**：6. `圣诞小熊`（Christmas Bear / Osito de Navidad）；7. `圣诞小熊·泰迪款`（Christmas Bear · Teddy / Osito de Navidad · Teddy）
+**圣诞麋鹿系 ×2**：8. `圣诞麋鹿`（Christmas Reindeer / Reno de Navidad）；9. `圣诞麋鹿·毛绒款`（Christmas Reindeer · Plush / Reno de Navidad · Peluche）
+**圣诞鸭子 ×1**：10. `圣诞鸭子`（Christmas Duck / Patito de Navidad）
+**万圣幽灵 ×1**：11. `万圣幽灵`（Halloween Ghost / Fantasma de Halloween）
+**南瓜怪系 ×2**：12. `南瓜怪`（Pumpkin Monster / Monstruo Calabaza）；13. `南瓜怪·抱枕款`（Pumpkin Monster · Pillow / Monstruo Calabaza · Cojín）
+**圣诞精灵系 ×4**
+14. `圣诞精灵`（Christmas Elf / Elfo de Navidad）
+15. `圣诞精灵·悬挂款`（Christmas Elf · Hanging / Elfo de Navidad · Colgante）
+16. `圣诞精灵·长腿款`（Christmas Elf · Long Legs / Elfo de Navidad · Piernas Largas）
+17. `圣诞精灵·老人版`（Christmas Elf Elder / Elfo Anciano de Navidad）
+
+**圣诞帽子系 ×2**：18. `圣诞帽子`（Christmas Hat / Gorro de Navidad）；19. `圣诞帽子·发光挂饰款`（Christmas Hat · Glow Ornament / Gorro de Navidad · Adorno Luminoso）
+**圣诞雪人系 ×4**
+20. `圣诞雪人`（Christmas Snowman / Muñeco de Nieve）
+21. `圣诞雪人·发光款`（Christmas Snowman · Glow / Muñeco de Nieve · Luminoso）
+22. `圣诞雪人·挂件款`（Christmas Snowman · Hanging / Muñeco de Nieve · Colgante）
+23. `圣诞雪人·球状发光款`（Christmas Snowman · Glow Ball / Muñeco de Nieve · Bola Luminosa）
+
+**圣诞兔子系 ×2**：24. `圣诞兔子`（Christmas Rabbit / Conejo de Navidad）；25. `圣诞兔子·发光款`（Christmas Rabbit · Glow / Conejo de Navidad · Luminoso）
+**圣诞饼干系 ×2**：26. `圣诞饼干`（Christmas Cookie / Galleta de Navidad）；27. `圣诞饼干·姜饼人款`（Christmas Cookie · Gingerbread Man / Galleta de Navidad · Hombre de Jengibre）
+**骷髅怪系 ×2**：28. `骷髅怪`（Skeleton / Esqueleto）；29. `骷髅怪·抱枕款`（Skeleton · Pillow / Esqueleto · Cojín）
+**圣诞树系 ×3**：30. `圣诞树`（Christmas Tree / Árbol de Navidad）；31. `圣诞树·锥形款`（Christmas Tree · Cone / Árbol de Navidad · Cono）；32. `圣诞树·带腿款`（Christmas Tree · With Legs / Árbol de Navidad · Con Piernas）
+**圣诞胡须系 ×5**
+33. `圣诞胡须`（Christmas Beard / Barba de Navidad）
+34. `圣诞胡须·挂件款`（Christmas Beard · Hanging / Barba de Navidad · Colgante）
+35. `圣诞胡须·白胡挂饰款`（Christmas Beard · White Beard / Barba de Navidad · Barba Blanca）
+36. `圣诞胡须·黄光锥款`（Christmas Beard · Yellow Glow / Barba de Navidad · Cono Amarillo）
+37. `圣诞胡须·发光挂饰款`（Christmas Beard · Glow Ornament / Barba de Navidad · Adorno Luminoso）
+
+**圣诞小矮人系 ×6**
+38. `圣诞小矮人`（Christmas Gnome / Gnomo de Navidad）
+39. `圣诞小矮人·姜饼款`（Christmas Gnome · Gingerbread / Gnomo de Navidad · Galleta）
+40. `圣诞小矮人·点纹尖帽款`（Christmas Gnome · Dotted Hat / Gnomo de Navidad · Gorro Punteado）
+41. `圣诞小矮人·挂件款`（Christmas Gnome · Hanging / Gnomo de Navidad · Colgante）
+42. `圣诞小矮人·毛衣挂饰款`（Christmas Gnome · Sweater / Gnomo de Navidad · Suéter）
+43. `圣诞小矮人·黄光锥款`（Christmas Gnome · Yellow Glow / Gnomo de Navidad · Cono Amarillo）
+
+**单款 ×2**：44. `圣诞老鼠`（Christmas Mouse / Ratón de Navidad）；45. `圣诞袋鼠`（Christmas Kangaroo / Canguro de Navidad）
+
+### B 与 A 的关系
+
+- **7 个同名**：A 的 7 个人设在 B 中作为"基础角色"存在，中文、英文、西语三种目录名拼写**完全一致**，无任何后缀区别。
+- **B 独有 38 个**（其余 8 个基础 + 30 个款式）。
+- **命名区分规律**：基础角色 = 纯角色名；款式 = `基础名 + · + 款式词`（`·` 为中点，前后无空格）。英/西语同样用 `Name · Variant（中文名）`。**没有任何 `santa_r05` 式的 slug 出现在目录名或文件名里**——slug（`santa / santa_r05 / elf_r06 / reindeer_r07 / bear_r08 / gnome_r10 …`）只存在于 `总\选品-人设对照表_20260928.csv` 与 xlsx 中，且与 B 的目录名**对不齐**（见第 7 节）。
+- B 的 45 个目录名与 zip `02_ogg原文件\` 下的 45 个 slug 是一致的（如 `圣诞精灵·老人版` ↔ `elf_elder_r14`，`圣诞老鼠` ↔ `mouse_r18`，`圣诞袋鼠` ↔ `kangaroo_r18`）。
+
+---
+
+## 3. 语言怎么体现
+
+**只靠目录层级，不靠文件名**：
+
+- 顶层：`交付素材_方案一_中文音频\` / `交付素材_方案一_英文音频\` / `交付素材_方案一_西语音频\`（B 里再套一层 `总\`）。
+- 目录内部**文件名三语完全一样**（没有 `_zh` / `_en` / `boot_en.ogg` 这类后缀）。同名字段内容不同（实测 `圣诞老人/belly_1.ogg` 的 zh/en/es 三份 MD5 各不相同：`527a1bc2…` / `6b10debf…` / `c657c57b…`），因此靠目录名区分语言。
+- 人设目录名随语言翻译：`圣诞老人` → `Santa Claus（圣诞老人）` → `Papá Noel（圣诞老人）`。**全角括号 `（）`，括号前有一个半角空格，括号内一律是中文原名**——这是三语唯一的对齐依据。
+- 唤醒词（文本，非音频）：中文版用拼音 `sheng dan lao ren`；英文版用英文词 `santa claus`；西语版**沿用英文词**（西语没有 MultiNet 模型）。中/英/西的唤醒词都是小写、空格分隔。
+- CSV 的 `名称(该语言)` 列即该语言名称（如 `Árbol de Navidad`、`Muñeco de Nieve · Bola Luminosa`），`角色` 列始终是中文名。
+
+---
+
+## 4. 文件与部位命名
+
+### A 的 10 个文件（三语同名，逐字）
+
+`belly_1.ogg` `belly_2.ogg` `belly_3.ogg` `belly_4.ogg` `boot.ogg` `hat_1.ogg` `neck_1.ogg` `nose_1.ogg` `nose_long.ogg` `wake.ogg`（`mp3\` 下同名 .mp3 ×10）
+
+### B 的 19 个文件（三语同名，逐字）
+
+`belly_1.ogg` `belly_2.ogg` `belly_3.ogg` `belly_4.ogg` `boot.ogg` `foot_1.ogg` `foot_2.ogg` `hand_1.ogg` `hand_2.ogg` `hat_1.ogg` `head_1.ogg` `head_2.ogg` `neck_1.ogg` `nose_1.ogg` `nose_long.ogg` `wake.ogg` + `bgm\bgm_1.ogg` `bgm\bgm_2.ogg` `bgm\bgm_3.ogg`
+
+### 部位 ↔ 引脚（README 与 CSV 一致）
+
+| 部位 | 引脚 | 文件 | 条数 |
+|---|---|---|---|
+| 鼻子（点触） | IO3 | `nose_1.ogg` | **1** |
+| 鼻子（长按） | IO3 | `nose_long.ogg` | **1**（确认是"短按 + 长按"两条） |
+| 帽子 | IO9 | `hat_1.ogg` | 1 |
+| 肚子 | IO13 | `belly_1.ogg` ~ `belly_4.ogg` | **4 条轮换** |
+| 脖子 | IO14 | `neck_1.ogg` | 1 |
+| 手 | 无独立引脚（暂交付） | `hand_1.ogg` `hand_2.ogg` | **2** |
+| 脚 | 无独立引脚（暂交付） | `foot_1.ogg` `foot_2.ogg` | **2** |
+| 头 | 无独立引脚（暂交付） | `head_1.ogg` `head_2.ogg` | **2** |
+| 开机问候 | 开机自动播放 | `boot.ogg` | 1 |
+| 唤醒应答 | 被唤醒后立刻说 | `wake.ogg` | 1 |
+| 背景音乐 | 音乐专用触摸点（第 5 个点，随机播放） | `bgm\bgm_1.ogg` ~ `bgm_3.ogg` | **3** |
+
+### 逐字答疑
+
+- **`bgm*`**：叫 `bgm_1.ogg` / `bgm_2.ogg` / `bgm_3.ogg`，位置在**每个角色目录下的 `bgm\` 子目录**（不在语言层、不在人设层之上）。A：0 个；B：每个角色 3 个 × 45 角色 = 135 个/语言（三语共 405 个 ogg，另有等量 mp3 副本）。B 还有一份 28 MB 的 `总\BGM全量_20260928.zip` 把同样内容再打了一遍。
+- **唤醒词相关文件**：全树只搜到 **`wake.ogg` / `wake.mp3`（唤醒应答）** 和 **`boot.ogg` / `boot.mp3`（开机问候）**。**没有** `wakeword*`、`wakename*`、`asr*`、`cmd*` 之类文件；两版 README 明确写"唤醒词是写进资源包的**文本命令**……**没有唤醒词音频文件**"。CSV 里有一列"唤醒词(设备端注册文本)"存拼音/英文短语。
+- **belly / hand / foot / head**：belly 4 条（`belly_1` ~ `belly_4`，仅 `belly_4` 在 CSV 里标注"4 条轮换"，`belly_1~3` 标注"肚子（IO13）"）；hand 2 条、foot 2 条、head 2 条（**A 完全没有这三类**）。
+- **nose**：确认短按 `nose_1.ogg` + 长按 `nose_long.ogg` 两条，A、B 都有。
+
+---
+
+## 5. 体积
+
+### A（总 7.5 MB；ogg 合计 1.74 MB / 210 个，mp3 合计 4.71 MB / 210 个）
+
+| 人设（中文） | 中文音频 | 英文音频 | 西语音频 |
+|---|---|---|---|
+| 圣诞老人 | 436K | 380K | 372K |
+| 圣诞小孩 | 356K | 380K | 376K |
+| 圣诞小熊 | 340K | 292K | 372K |
+| 圣诞麋鹿 | 308K | 312K | 332K |
+| 圣诞鸭子 | 340K | 304K | 322K |
+| 万圣幽灵 | 432K | 380K | 428K |
+| 南瓜怪 | 384K | 364K | 392K |
+| **语言合计** | **2.6M** | **2.4M** | **2.6M** |
+
+### B（总 221 MB；其中语言包实际字节 181.1 MB、zip 26.7 MB、xlsx 0.18 MB）
+
+每人设**三语合计**（实际文件字节，非 du 簇对齐）：
+
+| 人设 | zh | en | es | 三语合计 |
+|---|---|---|---|---|
+| 万圣幽灵 | 1.66 | 1.69 | 1.59 | 4.94 |
+| 南瓜怪 | 1.43 | 1.51 | 1.30 | 4.24 |
+| 南瓜怪·抱枕款 | 1.45 | 1.54 | 1.34 | 4.32 |
+| 圣诞兔子 | 1.22 | 1.17 | 1.23 | 3.63 |
+| 圣诞兔子·发光款 | 1.23 | 1.18 | 1.26 | 3.67 |
+| 圣诞小孩 | 1.50 | 1.29 | 1.26 | 4.04 |
+| 圣诞小熊 | 1.29 | 1.29 | 1.30 | 3.88 |
+| 圣诞小熊·泰迪款 | 1.31 | 1.29 | 1.35 | 3.95 |
+| 圣诞小矮人 | 1.29 | 1.44 | 1.40 | 4.13 |
+| 圣诞小矮人·姜饼款 | 1.24 | 1.45 | 1.42 | 4.11 |
+| 圣诞小矮人·挂件款 | 1.24 | 1.44 | 1.40 | 4.07 |
+| 圣诞小矮人·毛衣挂饰款 | 1.25 | 1.42 | 1.43 | 4.11 |
+| 圣诞小矮人·点纹尖帽款 | 1.26 | 1.46 | 1.41 | 4.13 |
+| 圣诞小矮人·黄光锥款 | 1.25 | 1.45 | 1.42 | 4.13 |
+| 圣诞帽子 | 1.30 | 1.25 | 1.26 | 3.81 |
+| 圣诞帽子·发光挂饰款 | 1.35 | 1.27 | 1.29 | 3.91 |
+| 圣诞树 | 1.53 | 1.41 | 1.36 | 4.30 |
+| 圣诞树·带腿款 | 1.50 | 1.47 | 1.40 | 4.37 |
+| 圣诞树·锥形款 | 1.49 | 1.49 | 1.46 | 4.43 |
+| 圣诞精灵 | 1.25 | 1.23 | 1.28 | 3.75 |
+| 圣诞精灵·悬挂款 | 1.26 | 1.24 | 1.30 | 3.80 |
+| 圣诞精灵·老人版 | 1.44 | 1.38 | 1.28 | 4.10 |
+| 圣诞精灵·长腿款 | 1.27 | 1.25 | 1.31 | 3.83 |
+| 圣诞老人 | 1.49 | 1.32 | 1.25 | 4.05 |
+| 圣诞老人·电动扭动款 | 1.46 | 1.39 | 1.25 | 4.10 |
+| 圣诞老人·立式摆件 | 1.50 | 1.41 | 1.28 | 4.19 |
+| 圣诞老人·雪橇款 | 1.47 | 1.35 | 1.27 | 4.10 |
+| 圣诞老鼠 | 1.28 | 1.22 | 1.34 | 3.84 |
+| 圣诞胡须 | 1.37 | 1.26 | 1.28 | 3.91 |
+| 圣诞胡须·发光挂饰款 | 1.42 | 1.34 | 1.31 | 4.07 |
+| 圣诞胡须·挂件款 | 1.40 | 1.34 | 1.32 | 4.06 |
+| 圣诞胡须·白胡挂饰款 | 1.40 | 1.31 | 1.31 | 4.02 |
+| 圣诞胡须·黄光锥款 | 1.42 | 1.35 | 1.28 | 4.05 |
+| 圣诞袋鼠 | 1.23 | 1.22 | 1.34 | 3.79 |
+| 圣诞雪人 | 1.34 | 1.30 | 1.37 | 4.01 |
+| 圣诞雪人·发光款 | 1.29 | 1.33 | 1.37 | 3.98 |
+| 圣诞雪人·挂件款 | 1.32 | 1.28 | 1.35 | 3.95 |
+| 圣诞雪人·球状发光款 | 1.31 | 1.28 | 1.39 | 3.98 |
+| 圣诞饼干 | 1.21 | 1.23 | 1.26 | 3.70 |
+| 圣诞饼干·姜饼人款 | 1.24 | 1.24 | 1.32 | 3.80 |
+| 圣诞鸭子 | 1.29 | 1.40 | 1.19 | 3.88 |
+| 圣诞麋鹿 | 1.32 | 1.21 | 1.20 | 3.73 |
+| 圣诞麋鹿·毛绒款 | 1.33 | 1.25 | 1.24 | 3.82 |
+| 骷髅怪 | 1.45 | 1.47 | 1.30 | 4.22 |
+| 骷髅怪·抱枕款 | 1.43 | 1.42 | 1.32 | 4.17 |
+| **语言合计（实际字节）** | **61.0 MB** | **60.5 MB** | **59.6 MB** | **181.1 MB** |
+
+按 `du -sh`（含 NTFS 簇对齐开销）：**中文 66M / 英文 65M / 西语 64M**；据 README 只算 .ogg 原件时：**19.2 MB / 19.2 MB / 18.8 MB**。
+
+**体积构成（每语言）**：ogg 原件 ≈19 MB（语音 ≈7 MB + bgm ≈12 MB）／mp3 试听副本 ≈41 MB（其中 `bgm\mp3\bgm_*.mp3` 单文件 180,836 字节 × 135 = 24.4 MB 是最大头）。**只删 `mp3\` 目录三语合计可省约 124 MB。**
+
+### 单文件大小范围
+
+| | 最小 | 最大 |
+|---|---|---|
+| A（音频） | `4987 B` `交付素材_方案一_中文音频\圣诞小熊\wake.ogg` | `39140 B` `交付素材_方案一_中文音频\圣诞老人\mp3\boot.mp3`（ogg 最大 `15939 B` = `交付素材_方案一_中文音频\圣诞老人\boot.ogg`） |
+| B（语音 ogg） | `4394 B` `交付素材_方案一_中文音频\圣诞饼干\belly_1.ogg` | `26614 B` `交付素材_方案一_中文音频\万圣幽灵\boot.ogg` |
+| B（语音 mp3 副本） | `11924 B` `交付素材_方案一_中文音频\圣诞饼干\mp3\belly_1.mp3` | ≈46 KB |
+| B（bgm ogg） | `85226 B` | `90995 B`（135 个文件仅 16 种不同大小值） |
+| B（bgm mp3 副本） | 全部 `180836 B` | 同左 |
+
+---
+
+## 6. 一致性抽查（A vs B，完整清单 + 时长）
+
+`ffprobe` 可用（`/d/app/ffmpeg-…/bin/ffprobe`，版本 2026-09-17）。所有 Opus 文件 `codec_name=opus, sample_rate=48000, channels=1`。所有时长都带 `0.0065` 的 Opus 帧填充尾数。
+
+### 抽查 1 — 中文 `圣诞老人`
+
+| 文件 | A 大小 / 时长 | B 大小 / 时长 |
+|---|---|---|
+| belly_1.ogg | 10809 B / 4.4065 s | 14724 B / 5.7065 s |
+| belly_2.ogg | 11856 B / 4.8065 s | 16158 B / 6.1065 s |
+| belly_3.ogg | 10613 B / 4.3065 s | 14503 B / 5.7065 s |
+| belly_4.ogg | 9303 B / 3.9065 s | 11846 B / 4.6065 s |
+| boot.ogg | 15939 B / 6.5065 s | 17832 B / 6.8065 s |
+| hat_1.ogg | 15086 B / 5.9065 s | 17114 B / 6.5065 s |
+| neck_1.ogg | 12886 B / 5.1065 s | 15176 B / 5.9065 s |
+| nose_1.ogg | 9053 B / 3.8065 s | 13207 B / 5.1065 s |
+| nose_long.ogg | 12605 B / 5.0065 s | 15916 B / 6.1065 s |
+| wake.ogg | 5469 B / 2.6465 s | 6736 B / 3.0745 s |
+| **foot_1.ogg** | 无 | 13502 B / 5.3065 s |
+| **foot_2.ogg** | 无 | 12340 B / 4.8065 s |
+| **hand_1.ogg** | 无 | 13066 B / 5.1065 s |
+| **hand_2.ogg** | 无 | 14130 B / 5.5065 s |
+| **head_1.ogg** | 无 | 11754 B / 4.7065 s |
+| **head_2.ogg** | 无 | 13496 B / 5.3065 s |
+| **bgm\bgm_1.ogg** | 无 | 89784 B / 30.0065 s（23937 bps） |
+| **bgm\bgm_2.ogg** | 无 | 88383 B / 30.0065 s |
+| **bgm\bgm_3.ogg** | 无 | 90403 B / 30.0065 s |
+
+（A 的 `mp3\` 有同名 10 个；B 的 `mp3\` 有 16 个，`bgm\mp3\` 有 3 个。）
+
+### 抽查 2 — 英文 `Christmas Bear（圣诞小熊）`
+
+A：belly_1 7272 B/2.6705 s、belly_2 6217 B/2.5985 s、belly_3 6875 B/2.8145 s、belly_4 7614 B/2.6705 s、boot 8610 B/3.7065 s、hat_1 6165 B/2.2358 s、neck_1 7899 B/2.8865 s、nose_1 6694 B/2.4785 s、nose_long 9009 B/3.4065 s、wake 6385 B/2.6465 s。
+B：belly_1 10023 B/4.0065 s、belly_2 7673 B/3.0985 s、belly_3 9247 B/3.8065 s、belly_4 8143 B/3.4065 s、boot 13095 B/5.1065 s、foot_1 8605 B/3.4065 s、foot_2 12164 B/4.7065 s、hand_1 14103 B/5.3065 s、hand_2 10068 B/4.0065 s、hat_1 6461 B/2.6665 s、head_1 11327 B/4.4065 s、head_2 8478 B/3.4065 s、neck_1 8569 B/3.3385 s、nose_1 9627 B/3.8065 s、nose_long 12821 B/4.8065 s、wake 7435 B/3.0985 s + `bgm\bgm_1~3.ogg`。
+
+### 抽查 3 — 西语 `Fantasma de Halloween（万圣幽灵）`
+
+A：belly_1 10503 B/4.5065 s、belly_2 11580 B/5.6065 s、belly_3 10609 B/5.3065 s、belly_4 13021 B/5.4065 s、boot 9555 B/4.1065 s、hat_1 9285 B/4.0065 s、neck_1 10215 B/4.3065 s、nose_1 8882 B/4.0065 s、nose_long 9584 B/4.2065 s、wake 9327 B/4.1065 s。
+B：belly_1 16420 B/6.0065 s、belly_2 14181 B/5.8065 s、belly_3 15408 B/6.0065 s、belly_4 17129 B/6.5065 s、boot 15785 B/6.2065 s、foot_1 16070 B/5.7065 s、foot_2 15105 B/6.0065 s、hand_1 19947 B/7.2065 s、hand_2 19889 B/7.2065 s、hat_1 13536 B/5.5065 s、head_1 18678 B/7.0065 s、head_2 16507 B/6.2065 s、neck_1 14603 B/5.5065 s、nose_1 13708 B/5.5065 s、nose_long 17499 B/6.5065 s、wake 14340 B/5.5065 s + `bgm\bgm_1~3.ogg`。
+
+**结论**：A 与 B 是**同一套命名规则**（同名可一一对应），B = A 的同名 10 个（内容重录、更长）+ 新增 6 个部位 + 3 首 bgm。A 语音码率 ≈16.5~20.1 kbps，B ≈20.6~21.0 kbps；A 时长普遍比 B 短 1~2 秒。三语的文件名集合完全一致（B：`find -name "*.ogg" -printf "%f\n" | sort -u` 输出 19 个名字，A：10 个名字）。
+
+---
+
+## 7. 可疑点 / 需要注意的地方
+
+**干净的方面**
+
+- **无空目录**（A、B 各 `find -type d -empty` = 0）；**无 0 字节文件**。
+- **没有任何**含 `副本` / `old` / `新` / `待删` / `copy` / `bak` / `temp` / `tmp` / `未命名` 的路径（A、B 全树 grep 无命中）。这个目录名里的"被替换/替换"是唯一的新旧语义标记。
+
+**非音频文件（逐字全列）**
+
+- A（共 6 个）：`交付素材_方案一_中文音频\README.md`、`交付素材_方案一_中文音频\音频清单.csv`、`交付素材_方案一_英文音频\README.md`、`交付素材_方案一_英文音频\音频清单.csv`、`交付素材_方案一_西语音频\README.md`、`交付素材_方案一_西语音频\音频清单.csv`
+- B（共 8 类 + 45 个 txt）：
+  - `总\BGM全量_20260928.zip`（26.7 MB）
+  - `总\硬件选型_音频清单_20260928.xlsx`（181 KB）
+  - `总\选品-人设对照表_20260928.csv`（8.5 KB）
+  - `总\交付素材_方案一_{中文|英文|西语}音频\README.md`（各 1）
+  - `总\交付素材_方案一_{中文|英文|西语}音频\音频清单.csv`（各 1）
+  - `<人设>\bgm\来源与许可.txt` —— **只有 15 个"基础角色"有**（`圣诞老人 圣诞小孩 圣诞小熊 圣诞麋鹿 圣诞鸭子 万圣幽灵 南瓜怪 圣诞精灵 圣诞帽子 圣诞雪人 圣诞兔子 圣诞饼干 骷髅怪 圣诞树 圣诞胡须` × 3 语 = 45 个）；**30 个款式角色、以及 `圣诞小矮人` `圣诞老鼠` `圣诞袋鼠` 三个目录都没有这个 txt**。且 txt 首行写的是**基线 slug**，例如 `总\交付素材_方案一_中文音频\万圣幽灵\bgm\来源与许可.txt` 第一行是 `pumpkin_pillow 的背景音乐（触摸专用引脚播放，随机挑一首）`。
+- 图像文件：**没有**（0 个 jpg/png/webp）。
+
+**体积/重复方面（对"删+替换+裁剪"最关键）**
+
+1. **README 数字与实际不符**：B 每语言 README 结尾写"共 19.2 MB"，那是**只统计 .ogg 原件**；实际每语言目录 65~66 MB，因为 `mp3\` 试听副本（41 MB/语言）比原件还大 2 倍多。
+2. **mp3 副本是最大的可裁剪项**：全 B 的 2565 个 mp3 合计约 124 MB，其中 `bgm\mp3\bgm_*.mp3`（135 个 × 180,836 B = 24.4 MB）每首都一样大。
+3. **BGM 极度重复**：B 里 405 个 bgm ogg 实际只有 **45 首唯一内容**（15 组基线 × 3 首）。md5 实测：同一角色 zh/en/es 三份 bgm **逐字节相同**（如 `圣诞老人` 的 `bgm_1.ogg` 三语均 `b29ebb9ab884f1acbf1128915b39389e`）；款式角色与其基线**逐字节相同**（`圣诞老人` 与 `圣诞老人·立式摆件` 同 md5；`圣诞雪人` 与 `圣诞雪人·球状发光款` 同 md5 `144837a1caa0a089dfbd500421c54f40`）。
+4. **`BGM全量_20260928.zip`（26.7 MB）与语言包里的 bgm 完全重复**，是同一批文件的第三份拷贝。
+5. **音色与 BGM 的归组不一致**：zip 内 `00_说明.txt` 自述"gnome 系列音色按文档复用 gnome，但 BGM 实际与 beard 逐字节相同"；md5 已验证 —— `圣诞小矮人\bgm\bgm_1.ogg` 与 `圣诞胡须\bgm\bgm_1.ogg` 同为 `d8e8cd45fc6b0e6869295881ef72c146`。同理 `圣诞精灵·老人版`(elf_elder_r14) 的 BGM 归 santa、`圣诞老鼠`(mouse_r18) 归 duck、`圣诞袋鼠`(kangaroo_r18) 归 child。
+6. **BGM 目录在 zip 里的名字与 B 目录名不一致**：zip `02_ogg原文件\` 用 slug（`pumpkin_pillow` 代表"万圣幽灵"——历史原因：原"南瓜抱枕"被重做成"万圣幽灵"），而 B 语言包里用的是中文目录名。
+
+**命名口径不一致（`选品-人设对照表_20260928.csv` 的"拟定人设" vs B 实际目录名）**
+
+| CSV 拟定人设（slug） | B 实际目录名 |
+|---|---|
+| `圣诞老人·大摆件`（santa_r05） | `圣诞老人·立式摆件` |
+| `圣诞麋鹿·摆件`（reindeer_r07） | `圣诞麋鹿·毛绒款` |
+| `圣诞树·绒面款`（tree_r09） | `圣诞树·锥形款` |
+| `圣诞雪人·发光球款`（snowman_r28） | `圣诞雪人·球状发光款` |
+| `圣诞老人·音乐舞蹈款`（santa_r30） | `圣诞老人·电动扭动款` |
+| `圣诞小老鼠`（mouse_r18） | `圣诞老鼠` |
+| `侏儒·滑雪款` / `侏儒·姜饼款` / `侏儒·摆件款` / `侏儒·挂件款`（gnome_r10/r11/r13/r16） | `圣诞小矮人` / `圣诞小矮人·姜饼款` / `圣诞小矮人·黄光锥款` / `圣诞小矮人·挂件款` |
+| `圣诞胡须·6 件套（白胡款）` / `（黄光款）` / `圣诞胡须·挂饰款`（beard_r19/r20/r29） | `圣诞胡须·白胡挂饰款` / `圣诞胡须·黄光锥款` / `圣诞胡须·发光挂饰款` |
+| `待你确认（疑似精灵或发光娃娃）`（tbd_r14） | 无对应目录 |
+
+另外 CSV 只有 26 行 SKU，而 B 有 30 个款式目录（`圣诞帽子·发光挂饰款`、`圣诞小矮人·点纹尖帽款`、`圣诞小矮人·毛衣挂饰款` 等未在 CSV 中列出），**无法直接用 CSV 反查全部 45 个目录**。
+
+**其它**
+
+- 时间戳：A 全部为 `2026-09-26 12:18 ~ 13:00`；B 为 `2026-09-26 22:49 ~ 2026-09-28 19:57`（`mp3\` 副本集中在 `09-28 15:58` 批量重生成，zip 为 `09-28 19:57` 最后生成）。可用时间戳区分代次，但**没有任何文件名带日期**。
+- A 与 B 的 `音频清单.csv` **表头完全相同（9 列）**，行数 70 vs 855，可直接对比/合并。
+- A 的 README 自述"每套 10 段、共 0.6 MB"，B 的 README 自述"每套 16 段 + 3 首 BGM"；B 的 xlsx 备注还写明"手/脚/头的 6 条暂无对应独立触摸引脚，先按音频一并交付"。

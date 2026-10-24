@@ -1,0 +1,227 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + cmd + PowerShell）。任务：**给固件加"每个触摸引脚可独立指定功能"（产品档），并做产品档真源 + 生成器 + 对账脚本**——这是"一款产品一块板、不同产品四触点功能不同"的前提（小熊要 hand/foot/belly/head）。
+
+## 现状（已核实，直接用）
+- 现在只有一个全局开关：`main\Kconfig.projbuild:34` `ESP_SPOT_TOUCH_TEST_MAPPING`(bool) → `main\boards\esp-spot\config.h:129-133` 折成宏 → `main\boards\esp-spot\esp_spot_board_push.cc:655-667` 注册（测试档 IO13=OnHandTouch/IO14=OnFootTouch；生产档 IO13=OnBellyTouch/IO14=OnNeckTouch）
+- 回调：`OnHandTouch:536`(`PlayRotating("hand_",n,2)`)、`OnFootTouch:549`(`foot_`,2)、`OnBellyTouch:523`(`belly_`,4)、`OnNeckTouch:526`(`neck_1`)、`OnNoseTouch:498`(短按 `nose_1`/长按 `nose_long`)、`OnHatTouch`(`hat_1`)
+- pad 通道：`config.h:93-96`（nose=IO3、hat=IO9、belly=IO13、neck=IO14）；第 5 pad `:110` = BGM(=IO7) → `PlayRandomBgm()`
+- 启动日志：`:669` `TOUCH TEST MAPPING (…)`、`:671` `touch pads ready (test mapping): …`；生产 `touch pads ready: nose=IO%d hat=IO%d belly=IO%d neck=IO%d bgm=IO%d`
+- `PlayRotating` 在 `main\doll_voice.cc:250-258`；缺片只打 `clip %s is not in this doll's voice pack`(`:217`) 并静音
+- 档位真源 `C:\AITOY\tools\touch-levels.txt`（8 列，含 tag `v1b`）；`build-test-sens.bat <tag>` 负责编；`tools\check-touch-levels.ps1` 对账
+- **生产四变体不许动**（四份 sdkconfig + `build`/`build-en`/`build-console`/`build-console-en` 的 bin）；**不烧录、不碰串口**（现在插着的板子 `d0:cf:13:31:65:38` 在 **COM8**，是用户的，别碰）
+
+## 要做的
+### A. Kconfig：每引脚一个功能（default 全 0 = 与今天生产一致）
+- 4 个选项（IO3/IO9/IO13/IO14 各一个，建议 `ESP_SPOT_PAD_IO3_FUNC`…），枚举：`0=默认`、`1=hand`、`2=foot`、`3=belly`、`4=head`、`5=nose`、`6=hat`、`7=neck`、`8=off`
+- **必须加 `#error` 守卫**：老 sdkconfig 里没这些符号时要能编译期报出中文提示，不能静默退回（项目在 `config.h:100-107` 有同类事故记录）
+- `config.h` 折成**pad 表**（每项：功能名/clip 前缀或固定文件名/轮播条数/日志名），全 0 时行为必须等于今天的 `nose/hat/belly(4)/neck(1)`
+
+### B. 代码参数化 + 日志定稿
+- 把 6 个回调合成**一个参数化回调**（按 pad 索引查表；`nose` 保留短/长按特例；`off` 不注册）
+- 注册与启动日志读表，**日志打真实映射**，例如 `touch pads ready (profile): IO3=belly(4) IO9=head(2) IO13=hand(2) IO14=foot(2) bgm=IO7 (threshold 0.05)` —— **格式定死并写进报告**（第 16 项判据要用）
+- 轮播条数：hand 2 / foot 2 / belly 4 / head 2 / nose 2 / hat 1 / neck 1
+- **回归硬要求**：构造"圣诞老人档"（IO3=nose、IO9=hat、IO13=hand、IO14=foot）编出来，行为与现在的 `build-test-v1b` **等价**（给新旧日志串对照）
+
+### C. 产品档真源 + 生成器 + 对账
+- 新建 `C:\AITOY\tools\touch-profiles.txt`（UTF-8+CRLF）：`产品tag | 角色slug | 语言 | 档位tag | IO3 | IO9 | IO13 | IO14 | 备注`，预置两行：
+  - `santa | santa | zh | v1b | nose | hat | hand | foot | 圣诞老人·中文（定稿，与现网一致）`
+  - `bear_teddy | bear_r08 | zh | v1b | belly | head | hand | foot | 圣诞小熊·泰迪款（手/脚/肚子/头）`
+- 新建 `C:\AITOY\build-test-profile.bat <产品tag>`（**GBK+CRLF**）：读 profiles + 档位 sdkconfig → 生成 `sdkconfig.console-<产品tag>` → 编到 `build-<产品tag>\` → 自检 bin 内 grep 到真实映射日志 + 阈值串，缺则非零退出
+- 新建 `C:\AITOY\tools\check-profiles.ps1`：对账 profiles ↔ 生成器 ↔ 档位 tag 存在 ↔ 角色 slug 在 voices.json 里存在
+
+## 验证（不烧录、不碰串口、不动旧板）
+1. `santa` 档编过并与 `build-test-v1b` **映射行为等价**（新旧日志串对照 + bin grep）
+2. `bear_teddy` 档编过：bin 里 grep 到 `IO3=belly(4) IO9=head(2) IO13=hand(2) IO14=foot(2)` 与阈值串
+3. **生产零影响**：四份生产 bin 与四份生产 sdkconfig 的 mtime/size/md5 未变；现有测试档 bin 未被改
+4. `check-profiles.ps1` 跑通；`check-touch-levels.ps1` 仍全绿
+5. `.bat` GBK+CRLF（贴证明）；.ps1 AST 0 错误 + `tools\ps1-bom-check.ps1`
+6. 只读回读 `ai_device` 未变（现在应有 2 行：`…64:48`、`…64:4c`；第三块 `…65:38` 若已联网会出现第 3 行，**如实记录但不改动**）
+
+## 汇报
+1. Kconfig 名 + pad 表结构 + **日志格式定稿**
+2. 新旧映射日志串对照（证明 santa 档等价）
+3. 两档编译结果 + 自检原文 + bin 大小/分区余量
+4. profiles 表 + 生成器用法 + check-profiles 输出
+5. 零影响 + 设备未变证据
+6. 一句话结论 + **第 15 项要改哪几处才能选到产品档**（只列，不要动菜单——菜单由另一路改）
+
+## 硬约束
+- **不烧录、不碰串口（尤其 COM8 那块用户在测）、不 `erase-flash`**；不改 `doll-voice\` 素材/资源包/云端/菜单；**不改 DB**
+- **临时文件只放 `C:\AITOY\_tmp\`；绝对不在 `C:\AITOY` 之外新建任何文件**
+- `.bat` **GBK + CRLF**；`.ps1` 保持各自编码与换行
+- 不编造数据
+
+assistant: I'll start by exploring the project structure and reading the key files mentioned in the task.
+
+assistant: Some files already exist. Let me investigate the actual state carefully.
+
+assistant: Substantial work already exists in the repo. Let me check the current state and time to understand what's been done.
+
+assistant: The task appears partly/fully implemented already. Let me assess the actual state thoroughly before doing anything.
+
+assistant: Files were modified 2-3 minutes ago and a `build-santa` exists. Let me check whether another process is actively working right now.
+
+assistant: No active build processes — the work on disk is from an earlier interrupted session. Let me see how far it got.
+
+assistant: Excellent — a previous session did most of the work. Let me check the build state and read the new scripts.
+
+assistant: The previous session left work mid-build. Let me set up a task list, take a pre-state snapshot, and kick off the interrupted santa build while I review the code.
+
+assistant: Pre-state matches the earlier session's snapshot exactly (production untouched). Now let me start the interrupted santa build in the background and review the code meanwhile.
+
+assistant: The board code looks complete. Let me verify the regression equivalence by diffing against the pre-change version, and review the checker script.
+
+user: <task-notification>
+<task-id>exec_6a0d7edc-eaa1-4d38-9e99-70094e361fcb</task-id>
+<tool-use-id>call_00_pjsFD9mTOMI4WzS6jd8g7865</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_166dad63-026b-47b5-ae93-346c7d3c7af2\call_00_pjsFD9mTOMI4WzS6jd8g7865-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Build santa profile in background" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: The santa build command finished. Let me check its result.
+
+assistant: The `cmd /c` was path-mangled by Git Bash. Let me run the generator's probe mode synchronously to validate it works.
+
+assistant: Probe works and confirms santa parses to nose/hat/hand/foot. Now let me launch the real build properly.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Verify existing implementation state (Kconfig/config.h/board .cc/bat/ps1)
+2. [pending] Build santa profile (build-santa) + self-check
+3. [pending] Build bear_teddy profile (build-bear_teddy) + self-check
+4. [pending] Prove santa equivalence vs build-test-v1b log strings
+5. [pending] Zero-impact check on 4 production bins + 4 sdkconfigs
+6. [pending] Run check-profiles.ps1 and check-touch-levels.ps1
+7. [pending] Encoding checks: .bat GBK+CRLF, .ps1 AST + BOM
+8. [pending] ai_device read-only readback]
+
+assistant: Now let me launch the santa build in the background.
+
+assistant: Let me verify the roles exist and compare old vs new touch callback code.
+
+assistant: HEAD is the pristine upstream (no touch code), so the old behavior lives in the old bin. Let me compare the actual strings in both bins.
+
+assistant: Old bin strings confirmed. Let me find the pre-change source to verify the callback logic precisely.
+
+assistant: Build is in the cmake/deps stage. Let me check the encoding hygiene and review the rest of the previous session's artifacts.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Verify existing implementation state (Kconfig/config.h/board .cc/bat/ps1)
+2. [pending] Build santa profile (build-santa) + self-check
+3. [pending] Build bear_teddy profile (build-bear_teddy) + self-check
+4. [pending] Prove santa equivalence vs build-test-v1b log strings
+5. [pending] Zero-impact check on 4 production bins + 4 sdkconfigs
+6. [pending] Run check-profiles.ps1 and check-touch-levels.ps1
+7. [pending] Encoding checks: .bat GBK+CRLF, .ps1 AST + BOM
+8. [pending] ai_device read-only readback]
+
+assistant: Encodings are clean. Let me verify the old-vs-new callback structure using the compiled object files.
+
+assistant: The old object has the 6 separate callbacks. Let me disassemble it to extract the exact per-pad clip routing.
+
+assistant: Now let me extract the rotation counts from the old callbacks' code.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Verify existing implementation state (Kconfig/config.h/board .cc/bat/ps1)
+2. [pending] Build santa profile (build-santa) + self-check
+3. [pending] Build bear_teddy profile (build-bear_teddy) + self-check
+4. [pending] Prove santa equivalence vs build-test-v1b log strings
+5. [pending] Zero-impact check on 4 production bins + 4 sdkconfigs
+6. [pending] Run check-profiles.ps1 and check-touch-levels.ps1
+7. [pending] Encoding checks: .bat GBK+CRLF, .ps1 AST + BOM
+8. [pending] ai_device read-only readback]
+
+assistant: Old hand callback confirmed: log `touch: hand %d` (n+1), then `PlayRotating("hand_", n, 2)`. Let me verify foot and the old channel-to-callback registration.
+
+assistant: Let me extract the channel constants from the old `InitializeTouch` to prove the channel→callback mapping.
+
+assistant: Definitive proof from the old binary: IO3→nose, IO9→hat, IO13→hand, IO14→foot, IO7→bgm. Let me check the build progress.
+
+assistant: Build is linking. Let me find the DB readback method used previously.
+
+assistant: ai_device has exactly 2 rows, unchanged. Let me check the build.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Verify existing implementation state (Kconfig/config.h/board .cc/bat/ps1)
+2. [pending] Build santa profile (build-santa) + self-check
+3. [pending] Build bear_teddy profile (build-bear_teddy) + self-check
+4. [pending] Prove santa equivalence vs build-test-v1b log strings
+5. [pending] Zero-impact check on 4 production bins + 4 sdkconfigs
+6. [pending] Run check-profiles.ps1 and check-touch-levels.ps1
+7. [pending] Encoding checks: .bat GBK+CRLF, .ps1 AST + BOM
+8. [pending] ai_device read-only readback]
+
+user: <task-notification>
+<task-id>exec_946dedcb-fe91-47fa-a614-e53af7fe10a7</task-id>
+<tool-use-id>call_00_ET_GyV7W4rv9IxZVP48JjnP4107</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_166dad63-026b-47b5-ae93-346c7d3c7af2\call_00_ET_GyV7W4rv9IxZVP48JjnP4107-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Build santa profile" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Santa build succeeded with all 6 self-checks green. Let me launch the bear_teddy build.
+
+assistant: While bear_teddy builds, let me verify the santa bin strings directly and capture the self-check output.
+
+assistant: Zero-impact verified: all production bins/sdkconfigs unchanged. Let me clarify one evidence detail and check the bear build.
+
+assistant: Confirmed those names come from a clip manifest, not the pad table. Now let me run the .ps1 AST and BOM checks while bear builds.
+
+assistant: AST 0 errors; the 5 BOM-less files are all scratch files in `_tmp` (deliverables have BOMs). Let me run check-touch-levels.ps1.
+
+assistant: check-touch-levels is fully green. Let me check the bear build.
+
+assistant: While bear builds, let me capture the santa self-check output and investigate item 15 for the report.
+
+assistant: Let me read the item-15 internals precisely to list what would need changing.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Verify existing implementation state (Kconfig/config.h/board .cc/bat/ps1)
+2. [completed] Build santa profile (build-santa) + self-check
+3. [in_progress] Build bear_teddy profile (build-bear_teddy) + self-check
+4. [completed] Prove santa equivalence vs build-test-v1b log strings
+5. [pending] Zero-impact check on 4 production bins + 4 sdkconfigs
+6. [pending] Run check-profiles.ps1 and check-touch-levels.ps1
+7. [pending] Encoding checks: .bat GBK+CRLF, .ps1 AST + BOM
+8. [completed] ai_device read-only readback]
+
+assistant: While bear builds, let me verify the standalone harness the previous session used for the production (old sdkconfig) path.
+
+assistant: The harness exes are cross-compiled (compile-only checks). Let me check for a host compiler to actually run them.
+
+assistant: No host compiler, but I can verify macro folding directly with the real preprocessor. Let me do that.
+
+assistant: Rigorous preprocessor proof obtained. Let me check the bear build.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Verify existing implementation state (Kconfig/config.h/board .cc/bat/ps1)
+2. [completed] Build santa profile (build-santa) + self-check
+3. [in_progress] Build bear_teddy profile (build-bear_teddy) + self-check
+4. [completed] Prove santa equivalence vs build-test-v1b log strings
+5. [pending] Zero-impact check on 4 production bins + 4 sdkconfigs
+6. [pending] Run check-profiles.ps1 and check-touch-levels.ps1
+7. [pending] Encoding checks: .bat GBK+CRLF, .ps1 AST + BOM
+8. [completed] ai_device read-only readback]
+
+assistant: Full rebuild for bear (2285 targets). Let me verify its generated sdkconfig while it compiles.
+
+assistant: The `findstr` flags were path-mangled by Git Bash. Let me re-check with Python.
+
+assistant: Both sdkconfigs are correct. Let me wait for the bear build to finish.

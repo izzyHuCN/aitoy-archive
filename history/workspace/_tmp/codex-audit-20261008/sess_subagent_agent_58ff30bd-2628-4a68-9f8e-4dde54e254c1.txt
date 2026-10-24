@@ -1,0 +1,212 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + cmd + PowerShell）。任务：**真机验收"玩偶触摸测试"（菜单第 15 项）并顺手做一个可复用的自动验收（菜单第 16 项）**。
+
+## 背景事实（已勘察，直接用）
+- 第 15 项链路：`ESP-Spot测试菜单.bat` → `build-test.bat flash <自动识别端口>`（编 `sdkconfig.console-test` = console + `CONFIG_ESP_SPOT_TOUCH_TEST_MAPPING=y`）→ `flash-assets.bat santa zh <端口>`（烧 `santa-zh-assets.bin` + 绑 `ag_santa_zh`）→ 身份卡
+- 测试映射（`esp_spot_board_push.cc:496-524,601-616`）：**IO13→hand_1/hand_2 轮播**（日志 `touch: hand %d`）、**IO14→foot_1/foot_2 轮播**（`touch: foot %d`）、IO3 短按 `nose_1.ogg`/长按 `nose_long.ogg`、IO9 `hat_1.ogg`、IO7 BGM（`touch: bgm pad`）
+- 启动两行（仅测试固件）：`TOUCH TEST MAPPING (belly pad IO13 -> hand_1/hand_2, neck pad IO14 -> foot_1/foot_2)`、`touch pads ready (test mapping): nose=IO3 hand=IO13 foot=IO14 hat=IO9 bgm=IO7 (threshold 0.06)`
+- 唤醒：`mn7_cn`，命令词来自包内 `index.json`（`sheng dan lao ren`）→ `play wake.ogg (N bytes)`；**摇晃**只触发上行唤醒：`IMU push detected, direction=…` → `Wake word detected: ҉up` → `play wake.ogg`（**不播手势专属语音，这是既定口径**）
+- 方案 B：本地音频播放期间不上行 → 串口成对 `local clip playing -> upstream muted` / `local clip finished -> upstream resumed`（`doll_voice.cc:89-91`）
+- 云端：串口 `>> <ASR>` / `<< <回复>`（`application.cc:494,503`）；服务器 `docker logs xiaozhi-esp32-server`；同源后期日志 `[aitoy] 同源后期已装配 voice=…`（santa-zh 应为 `zh_male_yizhipiannan_uranus_bigtts`）
+- **注意**：身份卡的"云端=ag_santa_zh"是 `doll-identity.ps1:88` 按 voices.json 静态拼的，**不是回读数据库** → 必须另用 SQL 回读 `ai_device.agent_id`（只读 `docker exec xiaozhi-esp32-server-db mysql …`，命令样式见 `tools\check-alignment.ps1:190`）
+- 串口一律 **`tools\find-com-port.ps1` 自动识别**（当前机器是 COM7；板子可能深睡掉线 → 认不到就提示用户敲板子/按 KEY，别猜口）
+
+## 任务 A：跑一次第 15 项并验收 A0/A1/A6（自主能做的部分）
+1. 先确认板子在（`find-com-port.ps1` + `tools\check-com-port.ps1`）；不在就停下，如实报告"板子不在线，需要敲一下/按 KEY/拔插电池"
+2. 跑第 15 项（`cmd /c` 调菜单的对应子任务，或直接 `build-test.bat flash` + `flash-assets.bat santa zh`）；留两份烧录日志；**SQL 只读回读**绑定是不是 `ag_santa_zh`
+3. **抓开机日志 25 秒**（`tools\serial-monitor.ps1 -Duration 25 -Reset -Out …`）→ 逐条核 A1：`16/16 clips present`、`3 bgm track(s)`、上面两行测试映射日志
+4. **A6 反向项**：查 `docker logs --since 5m` 里有没有与 santa-zh 本地台词逐字相同的 ASR（应 **0**，可用 grep 逐条比对 `doll-voice\santa\zh\lines.json` 的 16 条）
+
+## 任务 B：新增菜单第 16 项「玩偶触摸测试·自动验收」
+写成**可复用**的一键脚本（放在末尾，**不许打乱现有 1~15 与 0 的编号**），流程：
+1. 自动识别串口；认不到 → 中文提示 + 非零退出
+2. 先抓 25s 开机日志（含 `-Reset`）→ 判 A1
+3. 打印**动作表**并开始 90 秒抓取窗口（明确提示：① 说「圣诞老人」 ② IO13 摸两下 ③ IO14 摸两下 ④ IO3 短按+长按 ⑤ IO9 ⑥ IO7 ⑦ 摇一摇 ⑧ 唤醒后说「讲个圣诞故事」）
+4. 抓完按判据逐条判 **PASS/FAIL/未观察到**，每条**打印证据行原文**（不是只说结论）；同时抓同时间窗的 `docker logs` 判 A5/A6
+5. 输出一份验收记录到 `C:\AITOY\christmas-assets\touch-test-verify-<时间戳>.md`（含逐条结论 + 证据行 + 原始日志路径）
+6. 失败时给可能原因（没插紧/深睡/端口占用/包没烧对/绑定没切）
+**先自己跑一次**证明脚本能跑通（此时若无人做动作，动作类条目应显示"未观察到"，这是预期），把输出贴出来。
+
+## 汇报
+1. A0/A1/A6 的实际结果与原始日志片段（能自主验的先给结论）
+2. 任务 B 的脚本路径 + 菜单第 16 项原文 + 你自跑一次的输出
+3. **给用户的动作表**（他照做就能验 A2~A5），以及"用户做完后我怎么判定"（重跑第 16 项即可）
+4. 未完成/未观察到的条目清单 + 原因
+5. 一句话结论
+
+## 硬约束
+- 不 `erase-flash`；不 `docker compose down -v`；不改固件源码/素材/资源包/云端生产配置
+- **临时文件只放 `C:\AITOY\_tmp\`（自建）；绝对不在 `C:\AITOY` 之外新建任何文件**（含 %TEMP%）
+- `.bat` 保持 **GBK + CRLF**；`.ps1` 保持各自编码与换行；改完给编码证明 + AST 自检
+- 不编造数据：验不到就写"未观察到"
+
+assistant: I'll start by exploring the project structure to understand what I'm working with.
+
+assistant: Let me read the key files in parallel.
+
+assistant: Now let me read the build/flash scripts and monitoring tools.
+
+assistant: Now let me check the port status and read the remaining key scripts.
+
+assistant: The board is online at COM7. Let me set up my task list and read the remaining scripts.
+
+assistant: Now let me read the identity helper (reusable functions) and check the assets.
+
+assistant: Now let me verify the firmware touch test mapping and the local playback logs.
+
+assistant: Let me check the exact post-processing log string and the server status.
+
+assistant: Let me check the handoff docs for the exact A0-A6 acceptance item definitions.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] 勘察：读取 build-test/flash-assets/check-com-port/check-alignment/serial-monitor 等脚本
+2. [pending] 任务A-1：确认板子在线（find-com-port + check-com-port）
+3. [pending] 任务A-2：跑第 15 项（build-test flash + flash-assets santa zh），留两份日志
+4. [pending] 任务A-2b：SQL 只读回读 ai_device.agent_id 是否 ag_santa_zh
+5. [pending] 任务A-3：抓 25 秒开机日志，核 A1（16/16 clips, 3 bgm, 两行测试映射）
+6. [pending] 任务A-4：A6 反向项 —— docker logs 查与 santa-zh 本地台词逐字相同的 ASR（应 0）
+7. [pending] 任务B：新增菜单第 16 项「玩偶触摸测试·自动验收」脚本
+8. [pending] 任务B-2：自跑一次第 16 项，证明能跑通
+9. [pending] 编码/AST 自检（.bat GBK+CRLF，.ps1 保持原编码）]
+
+assistant: I now have the full A0-A6 acceptance table. Let me start Task A.
+
+assistant: Board is online and healthy at COM7. Let me check the build state before flashing.
+
+assistant: Board online, pack and test config present. Cloud binding is currently `ag_skeleton_r24_zh` (needs rebinding). Now running the item-15 firmware flash.
+
+assistant: `cmd` invocation works now. Running the firmware build + flash (this takes several minutes).
+
+assistant: That was fast. Let me read the flash log (GBK-encoded).
+
+assistant: Firmware flashed and verified. Now the assets pack + cloud rebinding.
+
+assistant: A0 looks good. Now the independent SQL readback (required — the identity card is statically composed).
+
+assistant: A0 fully confirmed. Now capturing the 25-second boot log for A1.
+
+assistant: The boot log looks truncated before the voice pack line. Let me examine the full capture.
+
+assistant: Important finding — the board booted into WiFi provisioning mode. Let me investigate.
+
+assistant: The board has no stored WiFi. Let me compare with the previous session's captured log.
+
+assistant: Let me check the NVS partition to confirm WiFi credentials are gone.
+
+assistant: Confirmed: NVS has no station SSID (only the config-AP `Xiaozhi-6449`). Let me find where the "voice pack" line is emitted.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 勘察：读取 build-test/flash-assets/check-com-port/check-alignment/serial-monitor 等脚本
+2. [completed] 任务A-1：确认板子在线（find-com-port + check-com-port）
+3. [completed] 任务A-2：跑第 15 项（build-test flash + flash-assets santa zh），留两份日志
+4. [completed] 任务A-2b：SQL 只读回读 ai_device.agent_id = ag_santa_zh
+5. [in_progress] 任务A-3：抓 25 秒开机日志，核 A1（16/16 clips, 3 bgm, 两行测试映射）
+6. [pending] 任务A-4：A6 反向项 —— docker logs 查与 santa-zh 本地台词逐字相同的 ASR（应 0）
+7. [pending] 任务B：新增菜单第 16 项「玩偶触摸测试·自动验收」脚本
+8. [pending] 任务B-2：自跑一次第 16 项，证明能跑通
+9. [pending] 编码/AST 自检（.bat GBK+CRLF，.ps1 保持原编码）]
+
+assistant: Let me check the boot sequence ordering in the firmware source.
+
+assistant: Let me check whether the board was already in provisioning mode before my flash.
+
+assistant: Let me re-capture (checking for a dropped log line) and find where those Assets lines come from.
+
+assistant: Key insight — let me verify which function actually printed those lines.
+
+assistant: Let me check `EnterWifiConfigMode` — it may block.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 勘察：读取 build-test/flash-assets/check-com-port/check-alignment/serial-monitor 等脚本
+2. [completed] 任务A-1：确认板子在线（find-com-port + check-com-port）
+3. [completed] 任务A-2：跑第 15 项（build-test flash + flash-assets santa zh），留两份日志
+4. [completed] 任务A-2b：SQL 只读回读 ai_device.agent_id = ag_santa_zh
+5. [in_progress] 任务A-3：抓 25 秒开机日志，核 A1（16/16 clips, 3 bgm, 两行测试映射）
+6. [pending] 任务A-4：A6 反向项 —— docker logs 查与 santa-zh 本地台词逐字相同的 ASR（应 0）
+7. [pending] 任务B：新增菜单第 16 项「玩偶触摸测试·自动验收」脚本
+8. [pending] 任务B-2：自跑一次第 16 项，证明能跑通
+9. [pending] 编码/AST 自检（.bat GBK+CRLF，.ps1 保持原编码）]
+
+assistant: Root cause confirmed. Let me verify the board class and check the current docker log state.
+
+assistant: Let me characterize the ASR log format so the A6 check is grounded in reality.
+
+assistant: Excellent — I found the ASR log format, and a historical leak to validate against. Let me test the A6 logic.
+
+assistant: The A6 check works — 104 real historical leaks found. Let me check when those leaks occurred.
+
+assistant: The A6 check is validated (104 leaks, all yesterday; none after the fix). Now let me gather the last details for the verification script.
+
+assistant: Now let me check file encodings before making any edits (critical for GBK/CRLF compliance).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 勘察：读取 build-test/flash-assets/check-com-port/check-alignment/serial-monitor 等脚本
+2. [completed] 任务A-1：确认板子在线（find-com-port + check-com-port）
+3. [completed] 任务A-2：跑第 15 项（build-test flash + flash-assets santa zh），留两份日志
+4. [completed] 任务A-2b：SQL 只读回读 ai_device.agent_id = ag_santa_zh
+5. [in_progress] 任务A-3：抓 25 秒开机日志，核 A1（16/16 clips, 3 bgm, 两行测试映射）
+6. [pending] 任务A-4：A6 反向项 —— docker logs 查与 santa-zh 本地台词逐字相同的 ASR（应 0）
+7. [pending] 任务B：新增菜单第 16 项「玩偶触摸测试·自动验收」脚本
+8. [pending] 任务B-2：自跑一次第 16 项，证明能跑通
+9. [pending] 编码/AST 自检（.bat GBK+CRLF，.ps1 保持原编码）]
+
+assistant: Now I have everything needed. Let me write the new verification script.
+
+assistant: The heredoc hit a size limit. Let me write the script with the Write tool instead (then normalize encoding).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 勘察：读取 build-test/flash-assets/check-com-port/check-alignment/serial-monitor 等脚本
+2. [completed] 任务A-1：确认板子在线（find-com-port + check-com-port）
+3. [completed] 任务A-2：跑第 15 项（build-test flash + flash-assets santa zh），留两份日志
+4. [completed] 任务A-2b：SQL 只读回读 ai_device.agent_id = ag_santa_zh
+5. [in_progress] 任务A-3：抓 25 秒开机日志，核 A1（16/16 clips, 3 bgm, 两行测试映射）
+6. [pending] 任务A-4：A6 反向项 —— docker logs 查与 santa-zh 本地台词逐字相同的 ASR（应 0）
+7. [pending] 任务B：新增菜单第 16 项「玩偶触摸测试·自动验收」脚本
+8. [pending] 任务B-2：自跑一次第 16 项，证明能跑通
+9. [pending] 编码/AST 自检（.bat GBK+CRLF，.ps1 保持原编码）]
+
+assistant: Now let me normalize the encoding (UTF-8 BOM + LF) and run a syntax check.
+
+assistant: AST clean. Let me smoke-test the logic fast using existing logs before the real run.
+
+assistant: Found a quoting bug in the summary line. Let me fix it.
+
+assistant: The script works with correct exit codes. Now let me integrate menu item 16 into the .bat (preserving GBK + CRLF).
+
+assistant: Let me verify the patched .bat's encoding and content.
+
+assistant: False alarm — `find` matched the `goto` line. Let me print the actual appended section.
+
+assistant: Found a bug — Python interpreted `\t` as a TAB. Let me scan and fix all stray escapes.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 勘察：读取 build-test/flash-assets/check-com-port/check-alignment/serial-monitor 等脚本
+2. [completed] 任务A-1：确认板子在线（find-com-port + check-com-port）
+3. [completed] 任务A-2：跑第 15 项（build-test flash + flash-assets santa zh），留两份日志
+4. [completed] 任务A-2b：SQL 只读回读 ai_device.agent_id = ag_santa_zh
+5. [in_progress] 任务A-3：抓 25 秒开机日志，核 A1（16/16 clips, 3 bgm, 两行测试映射）
+6. [pending] 任务A-4：A6 反向项 —— docker logs 查与 santa-zh 本地台词逐字相同的 ASR（应 0）
+7. [pending] 任务B：新增菜单第 16 项「玩偶触摸测试·自动验收」脚本
+8. [pending] 任务B-2：自跑一次第 16 项，证明能跑通
+9. [pending] 编码/AST 自检（.bat GBK+CRLF，.ps1 保持原编码）]
+
+assistant: The escape got mangled again. Let me use a quoted heredoc to avoid bash escaping.
+
+assistant: The menu integration is correct. Now let me self-run menu item 16 end-to-end.

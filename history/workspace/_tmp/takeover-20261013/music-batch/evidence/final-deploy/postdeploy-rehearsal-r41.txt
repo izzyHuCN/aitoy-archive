@@ -1,0 +1,251 @@
+# ============================================================================
+# R41 排练证据：`_host_post_deploy_check.sh`（部署后复核）与 `_host_listen_evidence.sh`
+#   （试听取证）两个脚本的「部署后分支」首次实跑 —— 生产零写入、被排练脚本逐字节不改。
+# 宿主 iZ7xv11mdnfom15jxy272gZ（ecs-user，sudo -n）
+# 时间：run1 04:06:58–04:10:07（97/7）→ 修 → run2 04:10:xx–04:13:46（104/0）
+#       → 加 keep 清理 → run3 04:13:59–04:17:08（104/0，本证据引用的就是这一次）
+# 面外证据，不入交付面（`music-batch/SHA256SUMS-B9B7.txt` 不含本文件）
+# ============================================================================
+
+§0 结论（八条）
+1. 「部署后分支」确实从未被验证过，此轮补上：R36 排练把部署后复核脚本换成 stub
+   （打假 `POSTDEPLOY_OK`），R25/26 的活体预演只跑过 `--b7-src`（宿主路径）那一支；
+   而 `_host_listen_evidence.sh` 在 R36 里被**故意排除**（其标记目录硬编码生产路径）。
+2. 四棵假世界（pre / dep / mismatch / corex）× 16 个情形，**104/104 断言全过、harness rc=0**；
+   16 个 rc 判定全部与脚本设计一致：0（通过）/ 3（--expect-deployed 未达部署后 / 缺标记）
+   / 1（检查失败）/ 2（未知参数、用法缺失）。
+3. 核心结论（本轮首次实测）：部署后复核脚本在「三件都已上」的世界里，
+   `--expect-deployed` 打得出来 `POSTDEPLOY_OK verdict=DEPLOYED_B9B7`、rc=0；
+   且它是**真的在跑套件**：往 5 个 B7 套件里注入一个红，立刻 rc=1 + `POSTDEPLOY_FAIL`
+   + `b7_rc=1 checks_failed=1`（不是橡皮图章）。
+4. 「只上了核心两件」的窗口前状态（现网此刻的状态）跑 `--expect-deployed` 退 **3**
+   并打 `POSTDEPLOY_NOT_DEPLOYED verdict=CORE_ONLY_BEFORE_WINDOW`；不带参数则 **rc=0** +
+   `POSTDEPLOY_OK verdict=CORE_ONLY_BEFORE_WINDOW`。⇒ 窗口前误跑带 flag 的那条不会「假装通过」。
+5. 两条「半上/坏件」路都被证明会红：宿主≠容器（route）⇒ `SHA_MISMATCH host!=cont route`；
+   核心两件不可识别 ⇒ `CORE_STATE UNKNOWN` + `CORE_STATE_UNKNOWN`。两条在 `--expect-deployed`
+   下都先退 **3**（`--expect-deployed` 的 rc=3 会**遮住** FAIL=1，这是脚本既有顺序，不是缺陷）；
+   不带参数时才暴露 **rc=1** + `POSTDEPLOY_FAIL`。
+6. 试听取证脚本三命令在部署后世界全部可用：`mark` → `snap`（`EXPECT_STATE core=B9 route=B7
+   shas=host_eq_cont`、`LEDGER lines=9 bytes=18140`、`MUSDIR count=0 du=4.0K`）→ `report`
+   （`SERVERLOG_WINDOW lines=2`、`MARK[aitoy music]=1`、`MARK[发送第一段语音]=1`、
+   `LEDGER_WINDOW n=1 of 10`）。**关键用法**：`report <from>` 的第二参是**另一个标记标签**
+   而不是关键字，写 `report x now` 会去找名为 `now` 的标记并退 3（R39 已见，本轮复现）。
+7. 半上态（宿主 B7 / 容器 R12）下 `snap` 打 `EXPECT_STATE core=B9 route=B7 shas=host_ne_cont`
+   —— `route=` 只读宿主侧、`shas=` 抓宿主≠容器，正是这两个字段要看的地方。
+8. 生产零写入 + 无母命名空间泄漏：排练前后 `prod route` 仍 = `96ddf454…`（R12-FINAL）、
+   `/opt/xiaozhi/patches` 与 `/tmp/final-deploy` 均**不是**挂载点、暂存面顶层仍 **19** 项。
+
+§1 方法（为什么被排练脚本可以「一个字都不改」）
+• 私有 mount namespace：`sudo -n unshare -m --propagation private bash ns.sh <真脚本> [args]`；
+  `ns.sh` 先自证 `readlink /proc/self/ns/mnt` ≠ `/proc/1/ns/mnt`（不等则 `NS_NOT_PRIVATE` 退 9），
+  再 `mount --make-rprivate /`（防 shared 子树上卷回父命名空间），然后 bind 两棵假树：
+  `FAKE_OPT → /opt/xiaozhi`、`FAKE_DEP → /tmp/final-deploy`；绑后打
+  `NS_BIND_OK host_route=… dep_b7_suites=5 dep_marks_writable=yes`（实测见 §3）。
+• 两棵树绑好后，脚本里**硬编码**的生产路径（`/opt/xiaozhi/patches`、`/opt/xiaozhi-esp32-server/…`、
+  `/tmp/final-deploy/tests/…`）自然解析到假世界 ⇒ 不需要 sed 改脚本、不需要 env 覆盖。
+• 假 `sudo`（PATH 前置）：剥掉 `-n/--non-interactive/-E/-H` 后 `exec` 真命令 ⇒ 脚本里的
+  `sudo -n docker …` 被引到假 `docker`。
+• 假 `docker`（PATH 前置）覆盖脚本用到的**全部**三个子命令（实测调用分布见 §4）：
+  `inspect` → 回 `${FAKE_HEALTH:-status=running health=healthy restarts=0}`；
+  `cp` → 按容器侧目标拷进镜像树；`exec` → 跳过 `-w/-e/-u/-i/-t` 与容器名后，把
+  「以 `/` 起首的参数」加镜像前缀、把「内嵌生产路径的程序文本」（`sh -lc` / `python3 -c`）
+  按长前缀先替的顺序做前缀重写，再**在假树里本地真跑**（跑的是真套件、真字节）。
+• 容器内 import 探针（`python3 -c 'import core.handle.sendAudioHandle …'`）特判走 `probe.py`：
+  读假容器真字节、按 `SUPERSEDE_POLL_INTERVAL = 0.05` / `def cancel_pending` / `_handle_pause` /
+  `RESUME_GONE_ZH` 四个标记输出 `IMPORT_OK 0.05 True|False True|False True|False`。
+• 故障注入：`FAKE_FAIL=b7fail` 时 `test_b7_close.py` 打 `CHECKS=1 FAILURES=1` + `RESULT=FAIL` 退 1。
+• 四棵世界（每棵都从暂存面**真件**搭）：
+  pre     宿主=容器=`96ddf454…`（现网 R12-FINAL 路由）+ 容器核心两件=`5bb3f075…`/`338cca5f…`
+  dep     宿主=容器=`a4d907e3…`（暂存候选 = 窗口后目标态）
+  mismatch 宿主=`a4d907e3…`、容器=`96ddf454…`（半上）
+  corex   核心两件换成 `test_b9_cancel.py` 的字节、两边同值（触 `CORE_STATE UNKNOWN` 而不触 SHA_MISMATCH）
+• 夹具取自生产只读：真台账 9 行 / 18,140 B、真 `tmp/server.log` 12 行（经 `sudo -n docker exec cat`）；
+  报告用窗口内事件是**合成**的 2 行容器日志 + 1 行台账（名字写 `R41 rehearsal (synthetic)`）。
+• 被排练脚本**逐字节未改**：排练读的就是暂存面交付字节，且与本机仓库副本逐件 sha 相等：
+  `_host_post_deploy_check.sh` 8,446 B / `1978353830cdbdcffd1733e1ba69f12e8c0307189b3dba8b6225795134157646`
+  `_host_listen_evidence.sh`  8,279 B / `4a856e508f854eb2485b9b252010707f1e6251a982414448f753c7de3c857f19`
+
+§2 情形表（世界 / 参数 / 期望 rc = 实际 rc / 判定行）
+| # | 情形 | 世界 | 参数 | rc | 判定行（节选） |
+| 1 | c1_pre_plain | pre | — | 0 | `CORE_STATE B9` / `ROUTE_STATE R12_FINAL` / `POSTDEPLOY_OK verdict=CORE_ONLY_BEFORE_WINDOW` |
+| 2 | c2_pre_expect | pre | `--expect-deployed` | 3 | `POSTDEPLOY_NOT_DEPLOYED verdict=CORE_ONLY_BEFORE_WINDOW` |
+| 3 | c3_pre_b7src | pre | `--b7-src /tmp/final-deploy/patches/aitoy_music_route.py` | 0 | `LIVE_B7_SRC host=…` + 五套件全 PASS（148/541/28/212/436） |
+| 4 | c4_dep_expect ★ | dep | `--expect-deployed` | 0 | `ROUTE_STATE B7` / `LIVE_B7_SRC cont=…` / `POSTDEPLOY_OK verdict=DEPLOYED_B9B7` |
+| 5 | c5_dep_plain | dep | — | 0 | `POSTDEPLOY_OK verdict=DEPLOYED_B9B7` / `LIVE_B7_TOTAL rc=0` |
+| 6 | c6a_mismatch_expect | mismatch | `--expect-deployed` | 3 | `SHA_MISMATCH host!=cont route` + `POSTDEPLOY_NOT_DEPLOYED` |
+| 7 | c6b_mismatch_plain | mismatch | — | 1 | `SHA_MISMATCH host!=cont route` + `POSTDEPLOY_FAIL` |
+| 8 | c7a_corex_expect | corex | `--expect-deployed` | 3 | `CORE_STATE UNKNOWN` + `CORE_STATE_UNKNOWN` + `verdict=UNEXPECTED` |
+| 9 | c7b_corex_plain | corex | — | 1 | `CORE_STATE UNKNOWN` + `POSTDEPLOY_FAIL` |
+| 10 | c8_suite_fail | dep | `--expect-deployed` + 注入套件红 | 1 | `LIVE_B7_RC test_b7_close rc=1 expect=0` + `b7_rc=1 checks_failed=1` |
+| 11 | c9_unknown_arg | dep | `--bogus` | 2 | `UNKNOWN_ARG --bogus` |
+| 12 | c10a_listen_mark | dep | `mark r41dep` | 0 | `LISTEN_MARK label=r41dep epoch=… local=… utc=…` |
+| 13 | c10b_listen_snap | dep | `snap r41dep` | 0 | `EXPECT_STATE core=B9 route=B7 shas=host_eq_cont` |
+| 14 | c10c_listen_report | dep | `report r41dep` | 0 | `SERVERLOG_WINDOW lines=2` / `LEDGER_WINDOW n=1 of 10` |
+| 15 | c11_listen_snap_mismatch | mismatch | `snap r41x` | 0 | `EXPECT_STATE core=B9 route=B7 shas=host_ne_cont` |
+| 16 | c12_listen_badmark | dep | `report no-such-mark now` | 3 | `LISTEN_REPORT_FAIL no-such-mark no-such-mark` |
+
+§3 关键原始输出
+-- C4（本轮核心：部署后分支）全文 --
+NS_MNT=mnt:[4026532522] NS_PID1=mnt:[4026531841]
+NS_BIND_OK host_route=a4d907e3f1aa1de9 dep_b7_suites=5 dep_marks_writable=yes
+POSTDEPLOY_CHECK_AT 2026-10-16 04:14:39 CST
+HEALTH status=running health=healthy restarts=0
+SHA host send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+SHA cont send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+CORE_STATE B9
+ROUTE_STATE B7
+IMPORT IMPORT_OK 0.05 True True True
+LIVE_CORE 5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,
+LIVE_SHARED CHECKS=42 FAILURES=0 RESULT=PASS 
+LIVE_CANCEL CHECKS=22 FAILURES=0 RESULT=PASS 
+LIVE_B7_SRC cont=/opt/xiaozhi-esp32-server/patches/aitoy_music_route.py
+LIVE_B7_MODULE a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+LIVE_B7 test_b7_offline CHECKS=148 FAILURES=0 RESULT=PASS 
+LIVE_B7 test_b7_tags B7_TAG_CHECKS=541 FAILURES=0 TAGS_RESULT=PASS 
+LIVE_B7 test_b7_close B7_CLOSE_CHECKS=28 FAILURES=0 CLOSE_RESULT=PASS 
+LIVE_B7 test_b7_media B7_MEDIA_CHECKS=212 FAILURES=0 MEDIA_RESULT=PASS 
+LIVE_B7 test_b7_commands B7_CMD_CHECKS=436 FAILURES=0 CMD_RESULT=PASS 
+LIVE_B7_TOTAL rc=0
+POSTDEPLOY_SUMMARY verdict=DEPLOYED_B9B7 core=B9 route=B7 shared_rc=0 cancel_rc=0 b7_rc=0 checks_failed=0
+POSTDEPLOY_OK verdict=DEPLOYED_B9B7
+
+-- 其余各例判定行（逐字） --
+[c1_pre_plain rc=0]
+  CORE_STATE B9
+  ROUTE_STATE R12_FINAL
+  IMPORT IMPORT_OK 0.05 True False False
+  LIVE_SHARED CHECKS=42 FAILURES=0 RESULT=PASS
+  LIVE_CANCEL CHECKS=22 FAILURES=0 RESULT=PASS
+  LIVE_B7_SKIP route=R12_FINAL (预演用 --b7-src <件>)
+  POSTDEPLOY_SUMMARY verdict=CORE_ONLY_BEFORE_WINDOW core=B9 route=R12_FINAL shared_rc=0 cancel_rc=0 b7_rc=skip checks_failed=0
+  POSTDEPLOY_OK verdict=CORE_ONLY_BEFORE_WINDOW
+[c2_pre_expect rc=3]
+  POSTDEPLOY_NOT_DEPLOYED verdict=CORE_ONLY_BEFORE_WINDOW
+[c3_pre_b7src rc=0]
+  LIVE_B7_SRC host=/tmp/final-deploy/patches/aitoy_music_route.py
+  LIVE_B7_MODULE a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+  LIVE_B7 test_b7_offline CHECKS=148 FAILURES=0 RESULT=PASS
+  LIVE_B7 test_b7_tags B7_TAG_CHECKS=541 FAILURES=0 TAGS_RESULT=PASS
+  LIVE_B7 test_b7_close B7_CLOSE_CHECKS=28 FAILURES=0 CLOSE_RESULT=PASS
+  LIVE_B7 test_b7_media B7_MEDIA_CHECKS=212 FAILURES=0 MEDIA_RESULT=PASS
+  LIVE_B7 test_b7_commands B7_CMD_CHECKS=436 FAILURES=0 CMD_RESULT=PASS
+  LIVE_B7_TOTAL rc=0
+[c5_dep_plain rc=0]
+  LIVE_B7_TOTAL rc=0
+  POSTDEPLOY_OK verdict=DEPLOYED_B9B7
+[c6a_mismatch_expect rc=3]
+  SHA_MISMATCH host!=cont route
+  POSTDEPLOY_NOT_DEPLOYED verdict=CORE_ONLY_BEFORE_WINDOW
+[c6b_mismatch_plain rc=1]
+  SHA_MISMATCH host!=cont route
+  POSTDEPLOY_FAIL
+[c7a_corex_expect rc=3]
+  CORE_STATE UNKNOWN
+  CORE_STATE_UNKNOWN
+  POSTDEPLOY_NOT_DEPLOYED verdict=UNEXPECTED
+[c7b_corex_plain rc=1]
+  CORE_STATE UNKNOWN
+  CORE_STATE_UNKNOWN
+  POSTDEPLOY_FAIL
+[c8_suite_fail rc=1]
+  LIVE_B7_RC test_b7_close rc=1 expect=0
+  LIVE_B7_TAIL CHECKS=1 FAILURES=1|RESULT=FAIL|
+  LIVE_B7_TOTAL rc=1
+  POSTDEPLOY_SUMMARY verdict=DEPLOYED_B9B7 core=B9 route=B7 shared_rc=0 cancel_rc=0 b7_rc=1 checks_failed=1
+  POSTDEPLOY_FAIL
+[c9_unknown_arg rc=2]
+  UNKNOWN_ARG --bogus
+[c10b_listen_snap rc=0]
+  HEALTH status=running health=healthy restarts=0
+  EXPECT_STATE core=B9 route=B7 shas=host_eq_cont
+  LEDGER lines=9 bytes=18140 mtime_local=2026-10-16 04:13:59
+  MUSDIR count=0 du=4.0K
+  LISTEN_SNAP_DONE label=r41dep
+[c10c_listen_report rc=0]
+  LISTEN_REPORT from=r41dep local=2026-10-16 04:17:07 to=now local=2026-10-16 04:17:07 span_s=0 log_lines=14
+  ---- SERVERLOG_WINDOW ----
+  SERVERLOG_WINDOW lines=2
+  MARK[aitoy music]=1
+  MARK[本轮已被取代]=0
+  MARK[在途音频批次已作废]=0
+  MARK[发送第一段语音]=1
+  MARK[发送音频消息:]=0
+  MARK[已取消音频发送任务_DEBUG级不落盘]=0
+  ---- LEDGER_WINDOW ----
+  LEDGER_WINDOW n=1 of 10
+  LEDGER_REC 2026-10-16 04:17:07 name=R41 rehearsal (synthetic) delivered=True ready_ms=1234 download_ms=5678 lic=alid/license/r41 gain=0.25 temp=/tmp/r41-synthetic.wav
+  LISTEN_REPORT_DONE from=r41dep to=now
+[c11_listen_snap_mismatch rc=0]
+  EXPECT_STATE core=B9 route=B7 shas=host_ne_cont
+[c12_listen_badmark rc=3]
+  LISTEN_REPORT_FAIL no-such-mark no-such-mark
+
+§4 假 docker 覆盖面自证（证明没有「没被假 docker 接住」的调用）
+ASSERT_OK   FAKE_UNSUPPORTED 条数 = 0
+docker 调用总计 289 条；子命令分布：
+NS 自证行：NS_MNT=mnt:[4026532522] NS_PID1=mnt:[4026531841] NS_BIND_OK host_route=a4d907e3f1aa1de9 dep_b7_suites=5 dep_marks_writable=yes 
+ASSERT_OK   prod route 仍 = R12-FINAL = 96ddf454805e4e40
+ASSERT_OK   prod patches 仍非挂载点 = NO
+ASSERT_OK   staging 仍非挂载点 = NO
+staging 顶层项数=19
+R41_REHEARSAL_DONE ok=104 fail=0 at 2026-10-16 04:17:08 CST
+• 单行 `docker …` 调用记录 257 条：`exec=194`、`cp=51`、`inspect=12` ⇒ 脚本只用到这三个子命令，
+  假 docker 三个都实现了；`FAKE_UNSUPPORTED` 计数 = 0（断言）。
+  （`keep/docker-*.log` 里另有 32 行是 `python3 -c` 多行程序文本的续行，不含 `docker` 前缀。）
+
+§5 自造缺陷与修正（三条，全部在跑前/跑中发现）
+1. 路径重写双重替换（run1 的 7 条失败全由此而来）：原 `mapstr` 先替 `/opt/xiaozhi-esp32-server`
+   再替 `/opt/xiaozhi` ⇒ 第二次会把第一次**插入的**前缀再替一遍，得到
+   `/tmp/r41/w/dep/container/tmp/r41/w/dep/container/opt/…`（实测报错 `LEDGER_READ_FAIL [Errno 2]
+   No such file or directory: '/tmp/r41/w/dep/container/tmp/r41/w/dep/container/opt/xiaozhi-esp32-server/data/aitoy_music_ledger.jsonl'`）。
+   修：改顺序 + 第三条模式带尾斜杠（`/opt/xiaozhi/`），与 `/opt/xiaozhi-esp32-server` 不再互相命中。
+   ⇒ run1 `97 ok / 7 fail`（失败全在 C10 的 listen 三例）→ 修后 run2/run3 `104 ok / 0 fail`。
+2. `ns_run` 位置参数少读一个：原 `local name=$1 mode=$2 fref=$3; shift 3` + 断言用 `$4`（= 命令首词），
+   而调用一律是四参 `<name> <mode> <fakeref> <expected_rc> <cmd…>`。修：读 `erc=$4` 后 `shift 4`，
+   断言比较 `$erc`。⇒ 16 个 rc 断言才真正在比 rc。
+3. 夹具原本要写进**暂存面**（`/tmp/final-deploy/ledger-live.jsonl`、`serverlog-live.txt`）——那会给交付面
+   闸门添两行 `EXTRA`。修：夹具改落 `/tmp/r41/fixtures/`，暂存面顶层项数保持 19。
+   （同类纪律：上一轮「往已有 `<<'PY'` 块插新 heredoc」也是结构性自造缺陷，已入 R33 证据。）
+
+§6 边界（生产零写入 / 无泄漏）
+• 排练只读生产：夹具读真台账 + 真 `tmp/server.log`，其余全在 `/tmp/r41` 与私有命名空间内。
+• 排练前后 `prod route` 仍 = `96ddf454805e4e40…`（= 现网 R12-FINAL）、`/opt/xiaozhi/patches` 与
+  `/tmp/final-deploy` 都**不是**挂载点 ⇒ 假树没有上卷；暂存面顶层仍 **19** 项。
+• 未跑 `go`、未重启容器、未改 compose、未写 `/opt/xiaozhi/.env`；生产冻结件（compose + 三件宿主补丁）未动。
+• 本轮**没有**触碰执行单、交付面清单、`music-batch/*.md` 之外的内容（§8 只有一处指针 + 一条 bullet）。
+
+§7 工具与留档
+• 排练 harness：`C:\AITOY\_tmp\gate\r41\r41-rehearse.sh` 17480 B / 313 行 / `bdec7334e7ce3d068df4cc564043f5b55d9caa34b4e75eccc32b2e0a13f286a7`
+  （宿主副本 `/tmp/r41/r41-rehearse.sh`；本机仓库副本 `local-_host_post_deploy_check.sh` 8,446 B /
+   `1978353830…`、`local-_host_listen_evidence.sh` 8,279 B / `4a856e50…` —— 与暂存面逐件相等）
+• 宿主留档：`/tmp/r41/keep/`（29 个日志 55,929 B，含 `transcript.txt` 全份 104 行断言 + 16 个 `<case>.log` + `<case>.log.rc` + 假 docker 调用日志）；
+  本机副本 `C:\AITOY\_tmp\gate\r41\keep\`（scp 回取，另存 `host-out.txt` / `host-out2.txt` / `host-out3.txt` 三次运行的 stdout）。
+• 宿主清理：`/tmp/r41`、`/tmp/r41-keep.tgz` 由本轮收尾删除（见 §8）。
+
+§8 对执行单的影响（只有两处）
+1. §12 加本轮证据指针。
+2. §1 窗口后加一条判据 bullet：窗口内 `go` 之后跑
+   `sudo -n bash /tmp/final-deploy/_host_post_deploy_check.sh --expect-deployed`，
+   期望 `POSTDEPLOY_OK verdict=DEPLOYED_B9B7`、rc=0；若打 `POSTDEPLOY_NOT_DEPLOYED`（rc=3）说明三件没上齐、
+   若打 `POSTDEPLOY_FAIL`（rc=1）说明套件/一致性有问题 —— 两者都不要继续试听，先看 §9 处置表。
+   （rc 语义与四棵世界的实测对见表见 §2。）
+§9 收尾校订（本轮结束时状态；§8 两处编辑已做）
+1. 执行单 `music-batch/LISTEN-RUNSHEET-B9B7.md`：改前 **47,268 B / `95c5919bfa8120c50003317179e532563d334fe9581b4c1f8cfc1d399a54b813` / 279 行**
+   （无末尾换行）→ 改后 **49,157 B / `cf199e594853a1e50ec51e6909126fec728a534a89d3c0030eac6020a7cfe90e` / 281 行 / 纯 LF / 末尾有换行**。
+   两处编辑：①`:99` 新增块引用「部署后判据可单独复跑」（`--expect-deployed` 的 rc 语义表 0/1/2/3 +
+   「rc=3 会遮住 POSTDEPLOY_FAIL」提醒 + 「不是只读、可反复跑」）；②`:279` 新增第 41 轮证据指针。
+   改动量核对：+1 行（补末尾换行）+ 1,188 B（①）+ 1 + 698 B（②）+ 1 = 47,268 + 1,889 = 49,157 ✓。
+2. 宿主清理实测：`sudo -n rm -rf /tmp/r41 /tmp/r41-keep.tgz` 后 `ls -d /tmp/r41* | wc -l` = **0**
+   （脚本内那行 `R41_LEFTOVER 1` 是核对脚本自身 `/tmp/r41-final-check.sh` 命中同名 glob，属预期）；
+   核对脚本 `C:\AITOY\_tmp\gate\r41\r41-final-check.sh` 1,848 B / `ae0c63d963f884a6177c1f6de588c4e27f07deb4b099e08befcda7f1574c755b`（宿主副本同 sha，跑完已删）。
+3. 交付面闸门复跑（04:20:03 CST）：`GATE_RC 0`、`STAGE_VERIFY_FILES total=46`、`STAGE_VERIFY_OK`（57 行输出）；
+   `EXTRA` 段仍是 `tier-apply.py 11902` + 三个 `window-*.log` + `window-steps/plan.out`。
+   ⇒ 本轮只改了面外证据 + 面外执行单，交付面**逐字节未动**。
+4. 交付面清单本地逐行复核：`music-batch/SHA256SUMS-B9B7.txt` **37/37 相符、异常 0**（清单自身 9,828 B /
+   `e92d08edf43cde4b2b9b3a65576418cd8cd7ce7ed9a524113d2dce8a077354cd`）。
+5. 生产指纹逐字未变：compose `12,792 B / 00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58`
+   （mtime `1792082130` = 2026-10-16 00:35:30 CST）、`ROUTE_ROWS 2`、宿主三件 = 容器三件 =
+   `[5bb3f075 338cca5f 96ddf454]`、`status=running health=healthy restarts=0 started=2026-10-15T16:34:28.072462193Z`、
+   `.env 587 B / mtime 1791956195`、`BAKS 3 BACKUPDIRS 0`、`LAST_APPLY absent`、`STAGE_TOP 19 MARKS 5`。
+   ⇒ 排练、取件、编辑三件事**均未碰生产**。
+6. 本证据自身：§0–§8 版 = 17,276 B / `f97bbd861171db7b2a7144fd38b4b8be9bccc008a5eb238481f962cc190ffb40`；追加本节后的字节/行数/sha 随本轮汇报给出（本节若写入自身最终哈希会自相矛盾，按 R33 起惯例不写）。

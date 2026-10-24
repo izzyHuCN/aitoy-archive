@@ -1,0 +1,438 @@
+user: 只读侦察（不要修改/新建任何文件）。目标：把"新增一个 SKU 角色（人设）"**音频侧**的完整流水线摸清楚，供我照原样新增 5 个角色（3 万圣 + 2 圣诞，三语）。
+
+在 `C:\AITOY` 里找，重点 `doll-voice\` 与仓库根。请回答（给文件路径 + 关键行 + 命令用法，逐字）：
+
+1. **角色清单真源**：`doll-voice\voices.json` 一个角色的完整字段结构（挑 `skeleton_r24` 和 `bear_r08` 各完整贴出来，三语）：字段名、示例值、含义（engine/volc_voice/speech_rate/pitch/fx/voice/rate/name/wake/wake_display/lang_code…）。新增一个角色要在哪里、按什么格式加？
+2. **16 条台词**：`doll-voice\<slug>\<lang>\lines.json` 的完整格式（挑一个角色贴全文），16 个键的键名与"每键几条/是否轮播"；台词文本的写作规范（字数上限？有没有 `_comment`/`_todo` 约定）。新角色的台词文件该放在哪、由谁生成。
+3. **TTS 合成**：把"写好的台词 → ogg/mp3"的脚本链条列出来（文件路径 + 典型命令行）：火山 TTS 的调用脚本、`-OnlyKeys` 之类的增量参数、产物目录结构（`ogg\`、`mp3\`?）。特别注意：**"单向流式" `uni`** 这个传输方式在哪个脚本里、怎么指定。
+4. **变调/响度后处理**：`aitoy_tts_fx.py`、`make-voice-fx.py`、`voice_fx.json`（`xiaozhi-server\patches\`）各自干什么、何时运行；pitch 的单位（半音）与计算方式；loudnorm 的口径。
+5. **打包**：`build-pack.ps1` / `build-all-packs.bat` / `make-all-packs.bat` 的用法与产物（`packs\<role>-<lang>-assets.bin`）；`make-delivery-audio.ps1`（交付包）与 `verify-packs` 类校验脚本的用法。
+6. **编号与选品对照**：`选品-人设对照表_30套_20260928.csv` 的列结构与 rNN 编号写到哪一号为止；新增 SKU 时编号/命名（slug、中文名、英文名、西语名、wake 拼音、wake_display）的既定规则是什么（有没有生成器/模板/校验脚本）。
+7. **音色候选与试听**：`make-voice-audition-volc.ps1`（或同类）的用法：候选音色从哪来（是否有"火山可用 74 音色"清单文件？路径）、输出试听包的结构（mp3 + 候选对照.csv）、以及"哪些音色已被哪些角色占用"在哪能查（有脚本吗？）。
+8. **其他必须知道的**：BGM 的复用规则（族）、`_packs-summary.csv`、`check-consistency.ps1`、以及任何"新增角色 checklist"类文档（在 `ESP-Spot玩偶_交接文档_20260926.md` §8.3 或别的 md 里）。
+
+输出中文、分组清晰；路径/字段名/命令**逐字**照抄，找不到就写"未找到"。不要猜。
+
+assistant: I'll start by mapping the repository structure, focusing on `doll-voice\` and the root.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] voices.json 角色清单真源（字段结构、新增格式）
+2. [in_progress] lines.json 16 条台词格式与写作规范
+3. [completed] TTS 合成链条（make-pack-tts.ps1 / volc_tts.py / uni / -OnlyKeys / 目录）
+4. [completed] 变调/响度后处理（aitoy_tts_fx.py / make-voice-fx.py / voice_fx.json）
+5. [pending] 打包（build-pack.ps1 / build-all-packs.bat / make-all-packs.bat / make-delivery-audio.ps1 / verify-packs.ps1）
+6. [pending] 选品对照 CSV 与编号/命名规则
+7. [pending] 音色候选与试听（make-voice-audition-volc.ps1、74 音色清单、占用查询）
+8. [pending] BGM 复用规则 / _packs-summary.csv / check-consistency.ps1 / 新增角色 checklist 文档]
+
+assistant: # 音频侧「新增 SKU 角色」完整流水线侦察报告（只读，未改任何文件）
+
+先给一条总主线（后面逐项展开）：
+
+```
+写 lines.json (doll-voice\<slug>\<lang>\)
+  → voices.json 加角色块（音色/语速/变调/fx/唤醒词）
+  → make-pack-tts.ps1 -Role <slug> -Lang <lang>   （调 volc_tts.py，默认 uni 单向流式）
+      → <slug>\<lang>\ogg\*.ogg（16 条，Opus/16k/24kbps/60ms）
+  → make-bgm.ps1（BGM 复用，角色级三语共用）
+  → build-pack.ps1 -Role <slug> -Lang <lang>  →  packs\<slug>-<lang>-assets.bin
+  → make-voice-fx.py（重派生云端配方 voice_fx.json）→ 上传
+  → verify-packs.ps1 / tools\check-consistency.ps1 / make-checklist.ps1
+```
+
+---
+
+## 1. 角色清单真源：`C:\AITOY\doll-voice\voices.json`
+
+**性质**：唯一真源。顶层 47 个键 = 45 个角色 + `_comment` + `_todo`（我用 python 数过：`num keys 47`）。当前口径「45 角色 × zh/en/es = 135 槽」，注释在 `_comment` 里写明「音色矩阵（唯一真源）。engine=volc 时用 volc_voice + speech_rate + fx；voice/rate 是 edge 腿的字段，仅用于回滚」等。
+
+### 1.1 每槽 11 个字段的含义（逐字口径）
+
+| 字段 | 含义 | 权威出处 |
+|---|---|---|
+| `engine` | `"volc"`=现役火山（豆包）2.0；缺省按 `edge` 处理（`make-pack-tts.ps1` 第 83-86 行：`if ($useEngine -eq "auto") { $useEngine = "edge" ... $useEngine = [string]$cfg.engine }`） | voices.json `_comment` |
+| `volc_voice` | 火山音色 ID（`REDACTED` / uranus 系） | 同上 |
+| `speech_rate` | **火山标度**的语速百分比（`volc_tts.py` 第 470 行 help：`"火山标度，不是 edge 的百分比"`） | 同上 |
+| `pitch` | **rubberband 变调系数**（1.0=不变调）；云端按 `12*log2(factor)` 换算成火山原生半音 | `_comment`、`aitoy_tts_fx.py` |
+| `fx` | 滤镜链**最前面**的一段（如幽灵的 `aecho`）；本地与云端跑同一条链 `fx -> rubberband -> loudnorm -18` | `_comment` |
+| `voice` | edge 回滚腿音色名（仅 `-Engine edge` 用） | `_comment` |
+| `rate` | edge 回滚腿语速（%）；克隆 SKU 时必须避开基线角色的 `(voice,rate)` 键 | `_comment`、交接 v3 §4.7 坑 2 |
+| `name` | 该语言的角色名（中文名=基线名+造型后缀；用于交付包目录名） | `make-delivery-audio.ps1` |
+| `wake` | 设备端注册的唤醒词文本（zh=拼音串；en/es=英文短语） | README §4 |
+| `wake_display` | 唤醒词显示名 | 同上 |
+| `lang_code` | `cn` 或 `en`（**西语也是 `en`**，因 esp-sr 没有西语 MultiNet 模型） | `build-pack.ps1` 第 49-51 行、README §5 |
+
+### 1.2 `skeleton_r24` 逐字（voices.json 第 1152-1187 行）
+
+```json
+  "skeleton_r24": {
+    "zh": {
+      "engine": "volc",
+      "volc_voice": "zh_male_baqiqingshu_uranus_bigtts",
+      "speech_rate": -20,
+      "pitch": 0.94,
+      "fx": "",
+      "voice": "zh-CN-YunyangNeural",
+      "rate": -26,
+      "name": "骷髅怪·抱枕款",
+      "wake": "ku lou guai",
+      "wake_display": "骷髅怪",
+      "lang_code": "cn"
+    },
+    "en": {
+      "engine": "volc",
+      "volc_voice": "en_male_david_uranus_bigtts",
+      "speech_rate": -20,
+      "pitch": 1.0,
+      "fx": "",
+      "voice": "en-GB-ThomasNeural",
+      "rate": -26,
+      "name": "Skeleton · Pillow",
+      "wake": "skeleton",
+      "wake_display": "Skeleton",
+      "lang_code": "en"
+    },
+    "es": {
+      "engine": "volc",
+      "volc_voice": "es_male_dani_uranus_bigtts",
+      "speech_rate": -20,
+      "pitch": 0.78,
+      "fx": "",
+      "voice": "es-MX-JorgeNeural",
+      "rate": -26,
+      "name": "Esqueleto · Cojín",
+      "wake": "skeleton",
+      "wake_display": "Esqueleto",
+      "lang_code": "en"
+    }
+  },
+```
+
+### 1.3 `bear_r08` 逐字（voices.json 第 742-781 行）
+
+```json
+  "bear_r08": {
+    "zh": {
+      "engine": "volc",
+      "volc_voice": "zh_male_wennuanahu_uranus_bigtts",
+      "speech_rate": -8,
+      "pitch": 1.0,
+      "fx": "",
+      "voice": "zh-CN-YunxiNeural",
+      "rate": -8,
+      "name": "圣诞小熊·泰迪款",
+      "wake": "sheng dan xiao xiong",
+      "wake_display": "圣诞小熊",
+      "lang_code": "cn"
+    },
+    "en": {
+      "engine": "volc",
+      "volc_voice": "en_male_simba_p1_uranus_bigtts",
+      "speech_rate": -6,
+      "pitch": 1.0,
+      "fx": "",
+      "voice": "en-US-BrianNeural",
+      "rate": -6,
+      "name": "Christmas Bear · Teddy",
+      "wake": "christmas bear",
+      "wake_display": "Christmas Bear",
+      "lang_code": "en"
+    },
+    "es": {
+      "engine": "volc",
+      "volc_voice": "es_male_guillem_uranus_bigtts",
+      "speech_rate": -6,
+      "pitch": 1.0,
+      "fx": "",
+      "voice": "es-MX-JorgeNeural",
+      "rate": -6,
+      "name": "Osito de Navidad · Teddy",
+      "wake": "christmas bear",
+      "wake_display": "Osito de Navidad",
+      "lang_code": "en"
+    }
+  },
+```
+
+### 1.4 新增一个角色要在哪里、按什么格式加
+
+- **位置**：`C:\AITOY\doll-voice\voices.json` 顶层加 `"<slug>": { "zh": {...}, "en": {...}, "es": {...} }`，每语言 11 个字段全带上（含 edge 回滚字段）。
+- **slug 约束**（脚本闸门，逐字）：`make-pack-tts.ps1` 第 35 行 `if ($Role -notmatch '^[a-z0-9_]{1,24}$') { throw "invalid role name: $Role" }`；`build-pack.ps1` 第 28 行同款。
+- **SKU 命名规则**（交接 v3 §8.3 开头逐字）：`SKU 用 <基线>_rNN（两位数，编号=选品行号）`。
+- **配套要改的地方**：`tools\list-roles.ps1` 的族表 `$family` 补一行（否则新族拿临时编号并打印提示，见 §6）；改完 voices.json 后重派生云端配方（§4）。
+- 坑（交接 §4.7 坑 2，逐字来自 voices.json `_todo`）：克隆 SKU 时「edge 的 voice 字段一律不动，只把 rate 挪到空闲键，让 (voice, rate) 重新唯一」，否则 `make-voice-fx.py` 会抛「配方键冲突」。
+
+---
+
+## 2. 16 条台词：`doll-voice\<slug>\<lang>\lines.json`
+
+### 2.1 完整格式（贴 `skeleton_r24\zh\lines.json` 全文，逐字）
+
+```json
+{
+  "_comment": "骷髅怪·米白蛋形抱枕 · 中文触摸语音包。键名即固件里查找的文件名（main/doll_voice.cc）。boot、wake 与基线 skeleton 逐字一致；其余 14 条触摸词按本款造型重写，每句 12~24 个汉字、单条不超 6 秒，与基线台词不重复。",
+  "boot": "咔哒……我是骷髅怪。圣诞快乐。",
+  "wake": "咔哒……我在这儿，别怕。",
+  "nose_1": "我没有鼻子，脸上是两个小洞。",
+  "nose_long": "别一直按，我的脸是布做的会扁。",
+  "hat_1": "我是蛋形抱枕，头顶没有帽子。",
+  "belly_1": "我肚子上的肋骨是绣上去的线。",
+  "belly_2": "摸一摸，我肚子里的棉花软软的。",
+  "belly_3": "我是抱枕，压扁了也还是圆圆的。",
+  "belly_4": "别挠啦，我一笑就歪到一边去。",
+  "neck_1": "脖子上围着一圈布，是米白色的。",
+  "hand_1": "你握住我的手，软软的没有骨头。",
+  "hand_2": "两只手搭在一起，正好像抱着你。",
+  "foot_1": "我的小脚是短的，靠着沙发站着。",
+  "foot_2": "脚软软的，踢一下也一点都不疼。",
+  "head_1": "拍拍我的头，蛋形脑袋一晃一晃。",
+  "head_2": "我的脸是米白的，笑起来很客气。"
+}
+```
+
+对照的 `skeleton_r24\en\lines.json` 与 `es\lines.json` 同构（各 16 键 + `_comment`）；`bear_r08\zh\lines.json` 同构，只是 `boot`/`wake` 与基线 `bear` 逐字一致（`"嗯……我是圣诞小熊，来抱抱。"` / `"我在这儿呢，抱抱。"`）。
+
+### 2.2 16 个键名与「每键几条/轮播」口径
+
+固件查找名 = 键名（README 第 66-70 行、交接 v3 §4.2 第 203-213 行，逐字）：
+
+| 键 | 触发 | 备注 |
+|---|---|---|
+| `boot` | 开机自动播 | 质检线 7.0 s |
+| `wake` | 唤醒应答 | |
+| `nose_1` / `nose_long` | IO3 鼻子（短按/长按） | |
+| `hat_1` | IO9 帽子 | |
+| `belly_1..4` | IO13 肚子 | **4 条轮换**（`make-delivery-audio.ps1` 第 43 行逐字：`"belly_4" = @{ Cat = "触摸反馈"; Trigger = "肚子（IO13，4 条轮换）" }`） |
+| `neck_1` | IO14 脖子 | |
+| `hand_1` `hand_2` `foot_1` `foot_2` `head_1` `head_2` | **不对应独立触摸引脚** | 6 条预留键，音频照交 |
+
+合计 16 条/套。55 个 `lines.json` 全部为 16 键（我脚本核过：45 角色 × 3 语，无例外）。**BGM 不在 lines.json**，是角色级 3 首（见 §8）。
+
+### 2.3 写作规范与 `_comment`/`_todo` 约定
+
+- 字数：**中文 ≤15 字、英/西 ≤45 字符（≈3~5 秒）**（交接 v3 §4.2 第 219 行，逐字）；SKU 中文 `_comment` 里旧款写法是「每句 12~24 个汉字、单条不超 6 秒」（`skeleton_r24/zh`、`bear_r08/zh` 的 `_comment` 逐字如此）。
+- 时长闸门：`make-pack-tts.ps1` 用「中文 ~0.20 s/字、英/西 ~0.062 s/字符」估长（第 249-265 行）；质检线 6.0 s（`boot` 7.0 s，幽灵类加回声尾巴放宽，`verify-packs.ps1` 第 118-122 行）。
+- `_` 开头是**注释键**，全流水线按 `-notlike "_*"` 动态取键（`make-pack-tts.ps1` 第 113-115 行、`verify-packs.ps1` 第 67 行、`make-delivery-audio.ps1` 第 59 行等）。实际存在的只有首行 `_comment`；**全库 55 个 lines.json 里没有任何 `_todo`**（我 grep 过，未找到）。
+- **由谁生成**：没有任何脚本生成 lines.json（我 grep 了 `doll-voice\*.ps1/*.py`、`tools\*.ps1`，找不到写 lines.json 的代码）—— 是新角色开工时**手写**（历史上配 `C:\AITOY\下一步任务_新增8角色_提示词.md` 那种「交给 AI 的提示词」产出，该文档已标注为历史过程稿）。放置位置就是 `C:\AITOY\doll-voice\<slug>\<lang>\lines.json`，同目录还有 `persona.txt`（SKU 角色如 `bear_r08` 只有 `persona.txt`，没有 `persona-short.txt`；基础 15 角色 en/es 才有 short 版）。
+
+---
+
+## 3. TTS 合成链：台词 → ogg/mp3
+
+### 3.1 主脚本与命令（逐字）
+
+`C:\AITOY\doll-voice\make-pack-tts.ps1`（**默认火山腿**；`-Engine edge` 回滚）：
+
+```powershell
+cd C:\AITOY\doll-voice
+powershell -NoProfile -ExecutionPolicy Bypass -File make-pack-tts.ps1 -Role bear -Lang zh
+powershell -NoProfile -ExecutionPolicy Bypass -File make-pack-tts.ps1 -Role bear -Lang zh -Install
+powershell -NoProfile -ExecutionPolicy Bypass -File make-pack-tts.ps1 -Role bear -Lang zh -OnlyKeys hand_1,hand_2
+```
+
+- `-OnlyKeys`（2026-09-28 新增）：只渲染列表里的键，**其余老键一个字节都不重渲染**（volc TTS 不可字节复现）；列表里有本套不存在的键 → 直接 throw 友好报错退出（第 133-140 行）。不传 = 渲染全量。
+- `-Install` 把 `ogg\` 目录**整目录** `*.ogg` 拷进 `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\doll_voice_pack`，装完要删 `build\generated_assets.bin` 再编译。
+- 需要火山 Key：环境变量 `AITOY_VOLC_KEY`，或从本机 docker MySQL 的 `ai_model_config` 表 `TTS_HuoshanApiKey` 行读（`Get-VolcKey`，第 59-69 行）。
+
+批量：`regen-all-volc.ps1`（= 逐槽调 make-pack-tts.ps1，如实报失败）：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File regen-all-volc.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File regen-all-volc.ps1 -Only santa-zh
+```
+
+### 3.2 `volc_tts.py` 与 **uni（单向流式）**
+
+`C:\AITOY\doll-voice\volc_tts.py`：
+
+- 第 33-35 行逐字：
+  ```python
+  WS_URL = "wss://openspeech.bytedance.com/api/v3/tts/bidirection"
+  # 单向流式：一次发完整文本 → 服务端一口气合成 → 自己发 152 收尾（2026-09-27 起默认腿）
+  UNI_URL = "wss://openspeech.bytedance.com/api/v3/tts/unidirectional/stream"
+  ```
+- 指定方式（第 483-485 行逐字）：
+  ```python
+  ap.add_argument("--transport", choices=["uni", "bi"], default="uni",
+                  help="uni=单向流式（默认：一次发完整文本、服务端一口气合成、自己发 152 收尾 —— "
+                       "无 flush、无接缝、比双向快 10 倍）；bi=双向流式（旧腿，仅作回滚）")
+  ```
+  即 `python volc_tts.py ... --transport uni`（**默认就是 uni**，`make-pack-tts.ps1` 调它时并不传 `--transport`，所以现役全部走 uni；`bi` 只在回滚时显式指定，且 `bi` 腿额外有 `--idle-stop` 默认 8.0 秒）。实现函数 `synthesize_uni()` 在第 373-456 行，帧格式 `bytes([0x11, 0x10, 0x10, 0x00]) + len + JSON`，事件序 `350 → 352×N → 351 → 152`，返回 JSON 里带 `"transport": "uni"`。
+- 手工单条命令（文件头用法，逐字）：
+  ```
+  set AITOY_VOLC_KEY=<火山新版控制台的单 Key>
+  python volc_tts.py --speaker zh_female_vv_uranus_bigtts --text "你好呀" --out out.mp3
+  ```
+  关键参数：`--speaker` / `--text-file`（优先级高于 `--text`）/ `--out` / `--format mp3|wav|pcm|ogg_opus`（默认 mp3）/ `--sample-rate`（默认 24000）/ `--resource-id`（默认 `REDACTED`）/ `--speech-rate` / `--pitch`（火山原生 -12~12）/ `--min-speech` / `--auth apikey|classic`。退出码 0/2/3/4。
+- `make-pack-tts.ps1` 第 280-281 行的实际调用（逐字）：
+  ```powershell
+  $out = & python $VOLC --speaker $volcVoice --text-file $txt --out $mp3 --format mp3 `
+             --sample-rate 24000 --speech-rate $speechRate --min-speech $minSpeech 2>&1
+  ```
+- 失败重试 3 次 + 退避 `@(2, 5, 10)` 秒（第 274-309 行）；「偏短拆段修复」门槛 0.45（第 322-389 行）；上界闸门 `max(8.0, 3.5 倍)`、下界 = `text.Length × perChar × 0.35 × (1+rate/100)`。
+
+### 3.3 产物目录结构
+
+- 中间件 mp3：`doll-voice\<slug>\<lang>\tts\<name>.mp3`（还有 `$name.txt` 文本、拆段产物 `_s01.mp3`、`_gap0.1s.mp3`、`_lufsfix_*.ogg`）—— 脚本结尾 `if (-not $KeepTts) { Remove-Item $ttsDir -Recurse -Force }`，即**默认删除**，`-KeepTts` 才留。
+- 成品：`doll-voice\<slug>\<lang>\ogg\<name>.ogg`（16 个，Opus-in-OGG、16 kHz 单声道、60 ms 帧、24 kbps）。
+- 「mp3」只出现在两处：TTS 中间件（上）和交付包的 `-Mp3` 试听副本 `…\mp3\<name>.mp3`（`make-delivery-audio.ps1`，48 kbps/16 kHz/单声道），另 `make-voice-audition-volc.ps1` 试听是 mp3。
+
+### 3.4 滤镜链（编 ogg 那一步，逐字）
+
+`make-pack-tts.ps1` 第 102-109 行：
+```powershell
+if ([double]$pitch -ne 1.0) { $preFilters += ("rubberband=pitch={0}:formant=shifted" -f $pitch) }
+$LOUDNESS = "I=-18:TP=-1.5:LRA=11"
+$PAD_SECONDS = 0.5
+$renderFilter = if ($preChainStr -ne "") { "$preChainStr,loudnorm=$LOUDNESS,apad=pad_dur=$PAD_SECONDS" } else { "loudnorm=$LOUDNESS,apad=pad_dur=$PAD_SECONDS" }
+```
+编码：`ffmpeg -y -v error -i "$mp3" -af "$renderFilter" -c:a libopus -b:a 24k -ac 1 -ar 16000 -frame_duration 60 "$ogg"`（第 393 行）。
+
+---
+
+## 4. 变调/响度后处理
+
+### 4.1 `doll-voice\make-voice-fx.py`（本地 → 云端配方派生器）
+
+- 作用：从 `voices.json` 自动派生 `C:\AITOY\xiaozhi-server\patches\voice_fx.json`，**别手改**（文件头注释逐字）。键 = `(volc_voice, speech_rate)`；火山腿 + edge 回滚腿各补一条。
+- 用法（文件头逐字）：
+  ```
+  python C:\AITOY\doll-voice\make-voice-fx.py            # 写入
+  python C:\AITOY\doll-voice\make-voice-fx.py --check     # 只校验是否已一致（不写）
+  ```
+- 同键规则：`(voice, rate)` 相同且 `pitch/fx` 一致 → 合并（复用型 SKU 复制基线的痕迹，不算错）；**同键而 pitch/fx 不同 → SystemExit「配方键冲突」**（第 48-58 行）。改完 voices.json 必须重跑（交接 §4.5：`regen-all-volc.ps1` → `make-voice-fx.py` → **上传配方**）。
+
+### 4.2 `xiaozhi-server\patches\voice_fx.json`（云端配方表）
+
+- 当前 `recipes` **106 条**，`"loudness": -18`；`_comment` 逐字见文件。示例：`{"role": "skeleton", "lang": "es", "leg": "volc", "voice": "es_male_dani_uranus_bigtts", "rate": -20, "pitch": 0.78, "fx": ""}`。
+- 何时运行：改 `voices.json` 后立即重派生并上传（否则云端静默丢变调/回声，交接 §7 坑 11）。
+
+### 4.3 `xiaozhi-server\patches\aitoy_tts_fx.py`（云端后期，PCM 数学）
+
+- **pitch 单位 = 半音**，计算方式逐字（第 24-38 行）：
+  ```python
+  # 本地 rubberband 系数 → 半音（= 12*log2(factor)）。火山原生 pitch 用的就是这个单位。
+  def factor_to_semitones(factor: float) -> float:
+      if factor <= 0:
+          return 0.0
+      return 12.0 * math.log2(factor)
+  ```
+  且注释确认：「火山原生 pitch 的**单位就是半音**（2026-09-27 实测确认：合成系数 = 2^(pitch/12)，服务端钳位 ±12 半音）」。
+- 回声：`EchoPCM` 流式 FIR 复刻 ffmpeg `aecho`，本地用的是 `aecho=0.8:0.9:200|400|650:0.5|0.35|0.2（幽灵三语）`（第 16 行逐字）。
+
+### 4.4 响度（loudnorm）口径
+
+- 本地管线：**单遍 loudnorm** `I=-18:TP=-1.5:LRA=11`（`make-pack-tts.ps1` 第 104 行），`-18 LUFS` 是对齐目标；**尾垫 apad 0.5 s** 加在响度之后。
+- 离群补偿（第 396-428 行）：量测后若 `|input_i − (−18)| > 2.0`，用**真两遍写法**回填 `measured_I/TP/LRA/thresh` 再跑一遍（只重跑 loudnorm，fx/rubberband 不重跑）；范围内「一个字节都不改」。
+- 云端：`aitoy_tts_fx.py` 用火山原生 `loudness_rate` 近似 −18 LUFS 听感对齐（第 10 行）。
+- 注意：`rubberband` 固定 `formant=shifted`（语义 = 共振峰跟着音高一起搬，不是保共振峰），**不要改成 preserved**（`make-pack-tts.ps1` 第 99-102 行）。
+
+---
+
+## 5. 打包（assets 资源包）
+
+### 5.1 `build-pack.ps1`（单套）
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File build-pack.ps1 -Role bear -Lang zh
+#    → packs\bear-zh-assets.bin
+```
+- 输入：`voices.json` 该槽 + `<slug>\<lang>\ogg\*.ogg` + `<slug>\bgm\bgm_1..9.ogg`（BGM 按 `^bgm_[1-9]\.ogg$` 挑，三语共用）；写临时 sdkconfig（`CONFIG_USE_CUSTOM_WAKE_WORD` / `CONFIG_SR_MN_CN|EN_MULTINET7_QUANT` / `CONFIG_CUSTOM_WAKE_WORD` / `_DISPLAY` / `_THRESHOLD=30`），并到临时 staging 目录后调固件工程 `scripts\build_default_assets.py`。
+- 产物：`C:\AITOY\doll-voice\packs\<role>-<lang>-assets.bin`；自检 `index.json / boot.ogg / wake.ogg / multinet_model / bgm_1.ogg / wake 字符串`。
+- 角色名正则必须带 `0-9`：`^[a-z0-9_]{1,24}-(zh|en|es)-assets\.bin$`（README 第 373 行，否则 rNN SKU「看不见」）。
+
+### 5.2 批量
+
+- `build-all-packs.ps1`（推荐；如实报失败）：`powershell -NoProfile -File C:\AITOY\doll-voice\build-all-packs.ps1` 或 `-Only santa-zh,duck-en`；产物汇总写 `C:\AITOY\doll-voice\_packs-summary.csv`（表头逐字：`"槽位","字节","MB","状态","备注"`；当前 **135 行**，例：`"santa-zh","3173221","3.03","OK","bgm=3"`）。
+- `build-all-packs.bat` / `make-all-packs.bat`：**老 wrapper，退出码恒 0，失败只 echo 一行**（用 .ps1 版）。无参数时只跑最初 7 角色；可传角色名，如 `build-all-packs.bat bear duck`。
+
+### 5.3 质检/审计
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File verify-packs.ps1     # 片段齐全/时长/格式/结构
+python show-pack.py                                                      # 审计已构建的 bin（打印包内 index.json）
+python doll-voice\show-pack.py
+```
+- `verify-packs.ps1`：每套按**本套 lines.json** 动态取片段；触摸线 `-MaxSeconds 6.0`、`boot 7.0`、幽灵 `+EchoTailSeconds 2.5`；末尾静音 `-MinTailSilence 0.35`；结构用 `C:\AITOY\christmas-assets\check_ogg_structure.py` 分批（≤100 个/批）校验。当前口径输出「`clips checked: 2160` / `structure OK for 2160 of 2160 clips` / `all packs OK`」。
+- `show-pack.py` 期望每个包 `files: 21  clips: 19`（16 语音 + 3 BGM）。
+- `check-echo.ps1`：`-Role pumpkin_pillow -Lang zh` 或 `-File <单个ogg>`，在 200/400/650 ms 做自相关证明 aecho 生效（参考值 0.55 / 0.28 / 0.14）。
+
+### 5.4 交付包 `make-delivery-audio.ps1`
+
+用法（文件头逐字）：
+```
+powershell -File C:\AITOY\doll-voice\make-delivery-audio.ps1                     # 英文
+powershell -File C:\AITOY\doll-voice\make-delivery-audio.ps1 -Lang zh
+powershell -File C:\AITOY\doll-voice\make-delivery-audio.ps1 -Lang en -Mp3       # 另存 mp3 试听版
+powershell -File C:\AITOY\doll-voice\make-delivery-audio.ps1 -Lang en -Out D:\x\en_audio -Force
+```
+- 默认输出 `C:\AITOY\交付素材_方案一_<中文语言名>音频`（`en`=英文 / `zh`=中文 / `es`=西语）。内容：每角色一个文件夹（该套 lines.json 全部 `.ogg` 原件）+ `bgm\`（3 首 + `来源与许可.txt`）+ 可选 `mp3\` 副本 + `音频清单.csv` + `README.md`。已改「先算清单、再删、再写」；「未开工」判定 = 无 `lines.json` **或** 一条 ogg 都没有。
+- `make-checklist.ps1` → `C:\AITOY\135套验收清单.md`（改台词/唤醒词后重跑）。
+- 另有 `tools\make-slot-audition.ps1`：每槽把全部台词**连播**成一条 mp3（`-Out C:\AITOY\音频试听_45套 -Force`、`-Only elf-zh`），用于「先听再替换」。
+
+---
+
+## 6. 编号与选品对照
+
+### 6.1 `C:\AITOY\选品-人设对照表_30套_20260928.csv`
+
+- 列结构（表头逐字，12 列）：`序号,人设 slug,对应行号,品类,代表选品,货号,规格尺寸,造型判定（看图）,基线/音色来源,复用 or 新建,需新建内容,备注`
+- 30 行，`序号` 1..30，`对应行号` **5..30**；也就是 rNN 编号写到 **r30**（最后一行逐字）：`30,santa_r30,30,发光/音乐类,自带音乐舞蹈款,V1-32/33,16×11.5×33CM,1 只电动扭动圣诞老人（手持绿灯球，会摆头）,santa,复用,触摸词 14 条 × 3 语,⚠️ 图为营销图；货号疑为双色/双码`
+- 首行示例逐字：`1,santa_r05,5,大玩偶/摆件,圣诞老人有眼大,EE3-11-16,63×22×18CM,…`（对应 `doll-voice\santa_r05`）。
+
+### 6.2 编号/命名既定规则
+
+- **SKU slug = `<基线>_rNN`**（两位数，编号=选品行号；交接 v3 §8.3 第 376 行逐字）。
+- **菜单编号**（另一种编号，测试菜单用）＝「组字母-产品号-变体号」，`tools\list-roles.ps1` 第 14-19 行：`a` = 圣诞组（含新增侏儒/老鼠/袋鼠）、`b` = 万圣组；变体号从 1 起：基础角色 = 1，其它按 slug 里的 rNN 升序（`a-1-1 = santa，a-1-2 = santa_r05…`，`b-3-2 = skeleton_r24`）。族表当前（第 116-136 行）：`santa=a-1 … kangaroo=a-15`、`pumpkin_pillow=b-1`、`pumpkin_monster=b-2`、`pumpkin=b-2`、`skeleton=b-3`。**新增万圣族要往族表补一行**（不补只会临时编号 + 打印提示）。
+- **名称**：`zh.name = 基线中文名 + 造型后缀`（交接 §4.1 第 197 行逐字例：`santa_r05 = 圣诞老人·立式摆件`）；en/es 名各自写（es 例 `Osito de Navidad · Teddy`）。
+- **唤醒词**：zh 写**拼音串**（`make-pack-tts`/`build-pack` 的约束是 `mn7_cn` 可用写法）；en/es 共用英文短语；`wake_display` 用本语言（es 如 `Papá Noel` / `Esqueleto`）；`lang_code` es 也是 `en`。⚠ 同族共用唤醒词是设计使然（交接 §4.7 坑 7）。
+- **生成器/校验脚本**：没有命名生成器；校验 = `tools\check-consistency.ps1`（135 槽四向对账）、`tools\list-roles.ps1`（编号唯一性：重复编号直接 `FailNum`）、`verify-packs.ps1`。
+
+---
+
+## 7. 音色候选与试听
+
+### 7.1 `C:\AITOY\doll-voice\make-voice-audition-volc.ps1`
+
+用法（文件头逐字）：
+```
+powershell -NoProfile -File C:\AITOY\doll-voice\make-voice-audition-volc.ps1
+... -Out C:\AITOY\音色试听4_火山 -Force
+... -Only santa-zh,bear-en        只重做某几个槽位
+... -NoPost                       不做变调/回声，只听音色原声
+powershell -NoProfile -File C:\AITOY\doll-voice\make-voice-audition-volc.ps1 `
+    -Round 6 -Out C:\AITOY\音色试听10_新角色9槽_20260928 -KeepCandidates -Force
+```
+- 参数：`-Round 4|5|6`（默认 4）、`-Out`、`-Only`、`-NoPost`、`-KeepCandidates`、`-Force`。默认 Out：Round 5 → `C:\AITOY\音色试听5_火山`，否则 `C:\AITOY\音色试听4_火山`（第 45 行）。
+- **候选音色从哪来**：脚本内嵌候选表 —— `$CAND`（Round 4，老 21 槽）、`$CAND5`（第 204 行起，30 个 SKU 槽，候选自带 `Pitch`，第 601 行注明「第 5 轮不继承 voices.json 的变调」）、`$CAND6` + `$META6`（第 447/527 行，3 个全新角色 9 槽，自带台词 `Text` 与语速 `Rate`）；head 注释逐字：**「全部来自 2026-09-26 探测的 74 个已授权音色」**。
+- **「74 音色」清单文件**：`C:\AITOY\火山探测_20260926\可用音色.csv`（我数过：**74 行判定=可用**，语种分布 zh 39 / en 27 / es 8；表头逐字：`音色ID,系列,resource_id,测试语种,结果,音频字节数,时长s,首字ms,总耗时ms,判定,试听文件,备注`）；另有 `C:\AITOY\火山探测_20260927\可用音色.csv`（西语扩池：3 个新原生音色 + 中英音色念西语的交叉结果）。探测器脚本 `doll-voice\probe-volc-voices.ps1`（`-Series` / `-Only` / `-CandidatesFile`）。
+- **输出结构**：`<Out>\<角色>-<语言>.mp3`（该槽候选依次连播，候选之间 0.7 秒静音）+ `候选对照.csv`（表头逐字：`槽位,角色,语言,候选,音色ID,语速,变调,时长(秒),说明,试听台词,候选文件,连播文件`）+ `README.md`；`-KeepCandidates` 加 `候选\` 每个候选单份 mp3；**Round 6 额外** `清单.csv`（第 755 行）与 `_撞音色核对.txt`（第 785 行）。
+- **「哪些音色已被哪些角色占用」在哪查**：就查 `_撞音色核对.txt`（由本脚本 Round 6 生成，第 757-787 行逐字逻辑：「本轮候选 vs voices.json 里的**全部**条目（N 条目 / M 槽 / K 个不同音色）」，逐候选列「是否已被现有条目使用 + 现有占用它的槽位」，撞 1 个就 throw 判失败）。**没有常设的独立「占用报表」脚本**；日常查询 = 直接读 `voices.json` 的 `volc_voice`（`tools\check-consistency.ps1` 只核对云端与 voices.json 是否一致，不列占用）。
+
+---
+
+## 8. 其他必须知道的
+
+- **BGM 复用规则**：BGM 是**角色级、三语共用**（`<slug>\bgm\bgm_1..3.ogg` + `来源与许可.txt`）；摸第 5 个触摸点 **IO7** 随机播 3 首、不连播同一首、该点不播台词。生成器 `doll-voice\make-bgm.ps1`（曲目表脚本顶部 `$PLAN`，16 kHz/24 kbps/**−22 LUFS**）。复用做法（交接 §8.2 第 369 行逐字）：「把新角色加进 `$PLAN`，曲目数组**直接照抄参考角色的三条**（`f`/`a`/`t` 原样），跑 `make-bgm.ps1`」。已落地的族映射（§8.1 第 360 行逐字）：「树/胡须←圣诞老人、兔子←鸭子、精灵←麋鹿、雪人←小孩、帽子/饼干←小熊、骷髅怪←南瓜怪」。需要新曲才走 `fetch-bgm.ps1 -Csv 候选表.csv -OutDir <目录> -Trim -LenSec 30`。
+- **`_packs-summary.csv`**：`build-all-packs.ps1` 的汇总（135 行，见 §5.2）。
+- **`check-consistency.ps1`**（`C:\AITOY\tools\check-consistency.ps1`）：
+  ```
+  powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\tools\check-consistency.ps1
+  ```
+  四向静态对账 135 槽（资源包存在性/包内唤醒词/云端 `ai_agent` 音色与语速变调/`voice_fx.json` 配方），退出码 0/1/2，报表 `C:\AITOY\christmas-assets\consistency-<yyyyMMdd>.csv`；口径「135 槽全部一致」。未开工槽（无 lines.json）跳过并计数。
+- **新增角色 checklist 文档**：主清单 = `C:\AITOY\ESP-Spot玩偶_交接文档_20260926.md` **§8.3「新增角色 / 新增 SKU 的完整流程」**（8 步，逐字在上文 §8.1 已引：写 persona/lines → voices.json 增块 → make-pack-tts → BGM 按 §8.2 → build-pack → 云端 `ai_agent` 插行 `ag_<角色>_<语言>` → sweep+真机+make-checklist → 补 `list-roles.ps1` 族表 / 重派生并上传 `voice_fx.json` / 跑 check-consistency）；配合 **§8.2 换/加 BGM 流程**、**§4.7 坑清单**（坑 1 rNN 正则要带 0-9、坑 2 edge `rate` 避键、坑 7 同族唤醒词对齐自检报「无法唯一确定」属正常、坑 8 烧完固件必补烧资源包）；另有历史过程稿 `下一步任务_新增8角色_提示词.md`（含三语命名表与台词提示词写法，可用作新角色写作模板）。
+- **README 主文档**：`C:\AITOY\doll-voice\README.md`（§2 目录结构、§3 常用命令、§8 规格质检）。
+
+### 给你新增 5 个角色（3 万圣 + 2 圣诞、三语）时的直接落点
+
+- 每角色要产出：`doll-voice\<slug>\{zh,en,es}\lines.json`（16 键）+ `persona.txt`（en/es 可加 `persona-short.txt`）+ `doll-voice\<slug>\bgm\bgm_1..3.ogg`（照抄基线三条）+ `voices.json` 三语块。
+- 命名：万圣 3 个若都是新族 → 进 `list-roles.ps1` 族表 `b-4` 起补行（b 组现有 b-1/b-2/b-3）；圣诞 2 个按基线族进 a 组；slug 一律 `<基线>_rNN`，编号接着 **r31 起**（CSV 只到 r30）。
+- 三语音色从 74 个可用音色里挑**没被占用的**（对照 `_撞音色核对.txt` 口径），wx：西语没有 MultiNet（`wake`/`lang_code` 沿用 en）、英文/西语无真童声（README §5、交接 §4.2 限制）。
+- 顺序按 §8.3 八步 + 最后 `verify-packs.ps1` + `tools\check-consistency.ps1` 收口；`135套验收清单.md` 名字已固定（改台词后重跑 `make-checklist.ps1`）。
+
+**未找到**的项（如实报告）：① 生成 `lines.json` 的脚本（无脚本，手写/按提示词文档产出）；② 任何 lines.json 里的 `_todo` 键（全库无）；③ 独立的「音色占用查询」脚本（只有试听脚本跑出的 `_撞音色核对.txt`）；④ 常设的 `音色试听4_火山\` 目录当前为空（只有目录本身，内容已被清理/挪走；第 6 轮产物在 `音色试听10_新角色9槽_20260928\`，含 `_撞音色核对.txt`、`候选对照.csv` 实测文件）。

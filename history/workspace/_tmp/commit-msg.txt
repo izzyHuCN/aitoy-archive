@@ -1,0 +1,17 @@
+修 auto-flash 的假失败判据 + 受保护台架板已还原 elf + STATUS 铁律 28
+
+1) tools\auto-flash.ps1 第 6 步的哨兵找 "[OK] 四步都跑完了"，而
+   tools\loadtest\prep-group.ps1:634 实际打 "[OK] 全部完成 —— 按上面的体验卡 ①->④ 走一遍即可"
+   ⇒ 四步全绿也 exit 1（今天烧 elf 台架板时撞上）。已放宽为
+   (四步都跑完了|全部完成)，云端那条同时接受 (云端绑定|云端包)。
+   用当次真实日志 tools\loadtest\logs\auto-flash-20261008-100201.log 回放验证：
+   旧判据没命中、新判据两条都命中（回放还纠正了我"云端绑定写成云端包"的错误猜测）。
+
+2) COM5 受保护台架板 d0:cf:13:31:64:4c 已用 auto-flash 烧回产品档 elf + elf-zh 资源包，
+   四步实际全绿（固件 [OK] 产品档 elf 档位 v1b + 实测 touch pads ready (profile)
+   IO3=belly(4) IO9=hand(2) IO13=hat(1) IO14=foot(2)；资源包 PACK_FLASHED elf/zh；
+   云端 [OK] 云端绑定 = ag_elf_zh 唤醒词 sheng dan jing ling）⇒ STATUS 里
+   "受保护台架板用完还原成 elf" 这条收尾事项关闭。
+
+3) docs\STATUS.md 新增铁律 28（判据只锚 [OK] + 关键字；全绿却报 FAIL 时先回放真实日志）；
+   docs\计划_2026-10-07_玩偶线改造方案.md 新增 §7.4（本轮全过程 + 触摸仍未定案的下一步）。

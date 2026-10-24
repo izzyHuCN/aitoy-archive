@@ -1,0 +1,204 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + cmd + PowerShell）。任务：**做"触摸灵敏度可调档"的测试固件**，让用户能实测出"隔着毛绒也能稳定触发"的那一档（用户反馈：铜片贴在玩偶内部、隔一层毛绒几乎摸不动；怀疑是参数不够灵敏）。
+
+## 现状（已核实，直接用）
+- 阈值：`esp-spot\example\xiaozhi_wakeword_up\main\boards\esp-spot\config.h:98` `#define DOLL_TOUCH_THRESHOLD (0.06)`
+- 触摸初始化在 `main\boards\esp-spot\esp_spot_board_push.cc`（`.channel_threshold = DOLL_TOUCH_THRESHOLD`，见 `:583`）；`.channel_threshold` 是 ESP-IDF 触摸组件（`esp_lcd_touch`? 不，是项目用的触摸组件）**归一化差值**阈值
+- 五个通道：鼻子 IO3、帽子 IO9、**手 IO13、脚 IO14（测试映射）**、音乐 IO7；测试固件开关 `CONFIG_ESP_SPOT_TOUCH_TEST_MAPPING`
+- 现有产物：`build-test\xiaozhi.bin`（阈值 0.06 基线）、`sdkconfig.console-test`；生产四变体**不许动**
+- 用户现在这块新板（`d0:cf:13:31:64:48`）已经烧了 `build-test` + `santa-zh` 包；**旧测试板 `d0:cf:13:31:64:4c` 的数据与配置一律不许动**
+- 读值工具：测试菜单**第 14 项**「触摸读数」= `run-test.bat 55 esp-spot\example\simple_touch`（先读它现在打印什么）
+
+## 你要做的
+1. **先读代码看清可调项**：那个触摸组件的初始化结构体里，除了 `channel_threshold` 还有哪些能提灵敏度的参数（例如 charge/discharge 次数、测量间隔、IIR 滤波、去抖、denoise、电压参考）——**逐个列出文件:行与当前值**，并判断哪些改大/改小能提灵敏度
+2. **把"灵敏度"做成可配置**（推荐 Kconfig，**默认值保持与现在一致**，生产变体零影响）：
+   - 新增 `CONFIG_ESP_SPOT_TOUCH_THRESHOLD_MILLI`（千分之一为单位，避免浮点 Kconfig；默认 60 = 0.06）
+   - 若上面查到确有能提灵敏度的时序参数，也给它们各配一个 Kconfig（默认=现值）
+   - `config.h` 把它折成 `DOLL_TOUCH_THRESHOLD`（浮点 = milli/1000.0），并**保留原来的 0.06 作为默认**
+3. **编 3 档固件**（各自独立 build 目录，**不要覆盖 `build-test\`**）：
+   - `build-test-s2\`：阈值 **0.035**
+   - `build-test-s3\`：阈值 **0.015** + 敏感度时序参数按你第 1 步的判断拉高（例如 charge/discharge 次数翻倍）
+   - `build-test-s4\`：阈值 **0.008**（接近"靠近就触发"）+ 时序参数同上
+   - 复用/新增一个 `build-test-sens.bat <档位>`（**GBK+CRLF**）或让现有 `build-test.bat` 支持 `-Sens 2|3|4`；**编完自检**：bin 里能 grep 到对应阈值相关串（例如新增一条启动日志 `touch sensitivity: threshold=0.035 (sens level 2)`）
+   - **不烧录**（用户自己用批量烧录台烧；若批量脚本需要支持"烧指定 build 目录"，在计划表里加一列说明即可，别改坏现有列）
+4. **把"读数"做成能标定的样子**：看菜单第 14 项的 `simple_touch` 现在打印什么；如果它没覆盖 IO3/9/13/14/7，**改成能同时看这 5 个通道的实时值与"当前阈值"**（这是用户判断"手靠近时变化量够不够"的唯一依据），并说明怎么读（目标：有人靠近时变化 ≥ 阈值 3~5 倍、没人时波动 < 阈值一半）
+5. **出一页 `C:\AITOY\触摸灵敏度调试.md`**：原理一句话（电容感应、隔毛绒衰减）、怎么读值、三档怎么 A/B、每档的预期与风险（**降太多会假触发**：旁边有人走过、喇叭震动、USB、Wi-Fi 干扰都可能触发）、以及"如果三档都不行，就说明要在结构上做文章（电极贴面料内侧/导电布/导电绣线/局部减薄）"
+
+## 验证（**绝对不要烧录、不要碰串口写**）
+1. 三个新档都能编过：贴编译结束原文 + 各自 bin 大小 + app 分区余量（注意英文/中文固件分区余量不同，中文约 44% 余量）
+2. 三个 bin 里 grep 到对应的 `touch sensitivity:` 启动日志串（证明档位真的编进去了）
+3. **生产四变体零影响**：`build\`/`build-en\`/`build-console\`/`build-console-en\` 的 bin **mtime/大小未变**（贴对比）；四个生产 sdkconfig 未变
+4. `.bat` 编码证明（GBK 严格解码 + 无裸 LF + CRLF）；`.ps1` AST 0 错误
+5. 菜单第 14 项改动后跑一次（**只读串口？不行就别跑**——若必须开串口，改成只做静态检查并说明），若不能跑就给静态证据
+6. 旧板 `d0:cf:13:31:64:4c` 与 `ai_device` 表**一行未动**（贴回读）
+
+## 汇报
+1. 触摸初始化里所有可调参数清单（文件:行 + 现值 + 是否已接 Kconfig）
+2. 三档固件的编译原文 + bin 大小 + 分区余量 + 分区/日志自检
+3. 生产四变体未变 + AI device 未动 的证据
+4. 菜单第 14 项读数工具的现状与改动（用户怎么用它标定）
+5. `触摸灵敏度调试.md` 的要点
+6. 一句话结论 + **用户现在按什么顺序做**（读数 → 判断 → 烧哪一档 → 再读数 → 验收）
+
+## 硬约束
+- **不烧录、不碰串口写、不 `erase-flash`**；不改 `doll-voice\` 素材/资源包/云端；**不改旧板任何数据**
+- **临时文件只放 `C:\AITOY\_tmp\`（自建）；绝对不在 `C:\AITOY` 之外新建任何文件**
+- `.bat` 保持 **GBK + CRLF**；`.ps1` 保持各自编码与换行
+- 不编造数据：编不过/读值改不了就如实说
+
+assistant: I'll start by reading the key files to understand the current touch configuration.
+
+assistant: Now let me find the touch sensor component internals.
+
+assistant: Now the FSM that computes the normalized delta and threshold.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Read touch component internals, enumerate all sensitivity knobs (file:line + current value)
+2. [pending] Read simple_touch main.c + menu item 14 + run-test.bat / build-test.bat
+3. [pending] Add Kconfig options (threshold milli + timing params), default = current values
+4. [pending] Wire config.h to Kconfig and add sensitivity startup log line
+5. [pending] Upgrade simple_touch readout to 5-channel live values + current threshold
+6. [pending] Build 3 sensitivity levels (build-test-s2/s3/s4) with independent dirs
+7. [pending] Verify: bins built, grep sensitivity log, production 4 variants unchanged, bat encoding, ps1 AST, old board untouched
+8. [pending] Write C:\AITOY\触摸灵敏度调试.md]
+
+assistant: Now I have the full picture. Let me check the batch-flash firmware map and then start editing.
+
+assistant: Baselines captured. Now the Kconfig options.
+
+assistant: Now let me add the touch sensitivity Kconfig menu:
+
+assistant: Now config.h:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Read touch component internals, enumerate all sensitivity knobs (file:line + current value)
+2. [pending] Read simple_touch main.c + menu item 14 + run-test.bat / build-test.bat
+3. [pending] Add Kconfig options (threshold milli + timing params), default = current values
+4. [pending] Wire config.h to Kconfig and add sensitivity startup log line
+5. [pending] Upgrade simple_touch readout to 5-channel live values + current threshold
+6. [pending] Build 3 sensitivity levels (build-test-s2/s3/s4) with independent dirs
+7. [pending] Verify: bins built, grep sensitivity log, production 4 variants unchanged, bat encoding, ps1 AST, old board untouched
+8. [pending] Write C:\AITOY\触摸灵敏度调试.md]
+
+assistant: Now the board code — apply timing knobs and add the boot log line:
+
+assistant: Now the readout tool rewrite. Let me write the new `simple_touch/main.c`:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Read touch component internals, enumerate all sensitivity knobs (file:line + current value)
+2. [pending] Read simple_touch main.c + menu item 14 + run-test.bat / build-test.bat
+3. [pending] Add Kconfig options (threshold milli + timing params), default = current values
+4. [pending] Wire config.h to Kconfig and add sensitivity startup log line
+5. [pending] Upgrade simple_touch readout to 5-channel live values + current threshold
+6. [pending] Build 3 sensitivity levels (build-test-s2/s3/s4) with independent dirs
+7. [pending] Verify: bins built, grep sensitivity log, production 4 variants unchanged, bat encoding, ps1 AST, old board untouched
+8. [pending] Write C:\AITOY\触摸灵敏度调试.md]
+
+assistant: Let me start the readout tool build in the background while I create the sdkconfig variants:
+
+assistant: Now let me generate the three sdkconfig variants:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Read touch component internals, enumerate all sensitivity knobs (file:line + current value)
+2. [pending] Read simple_touch main.c + menu item 14 + run-test.bat / build-test.bat
+3. [pending] Add Kconfig options (threshold milli + timing params), default = current values
+4. [pending] Wire config.h to Kconfig and add sensitivity startup log line
+5. [pending] Upgrade simple_touch readout to 5-channel live values + current threshold
+6. [pending] Build 3 sensitivity levels (build-test-s2/s3/s4) with independent dirs
+7. [pending] Verify: bins built, grep sensitivity log, production 4 variants unchanged, bat encoding, ps1 AST, old board untouched
+8. [pending] Write C:\AITOY\触摸灵敏度调试.md]
+
+assistant: Now the sensitivity build script (GBK + CRLF):
+
+assistant: Let me reconsider one parameter — `SCALE_FACTOR` — and regenerate the level configs without it:
+
+user: <task-notification>
+<task-id>exec_2fcabb1e-d571-4653-a464-1908614b5a5e</task-id>
+<tool-use-id>call_00_ET_Ylc6VCZWxfDlvrrLL2jD8544</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_3772dc1e-58e0-4d0b-ba09-e111d53233ba\call_00_ET_Ylc6VCZWxfDlvrrLL2jD8544-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Build simple_touch readout tool in background" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Read touch component internals, enumerate all sensitivity knobs (file:line + current value)
+2. [pending] Read simple_touch main.c + menu item 14 + run-test.bat / build-test.bat
+3. [pending] Add Kconfig options (threshold milli + timing params), default = current values
+4. [pending] Wire config.h to Kconfig and add sensitivity startup log line
+5. [pending] Upgrade simple_touch readout to 5-channel live values + current threshold
+6. [pending] Build 3 sensitivity levels (build-test-s2/s3/s4) with independent dirs
+7. [pending] Verify: bins built, grep sensitivity log, production 4 variants unchanged, bat encoding, ps1 AST, old board untouched
+8. [pending] Write C:\AITOY\触摸灵敏度调试.md]
+
+assistant: The build failed — let me see the error:
+
+assistant: The readout has a format-truncation error. Let me fix the cell buffers:
+
+assistant: Now update the print loop to use the safe cell formatter:
+
+assistant: The readout tool builds. Let me verify its strings and then start the sensitivity builds:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Read touch component internals, enumerate all sensitivity knobs (file:line + current value)
+2. [pending] Read simple_touch main.c + menu item 14 + run-test.bat / build-test.bat
+3. [pending] Add Kconfig options (threshold milli + timing params), default = current values
+4. [pending] Wire config.h to Kconfig and add sensitivity startup log line
+5. [pending] Upgrade simple_touch readout to 5-channel live values + current threshold
+6. [pending] Build 3 sensitivity levels (build-test-s2/s3/s4) with independent dirs
+7. [pending] Verify: bins built, grep sensitivity log, production 4 variants unchanged, bat encoding, ps1 AST, old board untouched
+8. [pending] Write C:\AITOY\触摸灵敏度调试.md]
+
+assistant: Now let me launch the three sensitivity firmware builds sequentially:
+
+assistant: Now let me extend the batch burner's firmware map:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read touch component internals, enumerate all sensitivity knobs (file:line + current value)
+2. [completed] Read simple_touch main.c + menu item 14 + run-test.bat / build-test.bat
+3. [completed] Add Kconfig options (threshold milli + timing params), default = current values
+4. [completed] Wire config.h to Kconfig and add sensitivity startup log line
+5. [completed] Upgrade simple_touch readout to 5-channel live values + current threshold (builds OK)
+6. [in_progress] Build 3 sensitivity levels (build-test-s2/s3/s4) with independent dirs
+7. [pending] Verify: bins built, grep sensitivity log, production 4 variants unchanged, bat encoding, ps1 AST, old board untouched
+8. [pending] Write C:\AITOY\触摸灵敏度调试.md
+9. [pending] Extend batch-flash.ps1 FwMap + plan CSV docs for 测试灵敏度2/3/4]
+
+assistant: Now let me write the documentation. First checking the repo's .md encoding convention:
+
+assistant: While the builds run, let me capture more verification evidence:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read touch component internals, enumerate all sensitivity knobs (file:line + current value)
+2. [completed] Read simple_touch main.c + menu item 14 + run-test.bat / build-test.bat
+3. [completed] Add Kconfig options (threshold milli + timing params), default = current values
+4. [completed] Wire config.h to Kconfig and add sensitivity startup log line
+5. [completed] Upgrade simple_touch readout to 5-channel live values + current threshold (builds OK)
+6. [in_progress] Build 3 sensitivity levels (build-test-s2/s3/s4) with independent dirs
+7. [pending] Verify: bins built, grep sensitivity log, production 4 variants unchanged, bat encoding, ps1 AST, old board untouched
+8. [pending] Write C:\AITOY\触摸灵敏度调试.md
+9. [pending] Extend batch-flash.ps1 FwMap + plan CSV docs for 测试灵敏度2/3/4]

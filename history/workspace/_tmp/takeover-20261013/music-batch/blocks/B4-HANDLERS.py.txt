@@ -1,0 +1,191 @@
+async def _handle_pause(conn, text: str, state: Dict[str, Any], agent: str,
+                      call: Dict[str, Any]) -> bool:
+    """「暂停」：停在当前进度、**保留**续播点（母本 + 偏移）；「停止」才丢弃。
+
+    B4 新增（需求变更 §1.2/§1.3）。与停止的区别只在两件事：
+      ① 交付循环在段边界停手，不是被取消（偏移才能落到一个真实交付位置）；
+      ② 母本留在本地，写成 state["resume"] 的暂停点（默认 600s 有效）。
+    偏移怎么来的：pushed_ms 是**已交付**的音频位置，减去管道里还没上 WS 的部分
+    （_queued_ms，读不到就算 0 —— 少减最多多放回一点，绝不跳过没听到的内容）。
+    """
+    turn = (call or {}).get("turn")
+    if not state.get("playing"):
+        return False  # 没在放：不劫持，交给角色 LLM 正常回答
+    music = state.get("music")
+    if not isinstance(music, dict) or not music.get("master"):
+        # 曲子在放但交付记录已经收尾（收尾竞态）：按停止处理，语义不会错
+        logger.info("[aitoy music] pause without delivery record: fall back to stop sid={}",
+                    state.get("sid"))
+        return await _handle_stop(conn, text, state, agent, call)
+    sid = str(music.get("sid") or state.get("sid") or "")
+    state["pause_req"] = sid           # 交付循环在下一个步点看到它就停手
+    state["pause_ack"] = None
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < PAUSE_ACK_BOUND:
+        if state.get("pause_ack") == sid:
+            break
+        await asyncio.sleep(PACE_POLL_SECONDS)
+    acked = state.get("pause_ack") == sid
+    if not acked:
+        # 交付循环还没走到步点（例如正卡在一次下载/转码里）：仍然按暂停受理，
+        # 但偏移只能按已交付位置算，并把这个不确定性如实写进台账。
+        logger.warning("[aitoy music] pause ack not observed within {}s sid={}",
+                       PAUSE_ACK_BOUND, sid)
+    # music["pushed_ms"] = 交付循环最后一次投段后的位置（ack 让它停在下一个段边界之前）；
+    # 管道里还没上 WS 的部分由 inflight 扣掉。交付记录被竞态清掉时退回 offset_ms。
+    pushed_ms = int(music.get("pushed_ms") or music.get("offset_ms") or 0)
+    queued = _queued_ms(conn, getattr(conn, "tts", None))
+    inflight = int(queued) if int(queued) > 0 else 0
+    offset_ms = max(0, pushed_ms - inflight - PURGE_MARGIN_MS)
+    master_text = str(music.get("master") or "")
+    master = Path(master_text)
+    record: Optional[Dict[str, Any]] = None
+    try:
+        if master_text and master.exists():
+            record = {
+                "master": master_text,
+                "offset_ms": int(offset_ms),
+                "paused_at": clock_now(),
+                "sid": sid,
+                "track": music.get("track") or {},
+                "gain": music.get("gain"),
+                "agent": music.get("agent") or agent,
+                "mood": music.get("mood"),
+                "genre": music.get("genre"),
+                "fetch_query": music.get("fetch_query") or "",
+                "sampling": music.get("sampling") or {},
+                "pushed_ms": int(pushed_ms),
+                "seg_ms": int(music.get("seg_ms") or 0),
+            }
+        else:
+            logger.warning("[aitoy music] pause master missing sid={} path={}", sid, master_text)
+    except Exception as exc:
+        logger.warning("[aitoy music] pause record failed sid={}: {}", sid, redact(exc))
+    # 顺序是**硬约束**（两条都踩过才有这段注释）：
+    #   ① 母本先脱手（discard）—— 它在 _play_after_intro 里登记进了 state["files"]，
+    #      紧接着的 _supersede 会逐个 unlink 这个集合，母本会在暂停瞬间被删掉；
+    #   ② 记录必须写在 _supersede **之后** —— _supersede 会调 _drop_resume 清上一轮的
+    #      暂停点（连母本一起删），顺序反了就是「刚存好的续播点被同一次调用删掉」。
+    state["files"].discard(master_text)
+    _note_playback_end(state, reason="paused", sid=sid, extra={
+        "resume_offset_ms": int(offset_ms),
+        "pause_ack": bool(acked),
+        "inflight_ms": int(inflight),
+        "queued_known": bool(int(queued) >= 0),
+        "resume_kept": bool(record is not None),
+    })
+    state["music"] = None
+    state["playing"] = False
+    await _supersede(conn, state)
+    if record is not None:
+        state["resume"] = record
+    if _turn_stale(conn, turn):
+        call["sent"] = True
+        logger.info("[aitoy music] pause dropped during cleanup turn={}", (turn or {}).get("id"))
+        return True
+    state["music"] = None
+    # 注意：**不**清 state["pause_req"] —— 交付循环可能还没看到它就已经被取消了，
+    # 留着它没有副作用（下一个回合的 sid 不同，_pause_requested 只认自己的 sid）。
+    _cancel_slow_notice(state)
+    _clear_pending_audio(conn, "pause", sid)
+    await _bounded_stop(conn)
+    tts, new_sid, ok = await _open_reply(conn, text, state, turn=turn)
+    if tts is None:
+        return False
+    call["sent"] = True
+    if not ok:
+        logger.info("[aitoy music] pause superseded before send sid={}", new_sid)
+        return True
+    gen = int(state.get("gen") or 0)
+    if turn is not None:
+        turn["gen"] = gen
+    state["sid"] = new_sid
+    await _say(conn, tts, new_sid, PAUSED_ZH if record is not None else STOPPED_ZH, final=True)
+    _arm_settle_watchdog(conn, state, gen, new_sid, turn=turn, cause="pause")
+    _note_dialogue(conn, "（音乐已停在 %s 秒处；续播点%s。）" % (
+        round(int(offset_ms) / 1000.0, 3),
+        "已保留，用户说「继续放」就从这里接着放" if record is not None else "未能保留（母本已不在本地）",
+    ))
+    logger.info("[aitoy music] pause agent={} sid={} offset_ms={} pushed_ms={} inflight_ms={} "
+                "acked={} kept={}", agent, new_sid, int(offset_ms), int(pushed_ms), int(inflight),
+                bool(acked), bool(record is not None))
+    return True
+
+
+async def _handle_resume(conn, text: str, state: Dict[str, Any], call: Dict[str, Any],
+                         agent: Optional[str] = None) -> bool:
+    """「继续放/接着放」：有暂停点就从暂停处**真的接着放**；没有就如实说没有。
+
+    B4 变更（需求变更 §1.3）：本模块现在有续播能力 —— 暂停时把母本 + 已交付偏移留在本地
+    （默认 600s 有效），续播 = 换一个新的 sentence_id、从这个偏移继续分段交付。
+    判定顺序与 round11 的拒绝路径完全一致，只是多了一条「有暂停点」的正路：
+    没有暂停点（或过期/母本丢了）时，回答与老版本逐字相同（诚实是底线）。
+    """
+    turn = (call or {}).get("turn")
+    if _turn_stale(conn, turn):
+        call["sent"] = True
+        logger.info("[aitoy music] resume skipped: turn already stale")
+        return True
+    record = _resume_record(state)
+    if record is None:
+        stale = _drop_resume(state)   # 过期/母本丢了的暂停点：顺手清干净，别再挂账
+        if stale:
+            logger.info("[aitoy music] resume point dropped sid={} offset_ms={}",
+                        stale.get("sid"), stale.get("offset_ms"))
+        await _supersede(conn, state)
+        _cancel_slow_notice(state)
+        if _turn_stale(conn, turn):
+            call["sent"] = True
+            logger.info("[aitoy music] resume declined dropped during cleanup turn={}",
+                        (turn or {}).get("id"))
+            return True
+        state["playing"] = False
+        tts, sid, ok = await _open_reply(conn, text, state, turn=turn)
+        if tts is None:
+            return False
+        call["sent"] = True  # 已受理（即便随后被新输入淘汰，也不能回落给角色 LLM）
+        if not ok:
+            logger.info("[aitoy music] resume superseded before send sid={}", sid)
+            return True
+        await _say(conn, tts, sid, RESUME_ZH, final=True)
+        _note_dialogue(conn, "（用户想接着放；本地没有有效的暂停点，已按实情说明并清干净。）")
+        logger.info("[aitoy music] resume declined (no resume point) sid={}", sid)
+        return True
+    # 有有效暂停点：先把记录摘下来（否则 _supersede 会把它当上一轮的残留，连母本一起删），
+    # 再把母本登记成本轮的临时文件 —— 本轮若被停止/换代，它才该被删。
+    master = Path(str(record.get("master")))
+    state["resume"] = None
+    await _supersede(conn, state)
+    if _turn_stale(conn, turn):
+        call["sent"] = True
+        logger.info("[aitoy music] resume dropped during cleanup turn={}", (turn or {}).get("id"))
+        return True
+    state["files"].add(str(master))
+    state["playing"] = True
+    state["failed_for"] = None
+    state["mood"] = record.get("mood") or state.get("mood")
+    state["genre"] = record.get("genre") or state.get("genre")
+    state["last_music_at"] = clock_now()
+    tts, sid, ok = await _open_reply(conn, text, state, turn=turn)
+    if tts is None:
+        return False
+    call["sent"] = True
+    if not ok:
+        logger.info("[aitoy music] resume superseded before send sid={}", sid)
+        return True
+    _watch_for(conn, tts)
+    await _say(conn, tts, sid, RESUMING_ZH)
+    gen = int(state.get("gen") or 0)
+    if turn is not None:
+        turn["gen"] = gen
+    _arm_slow_notice(conn, state, gen, sid)
+    state["sid"] = sid
+    state["task_gen"] = gen
+    state["task"] = asyncio.create_task(
+        _play_after_intro(conn, state, gen, sid, agent or str(record.get("agent") or ""),
+                          state.get("mood"), state.get("genre"), turn=turn, resume=record)
+    )
+    logger.info("[aitoy music] resume start track={} offset_ms={} from_sid={} sid={}",
+                (record.get("track") or {}).get("id"), record.get("offset_ms"),
+                record.get("sid"), sid)
+    return True

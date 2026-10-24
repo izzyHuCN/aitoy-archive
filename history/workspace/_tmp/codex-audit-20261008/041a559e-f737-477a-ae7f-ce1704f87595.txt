@@ -1,0 +1,39 @@
+user: 你是只读侦察员，任务：把 C:\AITOY 项目里**所有影响"灵敏度 / 触发难易 / 反应快慢 / 超时"的参数**盘点成一张清单。
+
+**铁律（违反即失败）**：只读。禁止 write/edit/删除/重命名/构建/刷机/安装/跑任何有副作用的脚本。只允许：读文件、列目录、只读检索（Get-Content、Select-String、rg、Get-ChildItem、git log/status）。工作目录 C:\AITOY（Windows / PowerShell 7）。
+
+**必须盘点的四类灵敏度**（每类都要找到真实参数、现值、所在文件:行）：
+1. **触摸（触摸词）**：触摸检测的阈值/时间窗/连续触发判定（提示：`esp-spot\example\xiaozhi_wakeword_up\main\boards\esp-spot\esp_spot_touch_filter.cc` 及同目录其他文件、`main\boards\`、sdkconfig、`doll-voice\voices.json`）
+2. **BGM / 音乐垫（pads）**：IO7 pad 阈值（设备日志里见过 `bgm=IO7 (threshold 0.05)`）、BGM 保持/淡出时长、触发判定（搜 `bgm`, `BGM`, `pad`, `music`, `threshold`, `HOLD_MS`）
+3. **唤醒词（本地）**：唤醒词检测阈值（打包脚本打印过 `model=en threshold=22`）、MultiNet/AFE 相关配置、麦克风增益/音量（日志里见过 `audio volume: 100 / 100`）
+4. **云端（服务端）**：VAD 阈值/静音时长、无语音自动断连时间、对话超时、ASR 等待超时（提示：`xiaozhi-server\`、`docker` 容器 `xiaozhi-esp32-server`、`config.yaml` / `data\.config.yaml` / `manager-api`、以及 `C:\AITOY\deploy\`）
+
+**另外必须回答**：这些参数里，**哪些是"每个角色（150 套 = 50 角色 × 3 语）各自不同"的**？也就是说：改一次能不能覆盖 150 套，还是必须逐角色/逐语言改？给出证据（例如 per-profile sdkconfig 文件命名规则、`tools\loadtest\prep-group.ps1` 里怎么选配置文件、`tools\build-all-profile-fw.ps1` 的参数）。
+
+**输出格式**（中文 Markdown，≤ 200 行）：
+- 一张总表：`参数 | 文件:行 | 现值 | 单位/含义 | 调高会怎样 | 调低会怎样 | per-role?（是/否/部分）`
+- 分四段（触摸 / BGM / 唤醒 / 云端），每段先给"控制点在哪里"的结论，再给证据行原文（1-2 行，带行号）。
+- 最后一段「150 套同步的可行性」：如果要统一这四类灵敏度，最小改动路径是什么（改哪个文件 / 需不需要重编固件 / 需不需要重打资源包），列出你实际看到的构建入口与它们读哪些配置。
+- 查不到的写「未找到（已检索 X、Y、Z）」，不要猜。每条结论必须带绝对路径:行号。
+Your parent agent id is "session-9c303005-d739-418c-8d48-49641e4c08ff". Before you finish, send your result to that agent with send_message({ agent_id: "session-9c303005-d739-418c-8d48-49641e4c08ff", message: "<self-contained result>" }). The parent shares your workspace but does not automatically receive your transcript, tool output, or reasoning. Send earlier messages as well when a finding changes what the parent should do next; sending a message does not end your turn.
+
+assistant: I'll start by reconnaissance of the project structure, then dig into the four sensitivity categories.
+
+assistant: 已完成四类灵敏度参数盘点，自包含报告已通过 send_message 发给父 agent（`session-9c303005-d739-418c-8d48-49641e4c08ff`）。全程只读（Get-ChildItem / Get-Content / Select-String / read，无任何写操作）。
+
+**核心结论速览**
+
+| 类别 | 真源（改哪里） | 现值 | 要不要重编固件 | 要不要重打资源包 |
+|---|---|---|---|---|
+| 触摸 | 档位 sdkconfig `sdkconfig.console-test-v1b`（+ `tools\touch-levels.txt` 表） | `THRESHOLD_MILLI=50`、`SENS_LEVEL=9`、去抖 3、filter=on | 要（21 份固件=11 zh+10 en） | 不要 |
+| BGM/音乐垫 | `tools\touch-profiles.txt` 第 10 列 → 生成器写 `CONFIG_ESP_SPOT_BGM_HOLD_MS` | **逐角色×语言不一致**：zh 侧多为 2000，`cookie_r25_bgm=0`，en 侧 5 个是 0、2 个 1000 | 要 | 不要 |
+| 唤醒词 | `doll-voice\build-pack.ps1:25 $Threshold=22` → 进 `index.json` 的 `multinet_model.threshold=0.22` | 22（0.22），注释记明用户定的"30 太钝、20 太灵" | **不要**（包内阈值优先于 `CONFIG_CUSTOM_WAKE_WORD_THRESHOLD`） | **要**（150 包：50 角色×3 语） |
+| 云端 | 运行时在 MySQL：`ai_model_config` VAD 行 + `sys_params` 302/303/312 | 线上 VAD `threshold=0.5`、`min_silence_duration_ms=700`、`close_connection_no_voice_time=120`、`end_window_size=200` | 不要 | 不要（一次覆盖 150 套） |
+
+**四点关键判断**
+1. **per-role 答案**：四类里只有 **BGM 长按 `BGM_HOLD_MS` 是逐角色×逐语言不同**；其余都是"一个值覆盖 150 套"，但承载文件逐角色×逐语言（21 个 sdkconfig/固件、150 个资源包）——所以"改一次"= 改 1 个真源 + 重跑 1 个批量入口，不是改 150 次。
+2. **云端 yaml 是假真源**：`xiaozhi-server\data\.config.yaml` 只有 18 行（server+manager-api），无任何 VAD/超时键；`server-config-template.yaml:604-610` 写 `min_silence_duration_ms: 200`，线上实为 **700** —— 改模板不生效。
+3. **两个活 bug（未修，仅报告）**：`build-test-profile.bat:313-317` 把 `hold` 写成 `BGM_HOLD_MS=1000`，而同处注释与 `tools\check-profiles.ps1` 都按 2000 判定；`build-pack.ps1:114-125` 的 `$slotTemp`/`$prevTemp` 从未赋值，会把 `$env:TEMP` 置空。
+4. **西语无 MultiNet**：`doll-voice\voices.json` 里 50 个 es 槽位 `lang_code="en"`（如 `santa.es.wake="santa claus"`），西语设备实际走英文唤醒模型——调西语唤醒灵敏度就是调英文阈值。
+
+未找到项（已检索并写明检索范围）：麦克风增益的 Kconfig/运行时入口（只有 `es8311_audio_codec.cc:18 input_gain_=30` 编译期默认，板级无调用）、`vad_min_speech_ms`/`vad_delay_ms` 的项目覆盖、`ai_agent` 表里任何 VAD 阈值列（全 150 行仅 `vad_model_id=VAD_SileroVAD`）。

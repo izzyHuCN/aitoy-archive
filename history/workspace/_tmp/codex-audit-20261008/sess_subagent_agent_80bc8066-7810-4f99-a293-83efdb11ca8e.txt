@@ -1,0 +1,85 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。任务：用现成脚本重新生成下列 8 个槽位的语音音频。
+
+**绝对不要修改任何文件**（不改脚本、不改 voices.json / lines.json / 任何配置），只运行脚本。
+
+## 你负责的槽位（只跑这些，别碰别的）
+skeleton-zh, skeleton-en, skeleton-es, tree-zh, tree-en, tree-es, beard-zh, beard-en
+
+## 怎么跑（重要：每次只跑一个槽位，避免命令超时）
+对每个槽位依次执行：
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only <槽位名> -OutCsv 'C:\AITOY\doll-voice\_regen-P6.csv'
+```
+（单个槽位约 2~5 分钟；8 个加起来约 20~35 分钟。Bash 单次调用上限 10 分钟，所以**必须一个槽位一条命令**。）
+
+- 如果某个槽位输出里含 `FAIL`：等 60 秒，对**那个槽位**再跑一次（同样命令），最多重试 2 轮。
+- 每个槽位跑完，用 `tail -3` 之类看它的输出行。
+
+## 汇报（最后一条消息里给我）
+1. 8 个槽位各自的成果行原文
+2. 哪些槽位 FAIL 过、重试后是否成功
+3. 汇总行（`汇总：N 套，失败 M 套` 原文）
+
+不要跑 verify-packs、不要烧录、不要动 docker、不要改任何文件。
+
+assistant: I'll start by inspecting the script (read-only) to understand its interface before running anything.
+
+assistant: Script understood. Let me confirm the roles exist in voices.json (read-only) before running.
+
+assistant: Roles confirmed (`skeleton`, `tree`, `beard` all exist). Setting up tracking and starting slot-by-slot runs.
+
+assistant: skeleton-zh OK (10 段, 104.2 KB, 最长 4.71s). Next slot.
+
+assistant: skeleton-en OK (10 段, 144.2 KB, 最长 6.41s — 注意有 1 段超 6 秒). Continuing.
+
+assistant: All 8 slots completed with no FAIL. Let me verify the outputs landed and check the CSV state.
+
+assistant: Let me verify clips actually landed in each of the 8 slot directories.
+
+assistant: All 8 slots done — freshly regenerated ogg clips confirmed (timestamps 15:41–16:05 matching run order).
+
+assistant: 8 个槽位全部一次通过，零 FAIL，无重试。
+
+## 1. 各槽位成果行原文
+
+```
+[1] skeleton-zh ...  OK  10 段 104.2 KB 最长 4.71s 超6秒 0
+[1] skeleton-en ...  OK  10 段 144.2 KB 最长 6.41s 超6秒 1
+[1] skeleton-es ...  OK  10 段 108.2 KB 最长 4.40s 超6秒 0
+[1] tree-zh ...      OK  10 段 117.2 KB 最长 6.00s 超6秒 1
+[1] tree-en ...      OK  10 段 129.4 KB 最长 5.60s 超6秒 0
+[1] tree-es ...      OK  10 段 111.4 KB 最长 6.13s 超6秒 1
+[1] beard-zh ...     OK  10 段  94.0 KB 最长 5.50s 超6秒 0
+[1] beard-en ...     OK  10 段 114.3 KB 最长 5.11s 超6秒 0
+```
+
+（每行后面原本跟一个空行；`-Only` 模式下结尾汇总每次都是 `汇总：1 套，失败 0 套`。）
+
+## 2. FAIL / 重试情况
+
+**无**。8 个槽位全部 `OK`，没有出现 `FAIL`，因此没有触发 60 秒重试。
+
+## 3. 汇总行原文
+
+脚本在 `-Only` 单槽位模式下每次都只统计 1 套，8 次运行的汇总行原文分别是：
+
+```
+汇总：1 套，失败 0 套
+汇总：1 套，失败 0 套
+汇总：1 套，失败 0 套
+汇总：1 套，失败 0 套
+汇总：1 套，失败 0 套
+汇总：1 套，失败 0 套
+汇总：1 套，失败 0 套
+汇总：1 套，失败 0 套
+```
+
+累计口径：**8 套，失败 0 套**（8 次 `exit 0`）。
+
+## 关键提示
+
+- `_regen-P6.csv` **只保留了最后一个槽位（beard-en）那一行**：因为每次 `-Only` 调用都会 `Export-Csv` 覆盖整个文件，不是追加。当前文件内容为表头 + `"beard-en","10","117066","5.11","0","OK",""`。8 行的合并记录只存在于上面的 stdout 里；如果你需要一份 8 行 CSV，得另外合并（我没建新文件）。
+- 3 个槽位有 1 段超 6 秒：`skeleton-en`(6.41s)、`tree-zh`(6.00s)、`tree-es`(6.13s)。`tree-zh` 特别值得留意——显示 6.00s 是四舍五入的结果，`over_6s=1` 说明实际略超阈值，后续做语速微调时别被显示值骗了。
+- 产物落点已核对：每个槽位 `<role>/<lang>/ogg/` 下 10 个 .ogg，mtime 落在 15:41–16:05，与运行顺序吻合，确认是本次新生成的（不是旧文件）。
+- 只跑了你指定的 8 个 `-Only` 槽位；没有跑 verify-packs、没有烧录、没碰 docker。除脚本自身产出的 ogg 与 `_regen-P6.csv` 外，未改动任何脚本、voices.json、lines.json 或配置。
+- 旁注：`tree-es` 跑完时 `beard/es` 目录 mtime 为 15:59，超出我这 8 个槽位的范围，应是并行的其他 worker 在跑，我未介入。

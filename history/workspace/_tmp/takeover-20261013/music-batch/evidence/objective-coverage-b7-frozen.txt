@@ -1,0 +1,120 @@
+[A] 输入冻结（本文件生成时逐字节现算）
+CANDIDATE C:\AITOY\_tmp\takeover-20261013\music-batch\code\aitoy_music_route.B7-PAUSE.py
+CAND_SHA a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+CAND_BYTES 271171
+CAND_LINES 5192
+CAND_NEWLINE LF
+MANIFEST_ROW_CODE MATCH
+MANIFEST_ROW_SUITE test_b7_offline.py 587b0e4ae451f989309353d2b5ae4fdf92399455df83a908f5c3f5f943288187 42070 MATCH
+MANIFEST_ROW_SUITE test_b7_tags.py 0f9864bee14f1e71d1a77e33341e87723e19a191036c14e8106b2c3287536d7e 15397 MATCH
+MANIFEST_ROW_SUITE test_b7_close.py 86803960ccc0d6838bf9d045e61f372172ae86b0ff7ed49aa2f18f0debe59a44 10523 MATCH
+MANIFEST_ROW_SUITE test_b7_media.py a1d2b1594d6b8d689dfb18185c668557903a63920379ebbd9d2053e32b8c2769 41274 MATCH
+MANIFEST_ROW_SUITE test_b7_commands.py 9da26ae199e905db13fc7767e659f838a65552309d09f95f73ac85432a5debe4 27968 MATCH
+MANIFEST_ROW_B9 sendAudioHandle.py 5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 14585 MATCH
+MANIFEST_ROW_B9 audioRateController.py 338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 8748 MATCH
+
+[B] 六项落点逐条（line= 为候选文件行号）
+-- item ②
+CHECK ② copy-table-rows              PASS line=- | rows=18
+CHECK ② 18条旧文案全不在盘上                  PASS line=- | old_present=none
+CHECK ② 18条新文案在盘上(允许有据改版)            PASS line=- | missing=none superseded=1
+CHECK ② 承诺词机检(13词)                   PASS line=- | hits=0 []
+-- item ③
+CHECK ③ 曲风槽位=14                      PASS line=- | keys=14 verified_true=14
+CHECK ③ 情绪槽位=12                      PASS line=- | keys=12 verified_true=12
+CHECK ③ 8 个未校准槽位全 verified           PASS line=- | 民谣:ok"folk"; 圣诞:ok"christmas"; 专注:ok"instrumental"; 助眠:ok"ambient"; 派对:ok"dance"; 伤感:ok"sad"; 浪漫:ok"romantic"; 国风:ok"guzheng"
+CHECK ③ 新增 6 槽位                      PASS line=- | present=['嘻哈', '乡村', '流行', '蓝调', '雷鬼', '儿歌']
+CHECK ③ 别名表存在                        PASS line=- | entries_with_aliases=26 alias_items=121
+CHECK ③ 兜底标签改 (pop,)                 PASS line=- | spaced_old=False
+CHECK ③ 空页补偿旋钮                       PASS line=1300 | EMPTY_HINT_TTL = 300.0 ; HARD_EMPTY_RETRY = 3
+-- item ④
+CHECK ④ _conn_closed 定义              PASS line=2149 | def _conn_closed(conn) -> bool:
+CHECK ④ _current 判据并入停活              PASS line=2185 | and not _conn_closed(conn)
+CHECK ④ 下载前显式判活                      PASS line=4690 | if _conn_closed(conn):
+-- item ⑤
+CHECK ⑤ _await_playback_tail 定义      PASS line=4229 | async def _await_playback_tail(
+CHECK ⑤ 尾部持有调用点                      PASS line=4358 | await _await_playback_tail(conn, state, gen, sid, turn
+CHECK ⑤ 暂停确认边界                       PASS line=4022 | PAUSE_ACK_BOUND = 2.0
+CHECK ⑤ 续播 TTL                       PASS line=4018 | DEFAULT_RESUME_TTL = 600.0
+CHECK ⑤ 暂停/续播口令表                     PASS line=507 | PAUSE_PATTERNS = ( ; RESUME_PATTERNS = (
+CHECK ⑤ 暂停话术                         PASS line=283 | PAUSED_ZH = "
+-- item ⑥
+CHECK ⑥ 默认上限 300                     PASS line=210 | DEFAULT_MAX_SECONDS = 300
+CHECK ⑥ 硬上限 600                      PASS line=211 | HARD_MAX_SECONDS = 600
+CHECK ⑥ 下载上限 16 MiB                  PASS line=216 | MAX_DOWNLOAD_BYTES = 16 * 1024 * 1024
+CHECK ⑥ env 旋钮名                      PASS line=190 | ENV_MAX_SECONDS = "AITOY_MUSIC_MAX_SECONDS"
+CHECK ⑥ 运行时夹 1..600                  PASS line=4838 | return max(1.0, min(value, HARD_MAX_SECONDS))
+-- item ✓
+CHECK ✓ candidate compiles           PASS line=- | compile() ok
+-- item ⑤
+CHECK ⑤ pause/resume 两分语义 kind       PASS line=3498 | ("pause", tuple(PAUSE_PATTERNS) ; ("resume", tuple(RESUME_PATTERNS)
+
+[C] ② 文案机检明细
+BANNED=等会儿、待会儿、过一会儿、稍后、一会儿、马上、再给你、重新给你、先给你、再找找、稍等、等等再、回头
+BANNED_HITS 0
+  SUPERSEDED RESUME_ZH: B1「我这边还不能接着放上一首，想听什么直接说。」-> 现行「现在没有可以接着放的曲子，想听什么直接说。」（CHANGES-B4.md:30（B4 引入真续播后该句不再成立））
+TABLE_ROWS 18
+  ROW LOADING_ZH           old_present=False new_present=True
+  ROW LOADING_GENRE_ZH     old_present=False new_present=True
+  ROW SLOW_ZH              old_present=False new_present=True
+  ROW NO_RESULT_ZH         old_present=False new_present=True
+  ROW FAIL_ZH              old_present=False new_present=True
+  ROW STOPPED_ZH           old_present=False new_present=True
+  ROW RELEASE_TIMEOUT_ZH   old_present=False new_present=True
+  ROW SETTLE_TIMEOUT_ZH    old_present=False new_present=True
+  ROW INTRO_LATE_ZH        old_present=False new_present=True
+  ROW COMBINE_EMPTY_ZH     old_present=False new_present=True
+  ROW NO_PLAYABLE_ZH       old_present=False new_present=True
+  ROW ALL_RECENT_ZH        old_present=False new_present=True
+  ROW PROBE_BUSY_ZH        old_present=False new_present=True
+  ROW UNCONFIRMED_ZH       old_present=False new_present=True
+  ROW RESUME_ZH            old_present=False new_present=False
+  ROW UNKNOWN_MOOD_ZH      old_present=False new_present=True
+  ROW UNKNOWN_GENRE_ZH     old_present=False new_present=True
+  ROW UNKNOWN_BOTH_ZH      old_present=False new_present=True
+
+[D] ③ 槽位/词表统计
+  EIGHT 民谣   verified=True tags="folk"
+  EIGHT 圣诞   verified=True tags="christmas"
+  EIGHT 专注   verified=True tags="instrumental"
+  EIGHT 助眠   verified=True tags="ambient"
+  EIGHT 派对   verified=True tags="dance"
+  EIGHT 伤感   verified=True tags="sad"
+  EIGHT 浪漫   verified=True tags="romantic"
+  EIGHT 国风   verified=True tags="guzheng"
+  GENRE_KEYS=放克,爵士,摇滚,电子,钢琴,民谣,国风,圣诞,嘻哈,乡村,流行,蓝调,雷鬼,儿歌
+  MOOD_KEYS=轻快,欢快,安静,轻松,舒缓,专注,助眠,派对,伤感,浪漫,愤怒,chill
+  GENRE_VERIFIED_TRUE=14/14 MOOD_VERIFIED_TRUE=12/12
+  ALIAS_ENTRIES=26 ALIAS_ITEMS=121
+
+[E] 五套 B7 离线套件本轮实跑（原样）
+﻿test_b7_offline.py RC=0 lines=48
+    [aitoy music] cancel_session not acked within bound sid=sid-hang
+    [aitoy music] send_tts_message(stop) not settled in 0.2s; raw json fallback
+    [aitoy music] release watchdog gave up sid=sid-hang waited=0.391s cancel_sent=False revoked=1 frames_dropped=0 purged=False/False stop=raw_json
+    [aitoy music] release teardown: announcement NOT confirmed as spoken (display fallback=True) sid=c98e690ec0164aabb57c457eea69c4e5
+test_b7_tags.py RC=0 lines=2
+    B7_TAG_CHECKS=541 FAILURES=0
+    TAGS_RESULT=PASS
+test_b7_close.py RC=0 lines=8
+    [C5 �رպ�̽��ȡ���о�����Ϊ��]
+    
+    B7_CLOSE_CHECKS=28 FAILURES=0
+    CLOSE_RESULT=PASS
+test_b7_media.py RC=0 lines=2
+    B7_MEDIA_CHECKS=212 FAILURES=0
+    MEDIA_RESULT=PASS
+test_b7_commands.py RC=0 lines=11
+    [H] ·�ɽ��ߣ����м�ִ�� / ���ٳ�
+    [I] ���Է�Χ����zh/en �ϸ���룻es �������Ӣ�
+    B7_CMD_CHECKS=436 FAILURES=0
+    CMD_RESULT=PASS
+SUITES=5 FAILED_RC=0
+
+[F] 结论
+CHECKS=27 FAILURES=0
+SUITES_OK True
+RESULT PASS
+
+边界：本文件是**本地**复核证据，未列入 SHA256SUMS-B9B7.txt 的交付面、未上传宿主、未触碰暂存面与生产；
+      仅读取 code/aitoy_music_route.B7-PAUSE.py（部署目标）、tests/b7 五件、两件 B9 核心件与清单。

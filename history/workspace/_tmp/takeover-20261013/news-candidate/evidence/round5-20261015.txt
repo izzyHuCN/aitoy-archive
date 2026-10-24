@@ -1,0 +1,296 @@
+AIToy 玩偶 · 新闻候选包 第五轮（礼貌前缀）证据 · 2026-10-15
+主机时区 Asia/Shanghai；全部离线：零网络 / 零 LLM / 零 TTS；未部署、未连服务器、未改主链文件。
+解释器：C:\Users\26922\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe
+cwd：C:\AITOY\_tmp\takeover-20261013\news-candidate
+
+================================================================
+[1] 逐句对照矩阵（PREV-R5 = patches/aitoy_news.py.PREV-R5 现状基线；candidate = patches/aitoy_news.py）
+    探针脚本：_dbg_probe_matrix.py（调试脚本，不交付，事后删除；两侧模块各自 SourceFileLoader 直载，互不污染）
+    命令：python -W error::SyntaxWarning _dbg_probe_matrix.py
+================================================================
+phrase | PREV-R5 | candidate
+我想听新闻 | None | ('news', None, 2)
+请帮我播报两条新闻 | None | ('news', None, 2)
+我想听三条新闻 | None | ('news', None, 3)
+我想看两条科技新闻 | None | ('category', '科技', 2)
+帮我播报三条科技新闻 | ('category', '科技', 3) | ('category', '科技', 3)
+你看新闻 | None | ('news', None, 2)
+我要播报新闻 | None | ('news', None, 2)
+我播报新闻 | None | ('news', None, 2)
+帮我看新闻 | ('news', None, 2) | ('news', None, 2)
+你给我播报两条新闻 | None | ('news', None, 2)
+请给我念两条新闻 | None | ('news', None, 2)
+给我来两条新闻 | ('news', None, 2) | ('news', None, 2)
+帮我看一下新闻 | ('news', None, 2) | ('news', None, 2)
+我两条新闻 | None | None
+我想两条新闻 | None | None
+我十条新闻 | None | None
+我帮你看新闻 | None | None
+帮我看看新闻 | None | None
+我要两条新闻 | None | None
+麻烦你给我播报两条新闻 | None | None
+麻烦你给我两条新闻 | None | None
+你能不能给我播报两条新闻 | None | None
+你能播报两条新闻吗 | None | None
+可以帮我播报两条新闻吗 | None | None
+给我两条新闻 | ('news', None, 2) | ('news', None, 2)
+给我三条新闻 | ('news', None, 3) | ('news', None, 3)
+给我十条新闻 | ('news', None, 3) | ('news', None, 3)
+体育新闻两条 | ('category', '体育', 2) | ('category', '体育', 2)
+今天有什么新闻 | ('news', None, 2) | ('news', None, 2)
+帮我两条新闻 | ('news', None, 2) | ('news', None, 2)
+你看两条新闻 | None | ('news', None, 2)
+我不想听新闻 | None | None
+别放新闻 | None | None
+不要播报新闻 | None | None
+如果我想听新闻 | None | None
+假设有什么新闻 | None | None
+他说我想听新闻 | None | None
+明天有什么新闻 | None | None
+讲一个新闻故事 | None | None
+新闻联播几点开始 | None | None
+今天天气怎么样 | None | None
+23乘17是多少 | None | None
+
+================================================================
+[2] diff 生成与双向逐字节验证（_mk_round5_diff.py，自实现 apply_hunks；本机无 patch.exe）
+    命令：python _mk_round5_diff.py
+================================================================
+round5.diff: 10398 B, hunks=2, +136/-2
+FWD PREV-R5 + diff -> new : identical=True sha=007cbba21d872dbe2fe10d4f7e4d7095b4363c7592e846e296f9153de2367b0e
+REV new + -diff -> PREV-R5: identical=True sha=74a5844641deffff1afa351ce02340674395e2c8bdbf9cd61d1ba5707eada19c
+left_sha=74a5844641deffff1afa351ce02340674395e2c8bdbf9cd61d1ba5707eada19c
+right_sha=007cbba21d872dbe2fe10d4f7e4d7095b4363c7592e846e296f9153de2367b0e
+
+================================================================
+[3] selftest_news.py 原样输出（旧 103 项一字未改 + 第五轮新增 9 项）
+    命令：python -W error::SyntaxWarning selftest_news.py
+================================================================
+switch_default_off                                   PASS 
+switch_on_truthy                                     PASS 
+default_url_is_chinanews_rss                         PASS https://www.chinanews.com.cn/rss/scroll-news.xml
+ttl_env_parsed                                       PASS 
+ttl_clamped                                          PASS 3600
+ttl_default                                          PASS 
+target_mac_constant                                  PASS d0:cf:13:31:63:d4
+supported_phrases_hit                                PASS bad=[]
+live_phrase_broadcast_hit                            PASS bad=[]
+live_phrase_guards_kept                              PASS leaked=[]
+count_capped_at_3                                    PASS 3/3
+count_zero_refused                                   PASS None/None
+unsupported_refused                                  PASS unexpected=[]
+en_template_placeholder                              PASS {'kind': 'news', 'category': None, 'count': 2, 'source_text': 'give me two news', 'language': 'en'}
+es_template_placeholder                              PASS {'kind': 'news', 'category': None, 'count': 2, 'source_text': 'noticias de hoy', 'language': 'es'}
+en_guard_refuses_conditional                         PASS 
+fixture_parses_clean                                 PASS err=None title=中新网即时新闻
+fixture_item_count_30                                PASS n=30
+fixture_newest_is_1014                               PASS date=10月14日 ts=1791907220.0
+fixture_link_kept                                    PASS https://www.chinanews.com.cn/gn/2026/10-14/10714094.shtml
+fixture_title_from_source                            PASS 国考报名今开始：拟招3.57万人，打击“公考围岗”
+parser_no_category_field                             PASS 源无 <category>，故只支持综合要闻
+parser_drops_untitled                                PASS 
+parser_bad_xml_reports_error                         PASS 
+parser_empty_reports_error                           PASS 
+pubdate_rfc2822_parsed                               PASS 
+pubdate_garbage_none                                 PASS 
+fresh_says_today                                     PASS ans='中新网即时新闻，2条要闻，今天 国考报名今开始：拟招3.57万人，打击“公考围岗”；昨天 韩国KOSPI指数收跌超5% 两大半导体股延续跌势。'
+answer_has_source_and_date                           PASS ans='中新网即时新闻，2条要闻，今天 国考报名今开始：拟招3.57万人，打击“公考围岗”；昨天 韩国KOSPI指数收跌超5% 两大半导体股延续跌势。'
+answer_no_url_spoken                                 PASS ans='中新网即时新闻，2条要闻，今天 国考报名今开始：拟招3.57万人，打击“公考围岗”；昨天 韩国KOSPI指数收跌超5% 两大半导体股延续跌势。'
+stale_declares_not_today                             PASS ans='最新一条是10月14日的，不是今天的。中新网即时新闻，2条要闻，10月14日 国考报名今开始：拟招3.57万人，打击“公考围岗”；10月13日 韩国KOSPI指数收跌超5% 两大半导体股延续跌势。'
+three_items_only                                     PASS ans='中新网即时新闻，3条要闻，今天 国考报名今开始：拟招3.57万人，打击“公考围岗”；昨天 韩国KOSPI指数收跌超5% 两大半导体股延续跌势；昨天 2025年欧盟进口纯电动汽车逾四成来自中国。'
+category_short_explanation                           PASS ans='我这儿只有综合要闻，科技分类暂时查不了。'
+category_no_fake_claim                               PASS ans='我这儿只有综合要闻，科技分类暂时查不了。'
+category_answer_short                                PASS len=20
+fetch_once_then_cache                                PASS calls=1 fetch=1 hit=1
+fetch_timeout_le_6s                                  PASS timeout_ms=6000
+cache_expires_after_ttl                              PASS calls=2
+timeout_maps_to_short_line                           PASS 
+http_error_maps                                      PASS 
+network_error_maps                                   PASS 
+empty_body_maps                                      PASS 
+bad_xml_status                                       PASS 
+route_ok_sends_once                                  PASS sent=1 hist=2 dto=3
+route_tts_text_is_answer                             PASS tts='中新网即时新闻，2条要闻，今天 国考报名今开始：拟招3.57万人，打击“公考围岗”；昨天 韩国KOSPI指数收跌超5% 两大半导体股延续跌势。'
+route_history_pairs                                  PASS hist=[('user', '今天有什么新闻')]
+route_category_no_fetch                              PASS calls=0 mids=['我这儿只有综合要闻，科技分类暂时查不了。']
+route_category_one_line                              PASS 
+route_failure_still_answers_once                     PASS dto=3
+route_failure_not_retried                            PASS fetch_counts=2 sent=1
+route_non_news_false                                 PASS 
+route_refuses_negative_story                         PASS 
+route_lang_en_gate                                   PASS 
+route_lang_es_gate                                   PASS 
+route_switch_default_off_false                       PASS 
+route_wrong_mac_false                                PASS 
+route_agent_unknown_false                            PASS 
+route_agent_missing_fail_closed                      PASS 
+route_role_id_mac_fail_closed                        PASS 
+route_agent_env_declared_ok                          PASS 
+route_agent_env_not_whitelisted_false                PASS 
+fault_before_send_returns_true_no_side_effect        PASS ok=True sent=0 dto=0 exc=1
+fault_after_send_returns_true_no_double              PASS sent=1 hist=2
+host_clock_freshness_rule                            PASS ans='中新网即时新闻，2条要闻，今天 国考报名今开始：拟招3.57万人，打击“公考围岗”；昨天 韩国KOSPI指数收跌超5% 两大半导体股延续跌势。'
+load_feed_is_async                                   PASS 
+fetch_path_uses_bounded_thread                       PASS 
+route_sync_fetch_runs_in_thread                      PASS seen=[('thread', 'https://www.chinanews.com.cn/rss/scroll-news.xml', 6000)] sent=1
+route_sync_fetch_timeout_bound                       PASS timeout_ms=6000
+route_sync_fetch_does_not_block_loop                 PASS ticks=9 sleep=0.125s
+route_sync_fetch_off_loop_thread                     PASS await=0.125s dto=3
+route_cache_ttl_no_second_fetch                      PASS calls=1 fetch=1 hit=1 dto=6
+fetch_coroutine_supported                            PASS seen=[('https://www.chinanews.com.cn/rss/scroll-news.xml', 6000)]
+feed_too_large_reports_short_line                    PASS too_large=1
+feed_too_large_discarded_not_cached                  PASS dto=3 cache=0
+feed_at_limit_ok                                     PASS 
+route_slow_fetch_stale_turn_discarded                PASS stale=1 sup=1 sent=0 dto=0
+route_abort_during_fetch_discarded                   PASS stale=1 aborted=1
+stale_discard_keeps_turn_usable                      PASS 
+long_fixture_parses                                  PASS err=None n=3
+long_answer_within_guard                             PASS len=107
+long_answer_item_count_consistent                    PASS spoken=2 text='中新网测试频道，2条要闻，今天 很长的测试标题一，用于验证一百五十字护栏下的完整'
+long_answer_no_partial_sentence                      PASS tail='意拉长的占位…。'
+long_title_truncated_keeps_full_sentence             PASS tail='长的占位…。'
+single_long_title_within_guard                       PASS 
+route_long_tts_within_guard                          PASS len=107 tts='中新网测试频道，2条要闻，今天 很长的测试标题一，用于验证一百五十字护栏下的完整'
+route_long_result_count_matches_tts                  PASS spoken=2 stored=1
+shuffled_fixture_parses                              PASS err=None n=9
+shuffled_sorted_by_timestamp_desc                    PASS ts=[1792024200.0, 1792024200.0, 1792024200.0, 1792008000.0]
+undated_items_go_last                                PASS tail=['无日期条目甲', '坏日期条目', '无日期条目乙']
+undated_items_have_no_date                           PASS 
+newest_is_truly_newest                               PASS 乱序条目C-最新 10月15日
+equal_instants_keep_source_order                     PASS n=9
+naive_pubdate_assumed_asia_shanghai                  PASS ts=1792008000.0 expect=1792008000.0
+undated_item_not_called_newest                       PASS 
+date_field_is_shanghai_calendar_day                  PASS 
+sort_key_flags_undated_last                          PASS 
+route_shuffled_newest_first                          PASS tts='最新一条是10月15日的，不是今天的。中新网测试频道，2条要闻，10月15日 乱序条目C-最新；10月15日 乱序条目D-同刻Z表示。'
+route_shuffled_future_item_not_called_today          PASS tts='最新一条是10月15日的，不是今天的。中新网测试频道，2条要闻，10'
+route_shuffled_freshness_line_matches_newest         PASS tts='最新一条是10月15日的，不是今天的。中新网测试频道，2条要闻，10'
+shuffled_answer_no_url_and_count_ok                  PASS 
+fmt_date_label_matches_parsed_date                   PASS ans='最新一条是10月15日的，不是今天的。中新网测试频道，2条要闻，10月15日 乱'
+cross_month_order_uses_timestamps                    PASS ['本月最新条目', '上个月条目']
+cross_month_freshness_line                           PASS ans='中新网测试频道，2条要闻，今天 本月最新条目；9月15日 上个月条目。'
+politeness_phrases_hit                               PASS bad=[]
+count_after_action_word                              PASS {'kind': 'news', 'category': None, 'count': 3, 'source_text': '我想听三条新闻', 'language': 'zh'}
+count_after_polite_geiwo                             PASS 2/3
+count_not_adjacent_to_non_action                     PASS leaked=[]
+repro_prefix_fails_on_prev_r5                        PASS prev_hit=['帮我看一下新闻', '帮我看新闻', '给我来两条新闻']
+repro_action_number_missed_on_prev_r5                PASS prev=[None, None]
+repro_target_phrases_none_on_prev_r5                 PASS [None, None]
+politeness_guards_still_refuse                       PASS leaked=[]
+politeness_not_yet_covered_stays_none                PASS unexpected_hit=[]
+SUMMARY: 112 checks, 0 FAIL
+
+================================================================
+[4] integration_starttochat_news.py 原样输出（旧 92 项一字未改 + 第五轮新增 case_p 6 项）
+    命令：python -W error::SyntaxWarning integration_starttochat_news.py
+================================================================
+a1_old_request_returns_true_not_false                      PASS True
+a1_main_chain_stopped                                      PASS intent=0 main_stt=0 chat=0
+a1_zero_side_effects                                       PASS sent=0 dto=0 hist=0 stored=0
+a1_sentence_id_unchanged                                   PASS sid=None
+a1_shared_gen_advanced                                     PASS gen=2
+a1_counters_stale_and_superseded                           PASS stale=1 sup=1
+a1_log_sent_false_discarded_superseded                     PASS [aitoy news] turn discarded=superseded phase=after_fetch sent=False gen=2 snapshot_gen=1 sid=None snapshot_sid
+a2_old_request_returns_true                                PASS 
+a2_old_turn_main_chain_stopped                             PASS intent=0 main_stt=0 chat=0
+a2_new_turn_llm_exactly_once                               PASS chat=1
+a2_new_turn_answered_once                                  PASS sent=['你好啊']
+a2_news_side_effects_zero                                  PASS dto=0 hist=0
+b_older_discarded_newer_answered                           PASS r1=True r2=True dto=3
+b_broadcast_exactly_once                                   PASS sent=1 hist=2 stored=1
+b_older_turn_main_chain_stopped                            PASS r1=0 r2=0
+b_counters                                                 PASS stale=1 sup=1
+b_no_duplicate_answer_in_context                           PASS hist=[('user', '今天有什么新闻'), ('assistant', '中新网即时新闻，2条要闻，今天 国考报名今开始：拟招3.57万人，打击“公考围岗”；昨天 韩国KOSPI指数收跌超5% 两大半导体股延续跌势。')]
+c_news_turn_answers_normally                               PASS dto=3 hist=2
+c_weather_turn_discarded_returns_true                      PASS wr=True why=superseded
+c_weather_zero_side_effects                                PASS wsent=0 wdto=0 whist=0
+c_weather_turn_main_chain_stopped                          PASS intent=0 chat=0
+c_news_stats_untouched_by_weather_turn                     PASS news_stale=0 weather_sup=1
+d_news_turn_discarded_returns_true                         PASS True
+d_news_zero_side_effects                                   PASS dto=0 hist=0 sent=0
+d_news_turn_main_chain_stopped                             PASS chat=0
+d_weather_turn_answers                                     PASS wsent=['今天天气怎么样']
+d_news_counters                                            PASS stale=1 sup=1
+d_sentence_id_belongs_to_weather_turn                      PASS sid='5e9e2e5b140d4b45b41c7fad533dc42b'
+e_route_false_no_hit                                       PASS False
+e_llm_exactly_once                                         PASS chat=1
+e_main_chain_answered_once                                 PASS sent=['给我讲个笑话']
+e_no_fetch_for_miss                                        PASS fetch=0
+e_no_news_side_effects                                     PASS 
+f1_abort_discards_returns_true                             PASS True
+f1_abort_not_cleared_during_wait                           PASS abort=True
+f1_no_side_effects                                         PASS sent=0 dto=0
+f1_main_chain_stopped                                      PASS chat=0
+f1_counters_aborted                                        PASS stale=1 abort=1
+f2_normalized_before_await                                 PASS 命中之后、任何 await 之前必须已把遗留 abort 归一化: False
+f2_leftover_abort_not_stale                                PASS stale=0
+f2_answered_normally                                       PASS dto=3 sent=1
+f2_abort_stays_false_before_speaking                       PASS abort=False
+f2_main_chain_stopped                                      PASS chat=0
+f3_second_abort_discards                                   PASS stale=1 abort=1
+f3_new_abort_not_cleared                                   PASS abort=True
+f3_no_side_effects                                         PASS sent=0 dto=0
+f3_main_chain_stopped                                      PASS chat=0
+f3_log_phase_after_fetch                                   PASS 
+f4_stt_sent_but_discarded                                  PASS sent=['今天有什么新闻'] abort=1
+f4_no_dialogue_no_tts_no_store                             PASS dto=0 hist=0 stored=0
+f4_new_abort_not_cleared                                   PASS abort=True
+f4_main_chain_stopped                                      PASS chat=0
+g1_close_mid_fetch_discards_true                           PASS closed=1
+g1_close_zero_side_effects                                 PASS sent=0
+g2_close_at_start_discards_true                            PASS closed=1 dto=0
+g3_stop_event_discards_true                                PASS closed=1
+h_old_turn_returns_true                                    PASS True
+h_old_stt_already_sent_once                                PASS sent=['今天有什么新闻', '今天有什么新闻']
+h_old_tts_zero                                             PASS dto=3（只应有新回合的 3 条）
+h_old_no_dialogue_no_store                                 PASS hist=2 stored=1 limit=1
+h_main_chain_not_repeated                                  PASS r1=0 r2=0
+h_counters_superseded_once                                 PASS stale=1 sup=1
+h_new_turn_answered_exactly_once                           PASS 
+i_route_true_and_main_chain_stopped                        PASS news=True downstream=0
+i_three_tts_dto                                            PASS dto=3
+i_store_tts_text_called                                    PASS stored=1
+i_dialogue_two_messages                                    PASS hist='user'
+i_reply_limit_installed                                    PASS [('be1304caac314c318898122db86c7a90', True)]
+i_sentence_id_rotated                                      PASS sid='be1304caac314c318898122db86c7a90'
+i_answer_within_guard                                      PASS len=71
+i_no_discard_counters                                      PASS 
+j_no_context_no_tts_no_store                               PASS hist=0 dto=0 sent=0
+j_no_sentence_rotation_no_abort_touch                      PASS sid='turn-sid-before' abort=False
+j_fetch_really_happened                                    PASS fetch=1 error=0
+j_discard_is_turn_level_not_fetch_level                    PASS stale=1 cache=1（_CACHE 是抓取级缓存，不是回合状态）
+j_route_true_so_main_chain_stops                           PASS 
+k_gen_absent_detected                                      PASS gen='<absent>'
+k_superseded_by_sentence_id_only                           PASS sup=1
+k_log_marks_gen_absent                                     PASS [aitoy news] turn discarded=superseded phase=after_fetch sent=False gen=absent snapshot_gen=absent sid=turn-B 
+k_main_chain_stopped                                       PASS chat=0
+l_failure_still_true_and_spoken                            PASS ans='新闻源这次超时了，稍后再问我一次吧。'
+l_failure_counted_as_timeout_not_stale                     PASS timeout=1
+l_failure_main_chain_stopped                               PASS chat=0
+m_send_failed_still_true                                   PASS send_failed=1
+m_send_failed_zero_side_effects                            PASS sent=0 dto=0
+n_exception_still_true                                     PASS exc=1
+n_exception_zero_side_effects                              PASS 
+n_exception_logged_parsed_true                             PASS [aitoy news] failed parsed=True sent=False discarded=exception: RuntimeError: stt down
+o1_defensive_before_send_discards                          PASS closed=1
+o2_send_snapshot_abort_discards                            PASS abort=1
+o3_defensive_inner_before_stt_discards                     PASS aborted': 0, 'closed': 1, 'send_failed': 0, 'exception': 0}}
+o4_defensive_inner_after_stt_discards                      PASS sent=1 dto=0
+p1_polite_prefix_route_true_no_llm_fallback                PASS news=True intent=0 main_stt=0 chat=0
+p1_polite_prefix_broadcast_once                            PASS dto=3 hist=2 stored=1
+p1_polite_prefix_count_and_text                            PASS ans='中新网即时新闻，2条要闻，今天 国考报名今开始：拟招3.57万人，打击“'
+p1_polite_prefix_no_discard                                PASS stale=0
+p2_prev_r5_same_phrase_missed                              PASS prev=None/None
+p3_polite_action_number_in_main_chain                      PASS news=True downstream=0 ans='中新网即时新闻，2条要闻，今天 国考报名今开始：拟招3.57'
+SUMMARY: 98 checks, 0 FAIL
+
+================================================================
+[5] 交付文件字节 / sha256（本证据文件与 README / ROUND5 报告之后又更新，故此处记录的是它们的中间值）
+================================================================
+007cbba21d872dbe2fe10d4f7e4d7095b4363c7592e846e296f9153de2367b0e  patches/aitoy_news.py  56096B
+74a5844641deffff1afa351ce02340674395e2c8bdbf9cd61d1ba5707eada19c  patches/aitoy_news.py.PREV-R5  49304B
+be54ef81d8e1c61307b7e65e65476489f5d2a5005845d182d0d963beb93dea1f  round5.diff  10398B
+7d267807a08f886b16efeafaa3b020e86c09ba4d36bf54602170e5f3a2ac633e  selftest_news.py  50064B
+0007de111c2175be29d236799226c91cdc2e6ce38703d868e9b27aa7e350fe08  integration_starttochat_news.py  52056B
+ff99ac2707fffcc2686afb38a7ee6daaca18ecdd7b23d29699a5d93b4aa95d76  _mk_round5_diff.py  5847B
+d56b837a09e81c37d985a011a2011fc5ecbc5ef455e9782aae6e77b0c14d4c91  _mk_sums_round3.py  1357B

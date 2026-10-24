@@ -1,0 +1,66 @@
+路由增量 v2.1 部署取证（2026-10-14 00:50，云端 8.138.210.26）
+================================================================
+用户依据：m04777「先核对基线 f936a594 与候选 diff 及相关回归；核对通过可先独立部署」。
+
+一、核对（本地）
+- patches/aitoy_local_route.py = f936a594b1d096f90d390c6d8f81dcea8460fd7d124abf43b0484f690524f28d（21519 B）
+- patches/aitoy_local_route.py.INCREMENT = 8bb75f4387d7358fa220397dc26ad6642d2271080e9371394afbdc269ae0e7e3（22944 B，LF，无 CR）
+- unified diff（difflib, n=2）= 53 行 = +22/−5，改动三处：_strip_polite 前缀后 lstrip 标点；_zh_parse 先剥礼貌前缀再跑 guard 并回填 source_text；_zh_calc 删数字间千位逗号。与 diff_route_increment.txt / README_INCREMENT.md §2 完全一致。
+
+二、离线回归（本机，零网络）
+- python selftest_local_route_increment.py → cases=11 pass=11 fail=0 asserts=66
+- python selftest_local_route.py          → SUMMARY: 27 checks, 0 FAIL
+- python selftest_local_tools.py          → SUMMARY: 49 checks, 0 FAIL
+
+三、云端空闲硬门与基线
+- sudo ss -tnH state established '( sport = :8000 )' | wc -l → 0
+- 现役 /opt/xiaozhi/patches/aitoy_local_route.py = f936a594…（与候选基线一致）
+- 另五个未变更文件基线：lighting 8f6be13e…、hook 26563bac…、calc 2df9f2f1…、countdown e8bf2afc…、datetime bd530250…；compose 7efcb157…
+- 四容器 healthy；healthz 200 / OTA 200；近 5 分钟 Traceback 0
+
+四、部署（00:50:41）
+- 备份 /opt/xiaozhi/backup/route-inc-20261014-005041/
+  aitoy_local_route.py.before        f936a594b1d096f90d390c6d8f81dcea8460fd7d124abf43b0484f690524f28d
+  docker-compose.cloud.yml.before   7efcb15738dd4a63a250d30147750e1a4a51b28c2be2633a6e9c037be96e6364
+  voice-pre-recreate.log.gz         21561 B（重建前 voice 日志 tail 4000）
+  SHA256SUMS.txt                    192 B
+- install -m 644 -o root -g root → /opt/xiaozhi/patches/aitoy_local_route.py 22944 B 644 root；安装后 sha = 8bb75f43…；CR 行数 0
+- docker compose -f docker-compose.cloud.yml config -q → OK
+- docker compose up -d --force-recreate --no-deps xiaozhi-esp32-server → Started；tick6 = Up 10 seconds (healthy)（未动 web/db/redis）
+
+五、容器内探针（真实挂载模块 + 隔离 fake conn；不构造真实连接、不触真实 TTS/LLM/网络）
+- env：AITOY_LOCAL_ROUTE='1'、AITOY_LOCAL_ROUTE_AGENT='ag_rabbit_r26_zh'、enabled()=True
+- A 三条已观测漏命中全部命中：
+  请问一下，23乘17等于多少 → 结果是 391        [OK]
+  请问一下23乘17等于多少  → 结果是 391        [OK]
+  3,798×29等于多少       → 结果是 110142     [OK]
+  同根因：请问一下，今天星期几？ → 今天是 2026年10月14日，星期三 [OK]
+  同根因：请问一下，离圣诞节还有几天？ → 离圣诞节（2026-12-25）还有 72 天 [OK]
+- B 必须继续拒绝（全部 False，且无 TTS 入队、无对话历史写入）：
+  38,79×29等于多少 / 他说3乘4等于多少 / 他问3乘4等于多少 / 你问一下3乘4等于多少 / 如果3乘4等于多少 /
+  别问我3乘4等于多少 / 3乘4等于多少吗 / 3乘4abc是多少 / 故事里3乘4是多少 / 玉米是多少英寸 /
+  你估计一下一米是多少英寸 / 200。×39等于多少 / 三千七百九十八乘二十九        [13/13 OK]
+- C 回归与边界：25乘17 → 425 [OK]；红灯（灯控短口令）→ False 不接管 [OK]；错 MAC → False [OK]
+
+六、如实说明：探针首轮一条断言写错，非模块缺陷
+- 首轮断言「日志行含原始识别文本」判 FAIL。复核结论：
+  * m.parse_request("请问一下，23乘17等于多少","zh") 返回 keys = ['payload','source_text','tool']，source_text = '请问一下，23乘17等于多少' → 保留成立；
+  * 对话历史 = [('user','请问一下，23乘17等于多少'), ('assistant','结果是 391')] → 保留成立；
+  * 但日志行 = [aitoy local] tool=calc agent=ag_rabbit_r26_zh answer=结果是 391 sent=True
+    meta={'days': None, 'date': None, 'tz': None, 'unit': None, 'value': 391, 'source': 'local_calc'} → **不含原文**。
+- 即 README「保留原始识别文本用于日志/历史对账」在「解析结果 + 历史」成立、在「日志行」不成立。**未擅改已部署文件**；若需要日志带原文，为 1 行改动，并入下一批（天气/新闻）一起送审。
+- 另：首轮脚本把宿主 patches/receiveAudioHandle.py 与容器 core/handle/receiveAudioHandle.py 对比显示 MISMATCH —— 是脚本路径配错（容器内不存在 patches/receiveAudioHandle.py），hook 实际挂载点 core/handle/receiveAudioHandle.py = 26563bac… MATCH，hook=OK。
+
+七、部署后复核
+- 宿主 vs 容器 sha：route/lighting/calc/countdown/datetime/录音模块 全 MATCH；hook 挂载点 MATCH
+- healthz 200、OTA 200、四容器 healthy；近 3 分钟 Traceback/ImportError = 0
+- 容器 env AITOY 条数 = 9（与部署前一致）；录音 env 命中 0
+- 绑定 d0:cf:13:31:63:d4 → ag_rabbit_r26_zh；param 302=60、105=0 未漂移；compose sha 未变
+
+八、未验收（不得声称通过）
+- 真机三条修复句与三条拒绝句（等用户开口）；英/西语真实问句；App 落库可见性。
+- 成本口径：命中省一次 LLM 请求 + 正常 TTS 计费（未测增量）。
+
+九、回滚
+- sudo -n cp -p /opt/xiaozhi/backup/route-inc-20261014-005041/aitoy_local_route.py.before /opt/xiaozhi/patches/aitoy_local_route.py
+- cd /opt/xiaozhi && sudo -n docker compose -f docker-compose.cloud.yml up -d --force-recreate --no-deps xiaozhi-esp32-server

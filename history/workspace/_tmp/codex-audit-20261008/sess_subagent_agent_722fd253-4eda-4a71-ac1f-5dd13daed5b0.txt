@@ -1,0 +1,130 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。任务：**真机烧录一个资源包 + 抓开机日志核对**（板子接在 COM5）。
+
+## 背景
+- 45 个资源包刚重建（含新角色的 BGM）；板子上现在跑的固件是 `console-cn`（自建中文线，OTA 指向智控台 8002）
+- 设备分区被固件内嵌包覆盖过，所以**烧完固件必须紧接着烧资源包**；这次只烧资源包（固件没动）
+- 判定链路的 5 个关键日志行：`touch pads ready: nose=IO3 hat=IO9 belly=IO13 neck=IO14 bgm=IO7`、`voice pack: 10/10 clips present`、`voice pack: 3 bgm track(s) present (music pad)`、`CustomWakeWord: Command: ... Action: wake`、以及播放时的 `play <片段>.ogg (N bytes)`
+
+## 怎么做
+1. **先释放串口**（残留监视进程会占 COM5 导致烧录失败）：
+   ```
+   powershell -NoProfile -File C:/AITOY/tools/free-serial-port.ps1
+   ```
+2. **烧一套资源包**（选 `elf` / `zh`，约 1 分钟）：
+   ```
+   powershell -NoProfile -Command "& cmd /c 'C:\AITOY\flash-assets.bat elf zh COM5'"
+   ```
+   成功判据：输出里有 `Hash of data verified` 与 `[OK] 资源包已写入 elf / zh`。**失败就贴原始输出**（常见原因：串口被占 / 板子深睡无端口）。
+3. **抓开机日志**（复位抓，约 40 秒）：
+   ```
+   powershell -NoProfile -File C:/AITOY/tools/serial-monitor.ps1 -Reset -Duration 40 -Out C:\AITOY\_serial-verify.log
+   ```
+   （它会 DTR/RTS 复位并保存日志；`-Duration 40` 是为了覆盖开机 + 可能的开机问候播放）
+4. **核对**（把命中的行原文贴出来）：
+   - `touch pads ready` 那一行（必须有 `bgm=IO7`）
+   - `voice pack:` 两行（10/10 与 3 bgm track）
+   - `CustomWakeWord` 那行
+   - `OTA server in use:` 那行（应是 `http://192.168.0.104:8002/xiaozhi/ota/`；**如果 IP 是别的值也如实报**，本项目本机 IP 变过 .103→.104）
+   - **`play boot.ogg (N bytes)`**：核对 N 与 `C:\AITOY\doll-voice\elf\zh\ogg\boot.ogg` 的实际字节数是否**相等**
+     （若日志里没有 play 行，说明开机问候被跳过（doll busy）——这时把日志里 `DollVoice:` 开头的所有行贴出来，并说明没抓到 play 行）
+5. 顺便报告 `C:\AITOY\.flashed-firmware.txt` 的内容（应还是 `console-cn`）。
+
+## 汇报
+1. 烧录输出尾部的原文（含 `Hash of data verified` / `[OK] 资源包已写入`）
+2. 上述 5 类日志行的**原文**
+3. `play boot.ogg (N bytes)` 的 N 与 boot.ogg 实际字节数的**对比结论**（相等 / 不等，各是多少）
+4. 如果烧录或抓日志失败：贴原始错误 + 你的判断（不要自己改脚本/固件/配置）
+
+## 硬约束
+- 只烧**资源包**（`flash-assets.bat`）；**不要烧固件**、不要 `erase-flash`
+- 不改任何脚本/配置/音频/资源包
+- 不动 docker
+- 不编造数据
+
+assistant: I'll start by checking the environment and freeing the serial port.
+
+assistant: Port is free. `boot.ogg` = 10411 bytes, firmware marker = `console-cn`. Now flashing the asset pack.
+
+user: <task-notification>
+<task-id>exec_4e9d1c2e-b22c-4178-9fb0-abc93238d691</task-id>
+<tool-use-id>call_00_oMiYSVzCyCtaLI0u8PUz8771</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_722fd253-4eda-4a71-ac1f-5dd13daed5b0\call_00_oMiYSVzCyCtaLI0u8PUz8771-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Flash elf/zh asset pack to COM5" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Flash failed — it timed out waiting for download mode. Let me get the raw output with correct encoding and check the port state.
+
+assistant: The flash timed out — COM5 was never available. Let me diagnose the port state properly.
+
+assistant: Root cause is emerging. Let me confirm the device tree state and whether COM5 is truly usable.
+
+assistant: COM5 does not exist as a usable port, and we lack admin. Let me check the project's tooling for a recovery path and confirm details.
+
+assistant: ProblemCode = 47 (CM_PROB_HELD_FOR_EJECT) — confirmed wedged. Let me read the project's port tooling to characterize this precisely.
+
+assistant: Let me run the project's own port diagnostics and attempt the log capture to record the raw failure.
+
+assistant: Diagnosis confirmed by the project's own tooling. Let me capture the exact raw flash output tail and do a final recovery check.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: **任务结果：失败 —— 无法开始烧录，COM5 在系统里根本不存在。** 未修改任何脚本/配置/资源包，未烧固件，未 erase，未动 docker。
+
+## 1. 烧录输出原文（尾段）
+
+失败，**没有** `Hash of data verified`，也**没有** `[OK] 资源包已写入 elf / zh`。全文 173 行，尾部原文：
+
+```
+  等待串口（板子在深睡就敲板子 / 按 KEY / 拔插电池）... 147/150
+  等待串口（板子在深睡就敲板子 / 按 KEY / 拔插电池）... 148/150
+  等待串口（板子在深睡就敲板子 / 按 KEY / 拔插电池）... 149/150
+[ERROR] 等不到串口（板子可能在深睡）。敲一下板子 / 按 KEY / 拔插电池后重试。
+```
+
+头部原文：
+```
+============================================================
+  烧录资源包: elf / zh
+  文件: C:\AITOY\doll-voice\packs\elf-zh-assets.bin
+  分区: assets @ 0x800000  (串口 COM5)
+============================================================
+Activating ESP-IDF 5.5
+```
+（注意：脚本以 exit code 0 退出，但实际是 `[ERROR]`，成功判据一条都没命中，**没有写入任何 flash**。）
+
+## 2. 抓日志也失败
+
+```
+[失败] 打不开 COM5：使用“0”个参数调用“Open”时发生异常:“端口“COM5”不存在。”
+       板子在不在？端口被监视器占着？跑一下 菜单第 13 项 -> 1（端口体检）
+```
+exit code 2。脚本在 `Open()` 就退出，**`C:\AITOY\_serial-verify.log` 未被创建**，所以 5 类关键日志行一行都抓不到，`play boot.ogg` 也无法核对。
+
+## 3. 根因（用项目自带的 `check-com-port.ps1` 复核过）
+
+```
+=== 1. 系统里的 COM 端口 ===        (没有任何 COM 端口)
+=== 2. 所有名字里带 COM 的设备 ===   (没有)
+=== 3. Espressif USB 设备 (VID 303A) ===
+  USB Composite Device   [Error]  USB\VID_303A&PID_1001\D0:CF:13:31:64:4C
+=== 4. 有问题的设备（黄色感叹号）===
+  USB Composite Device  err=47
+```
+
+**不是串口被占，也不只是"板子深睡"**：`free-serial-port.ps1` 报 `[OK] 没有发现占用 COM5 的残留进程`。真实原因是 Windows 侧设备节点卡死：
+
+- `DEVPKEY_Device_ProblemCode = 47` = `CM_PROB_HELD_FOR_EJECT`（设备被"安全弹出"挂起，系统在等物理拔出），`HasProblem=True`
+- 提供 COM5 的子接口 `USB\VID_303A&PID_1001&MI_00`（"USB 串行设备 (COM5)"）**不在场**（Status=Unknown），所以 COM 口压根没被创建
+- 复检过两次，`SerialPort.GetPortNames()` 始终为空；板子的 CH340 那几个口（COM3/4/6）也全是不在场
+- 当前进程**不是管理员**（`IsInRole(Administrator) = False`），所以 `pnputil /restart-device` 这类软件复位手段也执行不了
+
+## 4. 无法核对的值（供恢复后比对）
+
+- `C:\AITOY\doll-voice\elf\zh\ogg\boot.ogg` 实际 = **10411 字节**（待与日后日志里的 `play boot.ogg (N bytes)` 比对）
+- `C:\AITOY\doll-voice\packs\elf-zh-assets.bin` = 3036480 字节
+- `C:\AITOY\.flashed-firmware.txt` = `console-cn`（未变动，符合预期）
+
+## 5. 建议（需你/人工介入，我没有自己动手）
+
+err 47 的节点会一直挂着直到**物理拔出**，所以需要人工：把板子原生 USB 线拔下再插回（或长按 KEY/重启板子让它重新枚举），然后按原步骤 1→4 重跑。若插拔无效，用管理员权限执行 `pnputil /restart-device "USB\VID_303A&PID_1001\D0:CF:13:31:64:4C"` 或在设备管理器里禁用/启用该"USB Composite Device"。此前的同类成功日志可参考 `C:\AITOY\_serial-elf-zh-boot.log`（9/27 11:11）。

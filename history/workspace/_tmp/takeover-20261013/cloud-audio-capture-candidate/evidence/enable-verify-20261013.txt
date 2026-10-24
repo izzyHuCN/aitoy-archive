@@ -1,0 +1,71 @@
+=== 1. 启用前检查（时刻 2026-10-13 22:25:33 CST）===
+  近 5 分钟 63:d4 活动连接: 0
+  近 5 分钟 listen 帧:      0
+  module sha: 4d41994a8990982cf77eab076be89694f810ab9964690573aff02f82035b40b1
+  hook   sha: e9fb72ea9858cb58256f0df0793bb65415d9a8ece4e1c5ee3fa5cfcbc8ca674a
+  OK 版本一致
+
+=== 2. 备份关闭态 compose（root:700）===
+  a9a8832f0b017efd6dbe03bb89850cf7a6b96e2eb9b189b810dbb4dd6069c00f  /opt/xiaozhi/backup/audio-capture-enable-20261013-222533/docker-compose.cloud.yml.disabled
+BACKUP_DIR=/opt/xiaozhi/backup/audio-capture-enable-20261013-222533
+
+=== 3. 追加 6 行白名单 env（UNTIL 现场生成 = 现在 +10 分钟）===
+  ENABLE_AT=2026-10-13 22:25:33 CST
+  UNTIL=2026-10-13T22:35:33+08:00
+  inserted 6 env lines after MTRIM_FLAG
+  compose 行数: 165 -> 171
+  AITOY_AUDIO_CAPTURE_UNTIL        出现次数=1
+  MAX_SECONDS                      出现次数=1
+  MAX_BYTES                        出现次数=1
+  MAX_SESSIONS                     出现次数=1
+  MAC                              出现次数=1
+  LOG                              出现次数=1
+  原有关键条目仍在: 3
+
+=== 4. config 校验 ===
+  config: OK
+
+=== 5. 仅 force-recreate voice ===
+ Container xiaozhi-esp32-server  Recreated
+ Container xiaozhi-esp32-server  Starting
+ Container xiaozhi-esp32-server  Started
+  tick1: Up Less than a second (health: starting)
+  tick2: Up 2 seconds (health: starting)
+  tick3: Up 4 seconds (health: starting)
+  tick4: Up 6 seconds (health: starting)
+  tick5: Up 8 seconds (health: starting)
+  tick6: Up 10 seconds (healthy)
+
+=== 6. 启用后核对 ===
+  容器内 6 项 env:
+    AITOY_AUDIO_CAPTURE_LOG=1
+    AITOY_AUDIO_CAPTURE_MAC=d0:cf:13:31:63:d4
+    AITOY_AUDIO_CAPTURE_MAX_BYTES=5242880
+    AITOY_AUDIO_CAPTURE_MAX_SECONDS=90
+    AITOY_AUDIO_CAPTURE_MAX_SESSIONS=2
+    AITOY_AUDIO_CAPTURE_UNTIL=2026-10-13T22:35:33+08:00
+  宿主==容器 sha:
+    receiveAudioHandle.py -> MATCH
+    aitoy_audio_capture.py -> MATCH
+  仅导入/status（不调用 observe，避免假录音）：
+从API读取配置
+    hook bound: True
+    enabled: True | reason: ok
+    sessions_used: 0 | errors: 0 | global: {"first_mono": null, "window_deadline_mono": null, "decoded_ms": 0, "bytes": 0}
+    cfg: {"max_seconds": 90, "max_bytes": 5242880, "max_sessions": 2, "rate": 16000, "channels": 1}
+    until: 1791902133.0 clamped: {'max_seconds': False, 'max_bytes': False, 'max_sessions': False} env_ignored: None
+    capture_dir_exists: False
+  healthz: 200  OTA: 200
+xiaozhi-esp32-server|Up 10 seconds (healthy)
+xiaozhi-esp32-server-web|Up 4 hours (healthy)
+xiaozhi-esp32-server-redis|Up 2 days (healthy)
+xiaozhi-esp32-server-db|Up 2 days (healthy)
+  近 2 分钟 voice 启动异常计数: 0
+
+=== 7. 只读复核（绑定/额度/目录）===
+  device d0:cf:13:31:63:d4 -> ag_rabbit_r26_zh
+  param 105=0
+  param 302=60
+  ledger today: [('asr_ms', 4435000), ('llm_chars', 20566578), ('llm_requests', 935), ('qwen_asr_ms', 2075000), ('tts_chars', 44585)]
+  今日拦截/熔断: 0
+  录音文件数: 0

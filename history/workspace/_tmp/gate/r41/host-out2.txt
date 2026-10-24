@@ -1,0 +1,151 @@
+##### R41 排练开始 2026-10-16 04:10:37 CST #####
+--- 件 sha（仓库副本 ⟷ 暂存面）---
+sha _host_post_deploy_check.sh dep=1978353830cdbdcf repo=1978353830cdbdcf
+ASSERT_OK   repo==staging _host_post_deploy_check.sh = 1978353830cdbdcf
+sha _host_listen_evidence.sh dep=4a856e508f854eb2 repo=4a856e508f854eb2
+ASSERT_OK   repo==staging _host_listen_evidence.sh = 4a856e508f854eb2
+dep sizes: check=8446 listen=8279
+fixtures: ledger=9line serverlog=12line
+worlds built: corex dep mismatch pre 
+--- 世界夹具 sha 比对（假树 ⟷ 暂存面）---
+ASSERT_OK   dep world route = candidate = a4d907e3f1aa1de9
+ASSERT_OK   pre world route = production = 96ddf454805e4e40
+ASSERT_OK   dep world core send = B9 = 5bb3f075f5e59ec2
+ASSERT_OK   dep world core rate = B9 = 338cca5ff0fc4599
+ASSERT_OK   fake dep suite test_b7_offline.py = 587b0e4ae451f989
+ASSERT_OK   fake dep suite test_b7_tags.py = 0f9864bee14f1e71
+ASSERT_OK   fake dep suite test_b7_close.py = 86803960ccc0d683
+ASSERT_OK   fake dep suite test_b7_media.py = a1d2b1594d6b8d68
+ASSERT_OK   fake dep suite test_b7_commands.py = 9da26ae199e905db
+ASSERT_OK   fake dep check script = 1978353830cdbdcf
+--- 交付面脚本 sha 断言（排练读的就是交付字节）---
+ASSERT_OK   staged post_deploy_check = 1978353830cdbdcffd1733e1ba69f12e8c0307189b3dba8b6225795134157646
+ASSERT_OK   staged listen_evidence = 4a856e508f854eb2485b9b252010707f1e6251a982414448f753c7de3c857f19
+=== C1 pre + 无参数（窗口前基线）===
+ASSERT_OK   c1_pre_plain rc = 0
+ASSERT_OK   c1_pre_plain.log has [CORE_STATE B9]
+ASSERT_OK   c1_pre_plain.log has [ROUTE_STATE R12_FINAL]
+ASSERT_OK   c1_pre_plain.log has [IMPORT IMPORT_OK 0.05 True False False]
+ASSERT_OK   c1_pre_plain.log has [LIVE_SHARED CHECKS=42 FAILURES=0 RESULT=PASS]
+ASSERT_OK   c1_pre_plain.log has [LIVE_CANCEL CHECKS=22 FAILURES=0 RESULT=PASS]
+ASSERT_OK   c1_pre_plain.log has [LIVE_B7_SKIP route=R12_FINAL]
+ASSERT_OK   c1_pre_plain.log has [POSTDEPLOY_SUMMARY verdict=CORE_ONLY_BEFORE_WINDOW core=B9 route=R12_FINAL shared_rc=0 cancel_rc=0 b7_rc=skip checks_failed=0]
+ASSERT_OK   c1_pre_plain.log has [POSTDEPLOY_OK verdict=CORE_ONLY_BEFORE_WINDOW]
+ASSERT_OK   c1_pre_plain.log lacks [POSTDEPLOY_FAIL]
+=== C2 pre + --expect-deployed（应是 rc=3 未达部署后状态）===
+ASSERT_OK   c2_pre_expect rc = 3
+ASSERT_OK   c2_pre_expect.log has [POSTDEPLOY_NOT_DEPLOYED verdict=CORE_ONLY_BEFORE_WINDOW]
+ASSERT_OK   c2_pre_expect.log lacks [POSTDEPLOY_OK]
+=== C3 pre + --b7-src（与 01:13 活体预演逐字对数）===
+ASSERT_OK   c3_pre_b7src rc = 0
+ASSERT_OK   c3_pre_b7src.log has [LIVE_B7_SRC host=/tmp/final-deploy/patches/aitoy_music_route.py]
+ASSERT_OK   c3_pre_b7src.log has [LIVE_B7_MODULE a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef]
+ASSERT_OK   c3_pre_b7src.log has [LIVE_B7 test_b7_offline CHECKS=148 FAILURES=0 RESULT=PASS]
+ASSERT_OK   c3_pre_b7src.log has [LIVE_B7 test_b7_tags B7_TAG_CHECKS=541 FAILURES=0 TAGS_RESULT=PASS]
+ASSERT_OK   c3_pre_b7src.log has [LIVE_B7 test_b7_close B7_CLOSE_CHECKS=28 FAILURES=0 CLOSE_RESULT=PASS]
+ASSERT_OK   c3_pre_b7src.log has [LIVE_B7 test_b7_media B7_MEDIA_CHECKS=212 FAILURES=0 MEDIA_RESULT=PASS]
+ASSERT_OK   c3_pre_b7src.log has [LIVE_B7 test_b7_commands B7_CMD_CHECKS=436 FAILURES=0 CMD_RESULT=PASS]
+ASSERT_OK   c3_pre_b7src.log has [LIVE_B7_TOTAL rc=0]
+ASSERT_OK   c3_pre_b7src.log has [POSTDEPLOY_SUMMARY verdict=CORE_ONLY_BEFORE_WINDOW core=B9 route=R12_FINAL shared_rc=0 cancel_rc=0 b7_rc=0 checks_failed=0]
+=== C4 dep + --expect-deployed（本轮核心：部署后分支首次实跑）===
+ASSERT_OK   c4_dep_expect rc = 0
+ASSERT_OK   c4_dep_expect.log has [CORE_STATE B9]
+ASSERT_OK   c4_dep_expect.log has [ROUTE_STATE B7]
+ASSERT_OK   c4_dep_expect.log has [IMPORT IMPORT_OK 0.05 True True True]
+ASSERT_OK   c4_dep_expect.log has [LIVE_B7_SRC cont=/opt/xiaozhi-esp32-server/patches/aitoy_music_route.py]
+ASSERT_OK   c4_dep_expect.log has [LIVE_B7_MODULE a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef]
+ASSERT_OK   c4_dep_expect.log has [LIVE_B7 test_b7_offline CHECKS=148 FAILURES=0 RESULT=PASS]
+ASSERT_OK   c4_dep_expect.log has [LIVE_B7 test_b7_tags B7_TAG_CHECKS=541 FAILURES=0 TAGS_RESULT=PASS]
+ASSERT_OK   c4_dep_expect.log has [LIVE_B7 test_b7_close B7_CLOSE_CHECKS=28 FAILURES=0 CLOSE_RESULT=PASS]
+ASSERT_OK   c4_dep_expect.log has [LIVE_B7 test_b7_media B7_MEDIA_CHECKS=212 FAILURES=0 MEDIA_RESULT=PASS]
+ASSERT_OK   c4_dep_expect.log has [LIVE_B7 test_b7_commands B7_CMD_CHECKS=436 FAILURES=0 CMD_RESULT=PASS]
+ASSERT_OK   c4_dep_expect.log has [LIVE_B7_TOTAL rc=0]
+ASSERT_OK   c4_dep_expect.log has [POSTDEPLOY_SUMMARY verdict=DEPLOYED_B9B7 core=B9 route=B7 shared_rc=0 cancel_rc=0 b7_rc=0 checks_failed=0]
+ASSERT_OK   c4_dep_expect.log has [POSTDEPLOY_OK verdict=DEPLOYED_B9B7]
+ASSERT_OK   c4_dep_expect.log lacks [POSTDEPLOY_FAIL]
+ASSERT_OK   c4_dep_expect.log lacks [SHA_MISMATCH]
+=== C5 dep + 无参数（不带 --expect-deployed 也走同一分支）===
+ASSERT_OK   c5_dep_plain rc = 0
+ASSERT_OK   c5_dep_plain.log has [POSTDEPLOY_OK verdict=DEPLOYED_B9B7]
+ASSERT_OK   c5_dep_plain.log has [LIVE_B7_TOTAL rc=0]
+=== C6a 宿主≠容器（route）+ --expect-deployed ⇒ rc=3 ===
+ASSERT_OK   c6a_mismatch_expect rc = 3
+ASSERT_OK   c6a_mismatch_expect.log has [SHA_MISMATCH host!=cont route]
+ASSERT_OK   c6a_mismatch_expect.log has [POSTDEPLOY_NOT_DEPLOYED verdict=CORE_ONLY_BEFORE_WINDOW]
+=== C6b 宿主≠容器（route）不带参数 ⇒ rc=1 ===
+ASSERT_OK   c6b_mismatch_plain rc = 1
+ASSERT_OK   c6b_mismatch_plain.log has [SHA_MISMATCH host!=cont route]
+ASSERT_OK   c6b_mismatch_plain.log has [POSTDEPLOY_FAIL]
+ASSERT_OK   c6b_mismatch_plain.log lacks [POSTDEPLOY_OK]
+=== C7a 核心件对不上 + --expect-deployed ⇒ rc=3 ===
+ASSERT_OK   c7a_corex_expect rc = 3
+ASSERT_OK   c7a_corex_expect.log has [CORE_STATE UNKNOWN]
+ASSERT_OK   c7a_corex_expect.log has [CORE_STATE_UNKNOWN]
+ASSERT_OK   c7a_corex_expect.log has [POSTDEPLOY_NOT_DEPLOYED verdict=UNEXPECTED]
+=== C7b 核心件对不上 不带参数 ⇒ rc=1 ===
+ASSERT_OK   c7b_corex_plain rc = 1
+ASSERT_OK   c7b_corex_plain.log has [CORE_STATE UNKNOWN]
+ASSERT_OK   c7b_corex_plain.log has [POSTDEPLOY_FAIL]
+=== C8 dep + 注入一个 B7 套件红（证明不是橡皮图章）===
+ASSERT_OK   c8_suite_fail rc = 1
+ASSERT_OK   c8_suite_fail.log has [LIVE_B7_RC test_b7_close rc=1 expect=0]
+ASSERT_OK   c8_suite_fail.log has [LIVE_B7_TOTAL rc=1]
+ASSERT_OK   c8_suite_fail.log has [POSTDEPLOY_SUMMARY verdict=DEPLOYED_B9B7 core=B9 route=B7 shared_rc=0 cancel_rc=0 b7_rc=1 checks_failed=1]
+ASSERT_OK   c8_suite_fail.log has [POSTDEPLOY_FAIL]
+ASSERT_OK   c8_suite_fail.log lacks [POSTDEPLOY_OK]
+=== C9 未知参数 ⇒ rc=2 ===
+ASSERT_OK   c9_unknown_arg rc = 2
+ASSERT_OK   c9_unknown_arg.log has [UNKNOWN_ARG --bogus]
+=== C10 试听取证（部署后）：mark → snap → report ===
+ASSERT_OK   c10a_listen_mark rc = 0
+ASSERT_OK   c10a_listen_mark.log has [LISTEN_MARK label=r41dep]
+ASSERT_OK   c10b_listen_snap rc = 0
+ASSERT_OK   c10b_listen_snap.log has [EXPECT_STATE core=B9 route=B7 shas=host_eq_cont]
+ASSERT_OK   c10b_listen_snap.log has [HEALTH status=running health=healthy restarts=0]
+ASSERT_OK   c10b_listen_snap.log has [LEDGER lines=9 bytes=18140]
+ASSERT_OK   c10b_listen_snap.log has [MUSDIR count=0 du=4.0K]
+ASSERT_OK   c10b_listen_snap.log has [LISTEN_SNAP_DONE label=r41dep]
+ASSERT_OK   c10c_listen_report rc = 0
+ASSERT_OK   c10c_listen_report.log has [LISTEN_REPORT from=r41dep local=]
+ASSERT_OK   c10c_listen_report.log has [to=now]
+ASSERT_OK   c10c_listen_report.log has [MARK[aitoy music]=1]
+ASSERT_OK   c10c_listen_report.log has [MARK[发送第一段语音]=1]
+ASSERT_OK   c10c_listen_report.log has [MARK[本轮已被取代]=0]
+ASSERT_OK   c10c_listen_report.log has [SERVERLOG_WINDOW lines=2]
+ASSERT_OK   c10c_listen_report.log has [LEDGER_WINDOW n=1 of 10]
+ASSERT_OK   c10c_listen_report.log has [R41 rehearsal (synthetic)]
+ASSERT_OK   c10c_listen_report.log has [LISTEN_REPORT_DONE from=r41dep to=now]
+=== C11 试听取证（宿主 B7 / 容器 R12 半上态）：route=B7 但 shas=host_ne_cont ===
+ASSERT_OK   c11_listen_snap_mismatch rc = 0
+ASSERT_OK   c11_listen_snap_mismatch.log has [EXPECT_STATE core=B9 route=B7 shas=host_ne_cont]
+=== C12 report 用不存在的标记 ⇒ rc=3 ===
+ASSERT_OK   c12_listen_badmark rc = 3
+ASSERT_OK   c12_listen_badmark.log has [LISTEN_REPORT_FAIL no-such-mark no-such-mark]
+--- 假 docker 覆盖面自证 ---
+ASSERT_OK   FAKE_UNSUPPORTED 条数 = 0
+docker 调用总计 578 条；子命令分布：
+       10 
+      102 cp
+        6 e);
+        1 E=1792095006
+        1 E=1792095224
+        6 Exception
+      388 exec
+        8 for
+        4 %H:%M:%S",
+       24 inspect
+        4 len(rs))
+        4 local="
+        2 n=%d
+        2 or
+        6 r
+        4 r.get("temp_file"))
+        2 time.strftime('%Y-%m-%d
+        4 tm=r.get("timings_ms")
+NS 自证行：NS_MNT=mnt:[4026532522] NS_PID1=mnt:[4026531841] NS_BIND_OK host_route=a4d907e3f1aa1de9 dep_b7_suites=5 dep_marks_writable=yes 
+--- 母线泄漏自证（父命名空间必须还是生产原样）---
+ASSERT_OK   prod route 仍 = R12-FINAL = 96ddf454805e4e40
+ASSERT_OK   prod patches 仍非挂载点 = NO
+ASSERT_OK   staging 仍非挂载点 = NO
+staging 顶层项数=19
+R41_REHEARSAL_DONE ok=104 fail=0 at 2026-10-16 04:13:46 CST

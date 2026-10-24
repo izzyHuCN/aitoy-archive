@@ -1,0 +1,218 @@
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] release watch unavailable; round11 clear-at-delivery kept sid=ddedd54f9a024f1eafffb802fe0b9c58
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] release watch unavailable; round11 clear-at-delivery kept sid=97d4ba7141954ebc8ac345793dc6aa9d
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] release watch unavailable; round11 clear-at-delivery kept sid=314db3d223bf495b90c917422802c13d
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] release watch unavailable; round11 clear-at-delivery kept sid=cba379af1df544dc92cd933727f2640f
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] release watch unavailable; round11 clear-at-delivery kept sid=422b703d5499469d81588abd21a01fac
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] settle watchdog unavailable (no release watch); device stop cannot be confirmed sid=bde8f52e76ea44d39301a9fd8304c316 cause=settle
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] watch install failed: 'FakeTTS' object has no attribute '_process_audio_file_stream'
+
+[aitoy music] release watch unavailable; round11 clear-at-delivery kept sid=65ba6b1613314144b25e94f4ef66ec42
+
+PASS L0a 候选 sha == 冻结值
+
+PASS L0b 对照 PREV sha == 现役 gain8
+
+
+
+-- L1 加载口径文案（模板 / 区间 / 不假称已播）--
+
+PASS L1a 加载模板含 {mood}
+
+PASS L1b 风格模板含 {genre}
+
+PASS L1c 两条都写明实测区间
+
+PASS L1d mood 口径逐字
+
+PASS L1e 风格口径逐字
+
+PASS L1f 三种分支都不超截断上限（句子不被削）
+
+PASS L1g 格式化后无遗留花括号
+
+PASS L1h 不承诺精确倒计时
+
+PASS L1i 不谎称已经在放
+
+PASS L1j 说的是「正在找」而不是「放一首」
+
+PASS L1k 慢提示文案逐字
+
+PASS L1l 慢提示晚于预估上界且仍有界
+
+PASS L1m 失败文案是真的失败
+
+PASS L1n 失败文案不谎称已放
+
+
+
+-- L2 正常回合：一次加载 TEXT -> 一份 FILE -> 一次收尾 --
+
+PASS L2a 命中点歌
+
+PASS L2b 队列形状恰好 4 条
+
+PASS L2c 引导语恰一条且是模块自己的加载口径
+
+PASS L2d 只有一条 FIRST（不重复上屏的队列侧镜像）
+
+PASS L2e 只有一条 LAST
+
+PASS L2f 音乐走 FILE 且与引导语同 sid
+
+PASS L2g 交付瞬间清掉待播文本
+
+PASS L2h 交付路径不再写曲名
+
+PASS L2i 台账不含任何口播文本
+
+PASS L2i2 台账结构里也没有口播文本字段
+
+PASS L2j 台账仍记许可与抽样
+
+PASS L2k 受理不被提示计时器拖住
+
+
+
+-- L3 慢加载提示：只补一次 / 在 FILE 之前 / 可关闭 / 非阻塞 / 取消即撤销 --
+
+PASS L3a 慢交付仍命中
+
+PASS L3b 慢回合队列形状
+
+PASS L3c 慢提示恰好补一次
+
+PASS L3d 慢提示在加载语之后、FILE 之前
+
+PASS L3e 慢提示绑定本回合 sid
+
+PASS L3f 交付后撤销计时器
+
+PASS L3g 慢提示被记在本回合
+
+PASS L3h 快交付不补慢提示
+
+PASS L3i 快回合队列仍是 4 条
+
+PASS L3j 提示计时器不阻塞受理
+
+PASS L3k 5 秒提示在 0.3 秒交付于是不发
+
+PASS L3l 关掉开关即完全不发
+
+PASS L3m 关掉开关也不留计时器
+
+PASS L3n 取消场景已进入下载
+
+PASS L3o 停止被受理
+
+PASS L3p 取消后不再冒出慢提示
+
+PASS L3q 取消后没有交付
+
+PASS L3r 取消后音乐目录无残留
+
+
+
+-- L4 对照现役 gain8：交付写曲名 + 不清文本 = 同一句上屏两遍的上游 --
+
+PASS L4a 两边都命中
+
+PASS L4b PREV 仍是旧口径
+
+PASS L4c PREV 交付时写曲名（上游成因）
+
+PASS L4d PREV 不清待播文本
+
+PASS L4e 候选不写曲名
+
+PASS L4e2 候选文本表里只有加载语（无曲名、无旧口径）
+
+PASS L4f 候选交付清一次
+
+PASS L4g 两边都是一份 FILE 一条 LAST
+
+PASS L4h 除有意改动的 NO_RESULT_ZH 外，其余文案没被顺手改
+
+PASS L4h2 round11 有意改动：NO_RESULT_ZH 不再说「这首」，并新增 PROBE_BUSY_ZH/UNCONFIRMED_ZH
+
+
+
+-- L5 源码级：写文本表只有 _say 一处、清文本在交付段、日志只一处 --
+
+PASS L5a 写文本仅原_say加实例session限定恢复点
+
+PASS L5a2 七类实例pending行为约束
+
+PASS L5b 那一处在 _say 里
+
+PASS L5c 交付段调用清文本
+
+PASS L5d 交付段不写文本表
+
+PASS L5e 慢提示总开关只读一处
+
+PASS L5f 分相位日志只一处
+
+PASS L5g 仍在交付日志里带 ready_ms
+
+PASS L5h 音量代码未被本轮回改
+
+PASS L5i 慢提示是可配常量且有说明
+
+
+
+LOADING PASS 66/66
+
+
+LEGACY_V2_EXIT=0

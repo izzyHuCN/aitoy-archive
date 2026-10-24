@@ -1,0 +1,25 @@
+user: STRICT READ-ONLY TASK. Workspace: C:\AITOY. Repo: C:\AITOY\esp-spot (ESP-Spot AI voice-interaction module, ESP-IDF / ESP-ADF examples).
+
+ABSOLUTE PROHIBITIONS: do NOT create/modify/delete/move any file; do NOT build; do NOT run idf.py; do NOT run git write commands; do NOT network. Only read / grep / glob and read-only PowerShell. Do not use the `skill` tool. Do not write any file — return findings as reply text only.
+
+EXCLUDE from all reading (they are vendored/generated): any `build\` or `build_*\` directory, any `managed_components\` directory, any `.mimosa\` directory, any `.git\` internals. You may report their sizes/counts only. Also skip locale .ogg asset trees.
+
+YOUR JOB: for EACH example below, produce: one-sentence purpose; the peripherals used AND the concrete GPIO/I2C pins or bus numbers found in the code/config; the components it depends on (from idf_component.yml, CMakeLists.txt, and #include of project components); and the code scale (number of source files and total lines under its `main\` plus its local `components\` that are NOT vendored — for vendored bmi270_sensor/touch_button say "vendored" and give its line count separately).
+
+EXAMPLES (all under C:\AITOY\esp-spot\example\):
+1. adf\llm_touch_toy   — read README.md AND main\main.c AND main\audio_processor.c/h AND main\Kconfig.projbuild AND main\idf_component.yml. This is the flagship example (companion to a Bilibili demo video). Explain its interaction flow: touch sensor → what happens → LLM/cloud service (which one?) → audio output → LED ring. Name the cloud service it talks to and the component that implements it.
+2. adf\touch_play_mp3  — read README_CN.md AND main\touch_play_mp3.c AND main\CMakeLists.txt AND the local components list.
+3. any_wake_deepsleep  — main\main.c, main\Kconfig.projbuild, main\idf_component.yml, CMakeLists.txt. What triggers deep-sleep wake, and which BMI270 feature/interrupt is used?
+4. bmi270_basic_examples — it has 9 sub-examples (any_motion, circle_gesture, multi_tap, push_in_air, push_on_table, rolling, rotation, shake, toy_motion). For EACH, give its purpose and which BMI270 feature/interrupt/API it uses, and whether it has a local vendored bmi270_sensor component. Read the main .c of each (they are small). Do NOT read the vendored bmi270_sensor driver internals — just note they exist.
+5. espnow_ctrl_demo\gesture_ctrl_led_strip — three sub-projects: led_strip_receiver, rotate_ctrl, tap_ctrl. Read each main\main.c plus its CMakeLists.txt / idf_component.yml / sdkconfig.defaults. Explain the ESP-NOW message contract between sender and receiver (what struct/fields are sent, what the receiver does), and the LED strip hardware + pins.
+6. imu_led — main\main.c, main\Kconfig.projbuild, CMakeLists.txt. Note: imu_led\README.md is 0 bytes — say so.
+7. simple_touch — README.md, main\main.c, main\idf_component.yml, sdkconfig.defaults, and components\touch_button. What does the touch button component do (debounce? long-press? multi-tap?) and what do the touch channels map to on the ESP-Spot board?
+8. workout_pushpull — README.md, README_cn.md, main\main.c, main\Kconfig.projbuild, sdkconfig.defaults*, CMakeLists.txt. Explain the push/pull rep-counting algorithm concretely (what motion signal, what threshold/state machine, what it outputs).
+9. xiaozhi_wakeword_up — this is a fork of 78/xiaozhi-esp32 with ESP-Spot additions. Read README.md, README_cn.md, main\boards\esp-spot\README.md, main\boards\esp-spot\config.json, main\Kconfig.projbuild, and the ESP-Spot-specific board sources main\boards\esp-spot\esp_spot_board_push.cc and esp_spot_board_roll.cc and esp_spot_touch_filter.cc, plus main\doll_voice.h/.cc (skim) and main\CMakeLists.txt. Report: what the two board variants push/roll are, what the touch filter does, what doll_voice does, and the ESP-Spot-specific config options added to Kconfig.projbuild. Do NOT read the whole vendored xiaozhi codebase (display/, protocols/, assets/locales/) — just note it is the upstream xiaozhi tree.
+
+Report as a per-example section. Use absolute paths with line numbers for concrete pin/constant claims, and quote the short line that proves a pin number. If a file is missing or empty, say "未读/不存在" rather than guessing. Do not pad; every line must carry information.
+Your parent agent id is "d8168dea-4648-4d2c-8d8c-84002f7ee320". Before you finish, send your result to that agent with send_message({ agent_id: "d8168dea-4648-4d2c-8d8c-84002f7ee320", message: "<self-contained result>" }). The parent shares your workspace but does not automatically receive your transcript, tool output, or reasoning. Send earlier messages as well when a finding changes what the parent should do next; sending a message does not end your turn.
+
+assistant: I'll start by mapping the repository structure, then read each example.
+
+assistant: Output was too large. Switching to targeted per-example reads.

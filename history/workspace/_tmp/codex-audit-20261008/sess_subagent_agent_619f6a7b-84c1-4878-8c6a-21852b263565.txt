@@ -1,0 +1,99 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。用现成脚本重新生成下列 7 个槽位的语音音频。
+
+**绝对不要修改任何文件**（不改脚本、不改 voices.json / lines.json / 任何配置），只运行脚本。
+
+## 你负责的槽位（只跑这些）
+bear-es, reindeer-zh, reindeer-en, reindeer-es, duck-zh, duck-en, duck-es
+
+## 怎么跑（每个槽位一条命令，避免单次命令超时）
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only <槽位名> -OutCsv 'C:\AITOY\doll-voice\_regen-Q2.csv'
+```
+单个槽位约 2~6 分钟。7 个约 20~40 分钟，**必须一个槽位一条命令**。
+
+- 某槽位输出含 `FAIL`：等 60 秒对**那个槽位**再跑一次，最多 2 轮。
+- 每跑完一个用 `tail -3` 看输出行。
+
+## 汇报
+1. 7 个槽位各自的成果行原文
+2. 哪些 FAIL 过、重试后是否成功
+3. 每个槽位跑完后额外读一次它的逐段日志，把 10 行的「时长」列汇总成一行给我（例如 `bear-es: 4.1/3.2/2.9/...`），命令示例：
+   `grep -a "bytes" "$LOCALAPPDATA/Temp/regen-bear-es.log" | sed 's/  */ /g'`
+
+不要跑 verify-packs、不要烧录、不要动 docker、不要改任何文件。
+
+assistant: I'll start by exploring the project directory to understand the setup before running any scripts.
+
+assistant: Let me examine the regeneration script and understand the slot structure.
+
+assistant: Understood. TEMP maps to `C:\Users\26922\AppData\Local\Temp`, and the log format is confirmed (`<name> <bytes> bytes 语音 X.XXs + 尾垫 Y.YYs`). Let me set up a plan and start running slots one at a time.
+
+assistant: Starting with slot 1 of 7: **bear-es**.
+
+assistant: bear-es OK. Let me check the output tail and its per-clip durations.
+
+assistant: bear-es succeeded on the first run (the second call re-ran it; I'll avoid that pattern now since the script's stdout is already only a few lines). Note the log's Chinese labels are garbled in Git Bash (GBK), so I'll extract numbers robustly.
+
+Now slot 2: **reindeer-zh**, alongside the bear-es duration extraction.
+
+assistant: bear-es durations captured. Slot 3: **reindeer-en**, plus reindeer-zh extraction.
+
+assistant: Slot 4: **reindeer-es**, plus reindeer-en extraction.
+
+assistant: Slot 5: **duck-zh**, plus reindeer-es extraction.
+
+assistant: 5 of 7 done, zero failures so far. Slot 6: **duck-en**, plus duck-zh extraction.
+
+assistant: Final slot: **duck-es**, plus duck-en extraction.
+
+assistant: All 7 slots complete with zero FAILs. Final extraction for duck-es plus a verification pass over all 7 logs.
+
+assistant: All 7 verified fresh, `clips=10`, `tail_bad=0`, `over_6s=0`. Let me confirm the generated pack files landed and that no config file was touched.
+
+assistant: Interesting: `bear/zh` has a 17:40 timestamp though I never ran bear-zh. Let me check whether a sibling process touched it.
+
+assistant: `regen-bear-zh.log` at 17:45 was touched by a separate process (bear-zh is not one of my slots) — a sibling agent is working concurrently. Confirming my 7 slots' artifact counts.
+
+assistant: 7/7 槽位全部成功，零 FAIL，无需重试。未修改任何脚本/配置，只运行了 `regen-all-volc.ps1 -Only <槽位>`。
+
+## 1. 七个槽位的成果行原文
+
+```
+[1] bear-es ...  OK  10 段 118.2 KB 最长 4.76s 超6秒 0
+[1] reindeer-zh ...  OK  10 段 92.1 KB 最长 3.98s 超6秒 0
+[1] reindeer-en ...  OK  10 段 94.3 KB 最长 4.26s 超6秒 0
+[1] reindeer-es ...  OK  10 段 85.6 KB 最长 4.19s 超6秒 0
+[1] duck-zh ...  OK  10 段 98.0 KB 最长 3.85s 超6秒 0
+[1] duck-en ...  OK  10 段 129.6 KB 最长 5.90s 超6秒 0
+[1] duck-es ...  OK  10 段 85.0 KB 最长 3.96s 超6秒 0
+```
+
+每个槽位都是一次通过，**没有任何槽位出现 FAIL，因此没有触发重试**。
+
+## 2. FAIL 情况
+
+无。7 个槽位首轮即 `OK`。
+
+## 3. 逐段时长汇总（顺序固定：boot / wake / nose_1 / nose_long / hat_1 / belly_1 / belly_2 / belly_3 / belly_4 / neck_1）
+
+```
+bear-es:      4.24/2.96/4.33/5.52/3.35/4.11/3.13/2.68/3.61/5.82
+reindeer-zh:  3.14/2.07/3.19/3.98/2.78/1.99/3.59/2.52/2.87/2.64
+reindeer-en:  2.64/2.54/3.90/2.38/2.05/2.93/4.26/2.55/4.15/2.67
+reindeer-es:  1.85/2.43/3.92/3.77/2.22/2.65/4.19/2.51/3.39/2.57
+duck-zh:      3.64/2.32/2.81/3.85/3.79/3.37/3.15/3.54/3.39/2.80
+duck-en:      4.59/4.44/4.76/2.35/5.90/3.89/5.08/4.08/3.33/3.87
+duck-es:      2.44/2.24/3.84/1.72/3.56/3.05/3.96/2.19/1.76/2.69
+```
+
+（单位秒，取自 `%TEMP%\regen-<slot>.log` 的「语音」列。）
+
+## 校验与两点需要你知道的事
+
+- 7 个日志全部为本次会话新写（17:30–17:47），每份都是 `clips=10 total=<n> bytes over_6s=0` + `tail_bad=0 pad=0.50s`；7 个输出目录 `bear/es`、`reindeer/{zh,en,es}`、`duck/{zh,en,es}` 各自 `ogg/` 下正好 **10 个文件**。
+- `C:\AITOY\doll-voice\voices.json`（15:16）、各 `lines.json`（9/22 19:37）时间戳均未变动，脚本只读它们。
+- **注意 1：`_regen-Q2.csv` 每次调用都会被整表覆盖**（脚本用 `Export-Csv` 而非追加），所以它现在只剩最后一行 duck-es。7 个槽位的完整结果以上面的 stdout 原文为准。
+- **注意 2：bear-es 我多跑了一次**（第一次成功后，我在取日志时误把命令又执行了一遍），最终产物与日志是第二遍的结果，两次都是 OK。
+- **注意 3：有并发进程在动别的槽位。** `bear/zh` 目录、`%TEMP%\regen-bear-zh.log` 在我这条时间线之外被更新（17:40 / 17:45），而 bear-zh 不在我的清单里——应是并行的另一个执行者在跑它的槽位。我这 7 个槽位与之无交集。
+
+按要求：未跑 verify-packs、未烧录、未碰 docker、未改任何文件。

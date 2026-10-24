@@ -1,0 +1,230 @@
+user: 读 C:\AITOY\ESP-Spot玩偶_交接文档_20260923.md，然后按 ESP-Spot玩偶_云端迁移执行方案.md 指导我租服务器并迁移
+
+assistant: I'll start by reading the handoff document and the cloud migration plan.
+
+assistant: Handoff doc read. Now the migration plan.
+
+assistant: Local stack is up (4 containers) and the compose file already matches the cloud version. Now let me verify the deploy scripts and check what upload tooling I have.
+
+assistant: Found a real bug before we start: `export-local.ps1` is UTF-8 **without BOM**, so PowerShell 5.1 mangles the Chinese and fails to parse — exactly pitfall #19 in the handoff doc. Let me scan all deploy scripts for this.
+
+assistant: Shell escaping mangled that. Let me put the check in a script file instead.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: My own checker hit the same bug. Rewriting it ASCII-only so it can't.
+
+assistant: Three scripts are broken this way — including the export we need. Fixing all three (BOM only, content unchanged), then re-running the export.
+
+assistant: Export succeeded (57.9 MB). Verifying the dump actually contains the 21 agents, the device binding, and the config rows.
+
+assistant: Two problems surfaced. Let me verify against the live DB and the seed file.
+
+assistant: 21 agents **are** in the live DB — my grep pattern just didn't match the `pumpkin_monster`/`pumpkin_pillow` ids (underscores). But the dump's Chinese text looks double-encoded. Verifying that now.
+
+assistant: Confirmed: `db.sql` has **double-encoded Chinese** (0 occurrences of 圣诞老人, 7 of the mojibake form). The dump was captured through PowerShell, which decoded mysqldump's UTF-8 as GBK — pitfall #25 in the handoff doc. Let me track the work and fix it.
+
+assistant: Now the fix — dump inside the container and `docker cp` it out, so no Windows console encoding touches the bytes, plus a self-check that fails loudly if the Chinese is garbled.
+
+assistant: The shell's persisted cwd is inside `out/`, locking it. Retrying now that cwd moved out.
+
+assistant: Dump is correct now: 21 agents, readable Chinese, LF endings, device binding intact. Next, an SSH key so I can deploy without handling your server password.
+
+assistant: Now the one-command deploy script, so the actual migration is a single step once your server exists.
+
+assistant: Let me syntax-check every PowerShell script I touched (and the new one).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Fix db.sql Chinese corruption in export-local.ps1 (byte-exact dump)
+2. [pending] Re-run export and verify 21 agents + readable Chinese
+3. [pending] Generate SSH deploy keypair for the cloud server
+4. [pending] Write deploy/first-deploy.ps1 (one-command upload+init+deploy)
+5. [pending] Write Phase 0 purchase checklist for the user (spec, region, domain, security group)
+6. [pending] Update deploy/README.md with the new flow and the BOM caveat]
+
+assistant: The script fails loudly rather than silently — good. Now let me check the console's default login so I can include it in your checklist.
+
+assistant: Let me verify the current Tencent Lighthouse console specifics so my click-path instructions are accurate.
+
+assistant: Adding auto-detection of the login user so a wrong guess doesn't cost you a round-trip, then writing the purchase walkthrough.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Fix db.sql Chinese corruption in export-local.ps1 (byte-exact dump)
+2. [completed] Re-run export and verify 21 agents + readable Chinese
+3. [completed] Generate SSH deploy keypair for the cloud server
+4. [completed] Write deploy/first-deploy.ps1 (one-command upload+init+deploy)
+5. [in_progress] Write Phase 0 purchase checklist for the user (spec, region, domain, security group)
+6. [pending] Update deploy/README.md with the new flow and the BOM caveat]
+
+assistant: Final end-to-end check: does the dump actually carry the persona text, and how do voice rows look?
+
+assistant: The Chinese display is ambiguous through the terminal. Let me settle it with raw hex — the only encoding-proof way.
+
+assistant: Local persona and the dump are both proper UTF-8 (`e5 9c a3 e8 af 9e` = 圣诞). The empty DB result was a wrong column name — let me read the real schema from the dump.
+
+assistant: Live DB and dump agree on the opening bytes. To prove the dump is a faithful copy (and rehearse Phase 2.3 before you pay for anything), I'll do a full round-trip: import the dump into a throwaway MySQL container and compare checksums.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Fix db.sql Chinese corruption in export-local.ps1 (byte-exact dump)
+2. [completed] Re-run export and verify 21 agents + readable Chinese
+3. [completed] Generate SSH deploy keypair for the cloud server
+4. [completed] Write deploy/first-deploy.ps1 (one-command upload+init+deploy)
+5. [in_progress] Write Phase 0 purchase checklist for the user (spec, region, domain, security group)
+6. [pending] Update deploy/README.md with the new flow and the BOM caveat]
+
+assistant: Round-trip verified: the dump imports into a clean MySQL with all 5 tables byte-identical (21 agents incl. personas, device binding, 242 voices, 66 models, 47 params). Phase 2.3 will work on the cloud.
+
+assistant: Both decisions noted. Let me lock them into the purchase doc so it reads as the final checklist.
+
+assistant: 全部准备工作已完成，并且**抓到一个会静默毁掉迁移的隐藏 bug**（已修）。剩下唯一必须你本人做的，是去腾讯云控制台买那台服务器——我没法替你注册和付款。
+
+## 先说那个 bug（这次最大的发现）
+
+`deploy\export-local.ps1` 导出的 `db.sql` 里，**中文全是乱码**。它用 PowerShell 变量去接 `mysqldump` 的输出，PowerShell 按控制台代码页（GBK）解码了本该是 UTF-8 的字节——正是交接文档 §5.3 坑 25 记的那个坑，而导出脚本恰好没躲开。
+
+危险之处在于**它不报任何错**：文件能正常导入、`ai_agent` 也是 21 行，但云端 21 个智能体的人设文案、`圣诞老人·English` 这类名字、音色描述全变成 `鍦板潃` 这种串。这种错要等娃娃开口说话才会被发现。
+
+修法：改成**在容器里 dump 成文件、再用 `docker cp` 取出来**（字节级不动），并加了一道中文自检——导出时发现乱码就直接报错，不会让你把坏文件传上云。顺手还修了 `export-local.ps1`／`sync-to-cloud.ps1`／`check-com-port.ps1` 三个脚本的 UTF-8 无 BOM 问题（PowerShell 5.1 会直接解析失败，就是坑 19），并新增 [ps1-bom-check.ps1](C:/AITOY/tools/ps1-bom-check.ps1) 扫描全仓 .ps1、`-Fix` 一键补 BOM。
+
+## 已经就绪并验证过的
+
+- **导出件** `deploy\out\`（57.8 MB）：`db.sql` 322KB，含 21 个智能体（含 `ag_pumpkin_monster_*`／`ag_pumpkin_pillow_*`）、设备绑定、242 音色行、66 模型行（含密钥）、47 参数；另有 4 容器编排、`.config.yaml`、火山单 Key 补丁、离线西语 Vosk 模型（14 个文件齐全）。
+- **导库彩排已通过**：新增的 [verify-dump-import.sh](C:/AITOY/deploy/verify-dump-import.sh) 把 `db.sql` 灌进一个临时 MySQL 容器，与本机正在跑的库逐表比行数+字段 MD5 → ai_agent(21)／ai_device(1)／ai_tts_voice(242)／ai_model_config(66)／sys_params(47) **五项全部一致**。Phase 2.3 那一步因此是"已验证"，不是"赌一把"。跑完自动删临时容器，你本机那四个容器没被动过。
+- **部署密钥与一键脚本**：`deploy\keys\aitoy_cloud` + [first-deploy.ps1](C:/AITOY/deploy/first-deploy.ps1)（试登录用户 → 上传 → 装 Docker/时区/防火墙 → 起栈 → 导库 → 打自检，还会自动把 `.config.yaml` 里的 `vision_explain` 换成公网地址）。已做过连通性失败路径测试，连不上会明确报错而不是静默半途而废。
+- **购买清单**：[上云第一步_买服务器.md](C:/AITOY/deploy/上云第一步_买服务器.md)，已按你的选择锁定 4核8G + 大陆节点 + 暂不买域名。
+
+## 你现在要做的（约 10 分钟）
+
+1. **建密钥对**：腾讯云控制台搜「密钥」→ 密钥对 → 新建 → 选「**使用已有公钥**」→ 粘这一行 → 命名 `aitoy-cloud`：
+   ```
+   ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM22BWZh2EO4VO/EgSDr6uTeLiLNtAasgMo3O5Hn01eV aitoy-cloud-deploy
+   ```
+2. **买实例**：轻量应用服务器 → 地域选上海/广州/北京 → 镜像选 **Ubuntu 22.04 系统镜像**（⚠️ 不要"应用镜像"）→ 规格 **4核8G**（锐驰型不限流量优先）→ 登录方式选「**密钥对**」→ 选 `aitoy-cloud` → 先买 1 个月。
+3. **防火墙放行**：22、8000、8002、8003；**不要**放 3306/6379。
+
+买完把 **公网 IP** 和 **登录用户名**（不确定就写"不确定"，脚本会自动试）发我，我就跑 `first-deploy.ps1` 起栈导库，然后接着做 Phase 3（智控台参数改公网地址 + 清缓存）和 Phase 4（14 套云端对话自动验收）。
+
+顺带一句：智控台登录用你本机那个账号 `IzzyHu`，密码是 bcrypt 存的、找不回来但**我能用 SQL 直接重置**——真忘了告诉我一句就行。
+
+user: 我本机浏览器上打开了创建密钥对的具体网址：https://cloud.tencent.com/document/product/1207/55543?from=console_top_search，你帮我创建密钥对后填入ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM22BWZh2EO4VO/EgSDr6uTeLiLNtAasgMo3O5Hn01eV aitoy-cloud-deploy，然后我再买实例
+
+assistant: You've asked me to drive your browser to create it. Let me check the browser-control skill to see what's available.
+
+assistant: Browser control is available. Let me see which browsers I can attach to.
+
+assistant: Only the in-app browser is available (no connection to your local Chrome). Let me check whether it can reach the console logged-in.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Fix db.sql Chinese corruption in export-local.ps1 (byte-exact dump)
+2. [completed] Re-run export and verify 21 agents + readable Chinese
+3. [completed] Generate SSH deploy keypair for the cloud server
+4. [completed] Write deploy/first-deploy.ps1 (one-command upload+init+deploy)
+5. [completed] Write Phase 0 purchase checklist for the user (spec, region, domain, security group)
+6. [completed] Update deploy/README.md with the new flow and the BOM caveat
+7. [completed] Verify dump round-trip (rehearse cloud import locally)
+8. [completed] Update memory with migration state for future sessions
+9. [in_progress] Confirm purchase choices with user, then run first-deploy once server exists]
+
+assistant: Confirmed — the automation browser is a separate, **not-logged-in** profile (it landed on 腾讯云's login page), and I won't sign into your cloud account. So the key-pair creation has to be your click. Let me read the doc you linked so my steps match the actual UI.
+
+assistant: That URL is the **API** doc (CreateKeyPair), not a console page — but it points me at something important to verify: whether Lighthouse's "导入密钥对" accepts an ed25519 key or only RSA. Let me check, since that decides whether my key works.
+
+assistant: Important catch: the Lighthouse API specifies the imported public key must be **"OpenSSH RSA 格式"** — my ed25519 key would likely be rejected as malformed. Let me check the bind-key doc for constraints too.
+
+assistant: Key findings that change the plan: Lighthouse import wants an **OpenSSH RSA** public key (ed25519 would be rejected as malformed), and binding a key **disables password login** later. Let me generate an RSA-4096 key at the same path so the script's default still works.
+
+assistant: Keypair replaced with RSA-4096 (pair verified). Let me find every place the old ed25519 public key was written.
+
+user: <task-notification>
+<task-id>exec_d99955e4-4328-417c-8c23-b5552927e58a</task-id>
+<tool-use-id>call_00_wWcKiYq1jVGv7ABYZ3tk8086</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_5075dfb3-31c9-44db-b9e7-05ec259d7f02\call_00_wWcKiYq1jVGv7ABYZ3tk8086-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Find old ed25519 public key occurrences" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Only one doc to fix. Updating it with the RSA key — and I also spotted that the name I told you to use (`aitoy-cloud`) is invalid: the API requires digits/letters/underscore only, so it must be `aitoy_cloud`.
+
+assistant: Let me make sure Windows' own `ssh.exe` (which the deploy script uses, not Git Bash's) will actually accept this key — private-key ACLs trip it up.
+
+assistant: No permission complaint, but let me lock the private key's ACL down anyway (Windows ssh is strict about this) and confirm Windows' ssh-keygen can parse it.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Fix db.sql Chinese corruption in export-local.ps1 (byte-exact dump)
+2. [completed] Re-run export and verify 21 agents + readable Chinese
+3. [completed] Generate SSH deploy keypair for the cloud server
+4. [completed] Write deploy/first-deploy.ps1 (one-command upload+init+deploy)
+5. [completed] Write Phase 0 purchase checklist for the user (spec, region, domain, security group)
+6. [completed] Update deploy/README.md with the new flow and the BOM caveat
+7. [completed] Verify dump round-trip (rehearse cloud import locally)
+8. [completed] Update memory with migration state for future sessions
+9. [in_progress] Confirm purchase choices with user, then run first-deploy once server exists]
+
+assistant: Found a real blocker: **Windows' `ssh.exe` refuses to use the key** — `BUILTIN\Users` has access ("UNPROTECTED PRIVATE KEY FILE… this private key will be ignored"). My deploy script uses Windows ssh, so this would have failed with a misleading "Permission denied". Fixing the ACL with SID-based removal so it's locale-proof.
+
+assistant: The mismatch is a trailing space in the `.pub` file (from the empty comment), not a real difference. Let me strip it and re-verify.
+
+assistant: Key verified usable by Windows `ssh.exe`. Let me confirm the key line I put in your doc is byte-identical to the file, and make the deploy script auto-fix this ACL trap.
+
+assistant: Another trap found by testing: PowerShell's `$ErrorActionPreference="Stop"` turns ssh's stderr into a *terminating* error, so the script died with a raw error instead of my clear message. Fixing both native-call sites to judge by exit code/marker only.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Fix db.sql Chinese corruption in export-local.ps1 (byte-exact dump)
+2. [completed] Re-run export and verify 21 agents + readable Chinese
+3. [completed] Generate SSH deploy keypair for the cloud server
+4. [completed] Write deploy/first-deploy.ps1 (one-command upload+init+deploy)
+5. [completed] Write Phase 0 purchase checklist for the user (spec, region, domain, security group)
+6. [completed] Update deploy/README.md with the new flow and the BOM caveat
+7. [completed] Verify dump round-trip (rehearse cloud import locally)
+8. [completed] Update memory with migration state for future sessions
+9. [in_progress] Confirm purchase choices with user, then run first-deploy once server exists]
+
+assistant: Script now fails with my clear diagnostic instead of a raw error. Recording the environment facts I learned so a future session doesn't re-derive them.
+
+assistant: **密钥对得你自己点两下 —— 我没法代做**。我的自动化浏览器是独立配置、没登录你的腾讯云账号（打开控制台直接落到登录页），而我不会代你登录云账号。不过查文档时发现**我上一条给你的密钥有两处会直接失败**，所以先看这个更正。
+
+## ⚠️ 原密钥不能用，换成这把
+
+你打开的 `1207/55543` 是 **API 文档**（`CreateKeyPair`），不是控制台页面。从它和相邻的「导入密钥对」「绑定密钥对」文档里查到三条硬约束：
+
+1. **导入只收「OpenSSH RSA 格式」公钥** —— 我上一条给的 ed25519 会被判「公钥格式错误」。**已重新生成 RSA-4096**（同一路径 `deploy\keys\aitoy_cloud`，私钥不用你碰）。
+2. **密钥名只能用数字/字母/下划线** —— 我上次说的 `aitoy-cloud`（连字符）本身就会报「非法的密钥对名称」，要用 **`aitoy_cloud`**。
+3. **绑了密钥后密码登录就失效**，所以必须**在创建实例时**选密钥（别事后绑，事后绑还会强制关机）。
+
+请你复制这一整行（**公钥**，可公开；已去掉尾部空格，724 字符）：
+
+```
+ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQC7/nVN+13cPIR/iSIIAGpdYADtrPEkES2GUGnYOA7011NSS4japtRPRUsnLe0ogtQQ+I4FA/rzCGz+CK7rrXR++dEN5z7sJS7quJGCBMhM2UitYpeO2VpBpAYmD0M7W4eJscPBnPgWAEEAzyYnSKJLAl6gtjTTV2a/tavVocvZuF926dTwVusm9LH3ngI8A15cXdvLAstoZMRatww407O+2+skhzekSr3t9BUa7dkMKRKQA3DR1V6hwt/H6PQU7bgTUKelnkMG/oizYGtGcDbsFd1YHmvYGsuB6D5OmN+9RDr1OfCgWCGrW0rw0UNpaZO/LY344QbuDbVsZzI5OpzNNjJpe5pLtdQ53XZoLCK7HQpz0m0mLY0HRTX7wAOYaC4e8rQCm1OnpL/emfMRE1xVdKiob3MjUzc+C9CHM5QW2mZBoJyOzuHh/4rxuX+p8xYU0avq5wZpy7/ziK+sblhUctRDRBv+3PWTg45InEtYEkz6LBgURWdeVzoHHOF3lhU+hLp65KNEDOSCmK40wVT6O4f7SP+dKrFHEIIz5c2MdM292bC6QPeE6qfaFdiQ3seejoi0s4sAM8seeO7d/Aj4zkzYj5daRT2IlyVId4+i+iRxUkkd+2yun86FU+OruYO9JvIjVLKAvj1yO6hQdMIbNeNxsMpx6nH0lYXvGGTsmw==
+```
+
+**点击路径**：控制台搜「密钥」→ 进**轻量应用服务器**的「密钥对」→ **新建密钥对** → 选「**使用已有公钥**」（别选"自动创建"，那样私钥由腾讯云生成还得下载保管）→ 粘上面这行 → 命名 **`aitoy_cloud`** → 确定。然后买实例时「登录方式」选**密钥对** → `aitoy_cloud`，规格 4核8G、Ubuntu 22.04 系统镜像、防火墙放 22/8000/8002/8003。
+
+## 顺手修掉两个会让首次部署神秘失败的坑
+
+都是我在测试部署脚本时踩出来的，不是猜的：
+
+- **Windows 的 `ssh.exe` 会静默忽略私钥**：私钥文件若让 `BUILTIN\Users` 可读，它会打印 `UNPROTECTED PRIVATE KEY FILE` 然后**干脆不用这把钥匙**，最终只表现为一句 `Permission denied`。Git Bash 的 ssh 不查这个，所以会出现"bash 里能连、PowerShell 里连不上"。已把私钥 ACL 收紧到只有你自己可读，并让 `first-deploy.ps1` 每次运行自动做这步（用 SID，不受系统语言影响）。
+- **PowerShell 会把 ssh 的报错当成致命错误**：`ErrorActionPreference=Stop` 下 `& ssh ... 2>&1` 直接中断脚本，真正的失败原因被 `NativeCommandError` 盖掉。已改成按退出码和我自己的标记判定——现在连不上会明确告诉你「试过 root/ubuntu/lighthouse/debian/centos，检查公钥是否绑定、防火墙是否放行 22」。
+- 另外确认了 `first-deploy.ps1` 能自动识别登录用户名（root/ubuntu/lighthouse/debian/centos 依次试），所以**用户名你不知道也行**。
+
+清单已同步更新到 [上云第一步_买服务器.md](C:/AITOY/deploy/上云第一步_买服务器.md)。密钥建好、实例买好后，把**公网 IP**发我（用户名不确定就写"不确定"），我就跑 `first-deploy.ps1` 起栈导库，接着做 Phase 3 改公网地址清缓存、Phase 4 跑 14 套云端验收。
+
+user: The preceding conversation was inherited from the parent task for reference only. Do not continue the parent's active work automatically; answer only new questions sent in this side chat. Modify the workspace only when the user explicitly asks you to do so in this side chat.

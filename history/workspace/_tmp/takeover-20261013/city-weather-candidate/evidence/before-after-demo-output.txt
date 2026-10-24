@@ -1,0 +1,23 @@
+① 城市匹配  请求 / 报告           旧规则(a in b or b in a)   新规则 _city_matches
+   广州   / 广州市                True                       True
+   广州   / 广州塔                True                       False
+   广州   / 广州东                True                       False
+   广州   / 广州                 True                       True
+   广州   / 江门                 False                      False
+
+② 跨午夜（缓存抓于 2026-10-13 23:59，查询于 2026-10-14 00:10，11 分钟 < TTL 900s）
+   旧规则 days[:3]            = ['2026-10-13', '2026-10-14', '2026-10-15']
+   新规则 过滤后 days[:3]     = ['2026-10-14', '2026-10-15', '2026-10-16']
+   旧规则 current 用 days[0]  = '2026-10-13'  → 把 10-13 当今天
+   新规则 current 找 today    = '2026-10-14'  → 找到才说「今天」，找不到就不说
+
+   旧规则 period=today 兜底 days[0] = '2026-10-15'（把 10-15 当今天播）
+   新规则 period=today 原文   = '我这儿只有最近七天的预报，今天那天的查不到（来源：和风天气）'
+   新规则 current 无当天行    = '广州市（来源：和风天气，10月14日 00:10）'
+
+③ 回合有效性（旧实现只有发送时的 _is_current，取数前后没有回合校验）
+   取数前记回合 → 期间无变化                 _turn_valid = True
+   期间 sentence_id 被换（进入新回合）        _turn_valid = False
+   期间用户打断 client_abort=True            _turn_valid = False
+   期间连接收尾 close_after_chat=True        _turn_valid = False
+   同一回合内无变化                          _turn_valid = True

@@ -1,0 +1,164 @@
+user: 任务：给 `C:\AITOY\doll-voice\make-voice-audition-volc.ps1` **新增第 7 轮音色试听**，然后跑出试听包，交用户审音色。
+
+## 背景（先自己读脚本确认）
+- 脚本现支持 `-Round 4|5|6`，候选表内嵌（`$CAND` / `$CAND5` / `$CAND6` + `$META6`），第 6 轮会额外产出 `清单.csv` 与 `_撞音色核对.txt`（**撞上现役音色直接 throw**）。产物：每槽一条连播 mp3（候选间 0.7 s 静音）+ `候选对照.csv` + `候选\`（`-KeepCandidates`）。
+- 合成走 `volc_tts.py`（默认 uni），后期链 `fx -> rubberband -> loudnorm -> apad`；Key 从本机 MySQL 读（本机 4 容器在跑，别动库）。
+- **不要改动第 4/5/6 轮的既有表格与逻辑**（只加第 7 轮）。改完必须跑 `powershell -NoProfile -File C:\AITOY\tools\ps1-bom-check.ps1`，若报 BOM 问题就用它的 `-Fix` 修回来（脚本必须保持 UTF-8+BOM）。
+
+## 要加的第 7 轮（15 槽 × 58 候选）
+把 `-Round` 的 `ValidateSet` 加上 `7`；新增 `$CAND7`（下表）与 `$META7`（每槽的试听文本，见下）；第 7 轮的默认 `-Out` 目录设为 `C:\AITOY\音色试听11_新角色5款15槽_20261005`，并让第 7 轮**同样产出** `清单.csv` 与 `_撞音色核对.txt`（照第 6 轮的做法）。
+
+候选表（槽位 = `<角色>-<语言>`；格式照 $CAND6：Voice/Rate/Pitch/Desc）：
+- **skeleton_r31-zh**（黑毛小鬼·尖滑狡黠）6 个：zh_male_sunwukong 6/1.12「猴哥·最卡通夸张男声」；zh_female_mizai 8/1.15「米仔·轻飘」；zh_female_popo 8/1.12「泼泼·活泼」；zh_male_shaonianzixin 6/1.10「少年之心」；zh_male_lubanqihao 6/1.10「鲁班七号·卡通游戏腔（池外未登记，若合成失败就丢弃并报告）」；zh_male_xionger 4/1.08「熊二·卡通憨怪（池外未登记，失败即丢）」
+- **skeleton_r31-en** 4 个：en_male_tim 6/1.12「通用英文·升调」；en_male_yangguangjieshuonan 6/1.12「幽默解说男」；en_male_motivational-coach 6/1.15「活力大学生」；en_female_jane 8/1.12「活力年轻女孩」
+- **skeleton_r31-es** 3 个：mx_male_marcelo 6/1.15「原生西语男·升调」；en_male_tim 6/1.12「英文音色念西语」；en_male_yangguangjieshuonan 6/1.12「英文音色念西语」
+- **skeleton_r32-zh**（绅士·磁性花花公子）5 个：zh_male_m191 -4/0.95「云舟2.0·稳」；zh_male_ruyayichen -4/0.96「儒雅逸辰·斯文」；zh_male_dayi -6/0.92「大一·成熟浑厚」；zh_male_cixingjieshuonan -6/0.90「磁性解说男声（池外，失败即丢）」；zh_male_qingcang -6/0.92「擎苍·苍劲（池外，失败即丢）」
+- **skeleton_r32-en** 5 个：en_male_marcus -4/0.95「醇厚深沉」；en_male_knightley -4/0.94「深沉端庄」；en_male_michael -4/0.96「慵懒磁性」；en_male_evil-guy-oxley -6/0.92「威严反派反差」；en_male_tim -4/0.95「通用英文」
+- **skeleton_r32-es** 3 个：mx_male_marcelo -4/0.95；en_male_marcus -4/0.94「念西语」；en_male_knightley -4/0.92「念西语」
+- **bear_r33-zh**（皇家卫兵熊·威严憨厚）4 个：zh_male_dayi -8/0.94；zh_male_dayi_saturn -8/0.94「大一 saturn」；zh_male_zhuangzhou -8/0.95「庄周（池外，失败即丢）」；zh_male_qingcang -10/0.92「苍劲（池外，失败即丢）」
+- **bear_r33-en** 4 个：en_male_marcus -6/0.95；en_male_knightley -6/0.94；en_male_evil-guy-oxley -6/0.95；en_male_michael -6/0.96
+- **bear_r33-es** 3 个：mx_male_marcelo -6/0.96；en_male_evil-guy-oxley -6/0.95；en_male_marcus -6/0.94
+- **dachshund_r34-zh**（腊肠犬厨师·热情）5 个：zh_female_popo 10/1.05；zh_male_yangguangqingnian 10/1.02；zh_male_shaonianzixin 10/1.02；zh_female_shuangkuaisisi 10/1.05「爽快思思」；zh_female_xiaohe 8/1.02「小何·清爽」
+- **dachshund_r34-en** 4 个：en_male_fernando-martinez 10/1.02「开朗对话感」；en_male_motivational-coach 10/1.05；en_male_yangguangjieshuonan 10/1.02；en_female_jane 10/1.05
+- **dachshund_r34-es** 3 个：mx_female_bv166dialogue 8/1.05「活泼俏皮」；mx_female_bv166narrator 8/1.05「清晰」；en_male_fernando-martinez 8/1.02「念西语」
+- **broom_r35-zh**（魔法扫把·老年女声管家）4 个：zh_female_xueayi_saturn -10/0.95「雪阿姨·绘本老奶奶」；zh_female_sajiaoxuemei -8/0.95「萨克斯雪梅」；zh_female_gufengshaoyu -8/0.96「古风少御·清冷」；zh_female_xiaohe -8/0.97「小何」
+- **broom_r35-en** 2 个：en_female_wenrouzhishijieshuonv -8/0.85「温柔大姐姐·降调显年长」；en_female_jane -8/0.85「活力·降调显年长」
+- **broom_r35-es** 3 个：mx_female_bv166narrator -8/0.92「清晰·降调」；mx_female_bv166dialogue -8/0.90「活泼·降调」；en_female_wenrouzhishijieshuonv -8/0.88「念西语·降调」
+
+`$META7` 每槽的试听文本（照第 6 轮：一句短 + 一句长，两句连读）：
+- r31-zh「嘿，我是最小的那只骷髅，藏在角落里。你找到我啦？咯咯咯，我藏的小宝贝在沙发缝里！」
+- r31-en「Heh, I am the smallest skeleton, hiding in the corner. You found me! Heh heh, my treasure is in the sofa!」
+- r31-es「¡Je, je! Soy el esqueleto más pequeño, escondido en el rincón. ¡Me encontraste! Mi tesoro está en el sofá.」
+- r32-zh「请把目光借给我三秒——今晚的舞会，您可不能缺席。哈哈哈，失礼了，我笑得有点大声。」
+- r32-en「Lend me your eyes for three seconds: tonight's ball needs you. Haha, forgive me, I laugh too loudly.」
+- r32-es「Préstame tres segundos: el baile de esta noche te espera. ¡Ja, ja! Perdona, río demasiado fuerte.」
+- r33-zh「立正——报告！卫兵小熊在岗。别怕，我的肩章很硬，心可软得很。」
+- r33-en「Atten-tion! Report: the guard bear is on duty. Hard epaulettes, soft heart.」
+- r33-es「¡Firmes! Informe: el oso guardia está de servicio. Charreteras duras, corazón blando.」
+- r34-zh「汪！我是圣诞小狗厨师，围裙系好啦。刚出炉的小饼干，尝一口再说！」
+- r34-en「Woof! I am the Christmas Pup chef, apron on. Fresh biscuits: taste it first!」
+- r34-es「¡Guau! Soy el perrito chef, el delantal puesto. Galletas recién hechas: ¡pruébala y me dices!」
+- r35-zh「咻……我是魔法扫把，家里的事交给我。夜里的巡逻我来走，你该睡啦。」
+- r35-en「Whoosh... I am the magic broom, leave the house to me. I walk the night patrol; you sleep.」
+- r35-es「Fium... Soy la escoba mágica, la casa es cosa mía. Yo hago la ronda de noche; tú a dormir.」
+
+## 跑与验收
+1. 先 `-WhatIf` 之类的干跑不需要；直接跑：
+   `powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\doll-voice\make-voice-audition-volc.ps1 -Round 7 -Out C:\AITOY\音色试听11_新角色5款15槽_20261005 -KeepCandidates -Force`
+2. 若某个候选合成失败（尤其"池外"那 5 个：lubanqihao / xionger / zhuangzhou / qingcang / cixingjieshuonan）：**丢弃该候选继续跑**，最后在报告里列出丢弃清单与原因（不要改其他候选）。
+3. 完成后回报：
+   - 15 条连播 mp3 的路径与时长；`候选\` 里的文件数；`候选对照.csv` / `清单.csv` 行数；`_撞音色核对.txt` 的结论原文（撞了几个/是否 throw）。
+   - 被丢弃的候选清单（哪些槽、哪个音色、什么报错）。
+   - `ps1-bom-check.ps1` 的结果。
+   - 一句话总结"这个包听什么"：给用户听哪些文件、怎么挑（每槽一条 mp3，里面是 2~6 个候选依次连播，候选间 0.7 秒静音，对照 `候选对照.csv` 序号）。
+
+assistant: I'll start by reading the existing script to understand its structure.
+
+assistant: Let me examine the supporting files and environment.
+
+assistant: Let me inspect the pool and used voices to map the short names correctly.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me read the synthesis leg's uni path and min-speech handling.
+
+assistant: Docker is up. Let me fetch the key and probe the risky "out-of-pool" voices before touching the script.
+
+assistant: Now let me implement the round 7 addition. Starting with the header, param, and Out default.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now the default `-Out` for round 7:
+
+assistant: Now the candidate loop: per-candidate rate, drop-on-failure for round 7, and the concat refactor.
+
+assistant: Now the round-6-only blocks (清单.csv / 撞音色核对) extended to round 7, plus the drop summary.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read script + confirm pool/voice-ID mapping
+2. [completed] Add ValidateSet 7 + round-7 default -Out
+3. [in_progress] Add $CAND7 (58 candidates) + $META7 (15 texts) + wiring
+4. [pending] Extend loop: per-candidate Rate, round-7 soft-fail/drop, concat refactor
+5. [pending] Extend 清单.csv + _撞音色核对 + README to round 7 only
+6. [pending] Run ps1-bom-check.ps1 (fix BOM if needed)
+7. [pending] Run round 7 pack into 音色试听11_新角色5款15槽_20261005
+8. [pending] Verify artifacts (15 mp3 + durations, 候选 count, CSV rows, 撞音色 conclusion)]
+
+assistant: Now validate syntax and BOM before running:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read script + confirm pool/voice-ID mapping
+2. [completed] Add ValidateSet 7 + round-7 default -Out
+3. [in_progress] Add $CAND7 (58 candidates) + $META7 (15 texts) + wiring
+4. [pending] Extend loop: per-candidate Rate, round-7 soft-fail/drop, concat refactor
+5. [pending] Extend 清单.csv + _撞音色核对 + README to round 7 only
+6. [pending] Run ps1-bom-check.ps1 (fix BOM if needed)
+7. [pending] Run round 7 pack into 音色试听11_新角色5款15槽_20261005
+8. [pending] Verify artifacts (15 mp3 + durations, 候选 count, CSV rows, 撞音色 conclusion)]
+
+assistant: BOM check is clean. Now running the round-7 pack build in the background.
+
+user: <task-notification>
+<task-id>exec_02a0a090-4c7c-4771-883b-f3a1036c46d3</task-id>
+<tool-use-id>call_00_8rUFl3RFJNlM32DurCqE7916</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_cf6a8c0f-b370-48b9-b80a-17867167449e\call_00_8rUFl3RFJNlM32DurCqE7916-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Build round-7 audition pack" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Run completed cleanly. Now verifying the artifacts.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Read script + confirm pool/voice-ID mapping
+2. [completed] Add ValidateSet 7 + round-7 default -Out
+3. [in_progress] Add $CAND7 (58 candidates) + $META7 (15 texts) + wiring
+4. [pending] Extend loop: per-candidate Rate, round-7 soft-fail/drop, concat refactor
+5. [pending] Extend 清单.csv + _撞音色核对 + README to round 7 only
+6. [pending] Run ps1-bom-check.ps1 (fix BOM if needed)
+7. [pending] Run round 7 pack into 音色试听11_新角色5款15槽_20261005
+8. [pending] Verify artifacts (15 mp3 + durations, 候选 count, CSV rows, 撞音色 conclusion)]
+
+assistant: Regression check: run an old round (5) through the refactored shared code path in a scratch dir.
+
+assistant: Found a text bug in my README addition (a PowerShell `$` interpolation). Fixing the script and the generated line.
+
+assistant: 第 7 轮已加好并跑完，试听包已产出。全部 58 个候选（含 5 个"池外"）都合成成功，**零丢弃、零撞音色**。
+
+## 1. 脚本改动（只加第 7 轮）
+`C:\AITOY\doll-voice\make-voice-audition-volc.ps1`
+- `ValidateSet` 加 7；第 7 轮默认 `-Out` = `C:\AITOY\音色试听11_新角色5款15槽_20261005`（第 4/5/6 轮默认值不变）。
+- 新增 `$CAND7`（15 槽 / 58 候选，格式照 `$CAND6` 但每候选多一个 `Rate`）与 `$META7`（15 条试听文本，短句+长句连读），接线 `if ($Round -eq 7) { $CAND = $CAND7; $META = $META7 }`。
+- 候选循环支持**逐候选语速**（`Rate`，缺省回落到槽位语速 → 第 4/5/6 轮数值与行为完全不变）；第 7 轮专用**软失败**：某候选 3 次重试仍失败则丢弃该候选、继续跑（其余轮次仍是失败即 throw）；连播清单改为按"实际成功的候选"串接（0.7 s 静音只在成功候选之间）。
+- `清单.csv` / `_撞音色核对.txt` 的产出条件由 `Round -eq 6` 扩为 `6 -or 7`（第 6 轮的判定文字逐字未动）；README 增加第 7 轮的听音指引。
+- 第 4/5/6 轮的表格与逻辑未改（计数核对：`$CAND` 21 槽/76 候选、`$CAND5` 30/164、`$CAND6` 9/54、`$META6` 9 槽，与改前一致）；另用 `-Round 5 -Only pumpkin_pillow-en` 在临时目录回归跑通（3 候选、变调 0.90、CSV 正常），已清理临时产物。
+- 注：任务里 `zh_female_mizai` 未带系列后缀，按"去掉 `_uranus_bigtts`"的规律取 `zh_female_mizai_uranus_bigtts`（池内两把米仔都在，若要 saturn 那把说一声即可换）。
+
+## 2. 产物 `C:\AITOY\音色试听11_新角色5款15槽_20261005\`
+15 条连播 mp3（时长 ffprobe 实测）：
+- skeleton_r31-zh 58.72s ｜ skeleton_r31-en 39.13s ｜ skeleton_r31-es 28.93s
+- skeleton_r32-zh 54.68s ｜ skeleton_r32-en 47.92s ｜ skeleton_r32-es 27.88s
+- bear_r33-zh 36.73s ｜ bear_r33-en 35.29s ｜ bear_r33-es 30.69s
+- dachshund_r34-zh 37.54s ｜ dachshund_r34-en 31.09s ｜ dachshund_r34-es 24.15s
+- broom_r35-zh 39.20s ｜ broom_r35-en 17.66s ｜ broom_r35-es 28.41s
+
+- `候选\` = **58** 个单份 mp3；`候选对照.csv` = 59 行（表头+58）；`清单.csv` = 59 行（表头+58）；另有 `README.md`。
+- 抽样静音校验：skeleton_r31-zh（6 候选）检出 5 处候选间静音、broom_r35-en（2 候选）1 处，间隔约 1.2~1.9 s（0.7 s 静音 + 尾音垫）。
+- `_撞音色核对.txt` 结论原文：`结论：58 个候选里，撞上已有音色的有 0 个。`（首行：`撞音色核对：本轮 58 个候选 vs voices.json 里的**全部**条目（45 个条目 / 135 槽 / 42 个不同音色）`）—— **没有 throw**。
+
+## 3. 被丢弃的候选
+**无。** 58 个候选全部合成成功；开工前单独试过 5 个"池外"音色（lubanqihao / xionger / zhuangzhou / qingcang / cixingjieshuonan），实测都能出声，正式跑也没有重试失败记录（日志里 `[第 N 次尝试失败]` 0 条）。
+
+## 4. ps1-bom-check.ps1
+最终结果 `ps1 with non-ASCII: fine 69 / missing BOM 0`。过程中检查器报的 6 个缺 BOM 文件全部是 `C:\AITOY\_tmp\` 里的旧草稿（对账脚本，非本次改动），已按提示用 `-Fix` 修回；本脚本 `make-voice-audition-volc.ps1` 全程保持 UTF-8+BOM（字节校验 `EF BB BF` 为真）。
+
+## 5. 这个包听什么
+打开 `C:\AITOY\音色试听11_新角色5款15槽_20261005\`，逐条听 15 个 `<角色>-<语言>.mp3`（每槽一条，里面是该槽 2~6 个候选**依次连播**、候选间 0.7 s 静音），听到中意的记下"第几个候选"，对照 `清单.csv` / `候选对照.csv` 的「候选」列（列里有音色 ID、特征、语速、变调）报回；要反复 A/B 就用 `候选\` 里对应的单份 mp3。

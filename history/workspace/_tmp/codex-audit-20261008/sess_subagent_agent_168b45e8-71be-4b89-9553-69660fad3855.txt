@@ -1,0 +1,81 @@
+user: 你是只读勘察代理（Windows + Git Bash）。在 C:\AITOY（ESP-Spot 玩偶项目）。任务：**摸清"给玩偶加一个 12 颗 WS2812 环形灯"在固件侧要动什么**。只读、不改文件。**输出 ≤110 行**，短句 + 文件:行。
+
+## 要回答
+1. **驱动是否就绪**：`espressif/led_strip` 是否已在依赖里（`main\idf_component.yml` 或 `managed_components\`）？版本？有没有被用到（grep `led_strip`、`esp_lcd_...led`、`rmt`）？
+2. **现役单颗 LED**：现在固件怎么点亮/驱动那颗 LED（搜 `LED_GPIO`、`SetLed`、`led`、`GpioLed`、`StatusLed`），在哪些文件、什么时机亮（联网/待机/说话/唤醒），有没有现成的"灯效状态机"
+3. **项目里的灯带示例**：`esp-spot\example\...`（例如 `gesture_ctrl_led_strip` / `rotate_ctrl` / `adf` 下的例子）里 WS2812 是怎么初始化与驱动 16 颗的（贴关键代码：RMT/SPI 后端、`led_strip_new_rmt_device`、亮度、effect 循环、用哪个 GPIO）；它是**独立示例**还是能直接搬进主固件
+4. **可挂载的"灯效钩子"**：主固件里哪些事件适合驱动灯圈——唤醒（`WakeWord`）、本地播放开始/结束（`doll_voice::IsLocalAudioPlaying()` 的翻转）、云端 TTS 的 `STATE: speaking`、触摸事件回调、BGM 播放、待机；逐个给**文件:行**（能挂着调灯的位置）
+5. **配置项现状**：`main\Kconfig.projbuild` 里与 LED/灯效有关的配置有哪些（`LED_GPIO`、`LED_*`、`ESP_SPOT_*`）；产品档体系（`tools\touch-profiles.txt` + `build-test-profile.bat`）**有没有"灯"相关列**
+6. **CPU/内存与 Flash 余量**：跑 RMT/WS2812 驱动 + 12 颗刷新的开销量级；中文固件 app 分区余量（约 44%）；有没有已知的"RMT 与 I2S/触摸冲突"之类的坑（搜 `rmt`、`conflict`）
+
+## 汇报
+- 一句话结论
+- 1~6 逐条作答（短句 + 文件:行）
+- 最后：**"让 12 颗灯圈亮起来（先能亮、再要效果）"的最小实现清单**（改哪些文件、加什么、风险）
+
+## 硬约束
+只读；不装东西；不编造。
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: ## 结论（一句话）
+驱动已就绪、灯效类已在编译（`CircularStrip` 是 WS2812+RMT 实现），生产固件只是把它按 **1 颗 @ LED_GPIO=IO11** 实例化；"12 颗灯圈"最小改动 = 把 `GetLed()` 的参数从 (IO11,1) 换成 (灯圈数据脚,12) 并补几个事件钩子，Flash/RAM 余量充足。
+
+## 1. 驱动就绪情况
+- 依赖已声明：`esp-spot\example\xiaozhi_wakeword_up\main\idf_component.yml:27` `espressif/led_strip: ~3.0.1`；已下载 `managed_components\espressif__led_strip\`（其 idf_component.yml 显示 **version 3.0.3**，含 RMT/SPI 两后端）。
+- 已在使用：`main\led\circular_strip.cc:24` 和 `main\led\single_led.cc:27` 都调 `led_strip_new_rmt_device`（RMT 后端、10MHz、WS2812/GRB）。两文件在 `main\CMakeLists.txt:11-13` 编译。main 的 `idf_component_register`（:228）没写 REQUIRES —— 靠 main 组件默认依赖即可（当前 build 正常，无需改）。
+- 主固件里 `rmt` 只出现在 led 目录 → **没有别的 RMT 占用者**。
+
+## 2. 现役单颗 LED
+- 引脚宏硬编码在板级 `config.h`（非 Kconfig）：S3 `LED_GPIO=GPIO_NUM_11`（`boards\esp-spot\config.h:81`，落在 `#ifdef CONFIG_IDF_TARGET_ESP32S3` :64 分支）；C5 为 `GPIO_NUM_27`（:769，#elif ESP32C5 :755）。
+- 生产产品档是 **S3**：`sdkconfig.console-santa:393 CONFIG_IDF_TARGET="esp32s3"`、:652 `BOARD_TYPE_ESP_SPOT_S3_PUSH=y` → 编 `esp_spot_board_push.cc`（`main\CMakeLists.txt:75-76`）。
+- 实例化：`esp_spot_board_push.cc:864-866` `static CircularStrip led(LED_GPIO, 1)`（roll 变体同款：`esp_spot_board_roll.cc:526-528`）。
+- **已有灯效状态机**：`led\circular_strip.cc:185-233 OnStateChanged()` 按设备状态出效果：Starting=Scroll 流水、WifiConfiguring=Blink 500、Idle=FadeOut、Connecting=常亮、Listening=红、Speaking=绿、Upgrading=Blink100。可用原语：`SetAllColor/SetSingleColor/Blink/Breathe/Scroll/FadeOut/SetBrightness`（`circular_strip.h:26-30`；亮度默认 32/4，:12-13）。
+- 其他手动点灯：长按 Key 闪绿 5s（push.cc:461-466 调用、:820-844 实现）；进深睡前灭灯（push.cc:806-808）；:834-836 定时灭。`gpio_led.cc`（LEDC 单色）存在但 esp-spot 未用。
+
+## 3. 项目里的灯带示例
+- `esp-spot\example\espnow_ctrl_demo\gesture_ctrl_led_strip\rotate_ctrl\main\main.c`：:32 `LED_STRIP_NUMBERS 16 // ESP-Spot onboard ring has 16 WS2812`；S3 引脚 `:51 GPIO 45`（C5 `:42 IO27`）；初始化 `:261-282` `led_strip_new_rmt_device`、10MHz、`with_dma=false`。**独立 espnow 演示 app，不是组件**，只可照抄初始化参数。
+- `esp-spot\example\adf\llm_touch_toy\components\led_driver\led_driver.c:48-79` 同套 RMT 初始化（数量/GPIO 走 Kconfig `CONFIG_LED_COUNT`）；`adf\touch_play_mp3` 同文件。
+- `example\imu_led\main\main.c:66` 用 **SPI 后端**（RMT 万一被占的备选）。
+- 文档已定性：`ESP-Spot开发指南.md:170,214-215` —— 灯环 IO45/16 颗"生产固件未接入，只驱动 IO11 状态灯"；建议做法=把 `GetLed()` 指向 IO45/16。`doll-product\AI玩偶_云对话搭配方案_20260929.md:105` 同口径。
+- **结论：直接搬主固件现成的 `CircularStrip` 即可，示例只用来核对引脚/参数。**
+
+## 4. 可挂载的灯效钩子（文件:行）
+- 中央状态机：`application.cc:730-731` `SetDeviceState()` → `led->OnStateChanged()`；`STATE:` 日志 :723。
+- 唤醒：`application.cc:609-610` → `OnWakeWordDetected()` :659 → `SetListeningMode()` :710-712 → 走上面的 730;VAD 翻转 :614-616。
+- 云端 TTS：`application.cc:477-478`（进 Speaking）、:483-487（回 Listening）、`AbortSpeaking` :702 —— 均经 `SetDeviceState`,即 730 那个钩子。
+- 本地播放开始/结束：`doll_voice.cc:85-92 SetLocalAudioPlaying()` 翻转点；RAII `UpstreamMute` :141-142（构/析造即开/停）。`audio_service.cc:72` 是现成读法；`esp_spot_touch_filter.cc:67` 也是。→ 最适合挂"说话时呼吸灯"。
+- 触摸：`esp_spot_board_push.cc:533-556 HandlePadTouch`（:554 播轮播前）、`OnPadPress/LongPress` :558-567、注册循环 :668-681；BGM 点 :573-580 `OnBgmTouch`、:986-1006 `AddBgmPad`。
+- BGM：`doll_voice.cc:294-325 PlayRandomBgm()`（:322 RequestPlay）。
+- 待机/深睡：`circular_strip.cc:200-201`（Idle FadeOut）；深睡灭灯 push.cc:806-808；开机问候 `application.cc:642-647`。
+- 备选观察者：`device_state_event.h:27 RegisterStateChangeCallback`（当前 LED 未用，走的是直接调用）。
+
+## 5. 配置项现状
+- `main\Kconfig.projbuild` **无任何 LED 项**（词边界 grep 为空）；现有 ESP_SPOT_* = DEEP_SLEEP_TIMEOUT(:9)、BGM_TOUCH_CHANNEL(:19)、BGM_HOLD_MS(:34)、TOUCH_TEST_MAPPING(:64)、触摸/摇晃/音量一组(:423-797)。LED_GPIO 只能改 config.h。
+- 产品档表 `tools\touch-profiles.txt`：**11 列**（product_tag|role|lang|level|io3|io9|io13|io14|remark|bgm|filter），**没有灯列**。解析方：`build-test-profile.bat`（读 1-8 列 + 第 10/11 列）、`tools\check-profiles.ps1:14-15,109-115`（校验列数/取值）。`build-test-profile.bat` 全文无 "led/灯" 字样。加"灯"列 = 动 3 个文件（表 + 生成器 + 校验脚本）。
+
+## 6. CPU/内存/Flash 与冲突
+- Flash：app 分区 `0x3f0000`=4,128,768B（`partitions\v2\16m.csv` ota_0）；santa bin 2,302,448B（`build-santa\xiaozhi.bin`）→ **已用 55.8%，余 ~44%（≈1.8MB）**，灯效代码量级（几 KB）无压力。
+- RAM：运行期 Free internal ≈98.4KB（`_serial-20260930-155359.log:132`），PSRAM 8MB（:54）。led_strip 每实例 ≈ `led_strip` 结构+12×3B（led_strip_rmt_dev.c:147）+ RMT TX 通道 mem_block 默认 64/48 symbols（:20,:154）+ 编码器 ≈ **1~2KB**。
+- CPU：12 颗×24bit×1.25µs = **每次 refresh 阻塞 ~0.36ms**；按 50-100ms 灯效节拍 <1% CPU + 小额 RMT ISR；现有实现用 esp_timer（circular_strip.cc:27-40，100ms 级），无新任务。
+- 冲突：仓库内**无 rmt/冲突相关记录**（main 无其它 RMT 用户；I2S 走标准 I2S 脚 config.h:67-71；触摸是独立外设）。C5 soc_caps：RMT 4 通道/2 TX（`esp-idf-5.5\...\esp32c5\soc_caps.h:348,350`）；生产在 S3，灯只占 1 个 RMT TX 通道。
+
+## 最小实现清单：12 颗先亮、再要效果
+1. **亮**：改 `esp_spot_board_push.cc:865` → `CircularStrip led(<灯圈数据脚>, 12)`（roll 版 `roll.cc:527` 同改）。数据脚若沿用现有灯线就写 `LED_GPIO`；若是独立 IO45 灯圈，写 `GPIO_NUM_45`（S3）。**先别加 Kconfig**，硬编码最小。
+2. **亮对亮度**：12 颗并联全亮功耗高（峰值 ~0.7A），先 `SetBrightness(8~16, 2)` 或把效果原语里的色值调小；在 `OnStateChanged` 里给每态一个低亮度色（circular_strip.cc:185-233 照葫芦画瓢）。
+3. **状态灯效**：不动代码即得（`application.cc:730` 钩子已通）；唤醒=Listening 红、TTS=Speaking 绿自动生效。
+4. **效果（第二步）**：
+   - 本地播放/说话呼吸：在 `doll_voice.cc:85-92` 翻转处或在 `UpstreamMute`（:141-142）附近调 `Blink/Breathe`（注意该文件是 C++，需包含板级接口或加轻微回调）。
+   - 触摸反馈：`push.cc:554`（轮播前）插一闪；BGM `push.cc:578-580`/`doll_voice.cc:322` 附近插流水。
+   - 待机呼吸：`circular_strip.cc:200-201` 的 Idle 分支换成 `Breathe`。
+5. **产品化（可选第三步）**：加 Kconfig（LED_COUNT/LED_GPIO/LED_FX）+ config.h `#error` 防静默编译掉模式（仿 config.h:108）；若要按产品选灯，再动 `touch-profiles.txt`(第 12 列)、`build-test-profile.bat`、`check-profiles.ps1` 三处，并补自检串（防"看着有灯其实没编"）。
+6. **风险**：
+   - **引脚/颗数待实测确认**：文档与示例都说板载灯环是 IO45/16 颗，与"12 颗"不一致 —— 先量玩偶实际数据脚和串接数量，别照抄。
+   - 同一 GPIO 不能建两个 led_strip 句柄（RMT 通道独占）；一个局静态实例共享。
+   - refresh 会阻塞 ~0.36ms，不要在触摸/中断回调里直接刷；沿用现有 esp_timer 模式。
+   - 产品档自检都是按 bin 内字符串匹配，不校验字节数 —— 加灯效不会破坏自检，但改动 `DOLL_PAD_PROFILE_TAG`（config.h:379）相关的行会；别动它们。
+   - 供电/续航：灯是耗电项，`PERP_VCC_CTL` 电源与亮度需一起算（电量表/深睡路径）。

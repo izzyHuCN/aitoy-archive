@@ -1,0 +1,237 @@
+user: Read-only investigation of a local Docker stack. Do not change anything. All commands below are reads; report exact values.
+
+Setup: MySQL = `docker exec xiaozhi-esp32-server-db mysql -uroot -pREDACTED --default-character-set=utf8mb4 -N -e "USE xiaozhi_esp32_server; <SQL>"`. Redis = `docker exec xiaozhi-esp32-server-redis redis-cli -a REDACTED --no-auth-warning <cmd>`. Server image files = `docker exec xiaozhi-esp32-server sh -c "..."`. Chinese text may look garbled in the terminal — prefer ASCII columns (ids, model codes, voice ids) over Chinese display names.
+
+Report these five things:
+
+1. SPANISH-CAPABLE ASR OPTIONS (the goal: recognize spoken Spanish on this server; the current Volcengine streaming ASR only does Chinese/English)
+   - `SELECT id, model_code, is_enabled, config_json FROM ai_model_config WHERE model_type='ASR';` — list every row; for `GroqASR`, `OpenaiASR`, `Qwen3-ASR-Flash`, `TencentASR`, `AliyunBLStream`, `SherpaASR`, `VoskASR` quote the config_json so we know which fields must be filled (api_key / base_url / model / language).
+   - Which provider modules actually exist in the image and what config keys they read:
+     `docker exec xiaozhi-esp32-server sh -c "ls /opt/xiaozhi-esp32-server/core/providers/asr/"`
+     then for `groq.py`, `openai.py`, `qwen3_asr_flash.py` (and any other cloud ASR module) print the constructor config reads and whether a `language` parameter is supported (grep for `language`, `model`, `api_key`, `base_url`).
+   - Report whether any of them is a Whisper-style API that would accept Spanish audio without extra setup.
+
+2. VOICE ALIGNMENT between the console and the local voice packs
+   - `SELECT id, tts_model_id, tts_voice_id FROM ai_agent ORDER BY id;` (ASCII ids only)
+   - `SELECT id, tts_model_id, tts_voice FROM ai_tts_voice WHERE id IN (<the distinct tts_voice_id values>);`
+   - Read `C:\AITOY\doll-voice\voices.json` (fields: role -> zh/en/es -> voice) and produce a table: variant (role/lang) | local pack voice | cloud tts_voice | same yes/no.
+   - Flag every mismatch.
+
+3. AVAILABLE VOICES in the console catalog worth considering
+   - All Edge voices: `SELECT id, tts_voice, languages FROM ai_tts_voice WHERE tts_model_id='TTS_EdgeTTS';`
+   - All Volcengine ones: `SELECT id, tts_model_id, tts_voice, languages FROM ai_tts_voice WHERE tts_voice LIKE '%uranus_bigtts%' OR tts_voice LIKE '%_bigtts%';` — note any child voice and any multi-language voice.
+   - Search `C:\AITOY\ESP-Spot玩偶_自建侧完整版说明.md` and `C:\AITOY\xiaozhi-server\data\.config.yaml` for the recorded entitlement results (which voice ids actually produce audio on this account) and quote them.
+
+4. HOW PER-DEVICE MODEL/ASR/TTS OVERRIDES ARE APPLIED
+   - From `C:\AITOY` only the docs are available; read `C:\AITOY\ESP-Spot玩偶_自建侧完整版说明.md` and report what it documents about per-agent model/voice (`private_voice`) resolution, and which MySQL edits require clearing Redis keys or restarting a container to take effect.
+
+5. CURRENT BINDING
+   - `SELECT mac_address, IFNULL(agent_id,'(unbound)') FROM ai_device;`
+
+Be explicit about anything you cannot determine. Small, focused queries; no writes.
+
+assistant: I'll start with the five investigations in parallel where possible.
+
+assistant: Docker daemon isn't reachable. Let me check Docker states and the local files in parallel.
+
+assistant: Docker Desktop's engine is down. Let me check its process state while I read the local files (items 2–4).
+
+assistant: Docker's WSL engine is stopped. Let me check if the stack ports are still reachable another way, and gather the local server files.
+
+assistant: Port 3306 is listening on the host. Let me identify the process and look for a MySQL client.
+
+assistant: There is a local MySQL client and something listening on 3306. Let me try connecting directly.
+
+assistant: The MySQL on 3306 is a different local instance (rejects these creds). Let me check for the docker daemon process, other ports, and mine the local seed/config files.
+
+assistant: Found entitlement records in the config. Let me try the alternate docker context and read the relevant config sections.
+
+assistant: Let me dig into the ASR sections, the seed SQL, and look for the server source locally.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now let me extract the full agent/voice mapping and device binding from the seed SQL.
+
+assistant: Let me gather the Edge voice catalog mapping, the acceptance-test entitlement quotes, and the patch modules.
+
+assistant: Let me enumerate the full ASR provider list and language fields from the shipped config template.
+
+assistant: The datadir may still hold the tables. Let me check what is readable there.
+
+assistant: The InnoDB files are present. Let me extract row data read-only with strings.
+
+assistant: Binary extraction works. Let me dump the JSON blobs and row runs with Python (read-only).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: The ASR JSON looks split by non-ASCII bytes. Let me extract with wider context.
+
+assistant: Let me dump the exact stored bytes for each ASR row.
+
+assistant: Now the two most important extractions: agent voice bindings and the voice catalog.
+
+assistant: Let me check the binlog for authoritative statement-level records.
+
+assistant: The binlog is row-based. Let me extract the device-binding values from it.
+
+assistant: The binlog has the device updates. Let me get their exact chronological order.
+
+assistant: Now let me extract the voice catalog entries with their languages.
+
+assistant: Let me get the complete uranus list, the Edge catalog rows, and the plan-file details.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: One last verification pass on the ASR credential values.
+
+assistant: Investigation complete. Reporting findings, including a significant environment blocker.
+
+## 0. BLOCKER: Docker was NOT running — no live SQL was possible
+
+`docker ps` / all `docker exec` commands failed:
+
+```
+failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine;
+check if the path is correct and if the daemon is running
+```
+
+- `wsl -l -v` shows distro `docker-desktop` = **Stopped**. `com.docker.service` exists but the engine pipe does not.
+- Ports 8000/8002/8003/6379 are **not listening**. Port 3306 IS listening, but that is the unrelated host MySQL 8.0 service (`C:\Program Files\MySQL\MySQL Server 8.0`) — it rejects `root/REDACTED`, so the container DB is unreachable.
+- Starting Docker Desktop would be a state change, so I did not do it.
+
+**Everything below comes from on-disk artifacts** (read-only), not live queries:
+`C:\AITOY\xiaozhi-server\mysql\data\xiaozhi_esp32_server\*.ibd` (InnoDB tables, mtime 2026-09-22 22:39–22:45), `...\binlog.000002`, `C:\AITOY\xiaozhi-server\redis\data\dump.rdb` (mtime 2026-09-23 02:41), `C:\AITOY\xiaozhi-server\seed_agents.sql`, `C:\AITOY\xiaozhi-server\data\.config.yaml.local-mode`, `C:\AITOY\doll-voice\voices.json`, and the docs. `is_enabled` / `is_default` are numeric columns and could **not** be read reliably from binary pages — flagged where relevant. The image-internal `ls /opt/xiaozhi-esp32-server/core/providers/asr/` and the `groq.py` / `openai.py` / `qwen3_asr_flash.py` source reads were **impossible** (no daemon); provider facts come from the shipped config template and the JSON key-sets stored in the DB.
+
+---
+
+## 1. Spanish-capable ASR options
+
+### Rows present in `ai_model_config` where model_type='ASR' (17 ids, extracted from `ai_model_config.ibd`)
+`ASR_AliyunASR`, `ASR_AliyunBLStream`, `ASR_AliyunStreamASR`, `ASR_BaiduASR`, `ASR_DoubaoASR`, `ASR_DoubaoStreamASR`, `ASR_DoubaoStreamASRApiKey`, `ASR_DoubaoStreamASRV2`, `ASR_FunASR`, `ASR_FunASRServer`, `ASR_GroqASR`, `ASR_OpenaiASR`, `ASR_Qwen3Flash`, `ASR_SherpaASR`, `ASR_TencentASR`, `ASR_VoskASR`, `ASR_XunfeiStream`.
+
+`seed_agents.sql` states authoritatively: `ASR_DoubaoStreamASRApiKey` is `is_default=1`; `UPDATE ... SET is_default=0 WHERE model_type='ASR' AND id<>'ASR_DoubaoStreamASRApiKey'`. The seed never touches `is_enabled`, so the other 16 rows keep whatever the console's Flyway seed set (it ships them as catalog entries). **Exact `is_enabled` values need the live SELECT.**
+
+### config_json key sets (exact keys stored in each row's JSON)
+- `ASR_GroqASR`: `type, api_key, base_url, model_name, output_dir` — values visible: `type="openai"`, `base_url="https://api.groq.com/openai/v1/audio/transcriptions"`, `model_name="whisper-large-v3-turbo"`, `output_dir="tmp/"`. **`api_key` is an empty string. No `language` key exists.**
+- `ASR_OpenaiASR`: `type, api_key, base_url, model_name, output_dir` — `type="openai"`, `base_url="https://api.openai.com/v1/audio/transcriptions"`, `model_name="gpt-4o-mini-transcribe"`. **`api_key` empty. No `language` key.**
+- `ASR_Qwen3Flash` (the model_code display name is `Qwen3-ASR-Flash`): `type, api_key, base_url, enable_itn, enable_lid, model_name, output_dir` — `type="qwen3_asr_flash"`, `base_url="https://dashscope.aliyuncs.com/compatible-mode/v1"`, `model_name="qwen3-asr-flash"`, `enable_itn`/`enable_lid` = true. **`api_key` empty. No `language` key in the DB row.**
+- `ASR_TencentASR`: `type, appid, secret_id, secret_key, output_dir` — `type="tencent"`; `appid`, `secret_id`, `secret_key` all empty. No `language`.
+- `ASR_AliyunBLStream`: `type, model, format, api_key, output_dir, sample_rate, max_sentence_silence, disfluency_removal_enabled, multi_threshold_mode_enabled, semantic_punctuation_enabled, punctuation_prediction_enabled, inverse_text_normalization_enabled` — `type="aliyunbl_stream"`, `model="REDACTED"`, `format="pcm"`, `output_dir="tmp/"`, `api_key` empty. No `language`.
+- `ASR_SherpaASR`: `type, model_dir, output_dir` — `type="sherpa_onnx_local"`, `model_dir="models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17"`, `output_dir="tmp/"`. No `language` key (the model itself is zh/en/ja/ko/yue — **no Spanish**).
+- `ASR_VoskASR`: `type, model_path, output_dir` — `type="vosk"`, **`model_path` empty**.
+- `ASR_DoubaoStreamASRApiKey` (the live default): seeded JSON = `{"type": "REDACTED", "access_token": "REDACTED", "resource_id": "volc.seedasr.sauc.duration", "output_dir": "tmp/", "end_window_size": 200, "enable_multilingual": false}` — token confirmed present on disk (2 occurrences = ASR + TTS rows).
+- Decisive negative: the string `你的` (template placeholder) appears **0 times** in `ai_model_config.ibd`, and `db8c6fb6…` / `5660565085` (the Volcengine V2 creds from the YAML) appear **0 times** → `ASR_DoubaoStreamASR` / `ASR_DoubaoStreamASRV2` also hold **empty** appid/access_token in the DB. **No ASR row except `ASR_DoubaoStreamASRApiKey` has working credentials.**
+
+### Language-parameter support (from `C:\AITOY\xiaozhi-server\server-config-template.yaml`, the config the image ships)
+- `OpenaiASR` / `GroqASR`: `type: openai` + `api_key`, `base_url`, `model_name`, `output_dir`. **No `language` field** — Whisper auto-detects.
+- `Qwen3ASRFlash`: `type: qwen3_asr_flash` + `enable_lid: true`, `enable_itn: true`, and a **commented-out `#language: "zh"  # 语种，支持zh、en、ja、ko等`** plus `context:` — so a `language` key is readable by the module if you add it, but the console's stored key set does not include it.
+- `DoubaoStreamASRApiKey`: `enable_multilingual: false` with the note that streaming 2.0 is documented as Chinese/English only, and that `language=es-es` was tested and still returned Chinese/English.
+- `XunfeiStreamASR` exposes `language: zh_cn` (only zh_cn/en_us). `TencentASR`, `AliyunBLStreamASR`, `VoskASR`, `SherpaASR`, `BaiduASR` expose no language key.
+- **Whether a `language` parameter is accepted at runtime is a source-level question I could not answer** (no image access). The template is the only shipped evidence.
+
+### Whisper-style verdict
+**Yes, two of them are Whisper-style**: `GroqASR` (`whisper-large-v3-turbo`) and `OpenaiASR` (`gpt-4o-mini-transcribe`). Both are OpenAI-compatible batch `/audio/transcriptions` endpoints and would accept Spanish audio **without extra setup other than an API key** — Whisper large-v3 is natively multilingual (Spanish included) and auto-detects the language, so no `language` parameter is needed. Caveats: (a) both write to `output_dir: tmp/` and POST a whole utterance, i.e. **non-streaming**, so it is a different code path from the current streaming Doubao ASR (whether this server's pipeline drives that path cannot be verified without the image); (b) Groq needs a Groq key + internet reachability. `Qwen3-ASR-Flash` is the third viable path (Aliyun Bailian key, `enable_lid: true` for auto language detection) — a transcription API, not Whisper. `SherpaASR` (sense-voice zh/en/ja/ko/yue) and `VoskASR` (no model downloaded) cannot do Spanish as configured. The project's own doc already reaches this conclusion: `C:\AITOY\ESP-Spot玩偶_十万台架构设计.md:175` — "西语产品要么换 ASR 通道（服务端支持多 provider，接 Whisper/Deepgram 等只需替换 ASR 模块）".
+
+Also note: each agent has its own `asr_model_id` (all 21 are set to `ASR_DoubaoStreamASRApiKey`, confirmed in `ai_agent.ibd`), so a per-agent Spanish ASR switch is a DB/console change, not a global one.
+
+---
+
+## 2. Voice alignment: local packs vs console
+
+`voices.json` = `C:\AITOY\doll-voice\voices.json`. Console side = `ai_agent.tts_voice_id` (from `ai_agent.ibd` + `seed_agents.sql`) resolved against the Edge catalog extracted from `ai_tts_voice.ibd` (ids 0001-0011) and the seed (ids 9100-9113).
+
+| variant | local pack voice | console tts_voice_id | console voice | same? |
+|---|---|---|---|---|
+| santa/zh | zh-CN-YunjianNeural | TTS_EdgeTTS0004 | zh-CN-YunjianNeural | yes |
+| santa/en | en-US-ChristopherNeural | TTS_EdgeTTS9100 | en-US-ChristopherNeural | yes |
+| santa/es | es-MX-JorgeNeural | TTS_EdgeTTS9101 | es-MX-JorgeNeural | yes |
+| child/zh | zh-CN-YunxiaNeural | TTS_EdgeTTS0006 | zh-CN-YunxiaNeural | yes |
+| child/en | en-US-AnaNeural | TTS_EdgeTTS9102 | en-US-AnaNeural | yes |
+| child/es | es-MX-DaliaNeural | TTS_EdgeTTS9103 | es-MX-DaliaNeural | yes |
+| bear/zh | zh-CN-YunxiNeural | TTS_EdgeTTS0005 | zh-CN-YunxiNeural | yes |
+| bear/en | en-US-GuyNeural | TTS_EdgeTTS9104 | en-US-GuyNeural | yes |
+| bear/es | es-MX-JorgeNeural | TTS_EdgeTTS9105 | es-MX-JorgeNeural | yes |
+| reindeer/zh | zh-CN-XiaoxiaoNeural | TTS_EdgeTTS0001 | zh-CN-XiaoxiaoNeural | yes |
+| reindeer/en | en-US-AriaNeural | TTS_EdgeTTS9106 | en-US-AriaNeural | yes |
+| reindeer/es | es-MX-DaliaNeural | TTS_EdgeTTS9107 | es-MX-DaliaNeural | yes |
+| duck/zh | zh-CN-XiaoyiNeural | TTS_EdgeTTS0003 | zh-CN-XiaoyiNeural | yes |
+| duck/en | en-US-JennyNeural | TTS_EdgeTTS9108 | en-US-JennyNeural | yes |
+| duck/es | es-MX-DaliaNeural | TTS_EdgeTTS9109 | es-MX-DaliaNeural | yes |
+| pumpkin_pillow/zh | zh-CN-XiaoxiaoNeural | TTS_EdgeTTS0001 | zh-CN-XiaoxiaoNeural | yes |
+| pumpkin_pillow/en | en-US-JennyNeural | TTS_EdgeTTS9110 | en-US-JennyNeural | yes |
+| pumpkin_pillow/es | es-MX-DaliaNeural | TTS_EdgeTTS9111 | es-MX-DaliaNeural | yes |
+| pumpkin_monster/zh | zh-CN-YunjianNeural | TTS_EdgeTTS0004 | zh-CN-YunjianNeural | yes |
+| pumpkin_monster/en | en-US-GuyNeural | TTS_EdgeTTS9112 | en-US-GuyNeural | yes |
+| pumpkin_monster/es | es-MX-JorgeNeural | TTS_EdgeTTS9113 | es-MX-JorgeNeural | yes |
+
+**No mismatch found — all 21 variants align.** Cross-check: the doc's own log line for `ag_bear_zh` shows `private_voice: zh-CN-YunxiNeural`, and `TTS_EdgeTTS0005` = `zh-CN-YunxiNeural` (agrees). Caveat: this is seed-file + page-extraction evidence, not a live SELECT. Two design notes rather than mismatches: `reindeer/zh` and `pumpkin_pillow/zh` intentionally share `TTS_EdgeTTS0001`, and `santa/zh` + `pumpkin_monster/zh` share `TTS_EdgeTTS0004`. Separately, per `voices.json` line 2, **all three es variants run the on-device `en` MultiNet wake-word model** (no Spanish MultiNet exists) — so Spanish touch/wake behavior is an en-model behavior, not an es voice mismatch.
+
+---
+
+## 3. Voices in the console catalog worth considering
+
+### All Edge voices (11 built-in + 14 seeded = 25)
+Built-in (from `ai_tts_voice.ibd`): `TTS_EdgeTTS0001`=zh-CN-XiaoxiaoNeural, `0002`=zh-CN-YunyangNeural, `0003`=zh-CN-XiaoyiNeural, `0004`=zh-CN-YunjianNeural, `0005`=zh-CN-YunxiNeural, `0006`=zh-CN-YunxiaNeural, `0007`=zh-CN-liaoning-XiaobeiNeural, `0008`=zh-CN-shaanxi-XiaoniNeural, `0009`=zh-HK-HiuGaaiNeural, `0010`=zh-HK-HiuMaanNeural, `0011`=zh-HK-WanLungNeural.
+Seeded (`seed_agents.sql` lines 13-26, this is the only reason any en/es voice exists): `9100` en-US-ChristopherNeural, `9101` es-MX-JorgeNeural, `9102` en-US-AnaNeural, `9103` es-MX-DaliaNeural, `9104` en-US-GuyNeural, `9105` es-MX-JorgeNeural, `9106` en-US-AriaNeural, `9107` es-MX-DaliaNeural, `9108` en-US-JennyNeural, `9109` es-MX-DaliaNeural, `9110` en-US-JennyNeural, `9111` es-MX-DaliaNeural, `9112` en-US-GuyNeural, `9113` es-MX-JorgeNeural. **Only 2 distinct Spanish voices are available anywhere in the catalog: es-MX-JorgeNeural (male) and es-MX-DaliaNeural (female). No es-ES voices exist.** `languages` for these is `en-US` / `es-MX` respectively (from the seed).
+
+### Volcengine (`_bigtts`) in the catalog
+`uranus_bigtts` — **35 voices exist** (catalog only, entitlement is separate): 20 zh/en listed first plus `zh_male_baqiqingshu`, `zh_male_dayi`, `zh_male_liufei`, `zh_male_m191`, `zh_male_naiqimengwa`, `zh_male_ruyayichen`, `zh_male_shaonianzixin`, `zh_male_sophie`, `zh_male_sunwukong`, `zh_male_tangseng`, `zh_male_taocheng`, `zh_male_wennuanahu`, `zh_male_xuanyijieshuo`, `zh_male_yangguangqingnian`, `zh_male_zhubajie`; en side `en_male_tim_uranus_bigtts`, `en_female_dacey_uranus_bigtts`, `en_female_stokie_uranus_bigtts`. **`mx_male_marcelo_uranus_bigtts` is NOT in this catalog** — it is not a console row at all; it was used only as a raw `speaker` value in the local `.config.yaml` (that is why the doc records it as working but the console cannot offer it).
+`_moon_bigtts` extras worth noting: **`multi_*` multi-language voices** `multi_male_jingqiangkanye_moon_bigtts`, `multi_female_shuangkuaisisi_moon_bigtts`, `multi_female_gaolengyujie_moon_bigtts`, `multi_male_wanqudashu_moon_bigtts`, plus `_mars_bigtts` English-family voices (`en_female_anna`, `en_male_smith`, `en_male_adam`, `en_female_sarah`, `en_male_dryw`, `en_female_amanda`, `en_male_jackson`, `zh_male_wenrouxiaoge`, `zh_female_qingxinnvsheng`, `zh_female_zhixingnvsheng`, `zh_male_qingshuangnanda`). Child-ish candidates in the catalog: `zh_male_naiqimengwa_uranus_bigtts`, `zh_female_peiqi_uranus_bigtts`, `zh_female_linjianvhai_uranus_bigtts`, `zh_male_shaonianzixin_uranus_bigtts` (the last is the one `doll-voice\README.md` calls out as 少年梓辛).
+
+### Recorded entitlement results (quoted)
+`C:\AITOY\xiaozhi-server\data\.config.yaml.local-mode`, lines 869-872:
+```
+#   zh_female_vv_uranus_bigtts   中文  ✅ 可用（现役）
+#   mx_male_marcelo_uranus_bigtts 拉美西语 ✅ 可用（TTS 出声正常）
+#   en_male_tim_uranus_bigtts / en_female_dacey_uranus_bigtts 英文 ❌ 无授权（连接被服务端关闭，0 字节）
+```
+`C:\AITOY\21套验收清单.md`, lines 23-27:
+```
+> - 中文：ASR ✅ / TTS ✅（现役音色 zh_female_vv_uranus_bigtts）——整条链路通
+> - 英文：ASR ✅（英文音频识别准确）/ TTS ❌（en_male_tim_uranus_bigtts、en_female_dacey_uranus_bigtts 均无授权，0 字节）→ **需在火山控制台买英文音色**
+> - 西语：ASR ❌（流式 2.0 标注中英文；开多语种模式 + language: es-es 实测仍识别成中文/英文）/ TTS ✅（mx_male_marcelo_uranus_bigtts 拉美西语出声正常）→ **娃娃能说西语，但听不懂西语**
+```
+`C:\AITOY\ESP-Spot玩偶_自建侧完整版说明.md`, lines 99-105 (probe, 2026-09-22 22:50) shows **everything now DENIED**: `volc.seedasr.sauc.duration`, `volc.seedasr.sauc.concurrent`, `volc.bigasr.sauc.duration`, `REDACTED`, `REDACTED` all return `requested resource not granted`. Also `C:\AITOY\ESP-Spot玩偶_采购与上云步骤.md:162` and `C:\AITOY\ESP-Spot玩偶项目交接文档.md:119`. Net: on this account only 1 Chinese voice + 1 Latin-American Spanish voice ever produced audio, English never did, and as of 22:50 on 09-22 the whole Volcengine resource set is blocked.
+
+---
+
+## 4. How per-device model/ASR/TTS overrides are applied (from the doc)
+
+`C:\AITOY\ESP-Spot玩偶_自建侧完整版说明.md` documents this mechanism:
+- Line 63-64: with the console in the loop, `data/.config.yaml` **must stay minimal** (`server` + `manager-api` only); models, keys, voices and personas live in the console/MySQL. Otherwise the Python side raises `ValueError` and exits.
+- Lines 65-66: on connect the Python side calls `POST /config/agent-models` with `device-id`; the console resolves the device's bound agent and returns **the persona prompt plus per-device model/voice (`private_voice`)**. Evidence log line 25: `"TTS": {"TTS_EdgeTTS": {"type": "edge", "private_voice": "zh-CN-YunxiNeural", ...}}`; line 30 shows switching the binding to `ag_santa_es` immediately changed the log to `private_voice: es-MX-JorgeNeural` + the `Papá Noel` persona → "换绑定 = 换人设".
+- Line 79: the server-level default ASR remains `ASR_FunASR` in the startup log — it only affects **unbound devices**.
+
+### Which MySQL edits need cache clearing / restart (doc §4, lines 73-79)
+| edit | what the doc requires |
+|---|---|
+| Any direct MySQL change to model/voice config | "直接改 MySQL 后接口仍返回旧值（比如 ASR 默认还是 FunASR）" → **clear Redis keys `server:config`, `sys:params`, `model:data:*`, then restart the `-web` container** |
+| `server.ota` / `server.websocket` | set them in `sys_params` in the console (`.config.yaml` alone is insufficient in full mode; otherwise OTA returns "缺少 ota 地址") |
+| `ai_device.agent_id` binding change | no cache/restart mentioned — the doc's PowerShell one-liner `UPDATE ai_device SET agent_id='ag_santa_zh' WHERE mac_address='...'` is described as taking effect at once (they measured changes immediately at 22:42) |
+
+Redis corroboration from `C:\AITOY\xiaozhi-server\redis\data\dump.rdb`: cached keys present are `server:config`, `sys:params`, `model:data:ASR_FunASR`, `model:data:TTS_EdgeTTS`, `model:data:LLM_DeepSeekLLM`, `model:data:VLLM_ChatGLMVLLM`, `model:data:VAD_SileroVAD`, `model:data:Intent_nointent`, `model:data:Memory_nomem`, `sys:dict:data:MOBILE_AREA`, `device:address_book:all`, `agent:device:lastConnected:ag_bear_zh`, and — **not mentioned in the doc** — **`timbre:details:TTS_EdgeTTS0005` and `timbre:details:TTS_EdgeTTS9101`**. If you change a voice in MySQL and the old voice keeps coming back, `timbre:details:<voice_id>` is the extra key to clear alongside the documented three. Also cached: `sys:params` → `server.auth.enabled = "false"`, `server.websocket = "ws://192.168.0.103:8000/xiaozhi/v1/"`, `server.secret = "REDACTED"`.
+
+Note the doc also warns (line 80) that catalog presence != entitlement: "音色来源 | 智控台目录里有 ≠ 能出声".
+
+---
+
+## 5. Current binding
+
+| mac_address | agent_id |
+|---|---|
+| d0:cf:13:31:64:4c | `ag_bear_zh` (圣诞小熊·中文) |
+
+Evidence: `ai_device.ibd` row contains `dev_d0cf1331644c` / `d0:cf:13:31:64:4c` / board `esp-spot` / `ag_bear_zh`. The row-based `binlog.000002` shows the chronological sequence of device writes — `ag_bear_zh` … `ag_bear_zh` → **`ag_santa_es`** (the documented Spanish test) → **`ag_bear_zh`** (last write, offset 809155), i.e. it was switched back. Redis agrees: `agent:device:lastConnected:ag_bear_zh` (timestamp 1790088303226 ≈ 2026-09-22/23). `seed_agents.sql:428` also inserts `agent_id='ag_bear_zh'`. **Live `SELECT` was not possible**; if anything changed the binding after the container's last flush, this could be stale — but the binlog ends with `ag_bear_zh`.
+
+---
+
+## To close the remaining gaps (needs Docker Desktop started; all reads)
+
+```
+docker exec xiaozhi-esp32-server-db mysql -uroot -pREDACTED --default-character-set=utf8mb4 -N -e "USE xiaozhi_esp32_server; SELECT id, model_code, is_enabled, is_default, config_json FROM ai_model_config WHERE model_type='ASR';"
+docker exec xiaozhi-esp32-server-db mysql -uroot -pREDACTED --default-character-set=utf8mb4 -N -e "USE xiaozhi_esp32_server; SELECT mac_address, IFNULL(agent_id,'(unbound)') FROM ai_device;"
+docker exec xiaozhi-esp32-server sh -c "ls /opt/xiaozhi-esp32-server/core/providers/asr/"
+docker exec xiaozhi-esp32-server sh -c "grep -n -E 'language|model|api_key|base_url' /opt/xiaozhi-esp32-server/core/providers/asr/groq.py /opt/xiaozhi-esp32-server/core/providers/asr/openai.py /opt/xiaozhi-esp32-server/core/providers/asr/qwen3_asr_flash.py"
+docker exec xiaozhi-esp32-server-redis redis-cli -a REDACTED --no-auth-warning keys 'timbre:details:*'
+```
+The first three would confirm `is_enabled` per ASR row and the exact `config_json` text; the fourth is the one question I could not answer from any artifact — whether the `openai`/`qwen3_asr_flash` provider modules are streaming-capable and whether they read a `language` key.

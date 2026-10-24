@@ -1,0 +1,551 @@
+user: Read-only reconnaissance in C:\AITOY (Windows, ESP32-S3 firmware at C:\AITOY\esp-spot\example\xiaozhi_wakeword_up). Do NOT modify anything. Report exact file paths + line numbers + verbatim code. Search breadth: thorough.
+
+Context: I plan to support an external 12-LED WS2812 ring on this board (candidate data pin IO45 per the official ESP-Spot demo, alt IO8), powered from VBAT. Current production firmware instantiates a single-LED WS2812 strip: `static CircularStrip led(LED_GPIO, 1)` with `#define LED_GPIO GPIO_NUM_11`. I want to make GPIO + LED count configurable via Kconfig and expose it per-product-profile. I need to know exactly where to change.
+
+Questions:
+1. `main\Kconfig.projbuild` — quote the full block(s) defining `ESP_SPOT_PAD_IO3_FUNC` (and friends) and `ESP_SPOT_TOUCH_FILTER` / `ESP_SPOT_BGM_*` / `ESP_SPOT_OUTPUT_VOLUME` symbols: exact symbol names, types, ranges, defaults, help text style. Where would a new `ESP_SPOT_LED_GPIO` (int, default 11, range?) and `ESP_SPOT_LED_COUNT` (int, default 1, range 1..16) best be inserted (line numbers)? Are there any existing LED-related Kconfig symbols?
+2. `main\boards\esp-spot\config.h` — quote lines around LED_GPIO (~:81) and PERP_VCC_CTL (~:86) with surrounding comments. Is `PERP_VCC_CTL` used anywhere in code? Search the whole main tree for `PERP_VCC_CTL` and quote every usage (file:line + code) — I need to know whether the WS2812/ring power domain is switched by firmware (and whether it is driven high at boot).
+3. `main\boards\esp-spot\esp_spot_board_push.cc` — quote the CircularStrip instantiation (~:864-866), every subsequent use of `led` (SetAllColor/OnStateChanged/etc.), and where the WS2812 power/GND/level-shifter pins (if any) are configured at boot. Also quote the boot log block that prints the profile line (`touch pads ready (profile): ...`) and the touch-filter log line, with line numbers — I plan to append a `, led=IO45 x12`-style suffix conditionally (compile-time) only when non-default, to keep other profiles' binaries unchanged. Where exactly is that log built?
+4. `main\led\circular_strip.cc` + `.h` — quote the class constructor signature + member init, `OnStateChanged()` (~:185-233) fully, the state enum values it handles and their colors/effects, the brightness constants (default 32/4?), and primitives (SetAllColor/SetSingleColor/Blink/Breathe/Scroll/FadeOut/SetBrightness) signatures. Does anything assume LED count == 1? Does the RMT driver (espressif/led_strip ~3.0.x, managed 3.0.3) handle 12 pixels fine (check how strip is created: led_strip_new_rmt_device with led_count)? Any max-count limit set?
+5. `C:\AITOY\build-test-profile.bat` — how does it parse `tools\touch-profiles.txt` (which `for /f` tokens/delims — 1-8? 10? 11?) and how does it write CONFIG lines into the generated sdkconfig (quote those lines)? Quote its self-check block(s) with line numbers (the 9 self-checks incl. mapping string, threshold, volume, bgm=hold2s, filter string). What would I add for a 12th column `led` (e.g. value `45x12`) + CONFIG_ESP_SPOT_LED_GPIO/COUNT writes + one new self-check? Where exactly (line numbers)?
+6. `C:\AITOY\tools\check-profiles.ps1` — outline what it validates (touch-profiles.txt columns/regexes, touch-levels.txt tags, voices.json role slugs, sdkconfig greps, bin greps incl. which log strings). Quote the block that greps the profile log line in the .bin and the filter line. What would I add for the `led` column?
+7. Official demo reference: `C:\AITOY\esp-spot\example\espnow_ctrl_demo\gesture_ctrl_led_strip\rotate_ctrl\main\main.c` — quote the LED_STRIP_NUMBERS / LED_STRIP_GPIO_NUM defines and the RMT init; does it drive any enable/power pin (IO6? IO19?) besides data? Also check ANY local doc/image under `C:\AITOY\esp-spot\_static\` or `C:\AITOY\esp-spot\docs*` for the ESP-Spot board's LED-ring/external-strip connector: search text/binary for `GVTR`, `IO45`, `灯圈`, `灯环`, `WS2812`, `PERP_VCC_CTL`, `SPK`. Report whichever of GVTR / IO45 / ring-socket info you can find, or state clearly "not found in local docs".
+8. Anything else in the firmware that currently occupies IO45 or IO8 (search GPIO_NUM_45, GPIO_NUM_8, IO45, IO8 in main/ and boards/)? Is IO6 (PERP_VCC_CTL) exported/used for anything else (e.g., camera/peripheral power)?
+
+Output: structured report per question, each item `path:line — verbatim code/quote`. End with a 5-line summary: (a) minimal diff needed for configurable LED GPIO+count, (b) whether IO6 must be driven for WS2812 power, (c) whether IO45 is free/physically available per local docs, (d) what GVTR evidence exists, (e) any blocker for 12-pixel RMT output.
+
+assistant: I'll start with broad reconnaissance of the target directories, then dive into each question.
+
+assistant: Now let me read the key files in parallel.
+
+assistant: Now let me examine the board push file around the relevant lines and the LED driver.
+
+assistant: Excellent — key docs found. Let me read the demo main.c and the guide, plus the build scripts.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: The .bat grep returned nothing — likely a non-UTF8 encoding. Let me check.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: The pin diagram confirms IO45 is exposed on the bottom-edge pad row. Let me check the board photo for the ring connector silkscreen.
+
+user: <task-notification>
+<task-id>exec_cff6dfa0-a9f1-4a74-b9a4-a0e18d4a25ca</task-id>
+<tool-use-id>call_00_42aWqHm5bPCNMshhS6gu4406</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_e872cb90-dcfa-415e-a9a1-58377536c1ca\call_00_42aWqHm5bPCNMshhS6gu4406-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Broad binary-safe GVTR search in AITOY" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Reconnaissance complete. Full structured report below.
+
+---
+
+# 1. `main\Kconfig.projbuild` — existing symbols, style, insertion point
+
+File: `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\Kconfig.projbuild` (837 lines total).
+
+**`ESP_SPOT_PAD_IO3_FUNC` (the template; IO9/IO13/IO14 are copies that just point at it) — lines 587–662:**
+
+```
+587	menu "Plush doll touch pad functions (one product, one board)"
+588
+589	    comment "One product = one board: the same four touch pins (IO3 / IO9 / IO13 / IO14)"
+...
+595	    config ESP_SPOT_PAD_IO3_FUNC
+596	        int "IO3 pad function (0 = this pin's default = nose)"
+597	        range 0 8
+598	        default 0
+599	        help
+600	            What the IO3 touch pad answers with. Same enum for all four pads:
+...
+626	                touch pads ready (profile): IO3=belly(4) IO9=head(2) IO13=hand(2) IO14=foot(2) bgm=IO7 (threshold 0.06)
+...
+662	endmenu
+```
+- `ESP_SPOT_PAD_IO3_FUNC`: `int`, `range 0 8`, `default 0`, L595–634. `ESP_SPOT_PAD_IO9_FUNC`: L636–642, `range 0 8`, `default 0`, help defers to IO3. `ESP_SPOT_PAD_IO13_FUNC`: L644–651 (same). `ESP_SPOT_PAD_IO14_FUNC`: L653–660 (same).
+
+**`ESP_SPOT_BGM_TOUCH_CHANNEL` — L19–32:** `int`, no range, `default 7`, long prose help (lines 23–32 explain the IO7/IO8 touch-channel constraint).
+
+**`ESP_SPOT_BGM_HOLD_MS` — L34–60:**
+```
+34	    config ESP_SPOT_BGM_HOLD_MS
+35	        int "BGM pad: hold-to-play long press time in ms (0 = play on a tap, current)"
+36	        default 0
+37	        range 0 10000
+```
+(help 38–60 documents ", bgm=hold2s" log evidence).
+
+**`ESP_SPOT_TOUCH_FILTER` — L512–561:**
+```
+512	    config ESP_SPOT_TOUCH_FILTER
+513	        bool "Touch noise filter (power-transient blanking + pad cooldown + burst rejection + playing guard)"
+514	        default n
+515	        depends on IDF_TARGET_ESP32S3
+```
+(help 516–561 documents the 4 layers and the boot log line).
+
+**`ESP_SPOT_OUTPUT_VOLUME` — L768–795:**
+```
+768	    config ESP_SPOT_OUTPUT_VOLUME
+769	        int "Playback volume this build boots with, 0-100 (70 = current)"
+770	        default 70
+771	        range 0 100
+```
+plus `ESP_SPOT_OUTPUT_VOLUME_PIN`: L797–813, `bool`, `default n`.
+
+**Existing LED-related Kconfig symbols: none.** A case-insensitive grep for `led` in this file matches only substrings ("Disabled", "enabled"); there is no `*LED*` config symbol. The official demo's `LED_STRIP_GPIO_NUM` Kconfig lives only in the demo project (see Q7).
+
+**Best insertion for `ESP_SPOT_LED_GPIO` / `ESP_SPOT_LED_COUNT`: append a new top-level menu after line 837** (end of file — matching how the other doll feature menus, e.g. "Plush doll configuration" at 817–837, are top-level menus after the main `Xiaozhi Assistant` menu that closes at line 419). Suggested shape consistent with the file's style:
+
+```
+menu "Plush doll status LED / ring (WS2812)"
+
+    config ESP_SPOT_LED_GPIO
+        int "WS2812 data GPIO (11 = onboard status LED)"
+        default 11
+        range 0 48
+        help
+            ...
+
+    config ESP_SPOT_LED_COUNT
+        int "WS2812 pixel count (1 = onboard LED, 12 = external ring)"
+        default 1
+        range 1 16
+        help
+            ...
+
+endmenu
+```
+Notes: other int pin-like symbols here use no `range` (BGM channel L19–21) or `range 0 100`/`0 10000`; `range 0 48` follows the demo's convention (Q7). `range 1 16` for the count leaves 16 = the onboard-ring size as an upper bound. Avoid `0` for the count — `CircularStrip` ctor does `colors_.resize(max_leds_)` and `assert(gpio != GPIO_NUM_NC)` (circular_strip.cc:11–13).
+
+---
+
+# 2. `main\boards\esp-spot\config.h` — LED_GPIO / PERP_VCC_CTL
+
+File: `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\boards\esp-spot\config.h` (781 lines).
+
+S3 branch, lines 78–89 (comment context included):
+```
+78	/* Button GPIOs */
+79	#define BOOT_BUTTON_GPIO         GPIO_NUM_0
+80	#define KEY_BUTTON_GPIO          GPIO_NUM_12
+81	#define LED_GPIO                 GPIO_NUM_11
+82
+83	/* ADC GPIOs */
+84	#define VBAT_ADC_CHANNEL         ADC_CHANNEL_9  // S3: IO10
+85	#define MCU_VCC_CTL              GPIO_NUM_4     // set 1 to power on MCU
+86	#define PERP_VCC_CTL             GPIO_NUM_6     // set 1 to power on peripherals
+```
+C5 branch (for completeness): `LED_GPIO GPIO_NUM_27` L769, `PERP_VCC_CTL GPIO_NUM_0` L774.
+
+**Every `PERP_VCC_CTL` usage in the main tree** (excluding `.mimosa\hook-state\*` editor backups):
+- `main\boards\esp-spot\config.h:86` (S3 def) and `:774` (C5 def) — quoted above.
+- `main\boards\esp-spot\esp_spot_board_push.cc:734–735` (inside `InitializePowerCtl()`):
+```
+734	        gpio_set_level(PERP_VCC_CTL, 1);
+735	        gpio_hold_en(PERP_VCC_CTL);
+```
+- `main\boards\esp-spot\esp_spot_board_push.cc:754–759` (inside `InitializeGPIO()`):
+```
+754	        gpio_config_t io_conf_2 = {.pin_bit_mask = (1ULL << PERP_VCC_CTL),
+755	                                   .mode = GPIO_MODE_OUTPUT,
+756	                                   .pull_up_en = GPIO_PULLUP_DISABLE,
+757	                                   .pull_down_en = GPIO_PULLDOWN_DISABLE,
+758	                                   .intr_type = GPIO_INTR_DISABLE};
+759	        gpio_config(&io_conf_2);
+```
+- `main\boards\esp-spot\esp_spot_board_roll.cc:401–402` and `:421` — identical three snippets (roll variant, same functions).
+
+So yes: **the peripheral power domain (IO6) is switched by firmware and is driven HIGH + `gpio_hold_en` at every boot**, before touch/buttons/audio init (`EspSpot()` ctor, push:852–862, calls `InitializePowerCtl()` at :854). The handover doc confirms the semantic: `C:\AITOY\ESP-Spot玩偶_交接文档_20260926.md:51` — "音频 | ES8311 codec（I2C 0x18）+ 功放使能 IO40 + **codec 电源 IO6 必须拉高**".
+
+---
+
+# 3. `main\boards\esp-spot\esp_spot_board_push.cc` — LED instantiation, uses, power pins, boot log
+
+File: `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\boards\esp-spot\esp_spot_board_push.cc`.
+
+**CircularStrip instantiation — L864–867:**
+```
+864	    virtual Led* GetLed() override {
+865	        static CircularStrip led(LED_GPIO, 1);
+866	        return &led;
+867	    }
+```
+(Same in `esp_spot_board_roll.cc:526–528`.)
+
+**Every subsequent use of `led` in this file:**
+- L461–466 (key long-press → second press within 5 s = shutdown):
+```
+461	            auto* led = static_cast<CircularStrip*>(this->GetLed());
+...
+466	                    led->SetSingleColor(0, {0, 0, 0});
+```
+- L806–809 (`EnterDeepSleep`):
+```
+806	        auto* led = static_cast<CircularStrip*>(GetLed());
+807	        if (led) {
+808	            led->SetSingleColor(0, {0, 0, 0});
+809	        }
+```
+- L823–846 (`BlinkGreenFor5s`, called on first/second long press):
+```
+823	    void BlinkGreenFor5s() {
+824	        auto* led = static_cast<CircularStrip*>(GetLed());
+825	        if (!led) {
+826	            return;
+827	        }
+828
+829	        led->Blink({50, 25, 0}, 100);
+...
+834	                                                      auto* led = static_cast<CircularStrip*>(self->GetLed());
+835	                                                      if (led) {
+836	                                                          led->SetSingleColor(0, {0, 0, 0});
+837	                                                      }
+```
+- State-driven effects (`OnStateChanged` → `SetAllColor`/`Blink`/`Scroll`/`FadeOut`) are invoked from `application.cc:615–616` and `application.cc:730–731` via `Board::GetInstance().GetLed()`.
+
+**WS2812 power / GND / level-shifter pins at boot** — L728–773 (`InitializePowerCtl` / `InitializeGPIO`, both private, called from the ctor at L852–862):
+```
+728	    void InitializePowerCtl() {
+729	        InitializeGPIO();
+730
+731	        gpio_set_level(MCU_VCC_CTL, 1);
+732	        gpio_hold_en(MCU_VCC_CTL);
+733
+734	        gpio_set_level(PERP_VCC_CTL, 1);
+735	        gpio_hold_en(PERP_VCC_CTL);
+736	    }
+```
+```
+738	    void InitializeGPIO() {
+739	        gpio_config_t io_pa = {.pin_bit_mask = (1ULL << AUDIO_CODEC_PA_PIN),
+...
+745	        gpio_set_level(AUDIO_CODEC_PA_PIN, 0);
+746
+747	        gpio_config_t io_conf_1 = {.pin_bit_mask = (1ULL << MCU_VCC_CTL), ... };
+752	        gpio_config(&io_conf_1);
+753
+754	        gpio_config_t io_conf_2 = {.pin_bit_mask = (1ULL << PERP_VCC_CTL), ... };
+759	        gpio_config(&io_conf_2);
+760
+761	#ifdef IMU_INT_GPIO
+762	        gpio_config_t io_conf_imu_int = { ... };
+769	        gpio_config(&io_conf_imu_int);
+770	        gpio_install_isr_service(0);
+771	        Bmi270Imu::AttachIsrHandler();
+772	#endif
+773	    }
+```
+There is **no dedicated LED power / GND / level-shifter pin in firmware** — the only peripheral rail control is IO6 (`PERP_VCC_CTL`). The LED data GPIO itself is configured implicitly by the RMT driver inside the `CircularStrip` ctor (`led_strip_new_rmt_device`).
+
+**Boot log block that prints the profile line — L688–696 (inside `InitializeTouch()`):**
+```
+688	#if DOLL_PAD_IS_PROFILE
+689	        /* 产品档（四个引脚里至少有一个被显式指定）：开机日志打**真实映射**。
+...
+694	         * 改动这一行 = 改 config.h 的 DOLL_PAD_LOG_ROW，不要在这里另拼。 */
+695	        ESP_LOGW(TAG, DOLL_PAD_PROFILE_TAG DOLL_PAD_PROFILE_BGM_TAG " (threshold %.2f)" DOLL_BGM_HOLD_TAG,
+696	                 static_cast<double>(DOLL_TOUCH_THRESHOLD));
+697	#else
+```
+The non-profile branch (L697–725) prints the two legacy lines (`touch pads ready: ...` / `TOUCH TEST MAPPING ...`). **The log string itself is built in config.h**, not here: `DOLL_PAD_PROFILE_TAG` at config.h:370–373, `DOLL_PAD_PROFILE_BGM_TAG` at config.h:376–380, `DOLL_BGM_HOLD_TAG` at config.h:627–644. Your `, led=IO45 x12` suffix belongs in a new tag in config.h (e.g. `DOLL_LED_TAG`, `""` when GPIO==11 && count==1, else `", led=IO" DOLL_TOUCH_STR(DOLL_LED_GPIO) " x" DOLL_TOUCH_STR(DOLL_LED_COUNT)`), appended to the format string **on the same physical line 695** (like `DOLL_BGM_HOLD_TAG`).
+
+**Touch-filter log line** (printed at L625, again a config.h literal):
+```
+625	                 (int)DOLL_TOUCH_SAMPLE_PERIOD_MS);  { if (DOLL_TOUCH_FILTER) ESP_LOGW(TAG, DOLL_TOUCH_FILTER_TAG); }  // 过滤开启的编译期证据行（整行字面量，bin 里可 grep；见 config.h）
+```
+with `DOLL_TOUCH_FILTER_TAG` at config.h:561–565 → prints `touch filter: on (blank 300ms, debounce 3, cooldown 500ms, burst 250ms, playing-guard)`.
+
+**Critical line-number caveat (from this file's own comments, L929–934):** `esp_spot_board_push.cc` bakes `__LINE__` constants into error paths (last uses at `:904`/`:907`, `GetBatteryLevel`); inserting new *lines* anywhere before that changes the bin even for filter=off profiles. So make the LED changes **in-place on existing lines** (865 and 695) and put new helper code **after the last `__LINE__` use** — otherwise the "other profiles stay byte-identical" goal breaks (this is the same constraint the bgm=hold code documents).
+
+---
+
+# 4. `main\led\circular_strip.cc` + `.h`
+
+File: `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\led\circular_strip.h` (51 lines).
+```
+12	#define DEFAULT_BRIGHTNESS 32
+13	#define LOW_BRIGHTNESS 4
+...
+21	    CircularStrip(gpio_num_t gpio, uint8_t max_leds);
+22	    virtual ~CircularStrip();
+23
+24	    void OnStateChanged() override;
+25	    void SetBrightness(uint8_t default_brightness, uint8_t low_brightness);
+26	    void SetAllColor(StripColor color);
+27	    void SetSingleColor(uint8_t index, StripColor color);
+28	    void Blink(StripColor color, int interval_ms);
+29	    void Breathe(StripColor low, StripColor high, int interval_ms);
+30	    void Scroll(StripColor low, StripColor high, int length, int interval_ms);
+```
+Members: `int max_leds_`, `std::vector<StripColor> colors_`, `led_strip_handle_t led_strip_`, `strip_timer_`, `strip_callback_`, `default_brightness_ = DEFAULT_BRIGHTNESS` (32), `low_brightness_ = LOW_BRIGHTNESS` (4) — .h:32–44. `FadeOut`/`Rainbow` are private (.h:47–48). `Led`/`NoLed` interface: `main\led\led.h:5–15`.
+
+File: `...\main\led\circular_strip.cc` (233 lines).
+
+**Constructor + member init — L9–41:**
+```
+9	CircularStrip::CircularStrip(gpio_num_t gpio, uint8_t max_leds) : max_leds_(max_leds) {
+10	    // If the gpio is not connected, you should use NoLed class
+11	    assert(gpio != GPIO_NUM_NC);
+12
+13	    colors_.resize(max_leds_);
+14
+15	    led_strip_config_t strip_config = {};
+16	    strip_config.strip_gpio_num = gpio;
+17	    strip_config.max_leds = max_leds_;
+18	    strip_config.color_component_format = LED_STRIP_COLOR_COMPONENT_FMT_GRB;
+19	    strip_config.led_model = LED_MODEL_WS2812;
+20
+21	    led_strip_rmt_config_t rmt_config = {};
+22	    rmt_config.resolution_hz = 10 * 1000 * 1000; // 10MHz
+23
+24	    ESP_ERROR_CHECK(led_strip_new_rmt_device(&strip_config, &rmt_config, &led_strip_));
+25	    led_strip_clear(led_strip_);
+```
+
+**`OnStateChanged()` — L185–233, full:**
+```
+185	void CircularStrip::OnStateChanged() {
+186	    auto& app = Application::GetInstance();
+187	    auto device_state = app.GetDeviceState();
+188	    switch (device_state) {
+189	        case kDeviceStateStarting: {
+190	            StripColor low = { 0, 0, 0 };
+191	            StripColor high = { low_brightness_, low_brightness_, default_brightness_ };
+192	            Scroll(low, high, 3, 100);
+193	            break;
+194	        }
+195	        case kDeviceStateWifiConfiguring: {
+196	            StripColor color = { low_brightness_, low_brightness_, default_brightness_ };
+197	            Blink(color, 500);
+198	            break;
+199	        }
+200	        case kDeviceStateIdle:
+201	            FadeOut(50);
+202	            break;
+203	        case kDeviceStateConnecting: {
+204	            StripColor color = { low_brightness_, low_brightness_, default_brightness_ };
+205	            SetAllColor(color);
+206	            break;
+207	        }
+208	        case kDeviceStateListening:
+209	        case kDeviceStateAudioTesting: {
+210	            StripColor color = { default_brightness_, low_brightness_, low_brightness_ };
+211	            SetAllColor(color);
+212	            break;
+213	        }
+214	        case kDeviceStateSpeaking: {
+215	            StripColor color = { low_brightness_, default_brightness_, low_brightness_ };
+216	            SetAllColor(color);
+217	            break;
+218	        }
+219	        case kDeviceStateUpgrading: {
+220	            StripColor color = { low_brightness_, default_brightness_, low_brightness_ };
+221	            Blink(color, 100);
+222	            break;
+223	        }
+224	        case kDeviceStateActivating: {
+225	            StripColor color = { low_brightness_, default_brightness_, low_brightness_ };
+226	            Blink(color, 500);
+227	            break;
+228	        }
+229	        default:
+230	            ESP_LOGW(TAG, "Unknown led strip event: %d", device_state);
+231	            return;
+232	    }
+233	}
+```
+Enum values are `device_state.h:4–16` (`kDeviceStateStarting/WifiConfiguring/Idle/Connecting/Listening/Speaking/Upgrading/Activating/AudioTesting/...`). Colors: blue-ish = `{low,low,default}`, red-ish = `{default,low,low}`, green-ish = `{low,default,low}` with `default=32`, `low=4`; starting = 3-pixel comet Scroll @100 ms.
+
+Primitives (signatures + key bodies): `SetAllColor` L51–59 (loops all `max_leds_`); `SetSingleColor(uint8_t index, ...)` L61–67 (`colors_[index] = color` — **no bounds check**; driver checks index<strip_len); `Blink` L69–85; `FadeOut` L87–106; `Breathe` L108–144; `Scroll(low, high, length, interval_ms)` L146–165 (`i = (offset + j) % max_leds_`); `StartStripTask` L167–177; `SetBrightness` L179–183 (stores values, calls `OnStateChanged()`).
+
+**Does anything assume count == 1?** The class itself is fully generic over `max_leds_` (all loops use `max_leds_`). The *callers* are the issue: `SetSingleColor(0, {0,0,0})` is used three times as "turn the LED off" (push L466, L808, L836) — with a 12-pixel ring that only extinguishes pixel 0; the other 11 keep their last color. Everything else (`Blink`, state colors) works on the whole strip. Also `Scroll(..., 3, ...)` is a fixed 3-pixel tail (cosmetic on 12 px). `SetBrightness` is never called for this board (only `backlight.cc`/`gpio_led.cc` use a like-named method), so 32/4 stays in force.
+
+**RMT for 12 pixels:** dependency is `espressif/led_strip: ~3.0.1` (main\idf_component.yml:27), resolved to **3.0.3** (`managed_components\espressif__led_strip\idf_component.yml:11`). Strip creation uses `led_strip_new_rmt_device` with `max_leds` (circular_strip.cc:16–24); the driver sets `strip_len = max_leds`, allocates `max_leds * bytes_per_pixel` bytes, and bounds-checks pixel writes (`led_strip_rmt_dev.c:145, 40, 63, 178`). `mem_block_symbols` defaults to 64 (line 154/20–22) unless overridden — here it isn't; `with_dma` is false (rmt_config only sets resolution). **No max-count limit for 12; the official demo ran 16 px on IO45 with exactly the same 10 MHz RMT config** (see Q7). So 12 pixels is a non-issue.
+
+---
+
+# 5. `C:\AITOY\build-test-profile.bat` (695 lines, GBK-encoded)
+
+**Parsing of `tools\touch-profiles.txt`:**
+- L94 (columns 1–8 only, `|`-delimited; column 8 swallows the rest because the remark follows it):
+```
+94	for /f "usebackq tokens=1-8 delims=|" %%a in (`findstr /v /b /c:"#" "%PROFILES%"`) do (
+95	    if /i "%%a"=="%PTAG%" (
+...
+104	        set "P_IO14X=%%h"
+105	    )
+106	)
+```
+- L107–110 — re-split the 8th token to strip the remark:
+```
+109	set "P_IO14="
+110	for /f "tokens=1 delims=|" %%z in ("!P_IO14X!") do set "P_IO14=%%z"
+```
+- L112–127 — **columns 10 and 11 are NOT read by `for /f`** (UTF-8 remark bytes eat the `|` under CP936); read via PowerShell, output `"<bgm>|<filter>"`:
+```
+124	for /f "usebackq tokens=1,2 delims=|" %%b in (`powershell -NoProfile -Command "$l=(Get-Content -LiteralPath '%PROFILES%' -Encoding UTF8 | Where-Object { $_ -like '%PTAG%|*' } | Select-Object -First 1); $f=$l -split '\|'; if ($f.Count -ge 10 -and $f[9].Trim() -ne '') { $b=$f[9].Trim() } else { $b='on' }; if ($f.Count -ge 11 -and $f[10].Trim() -ne '') { $t=$f[10].Trim() } else { $t='off' }; $b + '|' + $t"`) do (
+125	    set "P_BGM=%%b"
+126	    set "P_FILTER=%%c"
+127	)
+```
+- Validation of those columns: L128–148 (`P_BGM` ∈ on/off/hold, `P_FILTER` ∈ on/off), with `:bad_bgm` L595–601 / `:bad_filter` L603–609.
+
+**CONFIG writes into the generated sdkconfig** (`SDKDST = sdkconfig.console-<tag>`, L298; base stripped by `findstr /v` L302/304; `BUILDDIR = build-<tag>`, L299):
+```
+310	>>"%SDKDST%" echo # CONFIG_ESP_SPOT_TOUCH_TEST_MAPPING is not set
+311	>>"%SDKDST%" echo CONFIG_ESP_SPOT_PAD_IO3_FUNC=!N3!
+312	>>"%SDKDST%" echo CONFIG_ESP_SPOT_PAD_IO9_FUNC=!N9!
+313	>>"%SDKDST%" echo CONFIG_ESP_SPOT_PAD_IO13_FUNC=!N13!
+314	>>"%SDKDST%" echo CONFIG_ESP_SPOT_PAD_IO14_FUNC=!N14!
+315	if /i "!P_BGM!"=="off" >>"%SDKDST%" echo CONFIG_ESP_SPOT_BGM_TOUCH_CHANNEL=0
+...
+318	if /i "!P_BGM!"=="hold" >>"%SDKDST%" echo CONFIG_ESP_SPOT_BGM_HOLD_MS=!BGM_HOLD_MS!
+...
+322	if /i "!P_FILTER!"=="on" (
+323	    >>"%SDKDST%" echo CONFIG_ESP_SPOT_TOUCH_FILTER=y
+324	    >>"%SDKDST%" echo CONFIG_ESP_SPOT_TOUCH_ACTIVE_DEBOUNCE=3
+325	)
+```
+`MAPSTR` (expected log line) is built at L243:
+```
+243	set "MAPSTR=touch pads ready (profile): IO3=!NAME3!(!CNT3!) IO9=!NAME9!(!CNT9!) IO13=!NAME13!(!CNT13!) IO14=!NAME14!(!CNT14!)"
+```
+
+**The 9 self-check blocks (line numbers, expected strings):**
+- SC1 L346–363: `#define CONFIG_ESP_SPOT_PAD_IOxx_FUNC n` ×4 in `build-<tag>\config\sdkconfig.h`.
+- SC2 L365–374: `#define CONFIG_ESP_SPOT_TOUCH_TEST_MAPPING 1` must be absent.
+- SC3 L376–385: bin contains the whole mapping line: `findstr /m /c:"!MAPSTR!" "%BUILDDIR%\xiaozhi.bin"` (L377) — this is a *substring* match, so appending a suffix after it is safe.
+- SC4 L387–399: bin contains `touch sensitivity: threshold=!L_TEXT!` and `sens level !L_SENS!`.
+- SC5 L401–428: `motion desense: push_threshold_mg=... ... imu_push_cooldown_ms=...` full line.
+- SC6 L430–450: `audio volume:` and `volume default=!DM_VOL! pin=!DM_PIN!`.
+- SC7 L452–472: `#define CONFIG_ESP_SPOT_BGM_TOUCH_CHANNEL !BGM_EFF!` + bin contains `!BGM_TAG!` (L453–456).
+- SC8 L474–513: filter — sdkconfig.h `#define CONFIG_ESP_SPOT_TOUCH_FILTER 1` + `..._ACTIVE_DEBOUNCE 3`, bin contains `FILTER_TAG` (L480) and separately `", playing-guard"` (L488); filter=off asserts absence (L492–499).
+- SC9 L515–546: hold — `#define CONFIG_ESP_SPOT_BGM_HOLD_MS !BGM_HOLD_MS!` + bin contains `", bgm=hold2s"` (L520–524); non-hold asserts `..._HOLD_MS 0` and absence of `", bgm=hold"` (L527–534).
+
+(Headers are inconsistently numbered in-source: "自检 1/6 … 6/6", then "7/7", "8/8", "9/9".)
+
+**Where exactly to add the 12th column `led` (e.g. `45x12`):**
+1. L124: extend the PowerShell reader to also emit `$f[11]` (guard `$f.Count -ge 12`), change `tokens=1,2` → `tokens=1,3`, add `set "P_LED=%%d"` after L126. (Must be PowerShell, not `for /f`, same reason as cols 10/11; keep the value ASCII.)
+2. After L148: validate with `for /f "tokens=1,2 delims=x" %%u in ("!P_LED!")` → GPIO 0–48, count 1–16; on failure `goto :bad_led` (clone `:bad_filter` at L603–609) and update the exit-code comment L69–71.
+3. After L325: write the two lines conditionally, e.g.
+   `if defined P_LED >>"%SDKDST%" echo CONFIG_ESP_SPOT_LED_GPIO=!LED_GPIO!` and `... CONFIG_ESP_SPOT_LED_COUNT=!LED_NUM!` — and, like BGM/filter, strip any pre-existing `CONFIG_ESP_SPOT_LED_*` lines in the L302/304 `findstr /v` lists so regeneration doesn't multiply them. Only write when the column is present and non-default, so old profiles' generated configs (and bins) are untouched.
+4. New **self-check 10** after L546 (`:sc9_done`): `findstr /x /c:"#define CONFIG_ESP_SPOT_LED_GPIO !LED_GPIO!" ...sdkconfig.h` + `..._LED_COUNT !LED_NUM!` + `findstr /m /c:", led=IO!LED_GPIO! x!LED_NUM!" "%BUILDDIR%\xiaozhi.bin"`, with an `:sc10_fail` block styled like L537–545.
+5. Also update: header comment L19–56 (the self-check list), usage echo L629–635, and the probe output L678–695 (`echo LED=...` so `check-profiles.ps1` can reconcile it — see Q6).
+
+Note the bat is **GBK-encoded** (detected ISO-8859/CP936): keep all new tokens ASCII. Also `touch-profiles.txt` currently has 11 columns max (header at line 99: `product_tag|role_slug|lang|level_tag|io3|io9|io13|io14|remark|bgm|filter`), data rows L100–108.
+
+---
+
+# 6. `C:\AITOY\tools\check-profiles.ps1` (407 lines, UTF-8 with BOM)
+
+**What it validates** (header L13–43 + code):
+1. Source table: L93–150 — field count must be **9/10/11** (L103), tag regex `^[A-Za-z0-9_]+$` (L108), bgm col 10 default `on` (L111–112), filter col 11 default `off` (L113–115), pin enum via `$fnNum`/`Resolve-Pin` (L69–85), not-all-default (L145–146), lang ∈ zh/en/es (L147), bgm ∈ on/off/hold (L148), filter ∈ on/off (L149).
+2. `touch-levels.txt` tags exist and their sdkconfig files exist: L152–177 (level rows must have 8 fields, L161).
+3. `doll-voice\voices.json` role slugs + language: L179–201.
+4. Generator-vs-source consistency via probe (`AITOY_PROFILE_PROBE=1` runs the bat in parse-only mode): L203–283; per-row comparison list at L256–266 (ROLE/LANG/LTAG/LSDKCONF/NUM/MAP/BGM/BGMHOLD/FILTER); anti-`erase-flash` and MAC-gate checks L222–235.
+5. Existing `sdkconfig.console-<tag>`: L286–354 — pad FUNC lines (L295–300), TEST_MAPPING off (L301–304), BGM (L305–336), filter (L337–353).
+6. Existing `build-<tag>\xiaozhi.bin` — raw-byte grep, L356–398.
+
+**Block that greps the profile log line in the .bin — L360–363 (mapping), plus the surrounding per-item greps:**
+```
+360	            $bytes = [System.IO.File]::ReadAllBytes($bin)
+361	            $btxt = [System.Text.Encoding]::GetEncoding(28591).GetString($bytes)
+362	            $m = Get-ProfileMap $r
+363	            $okMap = $btxt.Contains($m)
+364	            $okThr = $btxt.Contains("touch sensitivity: threshold=" + $lv.Text)
+365	            $okSens = $btxt.Contains("sens level " + $lv.Sens)
+```
+with `Get-ProfileMap` at L87–91 producing `"touch pads ready (profile): IO3={0}({1}) IO9=... IO14=..."` (substring match, so a suffix is safe). BGM/hold at L368–373; **filter line grep at L379–383:**
+```
+379	            if ($r.Filter -eq "on") {
+380	                $okFilter = $btxt.Contains("touch filter: on (blank 300ms, debounce 3, cooldown 500ms, burst 250ms, playing-guard)") `
+381	                            -and $btxt.Contains(", playing-guard")
+382	            }
+383	            else { $okFilter = -not $btxt.Contains("touch filter: on (") }
+```
+Failure aggregation L384–395.
+
+**What to add for the `led` column:** L103 accept 12 fields; read `$f[11]` near L115 into `$ledRaw` plus parsed `LedGpio`/`LedCount`; add an `@("LED", ...)` entry to the probe comparison list L256–266 (needs `echo LED=...` added to the bat's probe block L678–695); in section 5 add sdkconfig regex checks (`^CONFIG_ESP_SPOT_LED_GPIO=<n>$`, `^CONFIG_ESP_SPOT_LED_COUNT=<n>$` or absence when default) after L353; in section 6 add `$btxt.Contains(", led=IO45 x12")` (or absence when default) around L383.
+
+---
+
+# 7. Official demo + local docs (IO45, ring, GVTR)
+
+File: `C:\AITOY\esp-spot\example\espnow_ctrl_demo\gesture_ctrl_led_strip\rotate_ctrl\main\main.c`:
+```
+32	#define LED_STRIP_NUMBERS       16     // ESP-Spot onboard ring has 16 WS2812
+...
+49	#define POWER_GPIO_1            4      // Power control GPIO 1
+50	#define POWER_GPIO_2            6      // Power control GPIO 2
+51	#define LED_STRIP_GPIO_NUM      45     // ESP-Spot onboard LED ring (IO45)
+```
+(C5 branch: `LED_STRIP_GPIO_NUM 27` L42, `POWER_GPIO_1 2 / POWER_GPIO_2 0` L40–41.)
+
+RMT init — L262–281:
+```
+264	    led_strip_config_t strip_config = {
+265	        .strip_gpio_num = LED_STRIP_GPIO_NUM,
+266	        .max_leds = LED_STRIP_NUMBERS,
+267	        .color_component_format = LED_STRIP_COLOR_COMPONENT_FMT_GRB,
+268	        .led_model = LED_MODEL_WS2812,
+269	        .flags.invert_out = false,
+270	    };
+271
+272	    led_strip_rmt_config_t rmt_config = {
+273	        .clk_src = RMT_CLK_SRC_DEFAULT,
+274	        .resolution_hz = 10 * 1000 * 1000, // 10MHz
+275	        .flags.with_dma = false,
+276	    };
+277
+278	    ESP_ERROR_CHECK(led_strip_new_rmt_device(&strip_config, &rmt_config, &led_strip));
+```
+**Yes, it drives enable/power pins besides data** — `power_control_init()` L357–378 pulls `POWER_GPIO_2` (=6, `PERP_VCC_CTL`'s demo twin) and `POWER_GPIO_1` (=4, `MCU_VCC_CTL`) high and holds them:
+```
+370	    gpio_set_level(POWER_GPIO_2, 1);
+371	    gpio_set_level(POWER_GPIO_1, 1);
+372	    gpio_hold_en(POWER_GPIO_2);
+373	    gpio_hold_en(POWER_GPIO_1);
+374	    ESP_LOGI("MAIN", "Power enabled via GPIO%d and GPIO%d (pulled high)", POWER_GPIO_1, POWER_GPIO_2);
+```
+called first in `app_main` (L742) before `led_strip_init()` (L745). IO19 is not referenced anywhere in this demo. Its Kconfig (`...\rotate_ctrl\main\Kconfig.projbuild`) is the naming template for your symbols:
+```
+    config LED_STRIP_GPIO_NUM
+        int "LED Strip GPIO Num"
+        default 11 if BOARD_ESP_SPOT_S3
+        default 27 if BOARD_ESP_SPOT_C5
+        default 11
+        range 0 48
+        help
+            GPIO number for LED strip data line.
+```
+
+**Local docs / images:**
+- `C:\AITOY\ESP-Spot开发指南.md:161` — "| 灯环（单板） | `...\gesture_ctrl_led_strip\rotate_ctrl` | 6.1 | ✅ 实测通过（IO45/16 颗）|"
+- `C:\AITOY\ESP-Spot开发指南.md:170` — "**灯环**：IO45（16 颗 WS2812，**生产固件未接入**，只驱动 IO11 状态灯）…"; `:214–215` — "灯环（IO45 上 16 颗 WS2812）尚未接入小智固件…把 `GetLed()` 指向 IO45/16 颗…".
+- `C:\AITOY\ESP-Spot玩偶_交接文档_20260926.md:50` — "| 灯环 | 板载 16 颗 WS2812 @ **IO45** —— ⚠️ **生产固件只驱动 IO11 单颗状态灯，灯环未接入**（演示工程 `rotate_ctrl` 验证过）|"; `:51` — "**codec 电源 IO6 必须拉高**"; `:285` — "板子通电时插拔喇叭/灯环线 | 可能短路烧功放/GPIO | 断电再接线".
+- `C:\AITOY\esp-spot\_static\spot-pin.png` (read visually) — bottom-edge solder pads, S3 row silkscreen: **`IO45 IO48 IO47 IO21 IO14 IO13 IO9 IO3`**; right header: `IO7/IO1`, `IO8/IO10`, `IO19/IO13`, `IO20/IO14`, `IO42/IO24`; left: `VBAT`, `VIN`, `VBUS`, `VOP`, `VON`, `3V3`. So IO45 is a real, broken-out pad on this board (needs a wire), and IO8 is on the right header.
+- **`GVTR`: not found in local docs.** Text search over all `.md/.txt/.csv/.bat/.ps1/.json/.c/.h/.cc/.py` under `C:\AITOY` (plus `_static`, `3D_Print`) has zero hits; no `GVTR`-labelled connector documented. (`灯圈` also has zero hits; `灯环` only in the two docs above.) The only ring evidence available locally is **IO45 / 16 px WS2812** and the demo.
+
+---
+
+# 8. IO45 / IO8 / IO6 occupancy in the production firmware
+
+- **IO45: completely unused.** `grep -rn "GPIO_NUM_45|IO45"` in `main\` and `boards\` returns nothing in firmware sources (only the demo and docs, Q7). Free.
+- **IO8: unused on the ESP32-S3 production target.** The only code hit is the C5 branch of the board config: `config.h:756` — `#define AUDIO_I2S_GPIO_WS GPIO_NUM_8` (C5 only; the S3 build uses `AUDIO_I2S_GPIO_WS GPIO_NUM_17`, L68). It is also named as a free touch channel: `Kconfig.projbuild:28` ("board IO7 and IO8 are the two free ones") and `config.h:98–100`. So IO8 is headroom, not occupied.
+- **IO6 (`PERP_VCC_CTL`, S3): peripheral/codec power only.** Used solely at config.h:86 + push:734/754 + roll:401/421 (quoted in Q2). There is no camera on this board (`main\boards\esp-spot\config.json` has no camera config; `Board::GetCamera()` returns `nullptr`, `board.cc`). IO6 is not exported to any other subsystem; the only other power pin is `MCU_VCC_CTL` (IO4, used for MCU power + charge detection, `push:922`). On the C5 branch only, GPIO6 is reused for I2S DIN (config.h:758) — a different chip, irrelevant here.
+- Caution (general ESP32-S3 knowledge, not local docs): GPIO45 is one of the S3 strapping pins (VDD_SPI); a WS2812 DIN is high-Z so it is normally benign, but avoid adding a pull-up/level-shifter that holds IO45 high at reset.
+
+---
+
+# 5-line summary
+
+(a) **Minimal diff:** add `ESP_SPOT_LED_GPIO` (int, default 11) + `ESP_SPOT_LED_COUNT` (int, default 1, range 1..16) to `main\Kconfig.projbuild` after line 837; in `config.h` add `DOLL_LED_GPIO`/`DOLL_LED_COUNT` fallback macros + a `DOLL_LED_TAG` ("" when default) near the S3 `LED_GPIO` (line 81) and outside the target `#ifdef` (so C5 keeps 27/1); change **in place** `esp_spot_board_push.cc:865` (and `roll.cc:527`) to `CircularStrip(DOLL_LED_GPIO, DOLL_LED_COUNT)` and append `DOLL_LED_TAG` on line 695 — never insert lines before push.cc's last `__LINE__` use (:904/:907) or old-profile bins stop being byte-identical; optionally add the 12th `led` column to the bat/ps1 tooling (Q5/Q6).
+(b) **IO6 must be high:** yes, the peripheral/codec rail is gated by `PERP_VCC_CTL` (IO6) and firmware already sets it high + `gpio_hold_en` at every boot (`push:734–735`); the demo does the same (POWER_GPIO_2=6). If the ring hangs on VBAT directly it is already powered; if it hangs on the switched peripheral rail, it is already enabled — no new pin needed.
+(c) **IO45 is free and physically available per local docs:** pin diagram `_static\spot-pin.png` shows IO45 on the S3 bottom pad row; docs (`开发指南.md:161,170`; `交接文档:50`) and the demo (`main.c:51`) confirm "onboard 16-px WS2812 ring @ IO45, verified", and no firmware code touches it.
+(d) **GVTR: no evidence — not found in local docs** (zero hits in any text/binary searched; the ring connector is only ever referred to as IO45/16-px WS2812).
+(e) **No 12-pixel RMT blocker:** led_strip 3.0.3 handles `max_leds` generically (no count cap; demo ran 16 px with the identical 10 MHz non-DMA config); the only 1-pixel assumptions are the callers' `SetSingleColor(0, {0,0,0})` "clear" calls (push :466, :808, :836) which would leave 11 pixels lit — change those to `SetAllColor({0,0,0})` if the ring should blank on shutdown/deep-sleep.

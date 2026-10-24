@@ -1,0 +1,284 @@
+user: 项目根目录 C:\AITOY（ESP-Spot AI 毛绒玩偶项目，ESP32-S3）。请精读以下两份主文档并汇报（中文汇报）：
+
+1. C:\AITOY\ESP-Spot玩偶_交接文档_20260926.md
+2. C:\AITOY\ESP-Spot开发指南.md
+
+需要汇报的内容（尽量给出原文关键条目，不要只做概括性泛泛而谈）：
+- 硬件真相：引脚/触摸点分配（IO3/IO9/IO13/IO14/IO7 等）、板子型号、串口注意
+- 4 个固件变体与 2 个 Kconfig 分别是什么、路径在哪、各自作用
+- 所有配置与密钥的位置（路径清单，不要复述密钥值，只给路径与用途）
+- §5 危险操作 的完整清单（逐条列出）
+- §6 坑清单（逐条列出，特别是与 Kconfig/sdkconfig、烧录、串口、菜单编号相关的）
+- 命令速查（所有列出的命令）
+- 开发指南里的测试菜单 14 项的准确编号与名称（逐条）
+- 故障速查里与"BGM 不出声 / 卡顿 / 音频叠加"相关的条目
+- 文档里提到的所有关键脚本路径（tools\ 与 doll-voice\ 下的），以及每个脚本一句话作用
+
+注意：这是只读调研，不要修改任何文件。文件可能很长，请完整读，不要只读前 200 行。如果需要，分段读完整个文件。
+
+assistant: Both files are moderate length. Let me read them in full.
+
+assistant: Both documents read in full. Now let me verify the script paths listed in the docs actually exist, and cross-check the menu numbering in the .bat.
+
+assistant: Menu numbering confirmed. Now let me verify the script headers and the Kconfig/sdkconfig paths referenced in the docs.
+
+assistant: 已完整读完两份文档（400 行 + 220 行，全文而非前 200 行），并交叉核对了 `ESP-Spot测试菜单.bat` 的真实编号、`main\Kconfig.projbuild`、4 个 `sdkconfig`、`tools\`、`doll-voice\` 目录与脚本头注释。以下为汇报。
+
+---
+
+# 一、硬件真相（两份文档合并）
+
+板子型号：**ESP-Spot V1.3**（开发指南抬头）；主控 **ESP32-S3 / 16 MB flash / 串口固定 COM5**。
+
+| 项 | 真相（原文） |
+|---|---|
+| IMU | **BMI220，不是 BMI270**（ID 0x26）→ 已用「二进制补丁 + 固件注入」激活（`libpatch\`、`libpatch55\` **勿删**）。敲/晃板子会触发 `IMU push detected` 并唤醒（设计行为） |
+| 触摸 5 点 | **IO3 鼻子 / IO9 帽子 / IO13 肚子 / IO14 脖子 / IO7 = 第 5 个点（BGM 专用，2026-09-26 新接）**；阈值 0.06（`DOLL_TOUCH_THRESHOLD`，装壳后要重标） |
+| 触摸通道约束 | ESP32-S3 触摸通道**只在 GPIO0~GPIO14**；本板空闲且支持触摸的是 **IO7 / IO8**；**触摸通道号 = GPIO 号** |
+| 灯环 | 板载 16 颗 WS2812 @ **IO45** —— 生产固件只驱动 **IO11 单颗状态灯**，灯环未接入（`rotate_ctrl` 演示工程验证过） |
+| 音频 | ES8311 codec（**I2C 0x18**）+ 功放使能 **IO40** + **codec 电源 IO6 必须拉高** |
+| 屏幕 | **没有屏幕**（文案只进日志，别以"屏幕显示"为判据） |
+| 按键 | **KEY=IO12**（上拉，按下变高）、**BOOT=IO0**（下拉，按下变低）；没有独立 RST/EN |
+| 唤醒方式 | 运行时：说唤醒词 / 按 KEY / 摇板子(IMU) / 按 BOOT（假唤醒）；**深睡时只有"按 KEY"或"敲/摇板子"能叫醒**，摸它无效、BOOT 也无效 |
+| 深睡 | 静置 10 分钟进深睡（`CONFIG_ESP_SPOT_DEEP_SLEEP_TIMEOUT`，**0 = 永不睡**，两个 console 变体设 0）。深睡时 **USB 断电 → COM5 消失是正常的** |
+| 其它 | 电池 3.7V 500mAh；板子 MAC **`d0:cf:13:31:64:4c`**（USB 复合设备带同一序列号，可认板子） |
+| 开发指南 §五补充 | IMU 中断 IO5｜I2C SCL=1 SDA=2｜I2S WS=17 BCLK=16 DIN=15 DOUT=18｜**MCU 电源 IO4**｜状态灯 IO11｜电池 ADC IO10｜外接灯带（接收端）IO8｜右侧排针另有 IO19/IO20/IO7/IO42 |
+
+**串口注意汇合**（散在 §1、§5、§6、开发指南 §六）：
+- 串口固定 **COM5**；深睡时 USB 断电 → COM5 消失属正常（敲板子/按 KEY/拔插电池）。
+- **关监视器窗口 ≠ 进程退出**，残留进程握着 COM5 → 烧录报 `run_serial_tool.cmake failed` / `port is busy` → 跑 `tools\free-serial-port.ps1`（菜单 13→6；`flash-idf55.bat` 也会自动清）。
+- 抓"开机那几行"必须**同进程复位**（串口同一时刻只能一个进程占用）→ `serial-monitor.ps1 -Reset`（DTR/RTS 时序）。
+- "串口在、烧录每次 Write timeout 且娃娃完全没反应" = 芯片卡死（不是深睡）：①关所有监视窗口 ②拔 USB + 拔插电池等 10 秒只插 USB ③按住 BOOT 插 USB 进 ROM 下载模式，再 `esptool --before no_reset flash_id` 探测。
+- 从 Git Bash 调 `.bat` 要用 `cmd.exe //c "xxx.bat"`（`cmd /c` 会被转义搞坏，只打 cmd 横幅）。
+
+---
+
+# 二、4 个固件变体 + 2 个 Kconfig
+
+工程路径：**`C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\`**（4 个 sdkconfig / 4 个 build 目录，已核实全部存在：`sdkconfig` `sdkconfig.console` `sdkconfig.console-en` `sdkconfig.en` + `build` `build-console` `build-console-en` `build-en`）。
+
+| 变体 | sdkconfig | build 目录 | 连到 | 唤醒语言 | 烧录命令 |
+|---|---|---|---|---|---|
+| 自建·中文 | `sdkconfig.console` | `build-console` | 智控台 `:8002` | 中文 | `build-console.bat cn flash` |
+| 自建·英文 | `sdkconfig.console-en` | `build-console-en` | 智控台 `:8002` | 英文 | `build-console.bat en flash` |
+| 小智·中文 | `sdkconfig` | `build` | 小智官方 | 中文 | `flash-idf55.bat <工程>` |
+| 小智·英文 | `sdkconfig.en` | `build-en` | 小智官方 | 英文 | `build-lang-en.bat flash` |
+
+**两个自定义 Kconfig**（定义在 `main\Kconfig.projbuild`，第 9 行与第 19 行；已核实）：
+- `CONFIG_ESP_SPOT_DEEP_SLEEP_TIMEOUT`（int，**default 600** = 10 分钟；测试变体显式设 **0 = 永不睡**）
+- `CONFIG_ESP_SPOT_BGM_TOUCH_CHANNEL`（int，**default 7** = IO7；**0 = 不接/禁用**）
+- 原话警告：**新增 Kconfig 选项不会自动补进已有的 sdkconfig** → 必须显式写进每个在用的 sdkconfig；`main\boards\esp-spot\config.h:67-68` 有 `#error` 保护，缺了直接编不过（§6 坑 6）。
+- 已核实落盘情况：`sdkconfig.console` / `sdkconfig.console-en` 各 606-607 行有 `...DEEP_SLEEP_TIMEOUT=0` + `...BGM_TOUCH_CHANNEL=7`；`sdkconfig` / `sdkconfig.en` 3365 行有 `...BGM_TOUCH_CHANNEL=7`；另外 `sdkconfig.defaults.esp32s3:64` 也有 `=7`。符号使用点在 `main\boards\esp-spot\esp_spot_board_push.cc`（303-304、496、640 行）。
+
+**三条铁律**：
+1. **唤醒词来自"资源包"不是固件**（`custom_wake_word.cc` 读 index.json 的 `multinet_model.commands`）→ 换角色只烧 assets 分区（约 1 分钟）。
+2. **唤醒词的"语言"与固件绑定**：esp-sr 每份固件只能音素化一种语言（英文走 `flite_g2p()`、中文走拼音直连，由 `CONFIG_SR_MN_EN_MULTINET7_QUANT` 二选一）→ 中文包配中文唤醒固件，英/西包配英文唤醒固件；配错 = 注册成功但永不触发，日志 `invalid command, please check format`。西语没有 MultiNet 模型，**西语仍用 en 模型**。
+3. **资源包按"文件名"取音频**（10 段固定名 + `bgm_1..3.ogg`），**文件名不可改**。
+
+---
+
+# 三、所有配置与密钥的位置（只给路径/用途，不复述值）
+
+**密钥类**（原文警告：本文含密钥与口令，禁止外发/入仓库/写进固件；密钥只在本机 DB 与 `deploy\out\`）：
+
+| 用途 | 位置（路径/表） |
+|---|---|
+| 火山单 Key（ASR+TTS，必须 `X-Api-Key` 头） | 本机 MySQL 库 `xiaozhi_esp32_server` 的 `ai_model_config`（`TTS_HuoshanApiKey` 行，config_json）；脚本侧可走环境变量 `AITOY_VOLC_KEY` |
+| 火山旧版 appid/access_token（对 seed 资源**无效**） | 同上 DB 记录（历史存留，勿用） |
+| DeepSeek（现役 `deepseek-flash`） | `ai_model_config`（`LLM_DeepSeekLLM`）；`xiaozhi-server\seed_agents.sql` 与 `deploy\out\db.sql` 是其导出 |
+| 阿里云百炼 DashScope（西语 ASR） | `ai_model_config.ASR_Qwen3Flash`（脚本 `tools\loadtest\set-es-asr.ps1 -Provider qwen -ApiKey ...`） |
+| 智控台 `server.secret` | DB 表 `sys_params`（随 `deploy\out\db.sql` 导出） |
+| MySQL root 口令 | `C:\AITOY\xiaozhi-server\docker-compose.full.yml`（容器内 `$MYSQL_ROOT_PASSWORD`） |
+| Redis 口令 | 同一编排文件 `docker-compose.full.yml`（容器内**没有**环境变量；`update.sh cache` 从编排文件读） |
+| 备用 LLM（智谱 GLM） | DB `ai_model_config` |
+| 部署用 SSH 私钥 | `C:\AITOY\deploy\keys\aitoy_cloud`（RSA-4096、无口令）；公钥 `C:\AITOY\deploy\keys\aitoy_cloud.pub`（腾讯轻量只收 RSA） |
+| 智控台登录 | `http://<IP>:8002`，账号 IzzyHu（密码 bcrypt 不可逆，忘了只能 SQL 重置） |
+
+**地址/端口（会变！）**：本机局域网 IP **192.168.0.104**（曾从 .103 变过；WLAN MAC `4C-82-A9-49-CA-A9`）；自建栈端口 语音 8000 / **智控台 8002**（含设备签到 OTA）/ 视觉 8003，MySQL、Redis 只在 Docker 内网。固件里烤的 OTA = `sdkconfig.console(.en)` 的 `CONFIG_OTA_URL`；智控台参数 = `sys_params` **id 106/107**（`server.websocket` / `server.ota`）。
+**IP 一变**：娃娃连不上（串口 `Ota: Failed to open HTTP connection`）**且唤醒词都不注册** → ①改固件 `CONFIG_OTA_URL` 重编重烧 ②改 `sys_params` 106/107 + 清 Redis ③**烧完固件必须再烧一次资源包**；根治 = 路由器 MAC 绑定或上云用域名。
+
+**音色/配方/补丁/资源**：
+
+| 用途 | 路径 |
+|---|---|
+| 音色矩阵**唯一真源**（`engine`/`volc_voice`/`speech_rate`/`pitch`/`fx`/edge 回滚字段/`wake`/`lang_code`，21 槽位） | `C:\AITOY\doll-voice\voices.json`（另有 `voices.edge-backup-20260926.json` 回滚备份） |
+| 云端配方（42 条 = 火山 21 + edge 21，键 = (音色, 语速)） | `C:\AITOY\xiaozhi-server\patches\voice_fx.json` —— **由 `doll-voice\make-voice-fx.py` 自动派生（`--check` 校验）；别手改** |
+| 云端补丁 | `xiaozhi-server\patches\REDACTED.py`（单 Key 鉴权 + 同源后期）、`patches\aitoy_tts_fx.py`（流式回声 FIR + pitch 换算）、`patches\edge_tts_postprocess.py`（edge 回滚腿）、`patches\REDACTED.py`；挂载清单见 `docker-compose.full.yml` |
+| 栈编排/配置模板 | `xiaozhi-server\docker-compose.full.yml`（4 容器）、`data\.config.yaml`、`server-config-template.yaml`、`seed_agents.sql`、`make-seed-sql.ps1` |
+| 固件内嵌语音包（默认 10 段） | `esp-spot\example\xiaozhi_wakeword_up\main\doll_voice_pack\`（勿删，已被覆盖成默认包：`boot.ogg` 14435 字节是自家包；`play wake.ogg` 显示 **5469** 就是被固件内嵌旧包覆盖了） |
+| 烧录状态标记 | `C:\AITOY\.flashed-firmware.txt`（prep 用它跳过重复烧固件；**不许手工造假，不确定就删掉**） |
+| 回滚备份 | `C:\AITOY\_backup_before_volc.sql.gz`（换火山前数据库备份，别删）、`deploy\out\`（`db.sql` / `docker-compose.full.yml` / `patches` / `models`） |
+| 交付件 | `C:\AITOY\交付素材_方案一_{中文,英文,西语}音频\` + 三个同名 `.zip`（7.6/6.9/6.7 MB；每语言 91 段 = 7 角色 ×（10 语音 + 3 BGM）+ `mp3\` 试听 + `音频清单.csv` + `README.md`），**打包必须是最后一步** |
+
+---
+
+# 四、§5 危险操作清单（完整 15 条，逐条）
+
+| # | 危险操作 | 后果 | 正确做法 |
+|---|---|---|---|
+| 1 | `docker compose down -v` | **删 MySQL 数据卷**：21 智能体、绑定全没 | 只用 `down`；改前 `deploy\backup.sh` |
+| 2 | **`erase-flash` / `esptool erase_flash`** | 清 NVS（Wi-Fi 凭据、配网页存的地址）→ 要重新配网 | 只烧 app/assets 分区；救砖：按住 BOOT 插 USB |
+| 3 | **烧完固件不重烧资源包** | assets 被固件内嵌旧包覆盖 → 角色/唤醒词/BGM 全不对（判据：`play wake.ogg` 字节数变了，我们的包是 14435，被覆盖时是 5469） | 顺序永远是**烧固件 → 立刻烧资源包**（菜单第 1 项自动做） |
+| 4 | 手工改 `.flashed-firmware.txt` 造假 | prep 会误跳过固件 → 唤醒词/线路不匹配 | 不确定就**删掉这个文件** |
+| 5 | 在 `esp-spot` / `esp-adf` / `esp-idf-5.5` 里 `git pull`/`checkout` | 覆盖 BMI220 补丁、ADF 组件替换、FreeRTOS 补丁（**音频会没声**） | 优先不更新；必须更新先备份 |
+| 6 | 删 `libpatch\` / `libpatch55\` / `components\bmi270_sensor\` | BMI220 补丁库丢失（要重新反汇编+注入） | 只读保存 |
+| 7 | 删 `main\doll_voice_pack\`、`xiaozhi-server\patches\`、`doll-voice\`、`deploy\keys\` | 语音包/单 Key 补丁/21 套素材/部署私钥丢失 | 勿删 |
+| 8 | 在配网页"自定义 OTA 地址"里保存 | **永久覆盖**编译地址（NVS），之后刷任何固件都连它 | 别碰；已存过就去清空保存一次 |
+| 9 | 把 8000/8002/8003/3306/6379 暴露公网 | 数据库/控制台裸奔被爆破 | 上云只开 443（测试期临时开 8000/8002/8003 并限 IP），前置 nginx |
+| 10 | 把密钥写进固件 / 提交 git / 发外部 | 被盗刷 | 密钥只在本机 DB 与 `deploy\out\` |
+| 11 | 烧录过程中拔线/断电 | 半写状态（启动循环） | 等 `Hash of data verified` + `Leaving...` 出现再动 |
+| 12 | **监视器窗口开着去烧录** | 串口被占（`run_serial_tool.cmake failed`） | 关窗后跑 `tools\free-serial-port.ps1`（**关窗 ≠ 进程退出**） |
+| 13 | 板子通电时插拔喇叭/灯环线 | 可能短路烧功放/GPIO | 断电再接线 |
+| 14 | 触摸飞线过长/缠绕 | 灵敏度骤降/串扰误触 | 线 <5cm、分开走；装壳后必须重标阈值 |
+| 15 | 在深睡状态以为板子坏了 | 白折腾 | 按 KEY / 敲板子 / 拔插电池；`check-com-port.ps1` 体检 |
+
+---
+
+# 五、§6 坑清单（26 条，逐条）
+
+**A 编码与脚本（1-5）**
+1. **PowerShell 变量名大小写不敏感**：`$cand`（循环变量）与 `$CAND`（候选表）、参数 `-Roles` 与 `$roles` 是同一变量 → 参数被覆盖、筛选静默失效。**只差大小写的变量必须改名**。
+2. **用 Python 脚本改 `.bat` 会被转义吃字符**（`\b`/`\a`/`\r` 变退格/BEL/回车，路径被啃掉）。改完扫控制字符（`ord(c)<32` 且非 CR/LF）+ 逐个核对 `%HERE%` 引用文件存在。
+3. **`ps1-bom-check.ps1` 的跳过列表曾用路径子串**：`"\build"` 把 `doll-voice\build-pack.ps1` 一直跳过 → 掉 BOM 也查不出来（已改 `"\build\"`）。
+4. **PS 单元素解包**：`($rows | Where-Object {...}).Count` 只有 1 个元素时是 `$null` → "通过 空 套"。统计处一律 `@(...)` 包一层。
+5. **`-Werror=format-truncation`**：`snprintf(name, sizeof(name), "bgm_%d.ogg", …)` 16 字节缓冲不够（`%d` 最多 11 位）→ 放大到 24。
+
+**B 固件（6-10）** ← 与 Kconfig/sdkconfig 最相关
+6. **【Kconfig】新增 Kconfig 选项不落进已有 sdkconfig** → 未定义符号被当 0 → 走"禁用"分支、**静默降级**。本轮表现：BGM 触摸点被编译期删掉（唤醒/触摸/对话都正常，只有 BGM 没反应）。判据：二进制里有 `bgm pad disabled` 而没有 `bgm=IO%d`。**修法：defaults + 4 个 sdkconfig 显式写 + `config.h` 加 `#error` 保护 + prep 里加二进制预检**。
+7. **【卡顿】`AudioService::PlaySound()` 是逐包阻塞入队的**（按实时速度塞满 40 包小队列）→ 在触摸回调（共享按钮任务）里直接播：3~4 秒台词卡 3~4 秒、30 秒 BGM 卡 30 秒 → "摸什么都没反应"。**修法：投递式 + 串行播放任务（`doll_play`），回调立刻返回**。
+8. **【音频叠加】多任务同时入队会让两条音频的包交错** → 听感"一起播放"。**修法：新增 `AudioService::CancelLocalAudio()`（代次自增 + `ResetDecoder()`，`PlaySound` 每包检查代次即收手）+ 每次新请求先取消上一条**。
+9. **【卡顿】48 kHz/64 kbps 的 BGM（228 KB/首）在这块板子上明显卡**（解码 + Flash 读取压力）→ 降到 **16 kHz/24 kbps**（= 语音包同规格）后流畅。
+10. `esp-sr` **每份固件只能音素化一种语言**（跨语言只换包会"注册成功但永不触发"）。**BGM 48 kHz 版 4.82 MB vs 16 kHz 版 1.83 MB 的体积账也在这条。**
+
+**C 云端/音频链（11-16）**
+11. **`voice_fx.json` 曾经从没被上传过**（三个部署脚本只传 `patches\*.py`）→ 云端静默丢全部变调/回声，sweep 只比音色名扫不出来。已修（显式清单 + 缺了报错），sweep 报表加了「后期处理/云端滤镜」两列。
+12. **火山腿的语速标度**：上游 provider 把智控台 `tts_rate` 当 **edge 百分比**做非对称换算（负数 ×0.5、正数 ×1.0）→ 云端语速与本地不一致、配方键匹配不上（日志"无配方"）。补丁用原始 `ttsRate` 覆盖（日志 `[aitoy] 语速用火山原生标度`）。
+13. **火山原生 pitch = "百分比 ↔ ±12 半音"**：`percent = 100*log2(rubberband系数)`（0.68→−56、0.9→−15、1.12→16、1.28→36），实现在 `patches\aitoy_tts_fx.py`。
+14. **本地幽灵包曾经没有回声**（生产滤镜链只有 rubberband+loudnorm，而云端配方有 `aecho`）→ 试听定稿听到"带回声的幽灵"、出货包是干声。已修（链 = `fx → rubberband → loudnorm`），`check-echo.ps1` 可验证。
+15. **火山 TTS 两个偶发**：①连开 session 瞬时限流（退避 2/5/10 秒）②偶尔返回**截断的 mp3**（大小够但解不开）→ 合成后先 ffprobe 验时长。
+16. **`db.sql` 重导会 DROP 表** → `02-deploy-stack.sh` 加了门禁（已有 agent 就跳过；`IMPORT_DB=force` 才重导）。
+
+**D 工具/排查（17-26）** ← 与烧录/串口/菜单编号相关
+17. **`capture-serial.ps1` 曾丢整段日志**（驱动缓冲 4 KB，启动刷屏溢出）→ 已改 64 KB + 有数据不 sleep。
+18. **抓"开机那几行"必须同进程复位**（串口同一时刻只能一个进程占用）→ 加了 `-Reset`（DTR/RTS 时序）。
+19. **【菜单】`monitor-idf55.bat` 需要工程目录参数**（菜单曾不传 → 报错秒关窗）→ 菜单改用 `tools\serial-monitor.ps1`（秒开、无需 IDF 环境、关键字高亮、自动存日志）。
+20. **关监视器窗口 ≠ 进程退出**：残留进程握着 COM5 → 烧录失败 → 用 `free-serial-port.ps1`。
+21. **Pixabay 取曲**：页面请求被 Cloudflare 挡（curl 403）；可行路线 = 浏览器打开搜索页 → 点卡片播放 → 读 `cdn.pixabay.com/audio/...mp3` 直链 → 本地 `curl` 带 `Referer: https://pixabay.com/` 下载；每次点击**新建** `<audio>`（取最新 `currentSrc`）；连点太快触发风控（放慢+分批）。
+22. **FMA 不可用**（API 下线、禁止热链、圣诞曲 19/20 是 CC BY-NC 禁商用）；Wikimedia/Openverse 在本机网络连不通。
+23. **换 BGM 规格/曲子后要三连**：重建资源包 → 重烧 → **重出交付件**（交付件里也带 bgm）。
+24. **【菜单】`doll-test-21.bat`/`make-all-packs.bat` 这类老 `.bat` 失败也只 echo 一行**（退出码恒 0）→ 已用 `regen-all-volc.ps1`/`build-all-packs.ps1` 取代（如实报失败）。
+25. **`cmd /c "xxx.bat"` 从 Git Bash 调用**会被转义搞坏（只打 cmd 横幅）→ 用 `cmd.exe //c` 或直接双击。
+26. 改完菜单/脚本的**三步自检**：`ps1-bom-check.ps1` → `python tools\selfcheck.py` → 自查"`goto :label` 都有定义且被引用" + "`%HERE%` 引用文件都存在"。
+
+**（另）§4 老坑速览 12 条**（白天 34 条里最常踩的）：GBK 解码毁 mysqldump → 容器内落盘 `docker cp` + `--default-character-set=utf8mb4`｜含中文 .ps1 必须 UTF-8+BOM（改完跑 `ps1-bom-check.ps1 -Fix`）｜.bat 必须 GBK+CRLF+无 emoji+分隔符用 `&`｜`open(p,'wb').write(s.encode('gbk'))` 失败会清空文件｜cmd 的 `;` 不是分隔符（`; pause` 一闪就关）｜edge_tts 只装在 Python 3.7-32｜Docker Desktop 不自启（菜单 8）｜残留监视器占串口 → `free-serial-port.ps1`（菜单 13→6）｜智控台改 MySQL 后接口仍返回旧值 → 清 Redis 键 `server:config`/`sys:params`/`model:data:*`/**`timbre:details:*`** + 重启容器｜MySQL 遇错在第一个错误处中止 → 分批执行 + 自检｜`ai_tts_voice.name` 只有 **varchar(20)**（用短 ASCII 标签）｜Kconfig 改动触发**全量重编**（2000+ 目标，3~6 分钟/变体）。
+
+---
+
+# 六、测试菜单 14 项（编号与名称，已与 `ESP-Spot测试菜单.bat` 第 19-46 行逐字核对一致）
+
+```
+--- 体验 / 验收（最常用）---
+ 1. 一键准备 + 全套体验  推荐 （选角色+语言：刷固件/资源包/绑定，再按卡摸一遍）
+ 2. 火山线路体检             （单套跑一轮：引擎/音色/首字延迟/后期状态）
+ 3. 音色一致性验证           （21 套自动报表，约 10 分钟）
+ 4. 21 套交付验收             （逐套烧包+抓日志+自动核对，约 30 分钟）
+ 5. 只烧一套资源包           （约 1 分钟，不重编固件）
+--- 试听（火山音色 / BGM 音乐）---
+ 6. 音色试听：火山候选       （生成 21 槽位试听包 + 打开文件夹，约 10 分钟）
+ 7. 音乐试听：BGM 候选       （打样曲目 + 来源与许可）
+--- 服务器 / 素材 ---
+ 8. 启动自建服务器           （Docker + 4 容器 + 健康检查）
+ 9. 重建 21 个资源包         （含 BGM；改过台词/唤醒词/音乐后）
+10. 重建 21 套语音音频       （火山音色；改过 voices.json 后，约 20 分钟）
+11. 生成交付音频包           （三语 91 段 + mp3 + zip）
+12. 音色矩阵：预览 / 同步     （改完 voices.json 后用）
+--- 工具 ---
+13. 端口体检 / 串口监视器
+14. 触摸读数                 （标定阈值用；接新触摸点后必做）
+ 0. 退出
+```
+- 第 13 项子编号：**3=秒开监视器 4=+复位（看开机日志）5=idf monitor 6=释放串口**。
+- 第 12 项子菜单：**1=预览差异（-WhatIf，不动数据库）2=同步到云端（改库+清缓存+重启容器）0=返回主菜单**。
+- 第 1 项子选项：语言 `zh/en/es`；线路 **1=自建（智控台 8002，火山音色，推荐）2=小智官方（仅演示）3=只出试听（不烧板子）**。
+- **菜单编号改版（2026-09-26 深夜，22 项→14 项）旧编号全部作废：旧 14→新 8、旧 6→新 1、旧 11→新 3、旧 10→新 4、旧 21→新 2**；旧菜单备份 `_archive\ESP-Spot测试菜单_20260926_备份.bat`。旧的硬件演示项（深睡/手势/触摸/音频/灯环）已下线，演示工程仍在 `esp-spot\example\` 下，用 `build-idf55.bat` 单独编。
+- 角色清单动态读 `doll-voice\voices.json`（第 1/2/5 项调 `tools\list-roles.ps1`）→ **加角色不用改 .bat**；仍写死的地方：第 6 项文案的"21 个槽位"、第 4 项/清单的"21 套"、`doll-test-21.*` 文件名与文案（建议保留文件名只改文案）。
+
+---
+
+# 七、故障速查中与「BGM 不出声 / 卡顿 / 音频叠加」相关的条目（开发指南 §六 + 交接 §3.4/§6）
+
+**开发指南 §六 三行直接相关**：
+1. **「摸 IO7（音乐点）完全没反应」** → 先在串口启动日志里找 `bgm=IO7`：**没有它 = 固件编译期就把该点删了**（新增 Kconfig 符号没落进 sdkconfig，未定义被当 0）→ 检查 4 个 sdkconfig 里都有 `CONFIG_ESP_SPOT_BGM_TOUCH_CHANNEL=7` 后重编。有 `bgm=IO7` 但摸没日志 → 接线/阈值 → 用菜单 14 读数标定。
+2. **「摸点什么都不响（或两条音频一起响）」** → 播放器曾是"逐包阻塞 + 多任务并发入队"→ 已修（串行 `doll_play` 任务 + `CancelLocalAudio()`）。若复现，抓串口看是否有 `play ... (async)` 与另一条 play 在同一毫秒。
+3. **「音频没声音（ADF 例程）」** → 确认 IDF 5.5 的 FreeRTOS 补丁还在、MP3 数据烧入 `flash_tone`（0x100000）。
+
+**§3.4 BGM 验收判据里给出的"坏了的三种典型日志"**（这是判 BGM 不出声/卡顿/叠音最快的抓手）：
+- 没有 `bgm=IO7`（而是 `bgm pad DISABLED by config`）= 该点在编译期被删（Kconfig 没落进 sdkconfig，坑 6）；
+- 包内没有 bgm → 退回 `this pack has no bgm_*.ogg, staying silent`；
+- `touch: bgm pad` 和 `play` 隔很久 = 又变回阻塞式播放（卡顿，坑 7）；
+- 两条 `play` 同一毫秒 = 取消机制失效（叠加，坑 8）；
+- 正常应出：启动 `touch pads ready: ... bgm=IO7` + `voice pack: 3 bgm track(s) present`；摸 IO7：`touch: bgm pad` → `bgm bgm_N.ogg requested` → `play bgm_N.ogg`；连摸两次出 `local audio cancelled, dropping the rest of this clip`。
+
+**§6 对应坑**：坑 6（Kconfig 静默降级 → BGM 点被编译期删）、坑 7（逐包阻塞 → 卡 3~4 秒/30 秒）、坑 8（多任务交错 → "一起播放"）、坑 9（**48 kHz/64 kbps BGM 明显卡 → 降 16 kHz/24 kbps**）、坑 23（换 BGM 规格后要重建包→重烧→重出交付件）。
+（另有相关但非音频项："深睡时摸它没用" / "串口列表没 COM 口" / "port is busy" 也常被误判成 BGM 坏了。）
+
+---
+
+# 八、关键脚本路径清单（一句话作用）
+
+## `C:\AITOY\tools\`
+| 脚本 | 作用 |
+|---|---|
+| `tools\serial-monitor.ps1` | 轻量串口监视器（不需 IDF 环境、秒开、关键字高亮、自动存日志）；`-Reset` 先复位看完整开机日志，`-Port`/`-Duration` 可选 |
+| `tools\free-serial-port.ps1` | 结束占着 COM 口的残留进程（`run_serial_tool failed`/`port is busy` 时用），`-WhatIf` 只预览不动手 |
+| `tools\ps1-bom-check.ps1` | 扫全仓 `.ps1` 是否"含非 ASCII 但无 UTF-8 BOM"（PS5.1 会按 GBK 读崩），`-Fix` 重写为 UTF-8+BOM |
+| `tools\selfcheck.py` | 菜单引用与关键资产是否齐全（`%HERE%\...` 引用、清理后根目录保留的 8 份 md 等） |
+| `tools\list-roles.ps1` | 从 `doll-voice\voices.json` 打印角色清单给菜单用（加了角色不用改 .bat） |
+| `tools\loadtest\prep-group.ps1` | 一键准备一组：对固件+烧资源包+切云端绑定，然后打印体验卡（`-Role -Lang -Line console/official`） |
+| `tools\loadtest\sweep_variants.ps1` | 逐套跑云端一致性（21 套），`-Variants en,es,zh`、`-OnlyRoles`、`-Clip`，`-Server/-User/-KeyPath` 走云端 |
+| `tools\loadtest\apply-voice-matrix.ps1` | 把 `voices.json` 音色矩阵同步到智控台 MySQL（`-WhatIf` 预览 / `-NoRestart` / `-Server` 改云端），带补行逻辑 |
+| `tools\loadtest\cloud.ps1` | 本机/云端双模路由，供上面三个脚本共用（**不传 `-Server` = 本机 Docker，零回归**） |
+| `tools\loadtest\set-es-asr.ps1` | 切换 7 个西语智能体的 ASR 供应商（`qwen`/`vosk`/`groq`/`doubao`） |
+| `tools\loadtest\enable-groq-asr.ps1` | 把西语智能体指向控制台的 Groq Whisper 行（`-Disable` 切回中英识别器） |
+| `tools\loadtest\setup-vosk-es.ps1` | 装离线西语 Vosk 模型（下载需 `-Proxy`） |
+| `tools\loadtest\device_sim.py` | 设备模拟器（模拟小智设备跑对话链路，用于云端验收） |
+| `tools\loadtest\run_load.py` | 压测脚本（配合 `load-4.csv`） |
+
+## `C:\AITOY\doll-voice\`
+| 脚本/文件 | 作用 |
+|---|---|
+| `doll-voice\voices.json` | **音色矩阵唯一真源**（21 槽位：engine/volc_voice/speech_rate/pitch/fx/wake/lang_code + edge 回滚字段） |
+| `doll-voice\make-pack-tts.ps1` | 单套语音包生成（读 `<role>/<lang>/lines.json` → 写 `ogg/*.ogg`，Opus/16k/24kbps/60ms；火山腿，`-Engine edge` 回滚，可选 `-Install`） |
+| `doll-voice\regen-all-volc.ps1` | 21 套批量重生（`-Only santa-zh,duck-en` 挑槽位，`-Engine edge` 整批回滚） |
+| `doll-voice\build-pack.ps1` | 打单个资源包 `packs\<role>-<lang>-assets.bin`（唤醒词+触摸音频+SR 模型+`bgm\`，含 8 MB 断言） |
+| `doll-voice\build-all-packs.ps1` | 批量 21 个资源包（带逐槽位记录、失败如实上报；`-Only`、`-SummaryCsv`） |
+| `doll-voice\build-all-packs.bat` / `make-all-packs.bat` | 老 .bat 版本，失败也只 echo 一行、`exit /b 0`，已被 .ps1 取代 |
+| `doll-voice\verify-packs.ps1` | 质检 21 套（10 段是否齐、Opus/OGG 结构；要 **210/210 + 结构 100%**） |
+| `doll-voice\check-echo.ps1` | 幽灵角色 `aecho` 回声自相关验证（在 200/400/650 ms 找峰） |
+| `doll-voice\make-voice-fx.py` | 从 `voices.json` 派生云端配方 `voice_fx.json`（`--check` 校验；别手改配方） |
+| `doll-voice\make-bgm.ps1` | BGM 入库转档 → `bgm_1..3.ogg`（默认 16 kHz/24 kbps/−22 LUFS；曲目表在脚本顶部 `$PLAN`；`-Only`/`-SampleRate`/`-Bitrate`/`-Loudness`） |
+| `doll-voice\fetch-bgm.ps1` | 从候选表 CSV 拉 Pixabay 直链下载 + 截取（`-Trim -StartSec -LenSec`，掠前奏+淡入淡出+响度） |
+| `doll-voice\make-checklist.ps1` | 生成 `C:\AITOY\21套验收清单.md`（读 voices.json + 各 lines.json） |
+| `doll-voice\make-delivery-audio.ps1` | 打包某语言的交付文件夹（`-Lang zh/en/es`、`-Mp3`、`-Out`、`-Force`） |
+| `doll-voice\probe-volc-voices.ps1` | 火山音色**授权**探测（只读：能出声=已授权；产出 `可用音色.csv` + 试听 mp3；凭据只从 `AITOY_VOLC_KEY` 或本机 MySQL 读，绝不落文件） |
+| `doll-voice\make-voice-audition-volc.ps1` | 火山音色候选试听包（每槽位一条 mp3、候选连播 0.7 s 间隔 + `候选对照.csv`），走 `volc_tts.py` 与云端同 endpoint/鉴权/resource_id |
+| `doll-voice\make-voice-audition.ps1` | edge-tts 版试听包（round 1~3，回滚腿） |
+| `doll-voice\volc_tts.py` | 火山「豆包语音合成」双向流式 API 的离线整句合成 CLI（本地语音包的生产腿） |
+| `doll-voice\show-pack.py` | 审计资源包内文件（**应见 `clips: 13`** = 10 语音 + 3 BGM） |
+| `doll-voice\README.md` | 21 套语音/人设生产线说明 |
+
+## 文档中提到但位于根目录的脚本（补充，便于对照）
+`ESP-Spot测试菜单.bat`（唯一入口，14 项）｜`flash-assets.bat <角色> <语言>`（只换资源包，约 1 分钟）｜`build-console.bat cn|en flash`（自建变体，**烧完必再烧资源包**）｜`build-lang-en.bat [flash]`（英文唤醒变体，en/es 语音包必须用它）｜`flash-idf55.bat <工程> [COM口]`｜`monitor-idf55.bat <工程> [COM口]`（需工程目录参数）｜`rebuild-idf55.bat <工程>`（增量重建不动 sdkconfig）｜`build-idf55.bat <工程>` / `build-adf-example.bat <工程>`（自动设 ADF_PATH）｜`esp-idf-cmd.bat`（IDF 6.1 环境）｜`flash-when-ready.bat`（深睡/无串口时等板子上线）｜`check-com-port.ps1`（板子在不在、是否深睡，也会提示 IP 变了）｜`capture-serial.ps1`（已修 64 KB 缓冲 + `-Reset`）｜`list-ports.ps1`｜`doll-test-21.ps1`（老批量验收，会认出"唤醒词永不触发"并提示刷哪版固件）｜`start-server.bat`。
+
+---
+
+# 九、几处需要留意的文档细节（供决策参考）
+
+1. **文档自身标注的"白天版 34 条坑"已归档**：`_archive\老文档\ESP-Spot玩偶_交接文档_20260926_白天版(含34条坑).md`；现文 §6 是**本轮 26 条**，§4 是 12 条最常踩的老坑，三者别混。
+2. **西语音色硬约束（开工前必读）**：已授权音色 74 个（中 39 / 英 27 / 西 8），现有 21 槽位占 18 个 → 扣掉后**中文剩 33、英文剩 23、西语只剩 2**（`mx_male_marcelo_uranus_bigtts`、`es_female_bv084_uranus_bigtts`）+ 3 个"出声（待听）"。要先 `probe-volc-voices.ps1` 扩池；不够必须如实告知用户（选项 A 复用音色+变调 / B 西语只做部分角色 / C 换 TTS），**不许默默共用嗓子**。
+3. **明确的作废提醒**：用户早前给的"给 7 个老角色找参考版本音乐"txt（Libera / jingle cats / Taylor Swift）**已作废**，且**不要**动现有 7 角色已定稿、已真机验证的 BGM。
+4. **待用户拍板两件小事**：①`santa/zh` 的 `hat_1` 6.51 秒超 6 秒线 0.5 秒（提语速/缩台词/放过）②火山原生变调不保 formant vs 本地 rubberband（南瓜怪 0.68、幽灵 0.82）听感验收。
+5. **BGM 复用映射（8 新角色）**：树/胡须←santa｜兔子←duck｜精灵←reindeer｜雪人←child｜帽子/饼干←bear｜骷髅怪←pumpkin_monster；复用 = 同一份源 mp3 + 同一套滤镜原样再生成，`来源与许可.txt` 一并复制；**BGM 不分语言**（三语共用同一份 `bgm_1..3.ogg`）。
+6. **验收判据一句话版（§10 末）**：`OTA server in use:` 与线路一致 → `voice pack: 10/10 clips present`（有音乐会多一行 `3 bgm track(s) present`）→ `CustomWakeWord: Command: <唤醒词> ... Action: wake` → 唤醒有本地应答 → 4 个触摸点各自出声 → 摸第 5 个点出音乐（随机、不连播同一首）→ 云端对话语言对/口吻像该角色/**同一把嗓子**（服务器日志有 `[aitoy] 同源后期已装配 ...`）。
+
+本次为只读调研，未修改任何文件。

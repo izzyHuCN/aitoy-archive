@@ -1,0 +1,11 @@
+# Current task checkpoint
+User confirmed touch is easier and new-board IO14 works. Remaining issue: saying 圣诞小熊 while quiet does not start cloud speech.
+Current device: COM9, MAC d0:cf:13:31:64:f4 (bear_r08), role package restored with user permission; threshold 0.045, debounce3, BGM0.080 hold1s. User authorised review/revert of DeepSeek changes.
+Cloud binding verified unchanged ag_bear_r08_zh. Docker four containers running. KEY can reach listening. Mic input logs typically RMS35-100, peak<300, AFE vad0; no strong speech captured yet.
+DeepSeek added MICPROBE logging in audio_service.cc and afe_audio_processor.cc, no signal parameter changes. Saved snapshots in peer-snapshot. Original sample logger shared rate limiter could miss samples. New source now aggregates all samples per500ms per wake/proc/send route; build pending at build-mic-window.log (exec session42414). Need flash compiled app only at0x20000, preserve working touch0.045 and assets, then controlled near-mic continuous speech capture. Avoid declaring hardware broken without known speech timing / board A/B.
+Old board COM5 MAC64:4c: IO14 scan stalls / digital input pullup remains0; replacement new board same probe scans and IO14 pullup1 pulldown0. Old GPIO14 or connected wiring remains unresolved.
+User latest: continue task, maximum authority, may revert DeepSeek changes.
+Backups: newboard-original-ota0.bin and newboard-original-assets.bin; approved touch candidate bear-touch045-priority-v2.bin in this folder. Active peer diagnostic firmware before our change is micprobe/bear-micprobe.bin.
+Production profiles still0.050, no fleet rollout of trial0.045. No git commits/pushes in this task.
+
+Update: 500ms aggregated per-route MICPROBE built and flashed (bear-mic-window.bin). User completed continuous near-mic speech, mic-window-speech.log peaks <=305, RMS roughly50-70; no wake detections. Probe task and input are active. Requested swap back to old MAC64:4c for same-program mic A/B. Waiting old board inserted. New board COM9 keeps working0.045 touch and full bear_r08-zh pack. Need old board app backup before temporary same mic-window image, preserve its Santa resource/binding, restore existing fixed firmware after test. Do not yet call hardware broken.

@@ -1,0 +1,102 @@
+[T1 install idempotent]
+2026-10-15 22:42:05.011 | INFO     | aitoy_music_route_r12cand:install:2420 - [aitoy music] watch installed wrappers=4
+[T2 delegation]
+2026-10-15 22:42:05.011 | INFO     | aitoy_music_route_r12cand:install:2420 - [aitoy music] watch installed wrappers=4
+[T3 uninstall restores]
+2026-10-15 22:42:05.011 | INFO     | aitoy_music_route_r12cand:install:2420 - [aitoy music] watch installed wrappers=4
+[T4 uninstall restores own attr]
+2026-10-15 22:42:05.011 | INFO     | aitoy_music_route_r12cand:install:2420 - [aitoy music] watch installed wrappers=4
+[T4b uninstall keeps foreign layer]
+2026-10-15 22:42:05.011 | INFO     | aitoy_music_route_r12cand:install:2420 - [aitoy music] watch installed wrappers=4
+2026-10-15 22:42:05.011 | INFO     | aitoy_music_route_r12cand:install:2420 - [aitoy music] watch installed wrappers=4
+[T5 install rollback]
+2026-10-15 22:42:05.011 | WARNING  | aitoy_music_route_r12cand:install:2416 - [aitoy music] watch install failed: 'Slotted' object has no attribute '_process_audio_file_stream'
+[T6 first frame = real ws send]
+2026-10-15 22:42:05.011 | INFO     | aitoy_music_route_r12cand:install:2420 - [aitoy music] watch installed wrappers=4
+2026-10-15 22:42:05.012 | INFO     | aitoy_music_route_r12cand:_note_first_file_frame:2590 - [aitoy music] watch: first FILE frame actually sent sid=sid-a
+[T7 other file not tagged]
+2026-10-15 22:42:05.012 | INFO     | aitoy_music_route_r12cand:install:2420 - [aitoy music] watch installed wrappers=4
+[T8 failed send not counted]
+2026-10-15 22:42:05.012 | INFO     | aitoy_music_route_r12cand:install:2420 - [aitoy music] watch installed wrappers=4
+[T9 subtitle clear after send]
+2026-10-15 22:42:05.012 | INFO     | aitoy_music_route_r12cand:install:2420 - [aitoy music] watch installed wrappers=4
+2026-10-15 22:42:05.012 | INFO     | aitoy_music_route_r12cand:_note_subtitle:2739 - [aitoy music] watch: subtitle confirmed, text cleared sid=sid-a
+2026-10-15 22:42:05.012 | WARNING  | aitoy_music_route_r12cand:_note_subtitle:2720 - [aitoy music] watch: duplicate sentence_start sid=sid-a (同一句二次上屏)
+[T10 revoke + reaper]
+2026-10-15 22:42:05.012 | INFO     | aitoy_music_route_r12cand:install:2420 - [aitoy music] watch installed wrappers=4
+2026-10-15 22:42:05.012 | INFO     | aitoy_music_route_r12cand:_revoke:2751 - [aitoy music] watch: subtitle pending expired without confirmation sid=sid-a
+2026-10-15 22:42:05.013 | WARNING  | aitoy_music_route_r12cand:_note_subtitle:2726 - [aitoy music] watch: sentence_start arrived AFTER its pending was revoked sid=sid-a (字幕丢失签名)
+2026-10-15 22:42:05.013 | INFO     | aitoy_music_route_r12cand:_revoke:2751 - [aitoy music] watch: subtitle pending expired without confirmation sid=sid-b
+[T11 _bound never unbounded]
+[T12 watchdog happy + never-finish]
+2026-10-15 22:42:05.013 | INFO     | aitoy_music_route_r12cand:install:2420 - [aitoy music] watch installed wrappers=4
+2026-10-15 22:42:05.013 | INFO     | aitoy_music_route_r12cand:_note_first_file_frame:2590 - [aitoy music] watch: first FILE frame actually sent sid=sid-a
+2026-10-15 22:42:05.013 | INFO     | aitoy_music_route_r12cand:_watch_release:2911 - [aitoy music] release watchdog: first frame confirmed sid=sid-a after_ms=0
+2026-10-15 22:42:05.013 | INFO     | aitoy_music_route_r12cand:install:2420 - [aitoy music] watch installed wrappers=4
+2026-10-15 22:42:05.213 | WARNING  | aitoy_music_route_r12cand:_watch_release:2902 - [aitoy music] release watchdog timeout sid=sid-z bound=0.2s released=False
+2026-10-15 22:42:05.214 | INFO     | aitoy_music_route_r12cand:_bounded_release_teardown:3248 - [aitoy music] release teardown skipped: turn superseded sid=sid-z cause=release revoked=0 frames_dropped=0
+[T13 teardown active]
+2026-10-15 22:42:05.214 | INFO     | aitoy_music_route_r12cand:install:2420 - [aitoy music] watch installed wrappers=4
+2026-10-15 22:42:05.214 | INFO     | aitoy_music_route_r12cand:_revoke:2751 - [aitoy music] watch: subtitle pending expired without confirmation sid=sid-a
+2026-10-15 22:42:05.214 | INFO     | aitoy_music_route_r12cand:_purge_playing_audio:3031 - [aitoy music] purge released audio: no rate controller sid=sid-a why=release-teardown
+2026-10-15 22:42:05.214 | WARNING  | aitoy_music_route_r12cand:_bounded_release_teardown:3310 - [aitoy music] release watchdog gave up sid=sid-a waited=0.0s cancel_sent=True revoked=1 frames_dropped=0 purged=False/False stop=send_tts_message
+2026-10-15 22:42:05.515 | WARNING  | aitoy_music_route_r12cand:_bounded_failure_announce:3205 - [aitoy music] release teardown: announcement NOT confirmed as spoken (display fallback=True) sid=7cc8c9b392ee4689812d2f66500024cf
+2026-10-15 22:42:05.515 | INFO     | aitoy_music_route_r12cand:install:2420 - [aitoy music] watch installed wrappers=4
+2026-10-15 22:42:05.515 | INFO     | aitoy_music_route_r12cand:_purge_playing_audio:3031 - [aitoy music] purge released audio: no rate controller sid=sid-b why=release-teardown
+2026-10-15 22:42:05.816 | WARNING  | aitoy_music_route_r12cand:_bounded_stop:3070 - [aitoy music] send_tts_message(stop) not settled in 0.3s; raw json fallback
+2026-10-15 22:42:05.816 | WARNING  | aitoy_music_route_r12cand:_bounded_release_teardown:3310 - [aitoy music] release watchdog gave up sid=sid-b waited=0.301s cancel_sent=True revoked=0 frames_dropped=0 purged=False/False stop=raw_json
+2026-10-15 22:42:06.116 | WARNING  | aitoy_music_route_r12cand:_bounded_failure_announce:3205 - [aitoy music] release teardown: announcement NOT confirmed as spoken (display fallback=True) sid=020c90f2f17f43a788949b4c14bf6faf
+[T14 teardown announce confirmed]
+2026-10-15 22:42:06.117 | INFO     | aitoy_music_route_r12cand:install:2420 - [aitoy music] watch installed wrappers=4
+2026-10-15 22:42:06.117 | INFO     | aitoy_music_route_r12cand:_purge_playing_audio:3031 - [aitoy music] purge released audio: no rate controller sid=sid-a why=release-teardown
+2026-10-15 22:42:06.117 | WARNING  | aitoy_music_route_r12cand:_bounded_release_teardown:3310 - [aitoy music] release watchdog gave up sid=sid-a waited=0.0s cancel_sent=True revoked=0 frames_dropped=0 purged=False/False stop=send_tts_message
+2026-10-15 22:42:06.317 | INFO     | aitoy_music_route_r12cand:_note_subtitle:2739 - [aitoy music] watch: subtitle confirmed, text cleared sid=ba0fe15bf6094de3a19b88e9045a23ed
+2026-10-15 22:42:06.318 | INFO     | aitoy_music_route_r12cand:_bounded_failure_announce:3191 - [aitoy music] release teardown: failure announcement confirmed sid=ba0fe15bf6094de3a19b88e9045a23ed cause=release
+[T15 supersede hooks]
+2026-10-15 22:42:06.318 | INFO     | aitoy_music_route_r12cand:install:2420 - [aitoy music] watch installed wrappers=4
+2026-10-15 22:42:06.318 | INFO     | aitoy_music_route_r12cand:_watch_release:2907 - [aitoy music] release watchdog cancelled sid=sid-a
+[T16 intro gate bounded]
+2026-10-15 22:42:06.318 | INFO     | aitoy_music_route_r12cand:install:2420 - [aitoy music] watch installed wrappers=4
+2026-10-15 22:42:06.318 | INFO     | aitoy_music_route_r12cand:_await_intro_subtitle:3112 - [aitoy music] intro subtitle: no pending to confirm sid=sid-none
+2026-10-15 22:42:06.318 | INFO     | aitoy_music_route_r12cand:_note_subtitle:2739 - [aitoy music] watch: subtitle confirmed, text cleared sid=sid-ok
+2026-10-15 22:42:06.519 | WARNING  | aitoy_music_route_r12cand:_await_intro_subtitle:3124 - [aitoy music] intro subtitle NOT confirmed in 0.2s; music will be withheld sid=sid-late
+2026-10-15 22:42:06.569 | INFO     | aitoy_music_route_r12cand:_note_subtitle:2739 - [aitoy music] watch: subtitle confirmed, text cleared sid=sid-race
+2026-10-15 22:42:06.569 | INFO     | aitoy_music_route_r12cand:_await_intro_subtitle:3132 - [aitoy music] intro subtitle confirmed before delivery sid=sid-race waited=0.05s
+[T17 settle guard bounded]
+2026-10-15 22:42:06.570 | INFO     | aitoy_music_route_r12cand:install:2420 - [aitoy music] watch installed wrappers=4
+2026-10-15 22:42:06.620 | INFO     | aitoy_music_route_r12cand:_note_stop:2671 - [aitoy music] watch: device stop actually sent (attributed sid=sid-a) waiting_for=sid-a
+2026-10-15 22:42:06.620 | INFO     | aitoy_music_route_r12cand:_watch_settle:2988 - [aitoy music] settle watchdog: device stop confirmed sid=sid-a after_ms=50 cause=settle
+2026-10-15 22:42:06.620 | INFO     | aitoy_music_route_r12cand:install:2420 - [aitoy music] watch installed wrappers=4
+2026-10-15 22:42:06.820 | WARNING  | aitoy_music_route_r12cand:_watch_settle:2979 - [aitoy music] settle watchdog timeout sid=sid-z bound=0.2s cause=settle stops_seen=0
+2026-10-15 22:42:06.821 | INFO     | aitoy_music_route_r12cand:_purge_playing_audio:3031 - [aitoy music] purge released audio: no rate controller sid=sid-z why=settle-teardown
+2026-10-15 22:42:06.821 | WARNING  | aitoy_music_route_r12cand:_bounded_release_teardown:3310 - [aitoy music] settle watchdog gave up sid=sid-z waited=0.201s cancel_sent=True revoked=0 frames_dropped=0 purged=False/False stop=send_tts_message
+2026-10-15 22:42:07.121 | WARNING  | aitoy_music_route_r12cand:_bounded_failure_announce:3205 - [aitoy music] release teardown: announcement NOT confirmed as spoken (display fallback=True) sid=6c982b79d5a34d1aae13edf0b04bf234
+2026-10-15 22:42:07.122 | INFO     | aitoy_music_route_r12cand:install:2420 - [aitoy music] watch installed wrappers=4
+2026-10-15 22:42:07.122 | INFO     | aitoy_music_route_r12cand:_bounded_release_teardown:3248 - [aitoy music] release teardown skipped: turn superseded sid=sid-old cause=settle revoked=0 frames_dropped=0
+2026-10-15 22:42:07.122 | WARNING  | aitoy_music_route_r12cand:_arm_settle_watchdog:2942 - [aitoy music] settle watchdog unavailable (no release watch); device stop cannot be confirmed sid=sid-none cause=settle
+[T18 purge released audio]
+2026-10-15 22:42:07.122 | INFO     | aitoy_music_route_r12cand:install:2420 - [aitoy music] watch installed wrappers=4
+2026-10-15 22:42:07.122 | INFO     | aitoy_music_route_r12cand:_purge_playing_audio:3046 - [aitoy music] purged released audio sid=sid-a why=test stop_sending=True queue_cleared=True
+2026-10-15 22:42:07.122 | INFO     | aitoy_music_route_r12cand:_purge_playing_audio:3031 - [aitoy music] purge released audio: no rate controller sid=sid-b why=test
+2026-10-15 22:42:07.122 | INFO     | aitoy_music_route_r12cand:install:2420 - [aitoy music] watch installed wrappers=4
+2026-10-15 22:42:07.122 | WARNING  | aitoy_music_route_r12cand:_purge_playing_audio:3049 - [aitoy music] purge released audio failed sid=sid-c why=test err=stop boom
+[T19 intro late withholds music]
+2026-10-15 22:42:07.129 | INFO     | aitoy_music_route_r12cand:install:2420 - [aitoy music] watch installed wrappers=4
+2026-10-15 22:42:07.129 | INFO     | aitoy_music_route_r12cand:_purge_playing_audio:3031 - [aitoy music] purge released audio: no rate controller sid=sid-a why=intro-teardown
+2026-10-15 22:42:07.129 | WARNING  | aitoy_music_route_r12cand:_bounded_release_teardown:3310 - [aitoy music] intro watchdog gave up sid=sid-a waited=0.0s cancel_sent=True revoked=0 frames_dropped=0 purged=False/False stop=send_tts_message
+2026-10-15 22:42:07.430 | WARNING  | aitoy_music_route_r12cand:_bounded_failure_announce:3205 - [aitoy music] release teardown: announcement NOT confirmed as spoken (display fallback=True) sid=5deedc39410746b3bd6dfe1ba2983f5c
+[T20 ownership re-check after cancel wait]
+2026-10-15 22:42:07.433 | INFO     | aitoy_music_route_r12cand:install:2420 - [aitoy music] watch installed wrappers=4
+2026-10-15 22:42:07.734 | WARNING  | aitoy_music_route_r12cand:_bounded_release_teardown:3265 - [aitoy music] cancel_session not acked within bound sid=sid-old
+2026-10-15 22:42:07.734 | INFO     | aitoy_music_route_r12cand:_bounded_release_teardown:3277 - [aitoy music] release teardown stopped after cancel wait: turn superseded sid=sid-old cancel_sent=False revoked=0 frames_dropped=0
+[T21 overall deadline on the abnormal path]
+2026-10-15 22:42:07.734 | INFO     | aitoy_music_route_r12cand:install:2420 - [aitoy music] watch installed wrappers=4
+2026-10-15 22:42:07.935 | WARNING  | aitoy_music_route_r12cand:_bounded_release_teardown:3265 - [aitoy music] cancel_session not acked within bound sid=sid-hang
+2026-10-15 22:42:07.935 | INFO     | aitoy_music_route_r12cand:_revoke:2751 - [aitoy music] watch: subtitle pending expired without confirmation sid=sid-hang
+2026-10-15 22:42:07.935 | INFO     | aitoy_music_route_r12cand:_purge_playing_audio:3031 - [aitoy music] purge released audio: no rate controller sid=sid-hang why=release-teardown
+2026-10-15 22:42:08.136 | WARNING  | aitoy_music_route_r12cand:_bounded_stop:3070 - [aitoy music] send_tts_message(stop) not settled in 0.2s; raw json fallback
+2026-10-15 22:42:08.136 | WARNING  | aitoy_music_route_r12cand:_bounded_release_teardown:3310 - [aitoy music] release watchdog gave up sid=sid-hang waited=0.401s cancel_sent=False revoked=1 frames_dropped=0 purged=False/False stop=raw_json
+2026-10-15 22:42:08.337 | WARNING  | aitoy_music_route_r12cand:_bounded_failure_announce:3205 - [aitoy music] release teardown: announcement NOT confirmed as spoken (display fallback=True) sid=047cfd1e40884f149bc4746e6cb3415d
+
+CHECKS=148 FAILURES=0
+RESULT=PASS

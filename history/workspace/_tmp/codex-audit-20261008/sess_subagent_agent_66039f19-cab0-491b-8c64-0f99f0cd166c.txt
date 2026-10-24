@@ -1,0 +1,121 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。用现成脚本重新生成下列 5 个槽位的语音（合成腿刚换成**单向流式**，速度快很多）。
+
+**绝对不要修改任何文件**（不改脚本、不改 voices.json / lines.json / 任何配置），只运行脚本。
+
+## 你负责的槽位（只跑这些；**不要动任何 zh 槽位**）
+elf-es, hat-en, hat-es, snowman-en, snowman-es
+
+## 怎么跑（每槽位一条命令）
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only <槽位名> -OutCsv 'C:\AITOY\doll-voice\_regen-U4.csv'
+```
+每个槽位预计 1~3 分钟。`FAIL` 就等 30 秒对那槽位再跑一次（最多 2 轮）。
+
+## 汇报（原始数据）
+1. 5 个槽位各自的成果行原文
+2. 每个槽位的 **ogg 文件数**（必须 10）
+3. 每个槽位的 `[拆段修复]` 行数（应为 0）：`iconv -f UTF-16LE -t UTF-8 "$LOCALAPPDATA/Temp/regen-<槽位>.log" | grep -c "拆段修复"`
+4. 每个槽位 10 段时长（同一条 iconv 管道换成 `grep -a "bytes"`）
+
+不要跑 verify-packs、不要烧录、不要动 docker、不要改任何文件。
+
+assistant: I'll start by exploring the project structure to understand the setup before running any commands.
+
+assistant: Let me examine the regen script and the slot structure.
+
+assistant: Let me verify the slot names and existing output structure (read-only inspection).
+
+assistant: Setup confirmed: unidirectional streaming is the new default leg (`UNI_URL` / `uni=单向流式`), and `[拆段修复]` lines come from `make-pack-tts.ps1`. Let me verify the log path and start slot 1.
+
+assistant: Baseline confirmed (all 5 currently have 10 ogg). Now running slot 1 of 5.
+
+assistant: Slot 1 done (32s, fast). Capturing its CSV row and log data.
+
+assistant: Slot 1 complete: elf-es OK, 10 segments, 0 拆段修复. Now slot 2.
+
+assistant: Slot 2 complete: hat-en OK, 10 segments, 0 拆段修复. Slot 3.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Slots 4 and 5 remaining.
+
+assistant: Slot 4 done. Final slot.
+
+assistant: All 5 slots regenerated with no failures. Final verification of ogg counts and confirming no zh slots were touched.
+
+assistant: 全部 5 个槽位已完成，一次成功、无 FAIL、无需重试。总耗时 5 × 30~36 秒（远快于预估的 1~3 分钟，与合成腿换成单向流式一致）。
+
+## 1. 成果行原文
+
+```
+[1] elf-es ...  OK  10 段 89.1 KB 最长 3.06s 超6秒 0
+[1] hat-en ...  OK  10 段 93.4 KB 最长 3.91s 超6秒 0
+[1] hat-es ...  OK  10 段 84.9 KB 最长 3.58s 超6秒 0
+[1] snowman-en ...  OK  10 段 95.5 KB 最长 5.19s 超6秒 0
+[1] snowman-es ...  OK  10 段 107.9 KB 最长 4.68s 超6秒 0
+```
+每槽位退出码均为 0，汇总行均为「汇总：1 套，失败 0 套」。CSV 行原文：
+```
+"elf-es","10","91244","3.06","0","OK",""
+"hat-en","10","95677","3.91","0","OK",""
+"hat-es","10","86962","3.58","0","OK",""
+"snowman-en","10","97804","5.19","0","OK",""
+"snowman-es","10","110504","4.68","0","OK",""
+```
+
+## 2. ogg 文件数（均为 10）
+
+elf-es 10 / hat-en 10 / hat-es 10 / snowman-en 10 / snowman-es 10，文件时间 22:11~22:14 全部是新生成。
+
+## 3. `[拆段修复]` 行数（均为 0）
+
+elf-es 0 / hat-en 0 / hat-es 0 / snowman-en 0 / snowman-es 0 —— 单向流式腿没有触发任何拆段修复。
+
+## 4. 各槽位 10 段时长（`语音 X.XXs + 尾垫 Y.YYs`）
+
+**elf-es**（total 91244）
+```
+boot      9748  2.87 + 1.23   wake      7988  2.45 + 1.01
+nose_1    8775  2.81 + 0.90   nose_long 10175 3.05 + 1.06
+hat_1     9223  2.54 + 1.37   belly_1   8120  2.55 + 0.90
+belly_2   9223  2.76 + 0.95   belly_3   8509  2.80 + 0.90
+belly_4  10011  3.06 + 1.05   neck_1    9472  2.81 + 0.90
+```
+**hat-en**（total 95677）
+```
+boot      8826  2.94 + 0.67   wake      9434  3.14 + 0.67
+nose_1    6206  2.01 + 0.66   nose_long 13171 3.91 + 0.80
+hat_1     7597  2.41 + 0.64   belly_1   9867  3.19 + 0.82
+belly_2   9145  2.93 + 0.68   belly_3   9835  3.29 + 0.72
+belly_4  11064  3.22 + 0.79   neck_1   10532  3.16 + 0.65
+```
+**hat-es**（total 86962）
+```
+boot      9382  2.89 + 0.81   wake      8485  2.51 + 0.78
+nose_1    7758  2.41 + 0.69   nose_long 8873  2.55 + 1.16
+hat_1     7371  2.20 + 0.73   belly_1   8283  2.57 + 0.75
+belly_2   7766  2.46 + 0.64   belly_3  11608  3.58 + 0.83
+belly_4   9570  2.92 + 0.79   neck_1    7866  2.37 + 0.73
+```
+**snowman-en**（total 97804）
+```
+boot      9860  3.11 + 0.70   wake     14953  5.19 + 0.52
+nose_1    6548  1.91 + 0.76   nose_long 8689  2.61 + 0.71
+hat_1     7858  1.93 + 1.19   belly_1   9224  2.88 + 0.73
+belly_2  10669  3.24 + 0.87   belly_3   8291  2.69 + 0.65
+belly_4  10633  3.29 + 0.82   neck_1   11079  3.58 + 0.72
+```
+**snowman-es**（total 110504）
+```
+boot     11127  3.40 + 0.80   wake      9787  2.96 + 0.84
+nose_1    8419  2.53 + 0.74   nose_long 7822  2.27 + 0.81
+hat_1    10436  3.27 + 0.73   belly_1  14505  4.68 + 0.72
+belly_2  14564  4.45 + 0.96   belly_3   9071  2.71 + 0.90
+belly_4  11256  3.46 + 0.75   neck_1   13517  4.47 + 0.64
+```
+全场最长语音是 snowman-en 的 `wake` 5.19s（+尾垫 0.52 = 合计 5.71s），仍在 6 秒内，因此 over_6s 全为 0。
+
+## 需要注意的两点
+
+1. **`_regen-U4.csv` 被覆盖了 5 次**。命令给 5 个槽位传的是同一个 `-OutCsv`，而脚本里是 `Export-Csv`（非 Append），所以现在该文件里只剩最后一个槽位 snowman-es 一行。上面 5 行 CSV 原文是我在每次跑完立刻读取留存的。如果后续要多槽位汇总，脚本需要支持 Append，或每个槽位给不同文件名。
+2. **未触碰任何 zh 槽位**：elf-zh(17:41) / hat-zh(17:31) / snowman-zh(17:41) 的 ogg 时间戳仍是旧的，未被重写。voices.json、make-pack-tts.ps1、regen-all-volc.ps1 等配置与脚本 mtime 均未变（我全程只执行脚本，未做任何编辑）。未跑 verify-packs、未烧录、未动 docker。

@@ -1,0 +1,85 @@
+user: 你要为 5 个新玩偶角色写**西班牙语**版人设与台词文件（只写 es，别动 zh/en）。工作目录 `C:\AITOY\doll-voice\`。可以读写文件、运行 python（只做校验）。
+
+## 先读这些（格式与风格模板）
+1. 刚写好的**中文原文**（内容以此为准，逐段对应，不要增删要点）：`skeleton_r31\zh\persona.txt`、`skeleton_r31\zh\lines.json`、`skeleton_r32\zh\*`、`bear_r33\zh\*`、`dachshund_r34\zh\*`、`broom_r35\zh\*`。
+2. 西语**人设模板**（结构照抄）：`skeleton_r24\es\persona.txt`（分节名 `[Cómo hablas]`、`[La familia]`、`[主题段]`、`[Cosas para jugar]`、`[Preguntas de los niños]`、`[Normas]`，末尾一段 `【Este producto】…`）。
+3. 西语**台词模板**：`skeleton_r24\es\lines.json`（16 键 + `_comment`）。
+
+## 要写的 10 个文件
+`skeleton_r31\es\persona.txt`、`skeleton_r31\es\lines.json`、`skeleton_r32\es\*`、`bear_r33\es\*`、`dachshund_r34\es\*`、`broom_r35\es\*`
+
+## 硬性规则
+1. **lines.json**：16 键，键名固定：`boot, wake, nose_1, nose_long, hat_1, belly_1, belly_2, belly_3, belly_4, neck_1, hand_1, hand_2, foot_1, foot_2, head_1, head_2`（外加 `_comment`，用西语写一条说明）。
+   - **boot/wake 必须逐字如下**（同族沿用，不许改标点）：
+     - `skeleton_r31` 与 `skeleton_r32`：boot `Clic... Soy el esqueleto. Feliz Navidad.` ／ wake `Clic... aquí estoy. No te asustes.`
+     - `bear_r33`：boot `Mmm, soy el Osito de Navidad. Ven aquí.` ／ wake `Aquí estoy. Dame un abrazo.`
+     - `dachshund_r34`、`broom_r35`：**新写**（短句、开机自报家门 + 唤醒应答）：`dachshund_r34` 可 `¡Guau!` 开头（热情小厨师）；`broom_r35` 可 `Fium...`／`Zas...` 开头（上了年纪的魔法管家）。
+   - 其余 14 条：按中文那版逐条改写为**地道西班牙语口语**（用第二人称 tú、亲切自然），**每句 ≤45 个字符**（含空格与标点；写短一点更安全），**不得与现有角色台词重复**（写完后用 python 对比 `doll-voice\skeleton\es\lines.json`、`skeleton_r24\es\lines.json`、`bear\es\lines.json`、`bear_r08\es\lines.json`，有任何一条逐字相同就重写）。
+   - 语气词要体现角色：r31 `¡Je, je!`；r32 绅士疯批 `¡Ja, ja—!`；r33 口令感 `¡Firmes!`；r34 `¡Guau!`；r35 `Fium...`。
+2. **persona.txt**：与中文逐节对应，分节名照 `skeleton_r24\es\persona.txt`；占位符一律 `〔…〕`；**必须包含**安全段 `[Normas]`（不承诺真实礼物、不问地址/学校/电话/密码、绝不恐怖暴力成人内容、21 点后温柔收尾、每次对话以一句短祝福结束）。末尾 `【Este producto】` 一段（用西语写产品形态）。每份 2~4 KB。
+3. 角色方向（必须体现，且互不重复）：
+   - r31 黑毛小鬼：五款里最小、黑毛、爱藏小东西、咯咯偷笑、狡黠但不吓人。
+   - r32 绅士：条纹礼服＋蝙蝠领结、花花公子／疯批绅士：磁性、爱赞美搭讪、兴起魔性大笑；**界线**：只夸赞与逗乐，不撩过界、不聊情感。
+   - r33 皇家卫兵熊：站岗笔直、口令洪亮、心软；讲卫兵／换岗／肩章小知识。
+   - r34 腊肠犬厨师：身长腿短、热情、口头禅"尝一口再说"（西语可用 `¡Pruébalo y me dices!`）；讲面团／饼干／厨房安全小知识。
+   - r35 魔法扫把（老成魔法管家，**老年女性口吻**）：会自己走路巡逻、稳重爱叮嘱；讲星星认路、飞行规矩、扫地顺序小知识。
+4. **校验（必须做并报结果）**：对 5 个新 lines.json 跑 `python -c "import json;d=json.load(open(r'<路径>',encoding='utf-8'));ks=[k for k in d if not k.startswith('_')];print(len(ks), sorted(ks))"`，确认 16 键；再跑一次与上面 4 个基线文件的逐条重复比对；persona.txt 用 python 读一遍确认非空、无乱码（西语重音字符要正常）。
+
+完成后回报：10 个文件的路径 + 每个 lines.json 的键数 + 重复比对结论 + 每句西语的字符数是否都 ≤45（列出最长的 3 句）。
+
+assistant: I'll start by reading the Chinese source files and the Spanish templates to understand the format and style.
+
+assistant: Now let me read the Spanish templates.
+
+assistant: Let me check the directory structure and baseline Spanish files.
+
+assistant: I have all the context I need. Let me set up a todo list and start writing files.
+
+assistant: Now let me run the required validations.
+
+assistant: Let me calibrate the "2~4 KB" requirement against existing file sizes.
+
+assistant: Three files exceed 4 KB. Let me tighten them while keeping every point from the Chinese source.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Write skeleton_r31/es persona.txt + lines.json
+2. [pending] Write skeleton_r32/es persona.txt + lines.json
+3. [pending] Write bear_r33/es persona.txt + lines.json
+4. [pending] Write dachshund_r34/es persona.txt + lines.json
+5. [pending] Write broom_r35/es persona.txt + lines.json
+6. [pending] Validate: 16 keys, no duplicate lines vs 4 baselines, all lines <=45 chars, persona size/encoding]
+
+assistant: Now the full final validation pass.
+
+assistant: 西班牙语版 5 个新角色的 10 个文件已写完并全部通过校验（zh/en 未改动）。
+
+## 写出的 10 个文件（均为新建，zh 目录时间戳未变）
+
+| 文件 | 备注 |
+|---|---|
+| `C:\AITOY\doll-voice\skeleton_r31\es\persona.txt` / `lines.json` | 黑毛小鬼：3.95 KB / 1417 B |
+| `C:\AITOY\doll-voice\skeleton_r32\es\persona.txt` / `lines.json` | 条纹礼服绅士：3.99 KB / 1348 B |
+| `C:\AITOY\doll-voice\bear_r33\es\persona.txt` / `lines.json` | 皇家卫兵熊：3.89 KB / 1366 B |
+| `C:\AITOY\doll-voice\dachshund_r34\es\persona.txt` / `lines.json` | 腊肠犬厨师：3.92 KB / 1418 B |
+| `C:\AITOY\doll-voice\broom_r35\es\persona.txt` / `lines.json` | 魔法扫把（老年女性口吻，`Fium...`）：3.89 KB / 1418 B 级 |
+
+## 校验结果（python 实跑）
+
+**1) lines.json 键数**：5 份全部 **16 键**，且键序与固件口径一致 `boot, wake, nose_1, nose_long, hat_1, belly_1..4, neck_1, hand_1, hand_2, foot_1, foot_2, head_1, head_2`，各带一条西语 `_comment`。
+
+**2) boot/wake 逐字比对**：r31/r32 = `Clic... Soy el esqueleto. Feliz Navidad.` ／ `Clic... aquí estoy. No te asustes.`；r33 = `Mmm, soy el Osito de Navidad. Ven aquí.` ／ `Aquí estoy. Dame un abrazo.` —— 与要求**逐字一致（标点未改）**。r34 新写 `¡Guau! Soy el perrito chef, ¡a cocinar!` ／ `¡Guau! Aquí estoy, olí algo rico.`；r35 新写 `Fium... Soy la escoba mágica, siempre lista.` ／ `Fium... Aquí estoy, no te alejes mucho.`
+
+**3) 重复比对（vs `skeleton/es`、`skeleton_r24/es`、`bear/es`、`bear_r08/es` 四个基线，共 64 条）**：14 条触摸词**零逐字重复**；5 份新文件之间也零重复。（boot/wake 按规则同族共用，未计入重复。）
+
+**4) 字符数**：全部 ≤45（最长的 3 句）：
+- `broom_r35` boot `Fium... Soy la escoba mágica, siempre lista.` = **44**
+- `bear_r33` foot_2 `En el cambio de guardia, dos pasos rectos.` = **42**
+- `dachshund_r34` hand_2 `Toma media galleta: ¡pruébala y me dices!` = **41**
+最长值分别为 r31=40、r32=40、r33=42、r34=41、r35=44，其余句子均更短。
+
+**5) persona.txt**：5 份全部 2~4 KB（3889~3992 B）、非空、UTF-8 解码无乱码（西语重音 `á é í ó ú ñ ¿ ¡` 正常）、9 个 `〔…〕` 占位符、分节名照 r24（`[Cómo hablas]`/`[La familia]`/主题段/`[Cosas para jugar]`/`[Preguntas de los niños]`/`[Normas]` + 末尾 `【Este producto】`），`[Normas]` 五条安全项（不承诺真实礼物／不问地址学校电话密码／无恐怖暴力成人／21 点后温柔收尾／每段以短祝福结束）逐份命中。角色方向与语气词均已体现：r31 `¡Je, je!`、r32 `¡Ja, ja—!`、r33 `¡Firmes!`、r34 `¡Guau!` + `¡pruébala y me dices!`、r35 `Fium...`。
+
+一点提示：西语 persona 比中文长，为压进 4 KB 我用了紧凑句式（要点未删，未增新要点）；如果你更想要 r24 那种 5 KB 的详细版，可以放宽上限后我再扩写。

@@ -1,0 +1,143 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。任务：跑**全部 45 套**的云端一致性验证（sweep）。
+
+## 背景
+- 本地智控台刚同步完成：45 个智能体（`ag_<角色>_<语言>`）、90 条配方，容器已重启过
+- sweep 脚本按 `voices.json` **动态取全部 15 个角色**，会逐套：切设备绑定 → 用该套自己的包内音频跑一轮对话 → 采集 ASR/回复/首字延迟/TTS 字节/云端音色/后期处理状态 → 判定 PASS/FAIL → 跑完恢复绑定
+
+## 怎么做
+1. 先确认容器在跑且语音服务已就绪（重启后要等 30~60 秒）：
+   `docker ps --format "{{.Names}}\t{{.Status}}"`
+2. 跑 sweep（**45 套，预计 30~60 分钟**，单条 Bash 命令上限 10 分钟，所以**必须后台运行 + 轮询日志**）：
+   ```
+   powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/tools/loadtest/sweep_variants.ps1' -Variants en,es,zh -Clip boot.ogg
+   ```
+3. 跑完读报表：`C:\AITOY\christmas-assets\cloud-sweep-<日期>.csv`（若已存在旧文件，脚本会另起 `-<HHmmss>` 后缀的新文件，以最新那个为准）。
+
+## 汇报（原始数据）
+1. 结尾汇总原文（形如 `目标 local：共 N 套，通过 M 套`）
+2. 报表路径 + 行数
+3. 用 Python 统计报表里这几列的分布：`结果`、`后期处理`、`音色一致`、`语言判定`（四项都要给计数）
+4. **任何 FAIL 行**：把该行的 `变体 / 结果 / 备注 / 云端音色 / 期望音色 / 后期处理` 原文贴出来（最多 10 行）
+5. 若有 `[注意] N 套的后期处理不是「已应用」` 这类提示，原样贴出
+
+## 硬约束
+- 不改任何脚本/配置/音频/资源包
+- 不烧录固件或资源包（sweep 只用设备模拟器，不碰串口）
+- 危险操作禁止：不 `docker compose down -v`、不 `erase-flash`
+- 不编造数据；FAIL 就如实报
+
+assistant: I'll start by checking the container status and then launch the sweep in the background.
+
+assistant: Containers are up (server restarted 10 min ago). Let me check the sweep script and voice service readiness.
+
+assistant: 15 roles confirmed (15 x 3 = 45). Note: today's existing CSV has an identical header, so the script will **append** to it (27 existing rows). Let me verify the voice service is ready.
+
+assistant: Voice service is healthy (port 8000 responding, server container actively handling sessions). Launching the 45-variant sweep in the background.
+
+assistant: Sweep launched. Let me wait and monitor progress.
+
+assistant: Sweep is running cleanly: 4/45 done, all PASS so far (~30s per variant, so ~25 min total). Polling periodically.
+
+assistant: 1 FAIL so far (variant 7 = pumpkin_monster/en, language mismatch). Continuing to poll.
+
+assistant: 28/45 complete, still just the one FAIL. Waiting for the remainder.
+
+user: <task-notification>
+<task-id>exec_0aada1b8-abb9-495d-8891-ad6924f1e345</task-id>
+<tool-use-id>call_00_BUtsaZ5JTl5xR6f6HsxZ6657</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_cb02ab1e-a1be-46c1-92bf-d31cd154d77e\call_00_BUtsaZ5JTl5xR6f6HsxZ6657-stdout.log</output-file>
+<status>failed</status>
+<summary>Background command "Run 45-variant cloud sweep in background" failed with exit code 1</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Sweep finished. Exit code 1 is the script's intended signal for "there are FAIL rows", not a crash. Now reading the report.
+
+assistant: The FAIL row shows a zero-audio session (ASR empty, 0 TTS bytes). Let me check the server log around that timestamp to characterize it.
+
+assistant: Sweep 已完成。以下是原始数据。
+
+## 1. 容器状态（开跑前）
+
+```
+xiaozhi-esp32-server	Up 10 minutes
+xiaozhi-esp32-server-web	Up 10 minutes
+xiaozhi-esp32-server-redis	Up 12 hours
+xiaozhi-esp32-server-db	Up 12 hours
+```
+语音服务 8000 端口 LISTENING，`/` 与 `/docs` 均返回 `http_code=200`，主服务日志显示正在正常处理会话。
+
+## 2. 结尾汇总原文
+
+```
+============================================================
+  目标 local：共 45 套，通过 44 套
+  FAIL  pumpkin_monster/en  无音频/会话失败；回复语言不符
+  明细: C:\AITOY\christmas-assets\cloud-sweep-20260927.csv
+============================================================
+恢复绑定 -> ag_bear_zh
+```
+
+退出码 1 —— 这是脚本 `if ($bad.Count -gt 0) { exit 1 }` 的预期行为（有 FAIL 就非 0），不是崩溃。全程 45 套，22:43:16 → 23:05:39，约 22 分钟。
+
+## 3. 报表路径 + 行数
+
+`C:\AITOY\christmas-assets\cloud-sweep-20260927.csv`
+
+**重要**：脚本**没有**另起 `-HHmmss` 后缀文件——该文件今天已存在且表头与脚本完全一致，所以是**追加**写入的（脚本只在表头不一致时才新建文件）。
+
+- 文件总数据行：**72**（表头 1 行 + 72 行）
+  - 第 1–27 行：本次运行**之前**就在文件里（时间 00:10:15 → 11:16:18）
+  - 第 28–72 行：**本次 sweep 的 45 套**（时间 22:43:16 → 23:05:39，45 个不重复 Agent）
+
+下方统计对**本次 45 行**给出，并附全文件 72 行的口径以便区分。
+
+## 4. 四项列分布（Python 统计）
+
+**本次 45 套**
+| 列 | 计数 |
+|---|---|
+| `结果` | PASS 44，FAIL 1 |
+| `后期处理` | 已应用 45 |
+| `音色一致` | 是 45，否 0 |
+| `语言判定` | OK 44，不符 1 |
+
+**全文件 72 行（含旧的 27 行，供对照）**
+| 列 | 计数 |
+|---|---|
+| `结果` | PASS 68，FAIL 4 |
+| `后期处理` | 已应用 69，无记录 3 |
+| `音色一致` | 是 69，否 3 |
+| `语言判定` | OK 68，不符 4 |
+
+## 5. FAIL 行原文（本次运行仅 1 条）
+
+```
+变体     = pumpkin_monster/en
+结果     = FAIL
+备注     = 无音频/会话失败；回复语言不符
+云端音色   = en_male_gollum_uranus_bigtts
+期望音色   = en_male_gollum_uranus_bigtts
+后期处理   = 已应用
+```
+该行其余原始字段：`时间=22:46:48`、`Agent=ag_pumpkin_monster_en`、`ASR=(空)`、`回复原文=(无回复文本)`、`首字ms=Nonems`、`TTS字节=0`、`云端滤镜=pitch=0.68 / 原生pitch=-56%`。
+
+## 6. `[注意]` 提示
+
+**没有出现。** 本次 45 套的 `后期处理` 全部为「已应用」，脚本因此未打印 `[注意] N 套的后期处理不是「已应用」` 那一行。
+
+## 关键发现：那条 FAIL 的根因
+
+翻服务端日志，该变体是**单轮 ASR 返回空**导致的空会话，不是音色/配方配错：
+
+- `260927 22:46:01` 设备按 `ag_pumpkin_monster_en` 连接，差异化配置拉取成功，`private_voice: en_male_gollum_uranus_bigtts`、`ttsPitch: -56`（与报表行的 `pitch=0.68 / 原生pitch=-56%` 对得上）；
+- `260927 22:46:17 [core.providers.asr.doubao_stream]-ERROR-识别文本：空` —— ASR 出空文本，故无 LLM 回复、无 TTS 音频（`TTS字节=0`、`first_tts=None`），模拟器判 `无音频/会话失败`；`语言判定=不符` 是空回复的**连锁结果**（`Test-English("")` 返回 false），并非独立的语言缺陷。
+
+旁证：同一个 `pumpkin_monster/en` 在今天早先那次运行（`00:13:19`，本文件第 7 行）是 **PASS**，`TTS字节=25398`、语言 OK。也就是说这一套本身是可用的，本次属于偶发的空识别，复跑该单套即可确认（脚本支持 `-OnlyRoles pumpkin_monster`）。
+
+另一处数据瑕疵（非功能问题）：空会话时 `首字ms` 被格式化成 `Nonems`（脚本把 `None` 拼上了 `ms` 单位）。
+
+## 约束遵守
+
+未改动任何脚本/配置/音频/资源包；未烧录固件或资源包、未碰串口（仅 device_sim 模拟器）；未执行 `docker compose down -v` / `erase-flash`。所有数字均取自脚本输出、CSV 与服务端日志原文。

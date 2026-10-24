@@ -1,0 +1,151 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。**用现成脚本重新生成下列 3 个槽位的语音音频**（它们上一轮因为脚本的"异常偏长"闸门被误杀而失败，闸门刚刚已放宽，现在应该能过）。
+
+**绝对不要修改任何文件**（不改脚本、不改 voices.json / lines.json / 任何配置），只运行脚本。
+
+## 你负责的槽位（只跑这些；**不要动任何 zh 槽位**）
+pumpkin_monster-en, pumpkin_monster-es, snowman-es
+
+## 怎么跑（每个槽位一条命令）
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only <槽位名> -OutCsv 'C:\AITOY\doll-voice\_regen-T3.csv'
+```
+单个槽位约 2~6 分钟。某槽位含 `FAIL` 就等 60 秒对那个槽位再跑一次（最多 2 轮）。
+
+## 汇报（要给原始数据）
+1. 3 个槽位各自的成果行原文（含 `OK 10 段 ... 最长 X.XXs 超6秒 N`）
+2. 每个槽位的 `[拆段修复]` 行数（**目标 0** = 无拼接接缝）。日志是 UTF-16LE：
+   `iconv -f UTF-16LE -t UTF-8 "$LOCALAPPDATA/Temp/regen-snowman-es.log" | grep -c "拆段修复"`
+   （若 >0，把那几行原文贴出来）
+3. **每个槽位的 ogg 文件数**（必须是 10），例如：
+   `ls -1 /c/AITOY/doll-voice/snowman/es/ogg/*.ogg | wc -l`
+4. 每个槽位的 10 段时长（`iconv ... | grep -a "bytes"`）
+
+不要跑 verify-packs、不要烧录、不要动 docker、不要改任何文件。
+
+assistant: I'll start by understanding the script and the target slots before running anything.
+
+assistant: Let me inspect the script and current state of the target slots.
+
+assistant: Gate confirmed relaxed (3.5x / 8s floor). Let me capture the old failure state before logs get overwritten, then start.
+
+assistant: Confirmed old failures were all the tightened gate (limits 4.67s / 5.33s / 4.00s); new gate gives 8s floor, so those durations now pass. Starting slot 1 in background so it can't be killed by a tool timeout.
+
+user: <task-notification>
+<task-id>exec_ec835648-9399-4403-aa90-06650ea38392</task-id>
+<tool-use-id>call_00_WS7gexpiq7LzMrT4uKqx8328</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_a646758c-c82e-4e74-ba2f-31b305f5fd74\call_00_WS7gexpiq7LzMrT4uKqx8328-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Regenerate pumpkin_monster-en slot" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Slot 1 passed (OK, 10 clips). Starting slot 2.
+
+user: <task-notification>
+<task-id>exec_4515c1c5-a215-4bdd-ae16-680aad31f26f</task-id>
+<tool-use-id>call_00_9jl83hos6527ftHMTMdr0628</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_a646758c-c82e-4e74-ba2f-31b305f5fd74\call_00_9jl83hos6527ftHMTMdr0628-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Regenerate pumpkin_monster-es slot" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Slot 2 passed. Starting slot 3.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: <task-notification>
+<task-id>exec_b89ac554-97d5-42b0-bda5-0b0aa4fb54c0</task-id>
+<tool-use-id>call_00_uq9jk2tEF7qCU17WAAPX1460</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_a646758c-c82e-4e74-ba2f-31b305f5fd74\call_00_uq9jk2tEF7qCU17WAAPX1460-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Regenerate snowman-es slot" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: All three slots passed on the first attempt. Now collecting the raw evidence.
+
+assistant: All three have 0 splice repairs and 10 ogg files. Now the per-segment durations.
+
+assistant: All 3 slots regenerated successfully on the first run, no re-runs needed. No files were modified by me — the only writes are the script's own outputs (slot `ogg/`, the requested `_regen-T3.csv`, and its TEMP log).
+
+## 1. 成果行原文（3 槽位均 OK，无 FAIL，无二次重跑）
+
+```
+[1] pumpkin_monster-en ...  OK  10 段 158.6 KB 最长 6.93s 超6秒 2
+汇总：1 套，失败 0 套
+
+[1] pumpkin_monster-es ...  OK  10 段 118.6 KB 最长 4.86s 超6秒 0
+汇总：1 套，失败 0 套
+
+[1] snowman-es ...  OK  10 段 123.4 KB 最长 5.73s 超6秒 0
+汇总：1 套，失败 0 套
+```
+
+失败的旧闸门上限（供对照）：`boot 上限 4.67s` / `nose_1 上限 5.33s` / `wake 上限 4.00s`。新闸门（`make-pack-tts.ps1:189`，`max(8.0, 3.5×…)`）下这些时长全部通过。
+
+## 2. `[拆段修复]` 行数 — 全部 0（无拼接接缝）
+
+```
+pumpkin_monster-en: 0
+pumpkin_monster-es: 0
+snowman-es:        0
+```
+
+## 3. ogg 文件数 — 全部 10
+
+```
+pumpkin_monster/en/ogg: 10
+pumpkin_monster/es/ogg: 10
+snowman/es/ogg:         10
+```
+
+## 4. 每个槽位的 10 段时长
+
+**pumpkin_monster-en**（`clips=10 total=162443 bytes over_6s=2`）
+```
+boot     14263 B  语音 4.40s + 尾垫 0.51s
+wake     15740 B  语音 5.07s + 尾垫 0.74s
+nose_1   16030 B  语音 4.99s + 尾垫 0.72s
+nose_long 16807 B 语音 5.72s + 尾垫 0.69s
+hat_1    16347 B  语音 5.29s + 尾垫 0.72s
+belly_1  18799 B  语音 6.18s + 尾垫 0.82s  <-- too long (有效语音)
+belly_2  20689 B  语音 6.93s + 尾垫 0.48s  <-- too long (有效语音)
+belly_3  17864 B  语音 5.83s + 尾垫 0.58s
+belly_4  12442 B  语音 4.13s + 尾垫 0.57s
+neck_1   13462 B  语音 4.14s + 尾垫 0.76s
+```
+
+**pumpkin_monster-es**（`clips=10 total=121411 bytes over_6s=0`）
+```
+boot     10538 B  语音 3.07s + 尾垫 0.94s
+wake      8693 B  语音 2.57s + 尾垫 0.93s
+nose_1   14331 B  语音 4.83s + 尾垫 0.98s
+nose_long 14100 B 语音 4.81s + 尾垫 1.00s
+hat_1    13379 B  语音 4.44s + 尾垫 1.07s
+belly_1  14137 B  语音 4.86s + 尾垫 0.95s
+belly_2  13401 B  语音 4.51s + 尾垫 1.00s
+belly_3  13062 B  语音 4.29s + 尾垫 1.02s
+belly_4   8704 B  语音 2.64s + 尾垫 0.97s
+neck_1   11066 B  语音 3.72s + 尾垫 0.98s
+```
+
+**snowman-es**（`clips=10 total=126373 bytes over_6s=0`）
+```
+boot      9051 B  语音 2.71s + 尾垫 0.89s
+wake     13279 B  语音 4.22s + 尾垫 0.89s
+nose_1   11019 B  语音 3.59s + 尾垫 0.82s
+nose_long 13674 B 语音 4.63s + 尾垫 0.68s
+hat_1    10855 B  语音 3.35s + 尾垫 0.85s
+belly_1  17195 B  语音 5.73s + 尾垫 0.78s
+belly_2  13494 B  语音 4.60s + 尾垫 0.51s
+belly_3   9125 B  语音 2.70s + 尾垫 0.90s
+belly_4  13576 B  语音 4.53s + 尾垫 0.58s
+neck_1   15105 B  语音 4.97s + 尾垫 0.83s
+```
+
+## 备注
+
+- **snowman-es 有一条 retry（闸门正常工作的证据，非误杀）**：`retry 1 on neck_1 (疑似异常偏长 12.73s > 上限 9.62s)` —— 这正是闸门要抓的服务端翻倍异常（对照旧记录里 9.3s/12.6s/21s 那几例），重合成后落到 4.97s。另两个槽位无 retry。
+- 30 个 ogg 全部是本次新产物（mtime 21:14–21:23），`pumpkin_monster/{en,es}` 与 `snowman/es` 之前的 8/9/9 个残缺包已被补全为 10。
+- `longest=6.93s`（pumpkin_monster-en 的 belly_2）属真实长句的有效语音，仅被标记 `too long` 而**未**触发失败；`超6秒` 只是统计标记，不进闸门。
+- 只动了指定 3 个槽位：zh 目录下无任何 ogg 的 mtime 晚于 21:14。`voices.json`(15:16)、`regen-all-volc.ps1`(13:01) 均未改动；`make-pack-tts.ps1` 的 21:13:36 时间戳是闸门放宽本身，早于本次运行。
+- 未跑 verify-packs、未烧录、未动 docker。
+- 注意 `_regen-T3.csv` 每次运行会被 `Export-Csv` 覆盖，所以它现在只含最后一行 `snowman-es`；上面三行原始 stdout 已给出（完整 CSV 行：`"snowman-es","10","126373","5.73","0","OK",""`）。绝对路径：`C:\AITOY\doll-voice\_regen-T3.csv`。

@@ -1,0 +1,108 @@
+user: 你是只读勘察代理（Windows + Git Bash）。在 C:\AITOY。任务：**盘点"下一个 AI 接手筛选工程"能用的现成资料与数据面**，为写交接包做准备。只读、不改文件。**输出 ≤130 行**，短句 + 路径。
+
+## 要回答
+1. **现成文档**：`ESP-Spot玩偶_交接文档_20260926.md`（v3）里**与"资源包/音频/触点"相关的章节号与标题**有哪些（列出章节标题即可）；`doll-voice\README.md`、`135套验收清单.md`、`ESP-Spot开发指南.md` 各自最相关的一节
+2. **数据面**（下一个 AI 需要读的真源）：`doll-voice\voices.json` 的字段契约（`_comment` 原文摘要）、`选品-人设对照表_30套_20260928.csv` 的列、`tools\list-roles.ps1 -Numbered` 的编号规则、`app\data\products.json` 的结构（产品线/型号/SKU/agents）——分别一句话说明"能用来做什么"
+3. **每套音频的现状清单**：现在能一眼看出"每套有哪 16 条、每条多长多大"的**现成产物**在哪（例如 `硬件选型_音频清单_20260928.xlsx` 的 sheet 名与列、`christmas-assets\clip-audit-final.csv` 的列）——给路径 + 列名
+4. **试听产物**：`音频试听_45套_16条_20260928\`（45 条 mp3 + `清单.csv`）与 `音色试听10_新角色9槽_20260928\`（9 槽候选）的**结构、命名、行数**（`清单.csv` 的列名），以及 30 个 SKU 的 16 句连播是否**已经有人耳审过**的痕迹（搜有没有"审听/通过/筛选"之类记录）
+5. **资源包的命名与产物**：`doll-voice\packs\` 的命名规则（`<角色>-<语言>-assets.bin`）、135 个包的清单文件（`_packs-summary.csv` 的列）
+6. **测试菜单**：现在有哪 15 项（读 `ESP-Spot测试菜单.bat` 的菜单显示段，列出每项一行说明），以及哪些项是"烧录/抓串口"类（下一个 AI 改菜单时要小心编号）
+
+## 汇报（≤130 行）
+- 一句话结论
+- 1~6 逐条作答（短句 + 路径/列名）
+- 最后一节：**"写给下一个 AI 的交接包应该包含哪些文件"的建议清单**（每条一句话：文件名 + 内容）
+
+## 硬约束
+只读；不跑合成/打包/烧录/动 docker；不编造，没有的写"没有"。
+
+assistant: I'll start by exploring the directory structure and reading the key documents in parallel.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: 盘点完成。以下为交接包素材。
+
+## 一句话结论
+数据面齐全且自洽（voices.json 为唯一真源，135 包 + 2295 行音频清单 + 45 槽试听都在），**唯一缺口是"人耳审听/逐套验收"的落盘记录**：45 条连播只覆盖 15 个基础角色（不含 30 SKU），`135套验收清单.md` 总表「结果」列全空，最近的真机验收结果文件停在 2026-09-22/23。
+
+## 1. 现成文档
+
+`C:\AITOY\ESP-Spot玩偶_交接文档_20260926.md`（v3，09-28 23:08）与资源包/音频/触点相关的章节：
+- §3.3 语音链路（自建侧现役 = 火山）
+- §3.4 BGM（第 5 个触摸点，2026-09-26 接入、2026-09-28 铺满 45 角色）→ 触点/音频核心
+- §3.5 交付件（2026-09-28 口径：45 角色 / 855 音频 / 语）
+- §4.1 规模与构成（15 基础 + 30 SKU = 45 角色 / 135 套）
+- §4.2 每套 16 段语音（结构 + 引脚）→ 键名与引脚表
+- §4.3 编号化测试菜单（2026-09-28）
+- §4.4 固件方案 B：本地音频播放期间"不上行"
+- §4.5 云端：135 个智能体 + 90 槽 sweep
+- §4.6 交付物清单（2026-09-28 版）
+- §4.7 本轮新踩的 8 个坑（含角色名正则必须带 0-9、烧完固件必补烧资源包）
+- §5 老坑速览（12 条）；§9 目录与资产；§10 待用户拍板；§11 常用命令速查
+
+- `doll-voice\README.md` 最相关：**§8 规格与质检**（音色一致性约定 + 固件播放格式 Opus/16k/60ms/−18 LUFS + 质检判据 + 135 套全绿口径 `clips checked: 2160`）；触点/架构另见 §1 架构、§4 135 槽总表、§5 西语唤醒词。
+- `135套验收清单.md` 最相关：**「六项验收判据」**（+「总表（可打印，最后一列手填）」+ 135 个单套章节，每章含触摸语音核对表）。
+- `ESP-Spot开发指南.md` 最相关：**「二、每个测试的预期现象」**（含"真机摸一遍"四条判据）；触点引脚看「五、引脚速查」（IO3/IO9/IO13/IO14 + IO7 音乐点）。
+
+## 2. 数据面（下一个 AI 要读的真源）
+
+- `C:\AITOY\doll-voice\voices.json`（45 角色 slug + `_comment`/`_todo`）：`_comment` 原文要点 = 唯一真源；engine=volc 用 `volc_voice+speech_rate+fx`；`voice/rate` 是 edge 回滚腿字段；`pitch` 是 rubberband 系数（1.0 不变调），本地滤镜固定 `formant=shifted`（shifted=共振峰跟音高搬，preserved=保共振峰，**别改成 preserved**）；`fx` 是链首（如幽灵 aecho）；本地与云端同链 `fx -> rubberband -> loudnorm -18`；改这里**必须同步** `xiaozhi-server\patches\voice_fx.json`；旧 edge 矩阵备份 `voices.edge-backup-20260926.json`。`_todo` = 音色已定稿 2026-09-28（gnome 6 槽整族同音色、mouse/kangaroo 定稿、8 槽 edge rate 为配方键 `(voice,rate)` 冲突而挪位；**新角色唤醒词仍是待用户确认的候选**）。用途：重生成音频/云端配方/菜单角色源的唯一输入。
+- `C:\AITOY\选品-人设对照表_30套_20260928.csv`：列 = 序号,人设 slug,对应行号,品类,代表选品,货号,规格尺寸,造型判定（看图）,基线/音色来源,复用 or 新建,需新建内容,备注（30 行）。用途：SKU → 基线角色/音色/BGM 来源映射，售前选品到人设的桥。
+- `C:\AITOY\tools\list-roles.ps1 -Numbered`：编号 = **组字母-产品号-变体号**；a=圣诞组（a-1 santa … a-15 kangaroo）、b=万圣组（b-1 幽灵 / b-2 南瓜怪 / b-3 骷髅怪）；同基础角色共用产品号；变体号从 1 起（基础=1，其余按 slug `_rNN` 升序）；族表 `$family` 硬编码在脚本内，新族未登记会临时排 a 组末尾并打印提示；输出 4 列 `编号/slug/中文名/类型[基础|SKU]` + 末尾汇总行；编号重复即 FailNum。用途：菜单"编号或 slug 都认"的唯一映射源（菜单写 `%TEMP%\aitoy-roles.txt` 供 `:check_role` 反查）。
+- `C:\AITOY\app\data\products.json`：`_generated`（date 2026-09-28；generator=一次性脚本留在 %TEMP% 未入库；sources=voices.json / 选品表 / list-roles -Numbered / persona.txt【本款说明】/ cloud-sweep-sku90-*.csv；hierarchy=productLine→model(型号=选品图行 row05..row30)→sku；agentsRule=`ag_<slug>_<lang>`；imageNote=assets/products/rowNN.png 目前是 300x224 占位图）+ `productLines[]` 2 条线：`doll` AI 毛绒玩偶（26 models / 30 skus）、`dog` AI 机器狗（0 models，空壳）。model 字段 = modelId,code(编号),name,wake,wakeDisplay,wakes{zh,en,es},agents{zh,en,es},image,desc,category,partNo,size,appearance,skuCount,skus[]；sku 字段 = code,slug,roleType,name,wake,wakeDisplay,wakes,agents,desc。用途：App/控制台商品目录 + "某 SKU 绑哪个 agent、烧哪个包"，是选品到交付的对外视图。
+
+## 3. 每套音频现状清单（一眼看"每套有哪 16 条、每条多长多大"）
+
+- `C:\Users\26922\Desktop\总\硬件选型_音频清单_20260928.xlsx`：3 sheet = **逐条明细 / 每套小计 / 按角色汇总**；逐条明细 2295 行（2160 语音 + 135 BGM），列 = 角色,角色中文名,语言,人设slug(角色),部位,文件名,台词,时长(秒),有效语音(秒),大小(字节),大小(KB),类别(语音/BGM)；每套小计 135 行；按角色汇总 45 行。
+- `C:\AITOY\硬件选型_音频清单_20260928.csv`：同一份的 **CSV 镜像（C:\AITOY 下没有 xlsx）**，前 5 行是 `#` 口径注释，表头在第 6 行；含引脚注释行（鼻子 IO3/帽子 IO9/肚子 IO13/脖子 IO14，手/脚/头 6 条暂无独立引脚）。
+- `C:\AITOY\christmas-assets\clip-audit-final.csv`：450 行 = 45 槽 × 10 片段（09-27），列 = 槽位,语言,片段,总时长,末尾静音,有效语音,期望,比值,判定,字数,语速（判定分布 正常 446 / 疑似缺内容 4）。
+- 另可用：`christmas-assets\audio-size-45-20260928.csv`（体积）、每套 `doll-voice\<角色>\<语言>\lines.json`（16 键）、`doll-voice\_packs-summary.csv`（每包字节/MB/状态/`bgm=3`）。
+
+## 4. 试听产物
+
+- `C:\AITOY\音频试听_45套_16条_20260928\`：**45 条 mp3**，命名 `<基础角色>-<语言>.mp3`（如 `santa-zh.mp3` = 92.6 s / 556 KB）；`清单.csv` 列 = 槽位,显示名,序号,片段,时长秒,台词，**721 行 = 表头 + 45 槽 × 16 条**（序号 1..16）。**关键限制：本目录只含 15 个基础角色 × 3 语 = 45 槽，不含 30 个 SKU**；目录内无 README、无判定/通过列。
+- `C:\AITOY\音色试听10_新角色9槽_20260928\`：9 条连播 mp3（gnome/mouse/kangaroo × zh/en/es）+ `候选\` **54 条**单候选 mp3（命名 `<槽>-<序号>-<音色ID>.mp3`）+ `清单.csv`（列 = 槽位,角色,语言,候选,候选音色,特征,语速,变调,时长秒,试听台词,候选文件,连播文件；54 行）+ `候选对照.csv` + `README.md`（怎么听/三条限制）+ `_撞音色核对.txt`（54 候选 vs 45 条目/135 槽/34 个不同音色，列 = 槽位,候选,音色ID,是否已被现有条目使用,现有占用它的槽位）。
+- 是否有人耳审过：**没有找到 16 句连播的审听记录**。全仓 grep `审听` 仅命中 2 处代码注释（`doll-voice\make-pack-tts.ps1:29`、`doll-voice\README.md:115`，说的是"重跑会让用户已审听通过的音频变样"）。
+- 真机验收记录只有：`christmas-assets\test-results-20260922.csv`（21 行）、`test-results-20260923.csv`（5 行），列 = 时间,角色,语言,自动_语音包,自动_唤醒词,唤醒应答,触摸语音,云端对话,备注,日志（值 O/F/S/R）——**都是 21 套时代，没有 2026-09-28 的 30 SKU / 135 套记录**。
+- `135套验收清单.md` 总表最后一列「结果」**全部为空**（设计成手填）；即"逐套真机验收"未做（交接文档 §10 第 3 条也把它列为待拍板）。
+
+## 5. 资源包命名与产物
+
+- `C:\AITOY\doll-voice\packs\`：**135 个**文件，命名 **`<角色slug>-<语言>-assets.bin`**（`santa-zh-assets.bin`、`bear_r08-en-assets.bin`；语言 zh/en/es）；解析角色名的正则必须含 `0-9`：`^[a-z0-9_]{1,24}-(zh|en|es)-assets\.bin$`；包内含 `index.json`，`show-pack.py` 审计口径 `files: 21  clips: 19`（16 语音 + 3 BGM），每包实测 2.94~3.17 MB（< 8 MB 断言）。
+- `C:\AITOY\doll-voice\_packs-summary.csv`：136 行 = 表头 + 135 槽，列 = **槽位,字节,MB,状态,备注**（备注写 `bgm=3`，状态 OK）。
+
+## 6. 测试菜单（`C:\AITOY\ESP-Spot测试菜单.bat`，GBK+CRLF，09-28 22:58）
+
+1. 一键准备 + 全套体验（选角色+语言：刷固件/资源包/绑定，再按卡摸一遍）— 烧录
+2. 火山线路体检（单套 `sweep_variants.ps1 -Clip boot.ogg`，看云端音色/首字延迟/后期）— 不烧
+3. 音色一致性验证（135 套自动报表，约 10 分钟）— 不烧
+4. 135 套交付验收（`doll-test-21.bat`，逐套烧包+抓日志+自动核对，约 30 分钟）— 烧录 + 抓串口
+5. 只烧一套资源包（约 1 分钟，不重编固件；烧完自动切云端绑定）— 烧录
+6. 音色试听：火山候选（三轮 21+30+9 = 60 槽顺序跑，约 30~45 分钟，联网 TTS）— 不烧
+7. 音乐试听：BGM 候选（打样曲 + 来源与许可）— 只开目录
+8. 启动自建服务器（Docker + 4 容器 + 健康检查）— 不烧
+9. 重建 135 个资源包 — 不烧
+10. 重建 135 套语音音频 — 不烧
+11. 生成交付音频包 — 不烧
+12. 音色矩阵：预览 / 同步 — 不烧
+13. 端口体检 / 串口监视器（子菜单 1 体检 2 列口 3 监视器 4 监视器+复位 5 IDF 监视器 6 释放串口 7 对齐自检）— 串口类
+14. 触摸读数（`run-test.bat 55 esp-spot\example\simple_touch`，标定阈值用）— 串口类
+15. 玩偶触摸测试（烧 build-test 固件 + santa-zh 包 + 绑 ag_santa_zh）— 烧录
+
+改菜单注意：`%choice%` 与 `goto :prep/:volc_check/:pack/:aud_voc/:aud_bgm/:matrix/:ports/:shell_test` **硬绑定编号**；串口项（1/2/4/5/13/14/15）都走 `tools\find-com-port.ps1` 当场识别、识别不到就非零退出不猜口；`list-roles.ps1 -Numbered` 的输出格式被 `:check_role` 解析（首列必须是编号、列间有空格、中文名不能有空格）。文档口径 `§9` 写"14 项"已过时（现 15 项）。
+
+## 写给下一个 AI 的交接包应该包含哪些文件
+
+1. `ESP-Spot玩偶_交接文档_20260926.md`（v3）——主交接，先读 §3.3~§4.7 + §9/§10。
+2. `doll-voice\README.md` ——生产线的命令与规格（§8 质检判据、§4 135 槽总表）。
+3. `doll-voice\voices.json` ——唯一真源；含字段契约 与"新角色唤醒词待确认"。
+4. `tools\list-roles.ps1` ——编号表实现；新增角色族必须往 `$family` 补一行。
+5. `选品-人设对照表_30套_20260928.csv` ——SKU→基线角色/复用判定的桥。
+6. `app\data\products.json` ——对外商品目录 + agent 绑定视图（附 `_generated.sources` 说明它怎么生成）。
+7. `硬件选型_音频清单_20260928.xlsx`（桌面 `总\`，或 `C:\AITOY\` 的 csv 镜像）——每套 16 条逐条时长/字节，选型与体积唯一依据。
+8. `doll-voice\_packs-summary.csv` + `135套验收清单.md` ——包清单对账 + 逐套人工验收的填空表。
+9. `音频试听_45套_16条_20260928\清单.csv` 与 `音色试听10_新角色9槽_20260928\{清单.csv,候选对照.csv,_撞音色核对.txt}` ——试听现状与候选依据。
+10. `ESP-Spot测试菜单.bat` + `ESP-Spot开发指南.md` ——入口与操作手册（注意菜单已 15 项、编号硬绑）。
+11. `christmas-assets\test-results-2026092{2,3}.csv` ——现有真机验收证据（写明"无 09-28/135 套记录，需补做"）。
+
+（未找到/不存在：`硬件选型_音频清单_20260928.xlsx` 的 C:\AITOY 副本、`音色试听4/5/6_火山\` 目录、30 SKU 的 16 句连播试听、2026-09-28 的人耳审听或逐套验收落盘记录。）

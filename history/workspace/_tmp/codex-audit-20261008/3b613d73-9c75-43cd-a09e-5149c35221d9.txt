@@ -1,0 +1,41 @@
+user: 你在修一个真实项目（C:\AITOY，ESP-Spot 语音玩偶，50 角色 × 3 语言 = 150 套）。守则：只做下面说的事，不扩大范围；不 git 提交、不联网、不删文件（改名要按任务 3 的规定来做）；结论必须有可核对的证据（贴输出），禁止"我觉得/应该没问题"；不确定的数字标"待确认"，**不许编数字**。
+
+**只允许写这些位置**：`C:\AITOY\docs\`（新建 真源索引.md；可更新已有的 STATUS.md）、`C:\AITOY\tools\check-docs-consistency.ps1`（新建）、以及任务 3 涉及的结果模板/旧结果文件与其引用处。**不要碰**：`C:\AITOY\tools\check-profiles.ps1`、`C:\AITOY\tools\touch-profiles.txt`、`C:\AITOY\esp-spot\`（有另一个同事在改）、任何 `.bat`。
+
+先读 `C:\AITOY\docs\STATUS.md`（我刚建的现役状态页，里面有真源索引雏形，别推翻它，往下长）。本机 PS 5.1 控制台把 UTF-8 中文显示成乱码，判读文件内容请用 read 工具，不要用 Get-Content 打印。
+
+任务 1（P1-1）新建 `C:\AITOY\docs\真源索引.md`：把"每个数字/配置的唯一真源是谁、谁在消费它、已知的过期或冲突点"列成表。至少覆盖这些真源：
+- `tools\touch-profiles.txt`（产品档，13 列）、`tools\touch-levels.txt`（灵敏度 6 档，v1b 为定稿）
+- `doll-voice\voices.json`（50 个角色键 × zh/en/es）、`doll-voice\<角色>\<语言>\lines.json` + `persona.txt`
+- `批量烧录对账.csv`、`测试板台账.md`（测试板 MAC ↔ 角色）
+- `xiaozhi-server\seed_agents.sql`（云端智能体/音色导出）、`xiaozhi-server\patches\voice_fx.json`（135 条音色配方）
+- `deploy\.env` 与 `xiaozhi-server\.env`（明文口令已收敛到这两份）、`app\flutter_app\android\key.properties`（Android 签名口令，注意真正的备份在 `C:\Users\26922\.aitoy-secrets\`）
+- `docs\STATUS.md`（现役数字）
+每条：绝对路径 + 一句话职责 + 谁在读它（脚本/文档，能给行号就给）+ 已知过期/冲突点。已知的两个坑要写进去：`135套验收清单.md` 文件名是 135 但内容是 150 套；`tools\touch-profiles.txt` 表头列名与数据行列数不一致（另一个人在修，你只记录现状）。
+
+任务 2（P1-1）新建 `C:\AITOY\tools\check-docs-consistency.ps1`：**只读**自检，至少做三件事：
+(a) 两份 .env（`C:\AITOY\deploy\.env`、`C:\AITOY\xiaozhi-server\.env`）逐行内容一致；任一缺失/不一致都要报 FAIL（不许静默通过）；
+(b) 读 `docs\STATUS.md` 里写明的智能体/音色/设备数量，与 `xiaozhi-server\seed_agents.sql` 头注释里的数字比对；读不到就明说"跳过（原因）"，不要猜；
+(c) 调用 `tools\ps1-bom-check.ps1` 并把它的结论汇总进来（**复用**，不要重写一份 BOM 检查）。
+输出 PASS/FAIL 汇总 + 退出码（0=全 PASS，1=有 FAIL）；写法/风格先读 `C:\AITOY\tools\check-profiles.ps1` 照抄（只读，不许改它）。
+
+任务 3（P1-3）验收结果模板补「音乐」列 + 旧结果标 legacy：
+- 先找到结果 CSV 的模板与生成/写入点（`C:\AITOY\christmas-assets\test-results-*.csv`、`C:\AITOY\doll-voice\make-checklist.ps1`、`C:\AITOY\tools\` 里写结果的脚本、`doll-test-21.ps1`），把「音乐（第 5 触点 IO7）」补成正式列（列名与相邻列风格一致）。
+- 21 套时代的旧结果文件（`christmas-assets\test-results-20260922.csv`、`test-results-20260923.csv`）要标成 legacy，**方式必须做到"不能再被脚本当现役读"**（例如改名加 `legacy-` 前缀）；改名前先 `grep` 全仓（含 .md/.bat/.ps1/.py）看谁引用这两个文件名，把引用处一并改掉，并在文件内首行/注释里写明"21 套时代（历史），别当现役基线"。
+- 改完后用 grep 证明没有遗留引用（贴命令与结果）。
+
+硬约定：新建/修改的 `.ps1` 必须 UTF-8 **带 BOM** + LF（edit/write 工具落盘会丢 BOM，落盘后自己补 EF BB BF 三个字节；否则 PS 5.1 读中文 .ps1 会解析崩）。`.md`/`.csv`/`.txt` 不带 BOM。
+
+验证（必须真跑并贴原始输出）：
+1) `powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\tools\ps1-bom-check.ps1` → 最后一行 missing BOM 0；
+2) 新 .ps1 的 parseErrors = 0（PS 5.1 的 `[System.Management.Automation.Language.Parser]::ParseFile`，一次只传一个路径）；
+3) 真跑 `powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\tools\check-docs-consistency.ps1`，贴结果与退出码；
+4) 旧结果改名的 grep 无遗留引用证明；
+5) 说明 (b) 项到底比到了没有（比到了给两边的数字，没比到说明为什么）。
+
+交付 ≤400 字：(a) 新建/改了哪些文件（绝对路径）(b) 上面 5 条验证输出摘要 (c) 哪些结论标了"待确认"、为什么 (d) 有没有你不敢下断言的地方。
+Your parent agent id is "session-9c303005-d739-418c-8d48-49641e4c08ff". Before you finish, send your result to that agent with send_message({ agent_id: "session-9c303005-d739-418c-8d48-49641e4c08ff", message: "<self-contained result>" }). The parent shares your workspace but does not automatically receive your transcript, tool output, or reasoning. Send earlier messages as well when a finding changes what the parent should do next; sending a message does not end your turn.
+
+assistant: I'll start by reading the required files to understand the current state.
+
+assistant: Now let me gather the facts with measured commands (no guessing).

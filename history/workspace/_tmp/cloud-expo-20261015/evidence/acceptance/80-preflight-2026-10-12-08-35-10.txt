@@ -1,0 +1,60 @@
+  aa:bb:cc:00:00:03	ag_gnome_r10_zh	圣诞小矮人·中文	DoubaoStreamASRApiKey
+  aa:bb:cc:00:00:04	ag_skeleton_r31_zh	骷髅怪·黑毛小鬼款·中文	DoubaoStreamASRApiKey
+  aa:bb:cc:00:00:05	ag_elf_r06_en	Christmas Elf · Hanging·English	DoubaoStreamASRApiKey
+  aa:bb:cc:00:00:06	ag_snowman_r15_en	Christmas Snowman · Glow·English	DoubaoStreamASRApiKey
+  aa:bb:cc:00:00:07	ag_tree_r09_en	Christmas Tree · Cone·English	DoubaoStreamASRApiKey
+  aa:bb:cc:00:00:08	ag_pumpkin_r23_es	Monstruo Calabaza · Cojín·Espanol	Qwen3-ASR-Flash
+  aa:bb:cc:00:00:09	ag_reindeer_r07_es	Reno de Navidad · Peluche·Espanol	Qwen3-ASR-Flash
+  aa:bb:cc:00:00:0a	ag_duck_es	Patito de Navidad·Espanol	Qwen3-ASR-Flash
+  aa:bb:cc:00:00:1e	mem_clean_agent	MEMå‰–æž-å¹²å‡€çª—å£(é›¶ä»˜è´¹)	OpenaiASR
+  aa:bb:cc:00:00:1f	mem_repro_agent	MEMå¤çŽ°æµ‹è¯•(é›¶ä»˜è´¹)	DoubaoStreamASRApiKey
+  真实设备（禁止用于压测）:
+  d0:cf:13:31:65:38	ag_bear_r08_zh
+  d0:cf:13:31:63:d4	ag_gnome_r10_en
+  d0:cf:13:31:64:48	ag_santa_r05_zh
+  d0:cf:13:31:64:4c	ag_skeleton_r31_en
+  d0:cf:13:31:64:f4	ag_bear_r08_zh
+
+===== [6] 入口探针（HTTP 免费） =====
+  healthz(127.0.0.1)     = 200
+  OTA(127.0.0.1)         = 200
+  OTA(公网 IP，从本机自测，无 NAT 回环 → 000 属预期，不代表公网不可用；公网验证必须从展会现场/本执行方本机发起)
+  8002/8003/3306/6379 均未放行公网安全组（预期不可达）
+
+===== [7] 语音通道 hello 握手（免费，不发音频） =====
+  OK hello 握手成功 | {"type": "hello", "version": 1, "transport": "websocket", "audio_params": {"format": "opus", "sample_rate": 16000, "channels": 1, "frame_dur
+
+===== [8] 资源与连接 =====
+                 total        used        free      shared  buff/cache   available
+  Mem:            7522        2490         422           2        4610        4723
+  Swap:              0           0           0
+  Filesystem      Size  Used Avail Use% Mounted on
+  /dev/nvme0n1p3   79G   20G   56G  27% /
+  语音容器 VmRSS:	 1527752 kB
+  语音容器 Threads:	15
+  8000 端口条目数(含 LISTEN/TIME_WAIT)=3
+
+===== [9] 预算确认后的执行顺序（此脚本不改动任何东西） =====
+  0) 预算确认（30 分钟 ≈26 元 / 2 小时 ≈107 元；两次建议一次性 200 元）
+     - DeepSeek 余额建议 ≥50 元（2 小时 LLM 成本 10–30 元）；**充值到账前禁止付费压测**
+     - 火山：23:53 的 403 已用账单流水定性为**欠费拒绝**（余额 21:33:38 归零 → 23:55/23:56 充 120 元 → 00:05 恢复）；
+       仍需控制台「并发上限(QPS)/当日用量」截图，确认 10 路并发落在账号限额内
+  1) 调上限【硬步骤·用户 2026-10-11 明确要求】（只重建语音容器，可回滚）：
+       bash /opt/xiaozhi/scripts/79-set-caps.sh --preset acceptance
+       # 沿用开发刹车值（TTS 20,000 字符 / LLM 300 请求 ≈ 6 分钟用量）会让验收被自己的护栏中途切断
+  2) 开隧道（本地 Windows 侧，后台）：
+       ssh -i C:\Users\26922\.ssh\aitoy-expo-key.pem -N -L 18000:127.0.0.1:8000 ecs-user@8.138.210.26
+  3) 1 路 2 分钟预热（付费，约 0.2 元）：
+       cd C:\AITOY\_tmp\cloud-expo-20261015\cloud-deploy\loadtest
+       python run_load_cloud.py --devices 1 --duration 120 --out acc-warmup --host 127.0.0.1 --port 18000
+  4) 30 分钟 10 路（≈26 元）：
+       python run_load_cloud.py --devices 10 --duration 1800 --out load10-acc30 --host 127.0.0.1 --port 18000
+  5) 跑完立刻：baseline 35-cost-audit：python3 /opt/xiaozhi/scripts/37-cost-audit.py
+       偏差 >30% → 暂停，先核对账本再决定是否跑 2 小时那轮
+  6) 2 小时 10 路（≈107 元）：同上 --duration 7200 --out load10-acc2h
+  7) 验收结束【硬步骤】复位开发刹车值：
+       bash /opt/xiaozhi/scripts/79-set-caps.sh --preset dev
+  8) 对账（供应商账单 vs 成本账本）；展位期每日上限等预算确认后：
+       bash /opt/xiaozhi/scripts/79-set-caps.sh --preset expo   （或 expo200 压到 ≈200 元/天）
+
+（本检查只读；如需变更请在预算确认后执行第 9 节命令）

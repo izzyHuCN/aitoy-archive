@@ -1,0 +1,187 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + cmd + PowerShell）。用户已授权：**把"圣诞小熊·泰迪款"（bear_r08, zh）烧到当前插着的这块新板上，四触点 = hand / foot / belly / head**。请把这条线**端到端做完**。
+
+## 目标板（重要）
+- 当前插着的是 **`d0:cf:13:31:64:f4`**（第四块板，**串口自动识别**，最新是 COM8；用户说它已配网成功）
+- 用户拿到的**激活码是 883606**（他念出来的）。云端 `ai_device` 里**目前还没有这块板子的行**（现有两行是 `…64:48` 与 `…64:4c`）
+- 绑定路径（照上次成功的做法）：**先建行、再绑**——用 SQL `INSERT ... SELECT` 照旧板字段建 `dev_d0cf133164f4`（MAC 小写冒号 `d0:cf:13:31:64:f4`）→ 然后 `UPDATE ai_device SET agent_id='ag_bear_r08_zh' WHERE mac_address='d0:cf:13:31:64:f4'` → **回读确认**。激活码 883606 只作记录（我们的路径不需要它）
+- **绝对不许动**：旧测试板 `d0:cf:13:31:64:4c`（受保护）与圣诞老人那块 `d0:cf:13:31:64:48`
+
+## 已有基础（先核对，别重造）
+- **每引脚功能 Kconfig 已存在**（`main\Kconfig.projbuild` 里有 7 处 `ESP_SPOT_PAD_IO*`），`main\boards\esp-spot\config.h` 与 `esp_spot_board_push.cc` 也已被改过（15:0x 前后）
+- 产品档真源 `C:\AITOY\tools\touch-profiles.txt`、生成器 `C:\AITOY\build-test-profile.bat`、对账 `C:\AITOY\tools\check-profiles.ps1` **都已存在**（15:01~15:04）
+- **但 `build-bear_teddy\` 不存在** → 小熊档**还没编过**（`_tmp\_profile-bear_teddy.log` 是 15:29 的，可能是半成品/失败）
+- 灵敏度档真源 `tools\touch-levels.txt`（`v1b` = 触摸 0.05 + 摇晃微降 + 音量 100）
+
+## 要做的（按顺序，每步给证据）
+1. **核对现有实现是否自洽**：读 `touch-profiles.txt`（应有 `santa` 与 `bear_teddy` 两行，bear 行 = `IO3=belly  IO9=head  IO13=hand  IO14=foot`，档位 v1b）、`build-test-profile.bat`、Kconfig 的 4 个选项与 `config.h`/`esp_spot_board_push.cc` 的映射表；跑 `tools\check-profiles.ps1` 与 `tools\check-touch-levels.ps1`。**有不一致就修到一致**（例：profiles 里 bear 行若写的是 nose/hat，改成 belly/head）
+2. **编 `bear_teddy` 档**：`build-test-profile.bat bear_teddy`（只编）→ 自检 bin 内 grep 到 **`IO3=belly(4) IO9=head(2) IO13=hand(2) IO14=foot(2)`** 这类真实映射日志 + `touch sensitivity: threshold=0.05` + `audio volume: 100`；贴编译原文 + bin 大小 + 分区余量
+3. **回归**：`build-test-profile.bat santa` 也能编过，且其映射与 `build-test-v1b` 等价（新旧日志串对照）；**生产四变体与四份生产 sdkconfig 必须逐字节未变**
+4. **烧录到这块板**（用户已授权烧录，**用项目现成脚本**，别自造 esptool 命令行）：
+   `build-test-profile.bat bear_teddy flash <自动识别端口>` → 再 `flash-assets.bat bear_r08 zh <端口> d0:cf:13:31:64:f4`（它会烧 `bear_r08-zh-assets.bin` 并改绑定）
+5. **建行 + 绑定 + 回读**：若 `flash-assets.bat` 报"库里没有这块板子的行"，就按上面口径**建行**（`INSERT ... SELECT ... FROM ai_device WHERE mac_address='d0:cf:13:31:64:4c'`，id 用 `dev_d0cf133164f4`，agent 用 `ag_bear_r08_zh`，加 `NOT EXISTS` 幂等）→ 再重跑绑定 → **只读回读确认**
+6. **抓开机日志验证**（`tools\serial-monitor.ps1 -Reset -Duration 25 -Out …`，板子会重启）：贴出这几行原文 —— `voice pack: 16/16 clips present`、`3 bgm track(s)`、**产品档映射日志**（IO3/IO9/IO13/IO14 四个功能）、`touch sensitivity: threshold=0.05`、`audio volume: 100`、`OTA server in use:`、唤醒词行（`sheng dan xiao xiong`）
+7. **记台账**：`C:\AITOY\批量烧录对账.csv` 追加一行（时间/`d0:cf:13:31:64:f4`/bear_r08/zh/`测试灵敏度v1b`/OK/OK/OK/备注写"泰迪款·四触点=手/脚/肚子/头"）；`批量烧录计划.csv` 若还没有这行也补上（**别动旧板那行**）
+8. **让第 15/16 项能认这块**（最小改动）：第 15 项支持选产品档（回车默认仍=santa 定稿档），第 16 项（`tools\touch-test-verify.ps1`）从产品档读期望映射与角色/语言（A1b/A3 不再写死 hand/foot），验收记录里写明"角色/语言/映射/档位/音量"；编号 1~16 与 0 不许打乱；**改完干跑一遍**（真烧录换 echo 的副本，跑完删）
+
+## 汇报
+1. 核对结果（不一致处你怎么修的）
+2. 两档编译 + 自检原文（含小熊映射行与 santa 等价性对照）
+3. 烧录与绑定（含建行 SQL 原文 + 回读结果 + 对账行）
+4. 开机日志关键行原文
+5. 第 15/16 项改动的干跑输出
+6. 生产零影响证据（四份 bin + 四份 sdkconfig 未变）
+7. **给用户的动作清单**：摸哪四个点（IO13 手 / IO14 脚 / IO3 肚子 / IO9 头）、各应听到哪条音频、摇一摇、说一句话，然后跑第 16 项
+8. 一句话结论
+
+## 硬约束
+- **不 `erase-flash`、不 `docker compose down -v`**；不改 `doll-voice\` 素材/资源包/云端；**不改旧板与圣诞老人那块的任何状态**
+- 临时文件只放 `C:\AITOY\_tmp\`；**不在 `C:\AITOY` 之外新建任何文件**
+- `.bat` 保持 **GBK + CRLF**；`.ps1` 保持各自编码与换行
+- 不编造数据：编不过/烧不进就如实报并给原始输出
+
+assistant: I'll start by verifying the current state of the project and reading the relevant files.
+
+assistant: Good. Now let me read the core files in parallel.
+
+assistant: Now let me read the implementation files.
+
+assistant: Both checkers pass. Now let me check the build state and the mapping table in config.h/push.cc.
+
+assistant: The bear build was interrupted at 438/2285. Let me check the mapping table and the zero-impact baseline records.
+
+assistant: Now let me snapshot the production baseline and inspect push.cc, then launch the bear build.
+
+assistant: Production baseline confirmed (matches the 2026-09-29 records). Now let me launch the bear_teddy build in the background.
+
+assistant: While the build runs, let me examine flash-assets.bat and the DB access path.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] 核对现有实现自洽性（profiles/levels/Kconfig/config.h/push.cc + 两个 check 脚本）
+2. [pending] 编 bear_teddy 档并自检 bin 内映射/阈值/音量
+3. [pending] 回归编 santa 档 + 等价性对照 + 生产零影响证据
+4. [pending] 烧录固件 + 资源包到 d0:cf:13:31:64:f4
+5. [pending] 建行 + 绑定 + 回读 ai_device
+6. [pending] 抓开机日志关键行验证
+7. [pending] 记台账（对账 CSV + 计划 CSV）
+8. [pending] 第 15/16 项最小改动 + 干跑]
+
+assistant: flash-assets.bat already handles the "no row" case. Let me check the DB state and build progress.
+
+assistant: `ag_bear_r08_zh` exists. Let me get the ai_device schema and build progress.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] 核对现有实现自洽性（profiles/levels/Kconfig/config.h/push.cc + 两个 check 脚本）
+2. [pending] 编 bear_teddy 档并自检 bin 内映射/阈值/音量
+3. [pending] 回归编 santa 档 + 等价性对照 + 生产零影响证据
+4. [pending] 烧录固件 + 资源包到 d0:cf:13:31:64:f4
+5. [pending] 建行 + 绑定 + 回读 ai_device
+6. [pending] 抓开机日志关键行验证
+7. [pending] 记台账（对账 CSV + 计划 CSV）
+8. [pending] 第 15/16 项最小改动 + 干跑]
+
+assistant: Build is progressing (84/1849). Let me examine touch-test-verify.ps1's A1b/A3 while it builds.
+
+assistant: Build at 483/1849. Now let me implement the changes. First, `build-test-profile.bat` needs a `flash` mode (it currently has none).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] 核对现有实现自洽性（profiles/levels/Kconfig/config.h/push.cc + 两个 check 脚本）
+2. [pending] 编 bear_teddy 档并自检 bin 内映射/阈值/音量
+3. [pending] 回归编 santa 档 + 等价性对照 + 生产零影响证据
+4. [pending] 烧录固件 + 资源包到 d0:cf:13:31:64:f4
+5. [pending] 建行 + 绑定 + 回读 ai_device
+6. [pending] 抓开机日志关键行验证
+7. [pending] 记台账（对账 CSV + 计划 CSV）
+8. [pending] 第 15/16 项最小改动 + 干跑]
+
+assistant: Now let me apply the edits line-based.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] 核对现有实现自洽性（profiles/levels/Kconfig/config.h/push.cc + 两个 check 脚本）
+2. [pending] 编 bear_teddy 档并自检 bin 内映射/阈值/音量
+3. [pending] 回归编 santa 档 + 等价性对照 + 生产零影响证据
+4. [pending] 烧录固件 + 资源包到 d0:cf:13:31:64:f4
+5. [pending] 建行 + 绑定 + 回读 ai_device
+6. [pending] 抓开机日志关键行验证
+7. [pending] 记台账（对账 CSV + 计划 CSV）
+8. [pending] 第 15/16 项最小改动 + 干跑]
+
+assistant: Now let me implement the menu changes for item 15/16.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] 核对现有实现自洽性（profiles/levels/Kconfig/config.h/push.cc + 两个 check 脚本）
+2. [pending] 编 bear_teddy 档并自检 bin 内映射/阈值/音量
+3. [pending] 回归编 santa 档 + 等价性对照 + 生产零影响证据
+4. [pending] 烧录固件 + 资源包到 d0:cf:13:31:64:f4
+5. [pending] 建行 + 绑定 + 回读 ai_device
+6. [pending] 抓开机日志关键行验证
+7. [pending] 记台账（对账 CSV + 计划 CSV）
+8. [pending] 第 15/16 项最小改动 + 干跑]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] 核对现有实现自洽性（profiles/levels/Kconfig/config.h/push.cc + 两个 check 脚本）
+2. [pending] 编 bear_teddy 档并自检 bin 内映射/阈值/音量
+3. [pending] 回归编 santa 档 + 等价性对照 + 生产零影响证据
+4. [pending] 烧录固件 + 资源包到 d0:cf:13:31:64:f4
+5. [pending] 建行 + 绑定 + 回读 ai_device
+6. [pending] 抓开机日志关键行验证
+7. [pending] 记台账（对账 CSV + 计划 CSV）
+8. [pending] 第 15/16 项最小改动 + 干跑]
+
+assistant: The first script exited before writing (so P1-P4 were lost); the second applied only P4b/P5. Let me back up and apply the rest cleanly.
+
+assistant: Good — the file is still the original (both scripts exited before writing). Let me merge all edits into one script.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] 核对现有实现自洽性（profiles/levels/Kconfig/config.h/push.cc + 两个 check 脚本）
+2. [pending] 编 bear_teddy 档并自检 bin 内映射/阈值/音量
+3. [pending] 回归编 santa 档 + 等价性对照 + 生产零影响证据
+4. [pending] 烧录固件 + 资源包到 d0:cf:13:31:64:f4
+5. [pending] 建行 + 绑定 + 回读 ai_device
+6. [pending] 抓开机日志关键行验证
+7. [pending] 记台账（对账 CSV + 计划 CSV）
+8. [pending] 第 15/16 项最小改动 + 干跑]
+
+assistant: All edits applied. Let me syntax-check the PS1 and check the build.
+
+assistant: PS1 syntax clean; build nearly done. Let me wait for it.
+
+user: <task-notification>
+<task-id>exec_69d766ac-d733-43d2-a84a-6bbd8d002b2f</task-id>
+<tool-use-id>call_00_8pccqtJQvFDXiTWzited7759</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_f0010eaa-fce9-465c-a6a7-fec66dbb5926\call_00_8pccqtJQvFDXiTWzited7759-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Build bear_teddy profile firmware" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: The build failed at the final step. Let me examine the raw log.
+
+assistant: The log looks interleaved. Let me check the actual build artifact state.
+
+assistant: The log shows interleaved output from two processes. Let me check the tool's own captured output.
+
+assistant: The log interleaving is unclear; let me re-run the build cleanly with native cmd redirection to get authoritative output.
+
+assistant: Build succeeded with all 6 self-checks. Let me capture the full self-check output.
+
+assistant: Now the santa regression build.

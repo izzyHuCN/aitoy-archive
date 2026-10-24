@@ -1,0 +1,270 @@
+user: 你是只读探查代理，在 C:\AITOY（ESP-Spot 毛绒玩偶项目，ESP32-S3 固件 + 本机 Docker 云端）。任务：**查清"说唤醒词时，本地语音被云端语音打断"的代码路径**，并列出**可优化点及各自的证据**。只探查，不改任何文件。
+
+## 现象（用户原话）
+"有的时候说唤醒词，本地的语音会被云端语音打断，不知道怎么优化好一点"
+—— 即：唤醒词命中 → 设备播放本地唤醒音频（`wake.ogg`）→ 但**云端随即有语音把它打断**（本地音频被掐掉）。不是每次都发生。
+
+## 已知线索（来自本项目历史，供你快速定位，别重新论证）
+- 本地播放链路：`doll_voice::RequestPlay()`（投递式）+ 串行 `PlayerTask`/`DoPlay()`；`AudioService::CancelLocalAudio()`（代际计数器 + ResetDecoder）用于掐断本地播放
+- 第 5 触点（BGM 引脚 IO7）的处理里，`OnBgmTouch()` 会通过 `AbortSpeaking` + `StopListening` 主动让路
+- 唤醒词走 esp-sr 的 MultiNet，命中后固件会 `SEND_WAKE_WORD_DATA`（历史上 popup 被这段编译排除过）
+- 云端：`C:\AITOY\xiaozhi-server` 自建栈，设备连 `ws://<本机IP>:8000/xiaozhi/v1/`
+
+## 你要查清并回答（每条都要 文件:行号 + 原文片段）
+1. **唤醒词命中后的完整时序**：从 esp-sr 命中 → 固件做什么（播本地 wake 音频？发 `SEND_WAKE_WORD_DATA`？状态切到 listening？开新会话？）→ 云端收到后做什么（是否回 TTS？是否有 welcome/开场白？）→ **哪一步会把本地播放掐掉**。把涉及的函数按调用顺序列出来。
+2. **`CancelLocalAudio()` 的所有调用点**：逐个列出调用者与触发条件（哪些来自本地状态机、哪些来自云端消息如 `tts/start`、`stt`、`llm`、`tts/stop`、`alert`、`mcp` 等）。**明确指出"说唤醒词时"最可能命中的那一个或多个**。
+3. **是否有"云端开场白/欢迎语"**：查固件与 `xiaozhi-server` 里是否存在设备连上后立即下发 TTS 的行为（例如 `welcome`/`greeting`/`SENTENCE_START` 自动播报、或 MCP 工具的自动播报、或 `intent` 主动播报）。有就给出配置项与默认值。
+4. **回声/自激因素**：本地 wake 音频正在播时麦克风是否仍在采集（AEC 是否开启、`AUDIO_INPUT`/`wake word` 是否在播放期间暂停检测）。若"本地播放被自己的麦克风听到 → ASR 识别成内容 → 云端回复 → 打断本地"，给出证据链（例如固件是否在本地播放时 `DisableWakeWord()`/暂停 VAD）。
+5. **可选优化点清单**（每条要有代码证据 + 代价/风险）：
+   - 例如：本地 wake 播放期间**不启动云端监听/不上报唤醒**（延后到播完）
+   - 例如：把 wake 音频设为**不可被打断**（播放期间屏蔽 `CancelLocalAudio` 或加"关键段"标志）
+   - 例如：云端关闭开场白 / 延后 TTS
+   - 例如：调 VAD 静音阈值/`listening_mode`、加 AEC 参考
+   - 明确哪些是**固件侧一行开关**、哪些要改状态机
+6. 顺带确认：**重现条件**是什么（是不是只在"唤醒词说得快/连续两次唤醒/刚开机"时出现）——如果你能从现有日志（`C:\AITOY` 下的串口抓包文件、`deploy`/`logs` 目录、或 `docker logs` 里找得到的话）拿到真实证据就贴出来；拿不到就明确说"未找到日志证据，仅静态分析"。
+
+## 汇报格式
+1. 唤醒时序（编号步骤，每步带 文件:行号）
+2. `CancelLocalAudio()` 调用点全表（调用者 / 触发条件 / 是否与唤醒相关）
+3. 云端开场白是否存在（配置项 + 默认值 + 代码位置）
+4. 回声自激证据（有/无/不确定）
+5. **优化点候选表**：`方案 | 改哪个文件哪一行 | 预期效果 | 代价/风险 | 是否一行开关`
+6. 一句话结论：最可能的根因 + 你建议优先试的那 1~2 个优化
+
+## 硬约束
+- **只读**：不改任何文件、不烧录、不碰 COM5、不重启容器、不跑合成
+- 不编造：没证据就说没证据，区分"代码读出来的事实"与"你的推测"
+- 固件工程很大：用 grep/rg 按关键词（`CancelLocalAudio`、`SEND_WAKE_WORD_DATA`、`doll_voice`、`AbortSpeaking`、`StopListening`、`welcome`、`greeting`）定位，不要整目录通读
+
+assistant: I'll start with parallel searches to map the key symbols across firmware and cloud.
+
+assistant: Key files located. Let me read the core paths in parallel.
+
+assistant: Critical: two wake paths with `#if CONFIG_SEND_WAKE_WORD_DATA`. Let me check the actual config value and open the local-playback + cancel machinery.
+
+assistant: `CONFIG_SEND_WAKE_WORD_DATA` shows "not set" in the variants — I need the active sdkconfig. Let me check that plus the audio service internals.
+
+assistant: Now the key config is clear: `CONFIG_USE_CUSTOM_WAKE_WORD=y` (MultiNet), `CONFIG_USE_AUDIO_PROCESSOR=y`, `SEND_WAKE_WORD_DATA` off. Let me map the protocol handlers and state transitions.
+
+assistant: `aec_mode_ = kAecOff` confirmed (no DEVICE_AEC/SERVER_AEC). Now let me check the mic-input path during local playback and the cloud side.
+
+assistant: Found `enable_greeting: true`. Let me read the full config context and the deployed config.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now let me pin the indirect-cancel points (`ResetDecoder` callers), the touch/BGM path, and hunt for real log evidence.
+
+assistant: Real log evidence found. Let me extract the full wake sequence and look for cloud-side evidence.
+
+assistant: Excellent evidence. The wake word is `҉up` (uplink path), and there's a 2.1s gap. Let me read the multi-wake log and check for interruptions.
+
+assistant: No `<<`/`>>` text in any capture, and AFE shows "1 microphone, 0 playback". Let me verify AEC reference handling and query the cloud side read-only.
+
+assistant: Massive evidence: the server generates a greeting TTS seconds after connect. Let me read that handler and check the greeting condition.
+
+assistant: The recipe is now clear. Let me read the server-side echo guard (`receiveAudioHandle.py`) and find `checkWakeupWords` callers.
+
+assistant: The greeting is LLM-generated (persona-styled), so it flows through `startToChat`. Let me confirm where `enable_greeting`/`wakeup_words` come from in 智控台 mode.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Definitive: ASR transcribed `我在这呢。` 3 seconds after connect. Let me verify whether that is the local wake line and survey more sessions.
+
+assistant: Definitive self-excitation evidence: ASR is transcribing the doll's own local clips. Let me confirm remaining details.
+
+assistant: Air-tight: the ASR transcripts are verbatim local clip lines. Let me finish with the remaining cancel paths and MCP audio tools.
+
+assistant: Let me pin the VAD-to-uplink path so the mic-gating option has exact lines.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Investigation complete. Here is the full report.
+
+---
+
+# 1. 唤醒时序（从 esp-sr 命中到本地语音被掐断）
+
+工程根：`C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\`
+
+| # | 步骤 | 位置 | 关键原文 |
+|---|---|---|---|
+| 1 | esp-sr MultiNet 命中，回调进 AudioService | `audio\audio_service.cc:687` | `wake_word_->OnWakeWordDetected([this](const std::string& wake_word) {` |
+| 2 | 回调只置事件位（不做事） | `application.cc:394-395` | `callbacks.on_wake_word_detected = [this](...) { xEventGroupSetBits(event_group_, MAIN_EVENT_WAKE_WORD_DETECTED); }` |
+| 3 | 主事件循环派发 | `application.cc:609-611` | `if (bits & MAIN_EVENT_WAKE_WORD_DETECTED) { OnWakeWordDetected(); }` |
+| 4 | **只在 Idle 才走播报路径** | `application.cc:664` | `if (device_state_ == kDeviceStateIdle) {` |
+| 5 | 编码唤醒词音频（本配置下会被丢弃） | `application.cc:666` | `audio_service_.EncodeWakeWord();` |
+| 6 | 若无通道则连接（wake 时才建会话） | `application.cc:668-674` | `SetDeviceState(kDeviceStateConnecting); protocol_->OpenAudioChannel()` |
+| 7 | **先开麦：进入 listening** | `application.cc:687` | `SetListeningMode(aec_mode_ == kAecOff ? kListeningModeAutoStop : ...);` |
+| 8 | → 状态机 → 上报 listen start + 启动 AFE + 关唤醒检测 | `application.cc:710-713` → `application.cc:745-756` | `protocol_->SendStartListening(listening_mode_); audio_service_.EnableVoiceProcessing(true); audio_service_.EnableWakeWordDetection(false);` |
+| 9 | AFE 启动，顺带清空解码队列 | `audio\audio_service.cc:477-494` | `ResetDecoder(); audio_input_need_warmup_ = true; audio_processor_->Start();` |
+| 10 | **后播本地**：唤醒应答音频入队 | `application.cc:691` | `if (!doll_voice::PlayLocal("wake.ogg")) {` |
+| 11 | 投递式播放（打断上一条 → 串行播放） | `doll_voice.cc:179-185, 121-135, 90-107` | `RequestPlay` → `CancelLocalAudio()`(`:129`) → `PlayerTask` → `DoPlay` |
+| 12 | 真正入队（逐包、实时节奏） | `doll_voice.cc:78-88` → `application.cc:953-955` → `audio_service.cc:531-635` | `PushPacketToDecodeQueue(std::move(packet), true)` (`:630`) |
+| 13 | **与此同时麦克风在采集**：AFE 输出无条件上行 | `audio\audio_service.cc:52-54` | `audio_processor_->OnOutput([this](...){ PushTaskToEncodeQueue(kAudioTaskTypeEncodeToSendQueue, ...); });` |
+| 14 | AFE 任务对**所有帧**调用 output（不看 VAD） | `audio\processors\afe_audio_processor.cc:152-171` | `if (output_callback_) { ... output_callback_(std::move(output_buffer_)); }`（`vad_state_change_callback_` 只用于状态机，`143-149`） |
+| 15 | 上行发送 | `application.cc:601-607` | `while (auto packet = audio_service_.PopPacketFromSendQueue()) { protocol_->SendAudio(...) }` |
+| 16 | 云端 ASR → LLM → TTS | `listenMessageHandler.py:97-117` / `intentHandler.py:37` / `helloHandle.py:68-125` | 见第 3 节 |
+| 17 | **云端回 `tts/start` → 设备转 Speaking** | `application.cc:469-480` | `if (strcmp(state->valuestring, "start") == 0) { ... if (device_state_ == kDeviceStateIdle \|\| device_state_ == kDeviceStateListening) SetDeviceState(kDeviceStateSpeaking); }` |
+| 18 | **⇐ 掐断点：ResetDecoder 清空解码队列** | `application.cc:757-766`（**`:765`**） | `case kDeviceStateSpeaking: ... audio_service_.ResetDecoder();` |
+| 19 | 队列被清空，本地 wake.ogg 剩下的话没了；云端 TTS 音频开始进同一个队列 | `audio\audio_service.cc:642-650` + `application.cc:449-453` | `audio_decode_queue_.clear(); audio_playback_queue_.clear();` / `OnIncomingAudio` 只在该状态入队 |
+
+**调用顺序（函数级）**：
+`CustomWakeWord` 检出 → `AudioService` 回调(`audio_service.cc:687`) → `MAIN_EVENT_WAKE_WORD_DETECTED` → `Application::MainEventLoop`(`application.cc:609`) → `Application::OnWakeWordDetected`(`:659`) → `Application::SetListeningMode`(`:710`) → `Application::SetDeviceState(kDeviceStateListening)`(`:715/:745`) → `AudioService::EnableVoiceProcessing(true)`(`audio_service.cc:477`) → `AudioService::ResetDecoder`(`:486`) → `doll_voice::PlayLocal`(`doll_voice.cc:179`) → `RequestPlay`(`:121`) → `AudioService::CancelLocalAudio`(`:129`) → `PlayerTask`(`:90`) → `DoPlay`(`:78`) → `Application::PlaySound`(`application.cc:953`) → `AudioService::PlaySound`(`audio_service.cc:531`) → `PushPacketToDecodeQueue`(`:630`)
+… 之后云端 `tts/start` → `Application::SetDeviceState(kDeviceStateSpeaking)` → **`AudioService::ResetDecoder()` 把上面那条本地音频干掉**。
+
+**关键顺序缺陷（事实）**：`SetListeningMode`(`:687`) 在 `PlayLocal`(`:691`) **之前**。`WakeWordInvoke`（IMU/BOOT 上行唤醒）同样顺序：`application.cc:886` 先、`:887` 后。所以"开麦"永远早于"播本地唤醒音"。
+
+**配置事实**：
+- `sdkconfig:657` `# CONFIG_SEND_WAKE_WORD_DATA is not set` → 走 `application.cc:686-694` 的 `#else` 分支（播本地 `wake.ogg`）；同一开关在 `:876-890`（`WakeWordInvoke`）。所以**本地播报和"上报唤醒"不会同时发生**（注释 `application.cc:877-882` 明确说明）。
+- `sdkconfig:653` `CONFIG_USE_CUSTOM_WAKE_WORD=y`、`sdkconfig:652` `# CONFIG_USE_AFE_WAKE_WORD is not set` → 走 MultiNet。
+- `application.cc:42-49` + `application.h:78`：`CONFIG_USE_DEVICE_AEC`/`CONFIG_USE_SERVER_AEC` 均未定义 → **`aec_mode_ = kAecOff`** → `kListeningModeAutoStop`（非 realtime）。
+
+---
+
+# 2. `CancelLocalAudio()` 调用点全表
+
+**直接调用者：全工程只有 1 个。**
+
+| 调用者 | 位置 | 触发条件 | 与唤醒相关 |
+|---|---|---|---|
+| `RequestPlay()` | `doll_voice.cc:129` | 任何本地音频投递（触摸、wake、boot、BGM）——"打断上一条" | **是（间接）**：唤醒时 `PlayLocal("wake.ogg")` 会走到，但它取消的是**上一条本地音**，不是 wake 自己 |
+
+**等价的"掐断"路径（`ResetDecoder()`，效果与 CancelLocalAudio 的清理部分相同）——这才是云端打断本地的真凶：**
+
+| 调用者 | 位置 | 触发条件 | 与唤醒相关 |
+|---|---|---|---|
+| `SetDeviceState(kDeviceStateSpeaking)` | **`application.cc:765`** | **云端 `tts/start`**（`application.cc:474-479`）、任何转入 Speaking | ★★★ **最可能命中**：唤醒后云端 TTS 一到就清队列 |
+| `EnableVoiceProcessing(true)` | `audio_service.cc:486` | 转入 listening 时（`application.cc:750` 判定 AFE 未运行）→ 例如云端 `tts/stop`、或 `AbortSpeaking` 后回落 listening | ★★ 也会清掉本地音频（wake 路径里 `:687` 先执行，早于 `PlayLocal`，本次无害；但 `tts/stop` 场景有害） |
+| `CancelLocalAudio()` | `audio_service.cc:523-529` | 由 `doll_voice.cc:129` 调用 | 间接 |
+
+**"说唤醒词时"最可能命中的是 `application.cc:765`**：wake → 本地 `wake.ogg` 在播 → 云端回 `tts/start` → 转 Speaking → `ResetDecoder()` → 本地音频被清空，同时云端 TTS 的包开始进同一个解码队列。
+
+补充：`tts/start` 的判定条件包含 `kDeviceStateListening`(`application.cc:477`)，而唤醒后设备**正好在 listening**，所以命中率极高。
+另注：进入 Speaking 时 `application.cc:763` `EnableWakeWordDetection(audio_service_.IsAfeWakeWord())`，对 CustomWakeWord 而言 `IsAfeWakeWord()` 返回 false（`audio_service.cc:695-701`）→ **Speaking 期间本地唤醒检测是关的**（这解释了为什么"说话中再说唤醒词"没用，只能靠 BGM/IMU 上行唤醒）。
+
+---
+
+# 3. 云端开场白/欢迎语：**存在，且有两套**
+
+### （a) 唤醒词应答（LLM 生成）——`enable_greeting`
+`C:\AITOY\xiaozhi-server\server-config-template.yaml:69`、容器内 `/opt/xiaozhi-esp32-server/config.yaml:69`
+```yaml
+# 开场是否回复唤醒词
+enable_greeting: true
+```
+代码默认值也是 True：`listenMessageHandler.py:99`
+```python
+enable_greeting = conn.config.get("enable_greeting", True)
+```
+分支（`listenMessageHandler.py:97-117`）：
+```python
+is_wakeup_words = filtered_text in conn.config.get("wakeup_words")
+if is_wakeup_words and not enable_greeting:
+    await send_stt_message(conn, original_text)
+    await send_tts_message(conn, "stop", None)      # ← 不回答
+elif is_wakeup_words:
+    conn.just_woken_up = True
+    enqueue_asr_report(conn, "嘿，你好呀", [])
+    await startToChat(conn, "嘿，你好呀")            # ← 立刻 LLM→TTS
+else:
+    conn.just_woken_up = True
+    enqueue_asr_report(conn, original_text, [])
+    await startToChat(conn, original_text)          # ← 也会回答
+```
+唤醒词表在 `config.yaml:107-118`（"你好小智"/"嘿你好呀"/"你好小志"/"小爱同学"…）。
+
+### （b) 唤醒词秒回缓存——`enable_wakeup_words_response_cache`
+`config.yaml:67` `enable_wakeup_words_response_cache: true`；代码 `helloHandle.py:68-125`，命中后**先发 `tts/start` 再直接播缓存音频**（无 LLM 延迟，`helloHandle.py:90` / `111-113`），兜底文案 `helloHandle.py:101` `"我在这里哦！"`。
+
+### 实测：欢迎语确实在设备刚连上时下发
+`docker logs xiaozhi-esp32-server`（一次完整会话）：
+```
+12:26:24 收到hello消息：{"type":"hello",...,"sample_rate":16000,...}
+12:26:24 收到listen消息：{"type":"listen","state":"start","mode":"auto"}
+12:26:27 [doubao_stream]-INFO-识别到文本: 我在这呢。
+12:26:27 [core.connection]-INFO-大模型收到用户消息: 我在这呢。
+12:26:28 [huoshan_double_stream]-INFO-句子语音生成成功： 呼——我就知道你在，雪人的耳朵尖着呢。...
+12:26:28 [sendAudioHandle]-INFO-发送音频消息: SentenceType.FIRST, 呼——我就知道你在...
+12:26:30 [sendAudioHandle]-INFO-发送音频消息: SentenceType.LAST, None
+```
+**没有独立于唤醒的"连上就播"**：本版本无 `first_message`（全仓 grep 无命中），`welcome_msg` 只是 hello 握手（`helloHandle.py:61`）。但设备**只在唤醒时才建会话**（`application.cc:668-674`），所以"连上即 TTS"实际就是唤醒应答。
+
+---
+
+# 4. 回声/自激：**证据确凿，成立**
+
+### 4.1 无 AEC（代码 + 运行时日志双证）
+- `sdkconfig:652-659`：`# CONFIG_USE_AFE_WAKE_WORD is not set`、`CONFIG_USE_CUSTOM_WAKE_WORD=y`、`# CONFIG_USE_SERVER_AEC is not set`；`CONFIG_USE_DEVICE_AEC` 在 sdkconfig 中不存在 → `application.cc:42-49` 落到 `#else aec_mode_ = kAecOff`。
+- `afe_audio_processor.cc:59-63`：
+```c
+#ifdef CONFIG_USE_DEVICE_AEC
+    afe_config->aec_init = true;
+#else
+    afe_config->aec_init = false;
+```
+- 运行时（`C:\AITOY\_serial-prep-probe-20260928-094520.log:206-208`）：
+```
+I (9690) AFE: Input PCM Config: total 1 channels(1 microphone, 0 playback), sample rate:16000
+I (9700) AFE: AFE Pipeline: [input] -> |VAD(WebRTC)| -> [output]
+```
+"0 playback" = **没有参考通道**；Pipeline 里**没有 AEC 节点**。
+
+### 4.2 本地播放期间麦克风仍在采集并上行（代码）
+`audio_service.cc:52-54`（OnOutput 无条件入队）+ `afe_audio_processor.cc:152-171`（不看 VAD 全帧输出）+ `EnableVoiceProcessing(true)` 只丢 120ms（`:487`, `AudioInputTask` `:199-203`）。播放与采集**没有互斥**，唯一相关开关是 `EnableVoiceProcessing(false)`（只在进 Speaking 时，`application.cc:761`）。
+
+### 4.3 ★ 实证：云端 ASR 把玩偶**自己的本地音频**转成了文字
+`docker logs xiaozhi-esp32-server` 的 ASR 结果，逐条与工程内本地语音文案**逐字对应**：
+
+| 云端 ASR 转出的文本 | 来源（本地 clip 文案） |
+|---|---|
+| `哦呀，别挠我的鼻子，好痒呀。`(10:36:37) | `C:\AITOY\doll-voice\santa\zh\lines.json:5` `"nose_1": "哎呀，别挠我的鼻子，好痒呀！"` |
+| `Careful, that is my nose.` + `It smells cookies.`(10:39:26-27) | `doll-voice\santa\en\lines.json:5` `"nose_1": "Careful, that is my nose! It smells cookies."` |
+| `Do not poke my nose.` + `I just left a snow pile.`(10:39:59-10:40:01) | `doll-voice\child\en\lines.json:5` `"nose_1": "Do not poke my nose, I just left a snow pile."` |
+| `Mi nariz huele las galletas.`(10:40:15) | `doll-voice\santa\es\lines.json:5` `"nose_1": "¡Mi nariz huele las galletas!"` |
+| `叮叮当。`/`我是圣诞精灵。`/`包装第一名。`(10:31:56-59，且 10:38:23-26 复现) | `doll-voice\elf\zh\lines.json:3` `"boot": "叮叮当！我是圣诞精灵，礼物包装第一名！"` |
+| `我在这呢。`(12:26:27，**紧跟 hello/listen start 3 秒内**) | 唤醒应答系（对比 `doll-voice\bear\zh\lines.json:4` `"wake": "我在这儿呢，抱抱。"` / `tree:4` `"沙沙……我在这儿呢。"` / `snowman:4`） |
+
+每条 ASR 结果后面都紧跟 `大模型收到用户消息: …` → TTS → 下发。**即：玩偶听见自己 → 云端当成孩子说话 → 回复 → `tts/start` → `ResetDecoder()` 把本地正在播的那条掐掉。** 这就是用户描述的现象的完整闭环。
+
+### 4.4 云端已有的"防自激"补丁及其失效边界
+`receiveAudioHandle.py:20-27`：`just_woken_up` 为真时 `have_voice = False` 且**直接 return（不喂 ASR）**；`:38-41` 2 秒后恢复：
+```python
+async def resume_vad_detection(conn):
+    await asyncio.sleep(2)
+    conn.just_woken_up = False
+```
+但该标志只在**"已经识别出唤醒词"之后**才置位（`helloHandle.py:89`、`listenMessageHandler.py:107/112`）→ **第一次唤醒完全没有保护**，wake.ogg 正好落在这个空窗里。
+
+---
+
+# 5. 优化点候选表
+
+| 方案 | 改哪里 | 预期效果 | 代价/风险 | 一行开关? |
+|---|---|---|---|---|
+| **A. 唤醒后"先播完本地、再开麦"**（调换顺序 + 延时到片尾） | `application.cc:687`/`:691`（以及 `:886`/`:887`）：把 `PlayLocal` 提前，`SetListeningMode` 改成**异步延时**（用 `Schedule`+定时器，**不能**在 MainEventLoop 里 `vTaskDelay`） | 麦克风在 wake.ogg 播完前不上行 → 云端根本听不到玩偶自己的唤醒语 → 不会提前回 TTS → 本地音频不被掐。同时消灭"玩偶自己应答自己" | 孩子在这 1~3 秒说的话不会被上传（本来也被唤醒语盖住）；"在听"体感延迟变大；需从 `PlayerTask` 回调片尾（`doll_voice.cc:90-107`） | 否（小改状态机，但只动 1 个文件） |
+| **B. 本地播放期间禁止上行**（最彻底、覆盖所有本地音） | `audio\audio_service.cc:52-54`：`OnOutput` 里加 `if (local_clip_playing_) return;`（或用 `:621` 已有的代次机制加个"正在播"标志，片尾清） | 触摸音/boot/BGM/唤醒音全部不再被云端听见 → 自激闭环整体断掉 | 标志必须可靠清除，否则玩偶"变聋"；期间孩子的说话也被丢；`close_connection_no_voice_time:120` 不会误断 | 否（单一收口点，但要加"播放中"状态） |
+| **C. 本地唤醒音频"不可打断"** | `application.cc:765`：`if (!doll_voice::IsPlaying("wake.ogg")) audio_service_.ResetDecoder();` | wake.ogg 一定播完 | **副作用明显**：云端 TTS 与本地音频同处一个解码队列 → 又变成项目刻意避开的"两条一起放"（`doll_voice.cc:44-53` 注释）。**不建议单独用** | 否（且不推荐） |
+| **D. 云端关掉唤醒词应答** | `C:\AITOY\xiaozhi-server\server-config-template.yaml:69`（生效的是容器内 `/opt/xiaozhi-esp32-server/config.yaml:69`；智控台模式下还要改 MySQL 里 agent 的 `enable_greeting`）→ `enable_greeting: false` | 唤醒词命中时服务端只回 `stt`+`tts/stop`（`listenMessageHandler.py:101-105`），不再产生 TTS → 最常见的那条打断路径消失。本地 wake.ogg 已经承担了"应答唤醒"的职责，云端这条本就冗余 | **只覆盖"ASR 文本 == 唤醒词"的情况**；本次实测的 `我在这呢。` 不属于唤醒词表，仍会走 LLM 分支（`:111-117`）继续打断。需重启容器生效 | **是** |
+| **E. 缩短 wake.ogg** | `C:\AITOY\doll-voice\<doll>\<lang>\lines.json:4`（"wake" 行）重新合成 | 云端往返实测 ~3-4 秒（12:26:24→12:26:28），若 wake 音频 <1 秒，race 窗口基本关闭 | 改变产品听感；纯素材改动，零代码风险 | 资源侧（非代码） |
+| **F. 打开设备端 AEC** | `sdkconfig`（设 `CONFIG_USE_DEVICE_AEC=y`）、`afe_audio_processor.cc:59-63`、连带 `application.cc:42-49` → `aec_mode_` 变 `kAecOnDeviceSide` → `kListeningModeRealtime`（`application.cc:875/886`） | 从物理上消掉回声，最"正确" | **改动最大**：需给 AFE 喂播放参考通道、影响打断语义（realtime 模式行为不同）、CPU/内存开销；本项目当前明确是"AEC 关"的形态 | 否 |
+| **G. 服务端加长"刚唤醒"静默窗** | 容器内 `receiveAudioHandle.py:38-41`（`sleep(2)`），并考虑 `listen start` 时就置 `just_woken_up` | 唤醒后几秒内不喂 ASR，回声进不来 | 上游文件、当前无挂载补丁（参见 `docker-compose.yml` 里 `patches/` 的做法需新增 patch 文件）；同时吞掉孩子的第一句话 | 否（需 patch/派生镜像） |
+| **H. 调 VAD 静音阈值**（`config.yaml` `VAD.SileroVAD.threshold: 0.5 / threshold_low: 0.3 / min_silence_duration_ms: 200`） | 容器配置 | 抬高 threshold 可让"玩偶自说自话"更不易被判成人声起止 | 会同时降低真人小声说话的召回；**治标**，且本次 ASR 是在真实 VAD 段上出结果的，效果不确定 | 是（配置） |
+
+---
+
+# 6. 重现条件 + 一句话结论
+
+**重现条件（实测证据）**
+- **必要前提**：从 **Idle** 唤醒（只有 Idle 才播 `wake.ogg`，`application.cc:664`）+ AEC 关 + 无 `SEND_WAKE_WORD_DATA`。
+- **不是每次发生的原因（race）**：云端"hello→ASR→LLM→TTS"实测约 **3~4 秒**（`12:26:24` hello → `12:26:28` TTS 首段；快的一次 `12:28:21→12:28:24` 仅 3 秒），而 `wake.ogg` 实测大小 6736 / 8145 / 11447 字节（`_serial-prep-probe-20260928-102225.log:229`、`_serial-prep-probe-20260928-102037.log:213`、`_serial-prep-probe-20260928-094520.log:214`）≈ 1.6~4.6 秒。两者赛跑，谁快谁决定听感 → **间歇性**。
+- **加重因素**：连续唤醒。`_serial-prep-probe-20260928-102225.log:8890/20260/24780` = 16 秒内 3 次唤醒，每次麦克风都保持开着（`:219` 后一直 listening）。
+- **"刚开机"也命中**：boot 音频还在播时唤醒 → 云端把 boot 台词整段转走（docker `10:31:56-59` / `10:38:23-26` 两组完全相同的 `叮叮当。/我是圣诞精灵。/包装第一名。` = `elf/zh/lines.json:3` 的 boot 行）。
+- **顺带发现（同类 bug，非唤醒）**：触摸音也在自激——`哎呀，别挠我的鼻子` / `Careful, that is my nose.` / `Mi nariz huele las galletas.` 全是本地 `nose_1` 文案被云端转写后当成用户消息回复。
+
+**证据边界（不夸大）**：`C:\AITOY\_serial-*.log` 里全部 5 条 `Wake word detected` 都是 `҉up`（IMU/BOOT 上行唤醒，`esp_spot_board_roll.cc:512` / `esp_spot_board_push.cc:705`），**没有一条串口日志是"说话唤醒（MultiNet 词）"的**；说话唤醒走的是 `application.cc:659` 同一个函数，属代码推定。但第 4.3 节的回声证据来自 `docker logs` 的**真实 ASR 文本**，与唤醒触发方式无关，结论不受影响。
+
+**一句话结论**：根因是 **`SetListeningMode` 在 `PlayLocal("wake.ogg")` 之前执行**（`application.cc:687` 先于 `:691`），加上 **AEC 关闭**（`aec_mode_=kAecOff`，AFE 实测"1 microphone, 0 playback"），导致玩偶的唤醒语被自己的麦克风送上云、被 ASR 当成用户说话、云端回 `tts/start`；而 `tts/start` 转入 Speaking 时的 **`audio_service_.ResetDecoder()`（`application.cc:765`）** 就是那一下"掐断"。
+
+**建议先试的 1~2 个**
+1. **方案 D（一行配置）**：`enable_greeting: false` —— 零固件风险，立刻消掉最常见的那类打断（云端"唤醒词应答"）。
+2. **方案 A（固件，最小改动面）**：唤醒路径里把 `SetListeningMode` 从 `application.cc:687`/`:886` 挪到"wake.ogg 播完之后"（`PlayerTask` 片尾回调），这是对用户原话最直接、最不依赖云端配合的修法；若想一次覆盖触摸/BGM/boot 的自激，用方案 B（`audio_service.cc:52-54` 收口）。

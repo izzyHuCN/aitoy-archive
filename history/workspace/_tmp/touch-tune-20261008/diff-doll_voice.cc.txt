@@ -1,0 +1,200 @@
+diff --git "a/C:\\AITOY\\_tmp\\touch-tune-20261008\\doll_voice.cc.before" "b/C:\\AITOY\\esp-spot\\example\\xiaozhi_wakeword_up\\main\\doll_voice.cc"
+index b22b2af..7ac8506 100644
+--- "a/C:\\AITOY\\_tmp\\touch-tune-20261008\\doll_voice.cc.before"
++++ "b/C:\\AITOY\\esp-spot\\example\\xiaozhi_wakeword_up\\main\\doll_voice.cc"
+@@ -1,7 +1,8 @@
+ #include "doll_voice.h"
+ 
+ #include <atomic>
++#include <mutex>
+ #include <cstdio>
+ #include <cstring>
+ #include <string>
+ #include <string_view>
+@@ -64,10 +65,13 @@ int s_last_bgm = -1;  // 0-based index of the last track played, -1 = none yet
+ // 播放任务串行执行；每次新请求先 CancelLocalAudio() 打断上一条。
+ // ---------------------------------------------------------------------------
+ SemaphoreHandle_t s_req_mutex = nullptr;
+ std::string s_req_name;
+-volatile bool s_req_pending = false;
++doll_voice::PlaySource s_req_source = doll_voice::kSrcNone;
++uint32_t s_req_generation = 0;
++std::atomic<bool> s_req_pending{false};
+ TaskHandle_t s_player_task = nullptr;
++std::mutex s_player_init_mutex;
+ 
+ // B4（用户第 2 条）打断优先级：谁在占喇叭。写它的有三处——RequestPlay（投递新
+ // 音频时记来源）、StopLocalAudio（云端接管时清零）、DoPlay 收尾（播完清零）；
+ // 读它的是触摸/音乐回调（低优先级不许打断高优先级）。
+@@ -105,13 +109,13 @@ void SetLocalAudioPlaying(bool playing) {
+ // 让位；云端 TTS 正好在这期间下发（播放队列被重新填满）则最多等 3 秒先恢复。
+ constexpr int kDrainTimeoutMs = 3000;
+ constexpr int kDrainPollMs = 20;
+ 
+-void WaitPlaybackDrained() {
++void WaitPlaybackDrained(uint32_t generation) {
+     auto& audio = Application::GetInstance().GetAudioService();
+     const TickType_t deadline = xTaskGetTickCount() + pdMS_TO_TICKS(kDrainTimeoutMs);
+     while (!audio.IsPlaybackIdle()) {
+-        if (s_req_pending) {
++        if (s_req_pending || audio.LocalAudioGeneration() != generation) {
+             // 又有一条本地音频在等了（孩子又摸了一下）：立刻让位，不要为了等这条
+             // 的尾巴把新请求压在这里。置位是幂等的，mute 会在下一条里继续举着。
+             return;
+         }
+@@ -148,16 +152,26 @@ public:
+     UpstreamMute() { SetLocalAudioPlaying(true); }
+     ~UpstreamMute() {
+         SetLocalAudioPlaying(false);
+         // 这条本地音频结束了（正常播完 / 被打断 / 出错），喇叭归还给"没人占"。
+-        s_src.store(static_cast<int>(doll_voice::kSrcNone));
++        if (s_req_mutex != nullptr) xSemaphoreTake(s_req_mutex, portMAX_DELAY);
++        if (!s_req_pending.load()) s_src.store(static_cast<int>(doll_voice::kSrcNone));
++        if (s_req_mutex != nullptr) xSemaphoreGive(s_req_mutex);
+     }
+     UpstreamMute(const UpstreamMute&) = delete;
+     UpstreamMute& operator=(const UpstreamMute&) = delete;
+ };
+ 
+ // 真正播放：会阻塞在**本任务**里（不影响触摸/唤醒回调）
+-bool DoPlay(const char* name) {
++bool DoPlay(const char* name, doll_voice::PlaySource src, uint32_t generation) {
++    if (doll_voice::IsCloudSpeaking() ||
++        Application::GetInstance().GetAudioService().LocalAudioGeneration() != generation) {
++        ESP_LOGI(TAG, "queued local clip %s suppressed: cloud speaking", name);
++        if (s_req_mutex != nullptr) xSemaphoreTake(s_req_mutex, portMAX_DELAY);
++        if (!s_req_pending.load()) s_src.store(doll_voice::kSrcNone);
++        if (s_req_mutex != nullptr) xSemaphoreGive(s_req_mutex);
++        return true;
++    }
+     const char* data = nullptr;
+     size_t size = 0;
+     if (!GetClip(name, &data, &size)) {
+         // 文件缺失：从来没置位过（置位在下面拿到 clip 之后），所以也不需要清除
+@@ -167,11 +181,12 @@ bool DoPlay(const char* name) {
+     Application& app = Application::GetInstance();
+     {
+         // 从第一包进解码队列起就关上行，一直到这条音频真的放完（含队列里的尾巴）
+         UpstreamMute mute;
+-        app.PlaySound(std::string_view(data, size));
++        ESP_LOGI(TAG, "start %s (source=%d)", name, static_cast<int>(src));
++        app.GetAudioService().PlaySound(std::string_view(data, size), generation);
+         ESP_LOGI(TAG, "play %s (%u bytes)", name, static_cast<unsigned>(size));
+-        WaitPlaybackDrained();
++        WaitPlaybackDrained(generation);
+     }
+     return true;
+ }
+ 
+@@ -180,22 +195,27 @@ void PlayerTask(void* arg) {
+     for (;;) {
+         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+         for (;;) {
+             std::string name;
++            doll_voice::PlaySource src;
++            uint32_t generation;
+             if (s_req_mutex != nullptr) { xSemaphoreTake(s_req_mutex, portMAX_DELAY); }
+             if (!s_req_pending) {
+                 if (s_req_mutex != nullptr) { xSemaphoreGive(s_req_mutex); }
+                 break;
+             }
+             name = s_req_name;
++            src = s_req_source;
++            generation = s_req_generation;
+             s_req_pending = false;
+             if (s_req_mutex != nullptr) { xSemaphoreGive(s_req_mutex); }
+-            DoPlay(name.c_str());
++            DoPlay(name.c_str(), src, generation);
+         }
+     }
+ }
+ 
+ void EnsurePlayer() {
++    std::lock_guard<std::mutex> init_lock(s_player_init_mutex);
+     if (s_req_mutex == nullptr) {
+         s_req_mutex = xSemaphoreCreateMutex();
+     }
+     if (s_player_task == nullptr) {
+@@ -208,19 +228,31 @@ void EnsurePlayer() {
+ // 投递一条本地音频（立刻返回；新请求会打断上一条）
+ void RequestPlay(const char* name, doll_voice::PlaySource src) {
+     if (name == nullptr) { return; }
+     EnsurePlayer();
+-    s_src.store(src);
+     if (s_req_mutex != nullptr) { xSemaphoreTake(s_req_mutex, portMAX_DELAY); }
++    const auto owner = static_cast<doll_voice::PlaySource>(s_src.load());
++    if (doll_voice::IsCloudSpeaking() ||
++        (src == doll_voice::kSrcBgm && owner > doll_voice::kSrcBgm) ||
++        (src == doll_voice::kSrcWake && owner >= doll_voice::kSrcTouch)) {
++        if (s_req_mutex != nullptr) xSemaphoreGive(s_req_mutex);
++        ESP_LOGI(TAG, "local request %s suppressed: higher priority audio", name);
++        return;
++    }
++    auto& audio = Application::GetInstance().GetAudioService();
++    audio.CancelLocalAudio();
++    const uint32_t generation = audio.LocalAudioGeneration();
++    s_req_generation = generation;
++    s_src.store(src);
++    s_req_source = src;
+     s_req_name = name;
+     s_req_pending = true;
+     if (s_req_mutex != nullptr) { xSemaphoreGive(s_req_mutex); }
+     // 打断正在入队的上一条：既让新声音立刻响，也避免两条音频的包交错
+-    Application::GetInstance().GetAudioService().CancelLocalAudio();
+     if (s_player_task != nullptr) {
+         xTaskNotifyGive(s_player_task);
+     } else {
+-        DoPlay(name);  // 建任务失败就退回同步播放（少见）
++        DoPlay(name, src, generation);  // 建任务失败就退回同步播放（少见）
+     }
+ }
+ 
+ // 触摸类音频的统一入口：云端优先，其次按优先级在高优先级来源前让路
+@@ -272,10 +304,14 @@ void doll_voice::StopLocalAudio(const char* why) {
+     }
+     // 云端接管瞬间：让正在逐包入队的 PlaySound 立刻收手、并丢掉已排队的包，
+     // 否则本地音频的包会和云端 TTS 的包交错（听感就是"两条一起放"）。
+     ESP_LOGI(TAG, "local audio stopped: %s", why ? why : "unspecified");
+-    Application::GetInstance().GetAudioService().CancelLocalAudio();
++    if (s_req_mutex != nullptr) xSemaphoreTake(s_req_mutex, portMAX_DELAY);
++    s_req_pending.store(false);
++    s_req_name.clear();
+     s_src.store(kSrcNone);
++    if (s_req_mutex != nullptr) xSemaphoreGive(s_req_mutex);
++    Application::GetInstance().GetAudioService().CancelLocalAudio();
+ }
+ 
+ bool doll_voice::Play(const char* name) {
+     return PlayTouchClip(name);
+@@ -301,9 +337,9 @@ bool doll_voice::PlayLocal(const char* name) {
+         ESP_LOGI(TAG, "local clip %s suppressed: cloud is speaking right now", name);
+         return true;
+     }
+     // 玩偶自己的流程音按"本地主动发声"档处理（与触摸词同级，可以盖过 BGM）
+-    RequestPlay(name, kSrcTouch);
++    RequestPlay(name, kSrcWake);
+     return true;
+ }
+ 
+ bool doll_voice::PlayGreeting(const char* name) {
+@@ -359,9 +395,9 @@ bool doll_voice::PlayRandomBgm() {
+     if (doll_voice::IsCloudSpeaking()) {
+         ESP_LOGI(TAG, "bgm %s suppressed: cloud is speaking right now", name);
+         return false;
+     }
+-    if (doll_voice::CurrentSource() == kSrcTouch) {
++    if (doll_voice::CurrentSource() >= kSrcWake) {
+         ESP_LOGI(TAG, "bgm %s suppressed: a touch clip is playing", name);
+         return false;
+     }
+ 
+@@ -371,8 +407,9 @@ bool doll_voice::PlayRandomBgm() {
+     return true;
+ }
+ 
+ void doll_voice::LogPackStatus() {
++    ESP_LOGI(TAG, "local arbitration revision=2: cloud > touch > wake > bgm");
+     int found = 0;
+     const int total = sizeof(kClipNames) / sizeof(kClipNames[0]);
+     for (int i = 0; i < total; ++i) {
+         if (Available(kClipNames[i])) {

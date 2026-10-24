@@ -1,0 +1,16 @@
+feat(玩偶线 B5): 灵敏度统一 —— BGM 点独立阈值 0.080 + 上行增益 30→36 dB + 通用档补平
+
+- config.h: 新增 DOLL_BGM_TOUCH_THRESHOLD 0.080（第 5 个触点/音乐点自己的阈值，比四个触点的
+  0.050 钝：实测最容易误触的就是它，一点就是整首 BGM）+ static_assert 把宏与字面量钉死
+  （改一个忘另一个编译期就停）+ DOLL_BGM_SENS_TAG（整行编译期字面量，.bin 可 grep，
+  tools\check-sensitivity.ps1 拿它当"BGM 点确实用 0.080"的证据）
+- esp_spot_board_push.cc AddBgmPad(): channel_threshold 改用新宏（只影响长按档 = 全部 11 个产品档；
+  老档 hold=0 仍走共享 btn_cfg + DOLL_TOUCH_THRESHOLD，注释里写明）+ 开机日志打 DOLL_BGM_SENS_TAG
+- es8311_audio_codec.cc: input_gain_ 30 → 36 dB（装进玩偶隔布隔棉"叫名字云端听不见"；
+  +6 dB ≈ 幅度翻倍，量程 0~42，不够再 40/42，AGC 留后手；别的板子的 codec 一个没动）
+- sdkconfig.console / sdkconfig.console-en: 通用档补平到产品档口径（BGM_HOLD_MS 0→1000、
+  TOUCH_THRESHOLD_MILLI 60→50、TOUCH_SENS_LEVEL 0→9、TOUCH_FILTER→y、ACTIVE_DEBOUNCE 1→3、
+  OUTPUT_VOLUME 70→100；105062 → 105055 B，CRLF-only）
+
+编译验证：tools\build-all-profile-fw.ps1 -Force 批次的前两档已通过（en santa 2,925,792 B、
+en bear_teddy 2,925,952 B，exit=0，每档 11 条编后自检全过）⇒ 新宏 / static_assert / 增益改动编译无误。

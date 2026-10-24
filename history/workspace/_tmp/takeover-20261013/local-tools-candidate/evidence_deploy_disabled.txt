@@ -1,0 +1,74 @@
+=== 1. 保全错误插入的中间态 compose ===
+  ff7ef50fdc7bfac4b4a7396cabc802be502ef14936101fe606ddef65a250f499  /opt/xiaozhi/backup/local-route-disable-20261013-234255/docker-compose.cloud.yml.wronginsert
+
+=== 2. 移除误插（web 服务）四条并插到 voice 的 patches 块尾 ===
+  removed from lines: [108, 109, 110, 111]
+  inserted 4 mounts after line 68 (health-python.sh, voice service)
+  compose 行数: 169
+  四条挂载位置（行号）: 69 70 71 72 
+  voice 段上下文（48-74 行，仅显示 indent 与文件名）:
+  REDACTED.py
+  REDACTED.py
+  receiveAudioHandle.py
+  connection.py
+  aitoy_reply_limit.py
+  aitoy_lighting.py
+  aitoy_audio_capture.py
+  aitoy_cost_guard.py
+  openai_llm_guarded.py
+  qwen3_asr_flash_guarded.py
+  sitecustomize.py
+  aitoy_tts_fx.py
+  edge_tts_postprocess.py
+  voice_fx.json
+  listenMessageHandler.py
+  aitoy_wake_words.json
+  agent-base-prompt.txt
+  health-python.sh
+  aitoy_local_route.py
+  aitoy_calc.py
+  aitoy_datetime.py
+  aitoy_countdown.py
+
+=== 3. config + 仅重建 voice ===
+  config: OK
+ Container xiaozhi-esp32-server  Starting
+ Container xiaozhi-esp32-server  Started
+  tick1: Up Less than a second (health: starting)
+  tick2: Up 2 seconds (health: starting)
+  tick3: Up 4 seconds (health: starting)
+  tick4: Up 6 seconds (health: starting)
+  tick5: Up 8 seconds (health: starting)
+  tick6: Up 10 seconds (healthy)
+
+=== 4. 宿主 vs 容器 sha（五文件 + 现役）===
+  receiveAudioHandle.py -> MATCH 26563bac921b5f33 / 26563bac921b5f33
+  aitoy_local_route.py -> MATCH f936a594b1d096f9 / f936a594b1d096f9
+  aitoy_calc.py -> MATCH 2df9f2f1cdd5a462 / 2df9f2f1cdd5a462
+  aitoy_countdown.py -> MATCH e8bf2afce2042e4c / e8bf2afce2042e4c
+  aitoy_datetime.py -> MATCH bd530250fb53b3a4 / bd530250fb53b3a4
+  aitoy_lighting.py -> MATCH 8f6be13eec4d5179 / 8f6be13eec4d5179
+  aitoy_audio_capture.py -> MATCH 4d41994a8990982c / 4d41994a8990982c
+  aitoy_cost_guard.py -> MATCH 12e2468e36501733 / 12e2468e36501733
+  aitoy_reply_limit.py -> MATCH 101ad4ce4023df19 / 101ad4ce4023df19
+  web 容器仍健康: Up 5 hours (healthy)
+
+=== 5. 健康 / 异常 ===
+  healthz: 200  OTA: 200
+  Traceback/ImportError（近 3 分钟）: 0
+  LOCAL_ROUTE env 命中（应 0）: 0
+  device d0:cf:13:31:63:d4 -> ag_rabbit_r26_zh
+  param 105=0
+  param 302=60
+  | 261013 23:44:36[0.9.6-00000000000000][core.utils.gc_manager]-INFO-启动全局GC管理器，间隔300秒
+  | 261013 23:44:36[0.9.6-00000000000000][core.providers.vad.silero]-INFO-SileroVAD
+  | 261013 23:44:36[0.9.6-00000000000000][core.utils.modules_initialize]-INFO-初始化组件: vad成功 VAD_SileroVAD
+  | 261013 23:44:40[0.9.6-00000000000000][core.providers.asr.fun_local]-INFO-funasr version: 1.2.7.
+  | 261013 23:44:40[0.9.6-00000000000000][core.utils.modules_initialize]-INFO-ASR模块初始化完成
+  | 261013 23:44:40[0.9.6-00000000000000][core.utils.modules_initialize]-INFO-初始化组件: asr成功 ASR_FunASR
+  | 261013 23:44:41[0.9.6-00000000000000][__main__]-INFO-视觉分析接口是	http://172.19.0.5:8003/mcp/vision/explain
+  | 261013 23:44:41[0.9.6-00000000000000][__main__]-INFO-Websocket地址是	ws://172.19.0.5:8000/xiaozhi/v1/
+  | 261013 23:44:41[0.9.6-00000000000000][__main__]-INFO-=======上面的地址是websocket协议地址，请勿用浏览器访问=======
+  | 261013 23:44:41[0.9.6-00000000000000][__main__]-INFO-如想测试websocket请启动digital-human模块，打开浏览器交互测试
+  | 261013 23:44:41[0.9.6-00000000000000][__main__]-INFO-=============================================================
+  | 

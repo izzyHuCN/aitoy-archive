@@ -1,0 +1,138 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。任务：**打全部 45 个资源包并质检**。
+
+## 步骤
+1. 打全部包（约 15~25 分钟，45 个槽位）：
+   ```
+   powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/build-all-packs.ps1'
+   ```
+   （脚本会遍历 voices.json 里的全部 15 个角色 × zh/en/es，输出到 `doll-voice\packs\`，汇总写 `doll-voice\_packs-summary.csv`。单条 Bash 命令上限 10 分钟，所以**用后台运行 + 轮询**，或分两批用 `-Only` 跑。）
+2. 审计包内容：
+   ```
+   python 'C:/AITOY/doll-voice/show-pack.py'
+   ```
+   数一下 `clips: 13` 出现几次（**应为 45**）、`files: 15` 是否一致；有任何包不是 13 就把那个包名贴出来。
+3. 质检：
+   ```
+   powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/verify-packs.ps1'
+   ```
+   看结尾：`clips checked: 450`、结构 `structure OK for 450 of 450 clips`、`all packs OK`；若出现 `over limit` 或 `末尾静音不足` 段落，把内容原文贴出来。
+4. 汇总表：读 `C:\AITOY\doll-voice\_packs-summary.csv`，报告 行数（应 45）、状态列是否全 OK、备注列是否全含 `bgm=3`、最大包 MB（assets 分区 8 MB，必须远小于）。
+
+## 汇报（原始输出优先）
+1. `build-all-packs.ps1` 的结尾汇总行原文
+2. `show-pack.py` 里 `clips: 13` 的计数 + 有没有异常包
+3. `verify-packs.ps1` 的 `clips checked` / `structure OK` / 结尾结论原文
+4. `_packs-summary.csv` 的统计（行数 / 状态分布 / 备注分布 / 最大包）
+5. 如果任何一步失败：贴原始错误 + 你的判断（**不要自己改脚本或素材**）
+
+## 硬约束
+- 不改任何脚本/voices.json/lines.json/音频素材（只是运行脚本读它们）
+- 不烧录、不动 docker、不跑 sweep
+- 不编造数据
+
+assistant: I'll start by exploring the project structure to understand what I'm working with.
+
+assistant: Prerequisites all check out: 15 roles × 3 langs × 10 ogg clips each, 3 BGM per role, ffmpeg/ffprobe/python/powershell all present. Starting the full build in the background since it exceeds the 10-minute command limit.
+
+assistant: Progressing well (~10s per pack). Waiting for the rest.
+
+user: <task-notification>
+<task-id>exec_825c4d57-077b-4529-8b17-22e706657185</task-id>
+<tool-use-id>call_01_WtXynJQN0fExV4Ojm3Nj2295</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_66606545-e392-4c22-afe6-2a85c49fb49d\call_01_WtXynJQN0fExV4Ojm3Nj2295-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Build all 45 doll resource packs" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Build completed successfully (exit 0). Now running the pack content audit.
+
+assistant: All 45 packs have `clips: 13` and `files: 15`. Now the quality check (450 clips × ffprobe + silencedetect), running in background.
+
+assistant: While that runs, analyzing the summary CSV.
+
+assistant: CSV covers exactly the 45 expected slots with no gaps or extras. Checking verify progress.
+
+user: <task-notification>
+<task-id>exec_a3c8c907-a8fd-4ce3-8fb8-d1f563ab7775</task-id>
+<tool-use-id>call_01_hVjvsUc0W72QCXDqJaqL4670</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_66606545-e392-4c22-afe6-2a85c49fb49d\call_01_hVjvsUc0W72QCXDqJaqL4670-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Run pack quality verification" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Verify passed. Let me confirm no warning sections appeared anywhere in the full log.
+
+assistant: Verify passed (exit 0, "all packs OK"), but one display anomaly appeared. Let me investigate it precisely.
+
+assistant: 全部 4 步完成，无失败。以下为原始输出。
+
+## 1. `build-all-packs.ps1` 结尾汇总（原文）
+
+```
+汇总：45 个包，失败 0 个，合计 133.41 MB
+  最大：pumpkin_pillow-en = 3.06 MB（assets 分区 8 MB）
+```
+
+后台运行 45 个槽位，exit code 0，全日志 `FAIL` 出现 0 次。耗时约 7 分钟（约 10 s/包，比预估的 15~25 分钟快）。
+
+## 2. `show-pack.py` 审计
+
+- `clips: 13` → **45 次**（即 45 个包全部为 13）
+- `files: 15` → **45 次**
+- 包标题（`*-assets.bin`）→ 45 个
+- 无异常包（无 `clips` ≠ 13、无 `files` ≠ 15、无 `!! not OggS`、无 index.json 缺失/invalid）
+- 结尾：`all packs look usable`，exit code 0
+
+13 clips = 10 段触摸/唤醒语音 + 3 首 BGM；15 files = 13 ogg + `index.json` + `srmodels.bin`，与预期一致。
+
+## 3. `verify-packs.ps1` 质检结尾（原文）
+
+```
+clips checked: 450
+
+structure check (16 kHz / 60 ms frames)...
+  structure OK for 450 of 450 clips
+
+all packs OK
+EXITCODE=0
+```
+
+**`over limit` 段落未出现，`末尾静音不足` 段落也未出现**（全日志 grep 无匹配）。
+
+state 列分布：44 × `OK`，1 × `LONG (boot.ogg)`。唯一异常行原文：
+
+```
+pumpkin_pillow/zh       10       176K    7.95s  LONG (boot.ogg)
+```
+
+**判断（非失败，仅为脚本显示口径不一致）**：`C:\AITOY\doll-voice\verify-packs.ps1` 的**时长闸门**（第 93 行 `if ($role -eq "pumpkin_pillow") { $limit += $EchoTailSeconds }`）对幽灵角色正确放宽到 9.5 s，所以 7.95 s 未进 `over limit`、未进 `$problems`、不影响 exit code；但**显示用的 state 列**（第 102 行）用的是裸 `$MaxBootSeconds` = 7.0 s，没套用该例外，因此把这一行标成 `LONG`。同一角色 en/es 分别为 6.67 s / 5.37 s，均未触发显示。参考：`pumpkin_pillow/zh/ogg/boot.ogg` 原始时长 9.1065 s，扣掉末尾静音后语音 7.95 s —— 9.11 s 总长正是该角色 aecho 三段回声尾巴所致的预期结果。这是脚本显示层的既有小瑕疵，不是素材或打包问题，我未做任何修改。
+
+## 4. `_packs-summary.csv` 统计
+
+| 项 | 值 |
+|---|---|
+| 行数 | **45**（数据行；含表头 46 行） |
+| 列 | `槽位, 字节, MB, 状态, 备注` |
+| 状态分布 | `OK` × **45**（无 FAIL） |
+| 备注分布 | `bgm=3` × **45**（全部含 bgm=3，无其它备注文本） |
+| 字节为 0 的行 | 0 |
+| 槽位唯一性 | 45 个互不重复 |
+| 最大包 | **`pumpkin_pillow-en` = 3,206,973 bytes = 3.06 MB** |
+
+最大包远小于 assets 分区 8 MB（约占 38%）。磁盘上实际文件最大者同为 `pumpkin_pillow-en-assets.bin` = 3,206,973 bytes，与 CSV 一致；`packs\` 下正好 45 个 `.bin`。
+
+槽位完整性交叉核对：期望集合 `voices.json` 的 15 角色 × {zh,en,es} = 45，与实际 45 个槽位**完全一致**，`missing: []`、`unexpected: []`。
+
+补充说明：脚本自身按精确字节算得合计 133.41 MB；CSV 的 MB 列是四舍五入后的值，直接求和得 133.39 MB —— 差异仅为舍入，非数据问题。
+
+## 5. 失败项
+
+无。四步全部 exit 0，45/45 包通过内容审计、时长闸门、OGG 结构校验。未修改任何脚本、`voices.json`、`lines.json` 或音频素材；未烧录、未动 docker、未跑 sweep。
+
+相关文件：
+- `C:\AITOY\doll-voice\build-all-packs.ps1`
+- `C:\AITOY\doll-voice\build-pack.ps1`
+- `C:\AITOY\doll-voice\show-pack.py`
+- `C:\AITOY\doll-voice\verify-packs.ps1`
+- `C:\AITOY\doll-voice\_packs-summary.csv`
+- `C:\AITOY\doll-voice\packs\`（45 个 `*-assets.bin`）

@@ -1,0 +1,91 @@
+user: 只读盘点任务（禁止任何写操作/禁止运行脚本/禁止联网/禁止 git 操作）。工作区 C:\AITOY。
+
+背景：这是一个 ESP32-S3 圣诞玩偶（ESP-Spot）项目。你负责**根目录的大体量数据文件**，这些文件是自动生成的对账/验收产物，别整份打印。
+
+必读清单（都在 C:\AITOY\ 根目录）：
+1. 135套验收清单.md（约 397 KB，自动生成）——**禁止整份读入**。做法：先读前 60 行 + 后 60 行掌握格式与字段；再用 grep 工具统计结构（例如 `grep -c` 不行就用 grep 工具取匹配行数/文件名，或读若干代表性区段），至少要回答：表头/列有哪些、覆盖多少角色与语言、行数规模、是否含 BGM 与验收判据、抽样展示 2-3 行真实内容。
+2. 硬件选型_音频清单_20260928.csv（约 351 KB）——同样禁止整份读；读前 30 行 + 用 grep 统计行列与关键分组。
+3. 批量烧录对账.csv（约 19 KB）、批量烧录计划.csv（约 6 KB）——可整份读。
+4. 选品-人设对照表_30套 相关 CSV（约 6.6 KB，文件名请用 glob 确认真实名字）——可整份读。
+5. _serial-prep-probe-20261005-212656.log 与 _serial-prep-verify-20261005-213104.log（各约 11 KB）——可整份读，说明这两个日志是哪一步产生的、结论是什么、有无失败行。
+6. .zcodeignore（约 1 KB）——整份读，说明忽略了哪些路径。
+7. _backup_before_volc.sql.gz（约 83.6 KB，gzip 二进制）——**不要解压**，只报告它存在、体积、从文件名可推断的用途。
+
+输出要求（中文，≤1200 字，用 Markdown）：
+- ① 已读清单：路径 + 字节数 + 读到什么程度（全文/前 N 行/抽样/grep 统计）。
+- ② 每个文件/一组文件的"这是什么、给谁用、关键字段或结论"。
+- ③ 关键数字：角色数、语言数、套数、验收通过/失败计数、金额或数量类字段的合计（只报你真实看到的）。
+- ④ 你跳过了什么、为什么（例如"397 KB 只抽样，未逐行"）。
+- ⑤ 矛盾/风险/过时：例如几处数字口径不一致（15 / 45 / 50 角色、135 / 150 套）、僵尸文件、被引用但不存在的东西。
+
+硬性纪律：
+- 全程只读。不创建、不修改、不删除、不移动任何文件；不跑 .bat/.ps1/idf.py；不联网。
+- 事实必须有出处：每个论断后面带 `相对路径:行号` 或 `相对路径` 的引用。
+- 不确定就写"未验证"，禁止猜测；禁止凭记忆下结论。
+- 不要整份输出大文件内容，不要把文件内容原样粘贴超过 20 行。
+- 不要用 Skill 工具加载任何技能。直接用读取/grep/glob 工具干活。
+
+Your parent agent id is "session-9c303005-d739-418c-8d48-49641e4c08ff". Before you finish, send your result to that agent with send_message({ agent_id: "session-9c303005-d739-418c-8d48-49641e4c08ff", message: "<self-contained result>" }). The parent shares your workspace but does not automatically receive your transcript, tool output, or reasoning. Send earlier messages as well when a finding changes what the parent should do next; sending a message does not end your turn.
+
+assistant: I'll start with a read-only inventory pass: metadata (sizes/line counts), the file listing, and the smaller reads in parallel.
+
+assistant: Metadata confirmed. Now the tail of the big checklist plus the small files in full.
+
+assistant: 
+Now the structural counts and cross-reference checks (still read-only).
+
+assistant: 
+
+Resolving the row-count deltas, the existing test-result files, and referenced-artifact existence.
+
+assistant: 
+
+Resolving the last two count discrepancies and the referenced-artifact existence.
+
+assistant: 
+
+
+Final verification batch: which 5 roles exist only in the checklist, and pending artifact/size checks.
+
+assistant: 
+
+
+
+Last checks: the r31–r35 slug mapping, the results-template count, and whether the new packs/BGM dirs exist.
+
+assistant: # C:\AITOY 根目录大体量数据文件盘点（全程只读）
+
+## ① 已读清单（字节 / 读到什么程度）
+- `135套验收清单.md` 397008 → 首 60 行 + 末 60 行 + grep/计数统计（未逐行）
+- `硬件选型_音频清单_20260928.csv` 351169 → 首 30 行 + 尾 10 行 + 行列/分布 grep 统计
+- `批量烧录对账.csv` 19399、`批量烧录计划.csv` 6073、`选品-人设对照表_30套_20260928.csv` 6581、`_serial-prep-probe-20261005-212656.log` 11173、`_serial-prep-verify-20261005-213104.log` 10987、`.zcodeignore` 1054 → 全文
+- `_backup_before_volc.sql.gz` 83645 → 仅元数据（未解压）
+
+## ② 这是什么 / 给谁用 / 关键结论
+- **验收清单**：`doll-voice\make-checklist.ps1` 自动生成的逐套点检单（135套验收清单.md:3）。六项判据＝语音包完整、唤醒词注册（脚本自动）、唤醒应答、触摸语音、云端对话、背景音乐（:13-22）；结果回填 `christmas-assets\test-results-<日期>.csv`（:11）。总表列 `#|角色|语言|唤醒词|期望显示名|资源包|结果`（:39-40）。
+- **音频清单 CSV**：一文件三段——Sheet1 逐条明细 2295 行、Sheet2 每套小计 135 行、Sheet3 按角色 45 行；引脚 鼻子IO3/帽子IO9/肚子IO13/脖子IO14（硬件选型_音频清单_20260928.csv:4）。
+- **两份烧录 CSV**：对账＝5 块板 20 次烧录；计划＝`tools\batch-flash.ps1` 的输入表。
+- **选品表**：30 个新 SKU 对基线的造型/音色/新建内容对照（备注列来源见硬件选型_音频清单_20260928.csv:2450）。
+- **两个日志**：同一块板 `d0:cf:13:31:65:38` 的固件侧串口抓取（资源包准备阶段）。
+- **.zcodeignore**：搜索排除规则；自定义仅 `deploy/keys/`、`deploy/out/`（.zcodeignore:39-41）。
+- **.sql.gz**：切火山 TTS 前的数据库备份（仅按文件名推断，未解压）。
+
+## ③ 关键数字（均为实际看到）
+- 清单实际 **150 套 / 50 角色 / 3 语言**，段号 #1–#150（135套验收清单.md:1、:39-40，`^## \d+\. `=150）。
+- 音频清单 **45 角色 / 135 套 / 语音 2160 条 / BGM 135 个文件（45×3）**，共 2295 个 .ogg、35949862 B、35107.45 KB；语音 9255.25s、BGM 4051.35s（硬件选型_音频清单_20260928.csv:2302-2304、:2446、:2498）；实测 BGM 只有 45 个不同内容（:3）。
+- 验收计数：清单 150 处结果栏**全为空白模板，通过 0 / 失败 0**。唯一已录结果在 `christmas-assets\test-results-20260922.csv`（21 条：语音包 21 OK；唤醒词 10 FAIL/10 OK/1 无日志；唤醒应答 7 O/14 F；触摸 21 O；云端 20 F/1 O）与 `test-results-20260923.csv`（5 条，云端 1 F/4 O）。
+- 烧录对账 20/20 三项全 OK（批量烧录对账.csv:2-21）。
+
+## ④ 跳过什么及原因
+397 KB 清单与 351 KB CSV 按要求只抽样＋grep，未逐行；`.sql.gz` 不解压。
+
+## ⑤ 矛盾 / 风险 / 过时
+1. **135 vs 150**：文件名与 :25「135 个智能体（45 角色×3 语）」对不上正文 150 套/50 角色；差额＝新增 5 角色 `skeleton_r31/r32`、`bear_r33`、`dachshund_r34`、`broom_r35`（:136-150，`flash-assets.bat` 引用 :6407-7051）。
+2. 音频清单与选品表**都不含**这 5 个新角色（grep 无匹配）→ 口径停在 45 角色 / 30 套。
+3. 旧结果文件**没有「音乐」列**，与清单六项判据口径不一致；`test-results-20260922.csv:2` 判 O 但备注写"回复是西班牙语"（判据与备注冲突）。
+4. `C:\AITOY\packs` **不存在**（Test-Path False，0 个 .bin）→ 清单 150 处 `packs\*.bin` 在根目录无落地；`patches\` 同理（实际在 `xiaozhi-server\patches\`）。
+5. `批量烧录计划.csv:50` 路径被转义破坏（`\t`→TAB、`\f` 丢失），照抄会失败；`产品档*` 固件不在其自述类型表内（:52-54）。
+6. verify 日志实测 `DollVoice: voice pack: 10/16 clips present`（_serial-prep-verify-20261005-213104.log:163，第 1 项不通过），probe 为 16/16（_serial-prep-probe-20261005-212656.log:168）；对账 :8 记录同一现象（idf.py flash 覆盖 generated_assets）。两日志各 1 行 E（i2c.master 未初始化），无其它失败行。
+7. 过时/僵尸：`test-results-20261005.csv` 不存在；`christmas-assets\captures` 仅 2 项；对账 20 条全 zh，en/es 无记录。
+
+**未验证**：`.sql.gz` 内容、packs 真实产出位置、r31/r32 中文名与行号对应（仅见 slug）。

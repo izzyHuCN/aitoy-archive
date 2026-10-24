@@ -1,0 +1,101 @@
+#     manager-api / server / prompt_template），本地 config.yaml 的 plugins 段被整体丢弃；manager 侧
+#     payload 由 Redis 缓存 + 硬编码键集合构建，往 sys_params 插 plugins.* 行也进不了 payload
+#     ⇒ 插件只能落到上游演示凭证（容器内实测 HTTP 401 Authentication failed）。
+#   做法：PID 1 启动期（单线程、早于任何连接、早于注册表被取用）读 data/aitoy_weather.json，把
+#     api_host/api_key（可选 default_location）注入两条调用路径：
+#       ① plugins_func.functions.get_weather.get_weather 模块属性（core/utils/prompt_manager.py:178
+#          在函数体内 from ... import get_weather，取到的就是这个属性）；
+#       ② plugins_func.register.all_function_registry['get_weather'].func（LLM function-call 路径）。
+#     包装器每次调用前用 setdefault 把 plugins.get_weather 兜底写进 conn.config（**不覆盖已有值**），
+#     因此「全局配置」与「按设备取回的 agent 配置」两条来源都能生效。
+#   开关：AITOY_WEATHER_CONFIG=0 关闭本项；AITOY_WEATHER_FILE 换凭证路径。
+#   回滚：删除 data/aitoy_weather.json 即回落插件内置默认（无需回滚代码）。
+#   失败一律 fail-open：只打印一行并保持原有行为；凭证值不写日志。
+# ---------------------------------------------------------------------------
+_AITOY_WEATHER_TAG = "[aitoy-weather]"
+_AITOY_WEATHER_FILE = "/opt/xiaozhi-esp32-server/data/aitoy_weather.json"
+_AITOY_WEATHER_KEYS = ("api_host", "api_key", "default_location")
+
+
+def _aitoy_weather_read(path):
+    """读并校验凭证文件，返回 {key: str}（空字段/未知字段忽略）。"""
+    import json as _json
+
+    with open(path, "r", encoding="utf-8") as _fh:
+        _raw = _json.load(_fh)
+    if not isinstance(_raw, dict):
+        raise ValueError("顶层必须是 JSON 对象")
+    _out = {}
+    for _k in _AITOY_WEATHER_KEYS:
+        _v = _raw.get(_k)
+        if isinstance(_v, str) and _v.strip():
+            _out[_k] = _v.strip()
+    if not _out.get("api_host") or not _out.get("api_key"):
+        raise ValueError("api_host 与 api_key 必须是非空字符串")
+    return _out
+
+
+def _aitoy_weather_install():
+    """把凭证注入 get_weather 的两条调用路径（幂等；调用方负责 fail-open）。"""
+    if os.environ.get("AITOY_WEATHER_CONFIG", "1").strip() == "0":
+        print("%s 已按 AITOY_WEATHER_CONFIG=0 关闭" % _AITOY_WEATHER_TAG, flush=True)
+        return False
+    _path = os.environ.get("AITOY_WEATHER_FILE", _AITOY_WEATHER_FILE)
+    if not os.path.exists(_path):
+        print("%s 未注入：%s 不存在（保持插件内置默认）" % (_AITOY_WEATHER_TAG, _path), flush=True)
+        return False
+
+    for _p in ("/opt/xiaozhi-esp32-server", os.getcwd()):
+        if _p and _p not in sys.path:
+            sys.path.insert(0, _p)
+
+    _cfg = _aitoy_weather_read(_path)
+    import plugins_func.functions.get_weather as _gw
+    import plugins_func.register as _reg
+
+    _orig = _gw.get_weather
+    if getattr(_orig, "_aitoy_weather_wrapped", False):
+        print("%s 已是包装后的函数，跳过重复注入" % _AITOY_WEATHER_TAG, flush=True)
+        return True
+
+    def _merge(conn):
+        """把凭证兜底写入 conn.config['plugins']['get_weather']（不覆盖已有键）。"""
+        _c = getattr(conn, "config", None)
+        if not isinstance(_c, dict):
+            return
+        _plugins = _c.setdefault("plugins", {})
+        if not isinstance(_plugins, dict):
+            return
+        _wc = _plugins.setdefault("get_weather", {})
+        if isinstance(_wc, dict):
+            for _k, _v in _cfg.items():
+                _wc.setdefault(_k, _v)
+
+    async def get_weather(conn, location=None, lang="zh_CN"):
+        try:
+            _merge(conn)
+        except Exception as _e:
+            print("%s 注入 conn.config 失败（忽略）：%r" % (_AITOY_WEATHER_TAG, _e), flush=True)
+        return await _orig(conn, location, lang)
+
+    get_weather._aitoy_weather_wrapped = True
+    get_weather.__wrapped__ = _orig
+    _gw.get_weather = get_weather
+
+    _hooks = ["module"]
+    _item = _reg.all_function_registry.get("get_weather")
+    if _item is not None and getattr(_item, "func", None) is _orig:
+        _item.func = get_weather
+        _hooks.append("registry")
+    elif _item is None:
+        print("%s 注册表无 get_weather 项（仅模块属性生效）" % _AITOY_WEATHER_TAG, flush=True)
+    else:
+        print("%s 注册表项 func 非上游函数，未替换：%.60r" % (_AITOY_WEATHER_TAG, getattr(_item, "func", None)), flush=True)
+    print(
+        "%s 已注入 host=%s key=<已设置 %d 字符> 字段=%s 钩子=%s"
+        % (_AITOY_WEATHER_TAG, _cfg["api_host"], len(_cfg["api_key"]), ",".join(sorted(_cfg)), "+".join(_hooks)),
+        flush=True,
+    )
+    return True
+
+

@@ -1,0 +1,66 @@
+SHARED_SUITE_CONTAINER -- 共享发送层（core/handle/sendAudioHandle.py，对所有 TTS 回复生效）普通对话 / 打断回归
+在 voice 容器内用容器自带 python 3.10 运行；--core-dir 指向本次待部署的核心两件（/tmp/final-deploy/patches，与交付件逐字节相同）
+生成时间 2026-10-16 00:49 CST
+套件 music-batch/tests/test_b9_shared.py bytes=17303 sha256=778d4f22effcabff694e8671b9d806fe8f5b9223c1483d9e7c5f5803930cce7a
+命令 sudo -n docker cp /tmp/final-deploy xiaozhi-esp32-server:/tmp/b9-shared
+     sudo -n docker exec -e PYTHONIOENCODING=utf-8 -e PYTHONUTF8=1 xiaozhi-esp32-server python3 -u /tmp/b9-shared/final-deploy/tests/test_b9_shared.py --core-dir /tmp/b9-shared/final-deploy/patches
+语料(容器内) /tmp/b9-shared/final-deploy/patches/{sendAudioHandle.py 5bb3f075…, audioRateController.py 338cca5f…}
+
+B9_SHARED_CORE_DIR /tmp/b9-shared/final-deploy/patches
+B9_SHARED_CORE_FILE audioRateController.py sha256=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68
+B9_SHARED_CORE_FILE sendAudioHandle.py sha256=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3
+B9_SHARED_IMPORTED sendAudioHandle=/tmp/b9-shared-gqc_dg4b/core/handle/sendAudioHandle.py
+  ok: the candidate sendAudioHandle is the shared layer under test
+  ok: the candidate keeps the supersede poll interval
+[S0 the wait helper keeps the one-positional-arg shape the gate wraps]
+  ok: probe wrappers call it with a single positional arg (params=['conn'])
+[S1 plain dialogue FIRST: sentence_start first, then every segment]
+  ok: FIRST sent exactly one sentence_start (['sentence_start'])
+  ok: FIRST did not clear the speak status
+  ok: every segment of FIRST left (3)
+  ok: sentence_start is on the wire before the audio (0 < 1)
+  ok: the message carries the session id (sess-dlg-1)
+  ok: the first-sentence flag was consumed exactly once
+  ok: FIRST did not stall (dt=0.000s)
+[S2 plain dialogue LAST: stop lands after the last frame, with the pre-buffer kept]
+  ok: MIDDLE sent both segments (3 -> 5)
+  ok: MIDDLE sent no extra state message
+  ok: LAST then sent exactly one stop (['sentence_start', 'stop'])
+  ok: stop is on the wire after the last audio frame (9 > 8)
+  ok: the stop path cleared the speak status once
+  ok: no packet was lost across FIRST/MIDDLE/LAST (8/8)
+  ok: the round drained (left=0)
+  ok: LAST waited for the drain plus the upstream 0.42s pre-buffer (dt=0.541s)
+[S3 plain dialogue over four sentences: one sentence_start, one stop, no dropped packet]
+  ok: all eight segments of the dialogue left (8)
+  ok: every segment is exactly one of the payloads it was handed (no duplicate, no stray)
+  ok: the whole dialogue has exactly one sentence_start and one stop (['sentence_start', 'stop'])
+  ok: the four-sentence dialogue stayed responsive (dt=0.541s)
+[S4 interrupt: client_abort stops the in-flight send and nothing leaves after it]
+  ok: the shared send loop is really running before the interrupt (5)
+  ok: almost nothing left after the interrupt (leak=0)
+  ok: the interrupted send task is finished
+  ok: the interrupt path was logged
+  ok: the framework reuses the same controller after the interrupt
+  ok: the send loop was restarted for the next turn
+  ok: the next turn still reaches the device (5 -> 6)
+[S5 interrupt over the wait: supersede releases it and the next turn is not queued behind]
+  ok: the wait blocks while the turn is still current
+  ok: the wait returned once the turn was superseded
+  ok: it returned within 0.20s of the supersede (dt=0.000s)
+  ok: the superseded in-flight batch is gone (left=0)
+  ok: the superseded send task was cancelled
+  ok: the purge was logged
+  ok: the early return was logged
+  ok: the next turn reached the device (6 -> 7)
+  ok: the next turn was not queued behind the old batch (dt=0.000s)
+[S6 interrupt plus controller reset: the waiter must not hang forever]
+  ok: the waiter finished after the interrupt reset the controller
+[S7 upstream guards of the shared layer are unchanged]
+  ok: audio of a stale sentence is still dropped by the guard
+  ok: sentence_start without text is still a no-op
+  ok: the supersede poll stays sub-100ms (0.050)
+
+CHECKS=42 FAILURES=0
+RESULT=PASS
+REMOTE_RC=0

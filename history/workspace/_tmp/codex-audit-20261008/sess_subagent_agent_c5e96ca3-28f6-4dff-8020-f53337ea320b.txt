@@ -1,0 +1,253 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + cmd + PowerShell）。用户授权：**用"旧测试板"顶替烧"圣诞精灵"（`elf`, zh，四触点 IO3=belly / IO9=hand / IO13=hat / IO14=foot）**。这块板已有云端记录（免配网）。
+
+## 目标板（注意：这是受保护板，但用户明确授权本次使用）
+- **`d0:cf:13:31:64:4c`**（旧测试板；端口自动识别，现在可能是 COM9/COM10 变化）
+- 它在 `ai_device` 里**已有行**（`dev_d0cf1331644c`，当前绑 `ag_santa_zh`），本次**要改绑 `ag_elf_zh`** —— 这是用户要求，不算"动受保护板的数据"的违规
+- **绝对不许动**：`…48`（圣诞老人）、`…f4`（小熊）、`…63:d4`（姜饼人）
+
+## 要做的（每步给原始证据）
+1. **识板**：`tools\find-com-port.ps1` + `tools\find-board-mac.ps1` → **必须读到 `d0:cf:13:31:64:4c`**；若不是就停下报告
+2. **登记产品档**：在 `C:\AITOY\tools\touch-profiles.txt` **追加一行**（保持原编码 + CRLF，旧行不动）：
+   `elf|elf|zh|v1b|belly|hat2hand…` —— **写成**：`elf|elf|zh|v1b|belly|hand|hat|foot|圣诞精灵·中文（四触点=肚子/手/帽子/脚）`
+   （注意 9 个字段：tag|角色|语言|档位|IO3|IO9|IO13|IO14|备注；**IO9=hand、IO13=hat**）
+   跑 `tools\check-profiles.ps1`（应绿，贴输出）
+3. **编译**：`MSYS_NO_PATHCONV=1 cmd /c "C:\AITOY\build-test-profile.bat" elf`（只编）→ 自检应含 **`touch pads ready (profile): IO3=belly(4) IO9=hand(2) IO13=hat(1) IO14=foot(2)`**；贴原文 + bin 大小 + 余量
+4. **烧固件（受保护板要显式放行）**：
+   `set AITOY_ALLOW_PROTECTED=1` 后跑 `MSYS_NO_PATHCONV=1 cmd /c "C:\AITOY\build-test-profile.bat" elf flash <端口>`
+   （若该脚本的放行开关名不是这个，读脚本里保护闸那几行按它的写法来；**判据 = 保护闸提示"已放行"而不是"拒绝"**，且出现 `Hash of data verified`）
+5. **烧资源包 + 改绑**：`MSYS_NO_PATHCONV=1 cmd /c "C:\AITOY\flash-assets.bat" elf zh <端口> d0:cf:13:31:64:4c`
+   → 判据：`Hash of data verified` + `[OK] 资源包已写入 elf / zh` + `[OK] 云端绑定 = ag_elf_zh（已回读确认）`
+6. **抓开机日志 25 秒**（`tools\serial-monitor.ps1 -Reset -Duration 25 -Out C:\AITOY\_tmp\elf-boot.log`）→ 逐条 grep 并贴原文：
+   `voice pack: 16/16 clips present`、`3 bgm track(s) present`、**`touch pads ready (profile): IO3=belly(4) IO9=hand(2) IO13=hat(1) IO14=foot(2)`**、`touch sensitivity: threshold=0.050`、`motion desense: push_threshold_mg=180 …`、`audio volume: 100 / 100`、`OTA server in use:`、唤醒词行应含 `sheng dan jing ling`（显示「圣诞精灵」）
+7. **台账**：`批量烧录对账.csv` 追加一行（时间/`d0:cf:13:31:64:4c`/elf/zh/产品档elf/OK/OK/OK/圣诞精灵·四触点=肚子/手/帽子/脚；备注里写明"旧测试板顶替，用户授权"）；`批量烧录计划.csv` 里旧测试板那行（现写 `生产中文`）**保持不动**，另加一行活动行 `d0:cf:13:31:64:4c,elf,zh,产品档elf,旧测试板顶替（用户授权）`（若与旧行冲突则以"不破坏原有行"为优先，改完跑只读解析校验）
+
+## 汇报
+1. 识板与产品档改动原文 + check-profiles 输出
+2. 编译与自检（含 `(profile)` 那行）+ bin 大小/余量
+3. 两次烧录原文（含保护闸"已放行"那句）
+4. 开机日志 8 条关键行原文
+5. 台账/计划表改动原文 + 只读解析校验结果
+6. **给用户的动作清单**：摸 IO3=肚子（belly_1~4）、IO9=手（hand_1/2）、IO13=帽子（hat_1）、IO14=脚（foot_1/2）、IO7=音乐；摇一摇；说「圣诞精灵」；然后跑菜单第 16 项
+7. 一句话结论 + **如果实际接线与假设不同，要改哪一格**（一句话说清）
+
+## 硬约束
+- **不 `erase-flash`、不 `docker compose down -v`**；不改 `doll-voice\` 素材/云端；**其它三块板在 `ai_device` 的行不许动**
+- 临时文件只放 `C:\AITOY\_tmp\`；**不在 `C:\AITOY` 之外新建任何文件**
+- **Git Bash 里 `cmd` 调用必须带 `MSYS_NO_PATHCONV=1`**（否则静默不执行）
+- 不编造数据
+
+assistant: I'll start by exploring the project structure and the key tools.
+
+assistant: Now let me read the flash-assets script and the profiling tools.
+
+assistant: Now let me read the board identification and monitoring tools.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now let me check batch-flash.ps1's plan parsing (for the read-only validation later).
+
+assistant: Environment is clear. Key findings so far: `elf` role exists in voices.json (zh, 圣诞精灵, wake "sheng dan jing ling"), `elf-zh-assets.bin` pack exists (3,090,685 B). Important: the plan CSV's own header says duplicate MAC rows make batch-flash.ps1 error out — I'll handle that conflict per your priority rule later.
+
+Now step 1 — identify the board.
+
+assistant: Board confirmed: **COM5**, MAC = **`d0:cf:13:31:64:4c`** — exactly the authorized board. Now step 2, but first let me check the exact byte encoding/ending of touch-profiles.txt.
+
+assistant: All lines are UTF-8, no BOM, CRLF endings, ends with CRLF. Now I'll back up and append the elf profile line with byte-level evidence.
+
+assistant: Line appended (94 bytes, prefix byte-identical). Now run check-profiles.ps1.
+
+assistant: check-profiles is green, and elf parses as pins 3,1,6,2 = belly/hand/hat/foot. Now step 3 — compile (background, since a first build takes minutes).
+
+assistant: While that builds, let me inspect the _tmp backups and existing conventions for the ledger.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] 识板：find-com-port.ps1 + find-board-mac.ps1 必须读到 d0:cf:13:31:64:4c
+2. [pending] 登记产品档：touch-profiles.txt 追加 elf 行 + check-profiles.ps1 绿
+3. [pending] 编译：build-test-profile.bat elf 只编 + 自检 (profile) 行 + bin 大小
+4. [pending] 烧固件：AITOY_ALLOW_PROTECTED=1 + flash，验保护闸放行 + Hash verified
+5. [pending] 烧资源包 + 改绑：flash-assets.bat elf zh <端口> d0:cf:13:31:64:4c
+6. [pending] 抓开机日志 25 秒 + grep 8 条关键行
+7. [pending] 台账：批量烧录对账.csv 追加行 + 计划表加活动行 + 只读解析校验
+8. [pending] 汇报：动作清单 + 结论 + 接线假设说明]
+
+assistant: Build is progressing correctly (profile parsed: IO3=belly(4) IO9=hand(2) IO13=hat(1) IO14=foot(2)). Let me poll the build log.
+
+assistant: CMake configured, now compiling. Waiting for completion.
+
+assistant: Build at 484/2285. Continuing to wait.
+
+assistant: 1647/2285. Nearly there.
+
+user: <task-notification>
+<task-id>exec_aebd9b16-a3ca-4a86-a3dd-29589947199d</task-id>
+<tool-use-id>call_00_TnWSgqzoo3Ug4eDuLo0F9843</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_c5e96ca3-28f6-4dff-8020-f53337ea320b\call_00_TnWSgqzoo3Ug4eDuLo0F9843-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Build elf product profile firmware" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Build complete with all 6 self-checks green. Capturing bin evidence, then flashing firmware.
+
+assistant: Let me re-extract the self-check excerpt.
+
+assistant: The log is GBK-encoded. Let me decode properly.
+
+assistant: Self-check evidence captured. Now step 4 — flash firmware with the explicit protected-board release.
+
+assistant: Flash ran. Let me extract the protected-gate lines, hash verifications, and final OK.
+
+assistant: Gate released and 5 segments hash-verified, exit 0. Now step 5 — flash the elf/zh assets pack and rebind the cloud agent.
+
+assistant: Assets written, cloud binding confirmed as `ag_elf_zh`. Now step 6 — capture the 25s boot log.
+
+assistant: The monitor failed to open the port. Let me check the message.
+
+assistant: The capture worked, but bash ate the backslashes in the -Out path, so the log landed at a mangled path. Let me locate it, then re-run with proper quoting.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 识板：find-com-port.ps1 + find-board-mac.ps1 必须读到 d0:cf:13:31:64:4c
+2. [completed] 登记产品档：touch-profiles.txt 追加 elf 行 + check-profiles.ps1 绿
+3. [completed] 编译：build-test-profile.bat elf 只编 + 自检 (profile) 行 + bin 大小
+4. [in_progress] 烧固件：AITOY_ALLOW_PROTECTED=1 + flash，验保护闸放行 + Hash verified
+5. [pending] 烧资源包 + 改绑：flash-assets.bat elf zh <端口> d0:cf:13:31:64:4c
+6. [pending] 抓开机日志 25 秒 + grep 8 条关键行
+7. [pending] 台账：批量烧录对账.csv 追加行 + 计划表加活动行 + 只读解析校验
+8. [pending] 汇报：动作清单 + 结论 + 接线假设说明]
+
+assistant: Stray file found (valid boot log). Updating todos and re-running the capture with correctly quoted path.
+
+assistant: Re-capture succeeded. Now grep the 8 key lines from the official log and clean up the stray file.
+
+assistant: All 8 key lines present, including the wake-word line with 圣诞精灵. Cleaning up the stray file and reading the rest of batch-flash.ps1 before the CSV work.
+
+assistant: Now step 7. First inspect the exact byte state of both CSVs and make backups.
+
+assistant: Both CSVs: UTF-8 BOM + CRLF, ending with CRLF; backups saved. Now stage A — append the active elf row as instructed, then run the read-only plan validation.
+
+assistant: Validation 1 returned exit 2. Let me see the raw output.
+
+assistant: The conflict is now proven with raw evidence (exit 2, whole plan refused). Per your priority rule (keep the original row), I'll neutralize the new row — keeping its content verbatim as a comment with an explanation.
+
+assistant: Now the ledger row. Let me check where the ledger parse is used first.
+
+assistant: Ledger parse is only exercised on a real `-Yes` run, so for the ledger I'll verify structure byte-level. Appending the ledger row now (with current timestamp).
+
+assistant: Ledger row appended correctly (repr `\\` = single backslashes on disk; 9 fields, OK/OK/OK). Now validation run #2 with the resolved plan.
+
+assistant: Validation 2 passed (exit 0, plan intact, old row found as-is). Final checks — diffs versus backups and a re-run of check-profiles now that the bin exists.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 识板：find-com-port.ps1 + find-board-mac.ps1 必须读到 d0:cf:13:31:64:4c
+2. [completed] 登记产品档：touch-profiles.txt 追加 elf 行 + check-profiles.ps1 绿
+3. [completed] 编译：build-test-profile.bat elf 只编 + 自检 (profile) 行 + bin 大小
+4. [completed] 烧固件：AITOY_ALLOW_PROTECTED=1 + flash，验保护闸放行 + Hash verified
+5. [completed] 烧资源包 + 改绑：flash-assets.bat elf zh <端口> d0:cf:13:31:64:4c
+6. [in_progress] 抓开机日志 25 秒 + grep 8 条关键行（重跑修正 -Out 路径）
+7. [pending] 台账：批量烧录对账.csv 追加行 + 计划表加活动行 + 只读解析校验
+8. [pending] 汇报：动作清单 + 结论 + 接线假设说明]
+
+assistant: All green. One last read-only proof that the other three boards' `ai_device` rows are untouched.
+
+assistant: 全部完成。以下是原始证据与汇报。
+
+---
+
+# 1. 识板与产品档改动
+
+**识板（原始输出）** — 端口是 **COM5**（不是 COM9/COM10），板子 MAC 正确：
+```
+=== 串口候选（端口  来源  PnP 设备名）===
+  COM5   [Espressif]  USB 串行设备 (COM5)
+COM5                                    (exit 0)
+=== 板子候选（MAC  PnP 设备名）===
+  d0:cf:13:31:64:4c  USB Composite Device  USB\VID_303A&PID_1001\D0:CF:13:31:64:4C
+d0:cf:13:31:64:4c                      (exit 0)
+```
+
+**产品档追加**（`C:\AITOY\tools\touch-profiles.txt`，仅追加、旧行逐字节未动）：
+```
+elf|elf|zh|v1b|belly|hand|hat|foot|圣诞精灵·中文（四触点=肚子/手/帽子/脚）
+```
+- 改前 size=3285 sha256=23e416f6…d34e → 改后 size=3379 sha256=564300a7…c22e，追加 94 字节，前缀比对 True；UTF-8 无 BOM、CRLF 保持（41 个 CRLF、0 个裸 LF）。备份：`C:\AITOY\_tmp\touch-profiles.bak-before-elf.txt`
+
+**check-profiles.ps1（首跑，exit 0，节选 elf 相关）**：
+```
+[OK]   产品档 elf：档位 v1b 存在（阈值 0.050 / sens level 9 / sdkconfig sdkconfig.console-test-v1b）
+[OK]   产品档 elf：角色 elf / 语言 zh 存在（圣诞精灵）
+[OK]   产品档 elf：生成器解析与真源一致（elf/zh/v1b 引脚 3,1,6,2）
+[OK] 产品档真源与生成器、档位表（touch-levels.txt）、角色表（voices.json）全部一致。
+```
+烧完后终校（exit 0，新增 bin 检查）：`[OK] 产品档 elf：build-elf\xiaozhi.bin 里有真实映射串、threshold=0.05 与 sens level 9`
+
+# 2. 编译与自检（`build-test-profile.bat elf`，exit 0）
+```
+=== 产品档 elf：角色 elf / 语言 zh / 档位 v1b（阈值 0.050，sens level 9）===
+=== 触摸映射：IO3=belly(4) IO9=hand(2) IO13=hat(1) IO14=foot(2) ===
+[OK] 产品档 elf（角色 elf / 语言 zh / 档位 v1b）
+     产物: C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\build-elf\xiaozhi.bin   大小 2302464 字节
+     app 分区 0x3f0000 = 4128768 字节，余 1826304 字节 （44%）
+```
+6 条自检全 OK，其中第 3 条原文：`OK: bin 里有 "touch pads ready (profile): IO3=belly(4) IO9=hand(2) IO13=hat(1) IO14=foot(2)"`；另 4/5/6 条分别为 threshold=0.05+sens level 9、整行 `motion desense: push_threshold_mg=180 …imu_push_cooldown_ms=1200`、`volume default=100 pin=1`。bin md5=d96644c6cfeaa60d8a18d61369d82fc3（独立复核三条关键串均在 bin 内）。日志：`_tmp\elf-build.log`
+
+# 3. 两次烧录原文（日志 `_tmp\elf-flash.log` / `_tmp\elf-assets.log`）
+**固件**（`AITOY_ALLOW_PROTECTED=1 … elf flash COM5`，exit 0）— 保护闸**放行**、无"[拒绝]"：
+```
+[提示] AITOY_ALLOW_PROTECTED=1：按你的要求动受保护的那块旧测试板 d0:cf:13:31:64:4c
+=== flashing 产品档 elf to COM5 ===
+MAC: d0:cf:13:31:64:4c
+Hash of data verified.   （共 5 段，逐段哈希校验通过）
+[OK] 已烧录：产品档 elf（角色 elf / 语言 zh / 档位 v1b）   串口 COM5
+```
+**资源包+改绑**（`flash-assets.bat elf zh COM5 d0:cf:13:31:64:4c`，exit 0）：
+```
+Wrote 3090688 bytes (2545221 compressed) at 0x00800000 in 24.0 seconds
+Hash of data verified.
+[OK] 资源包已写入 elf / zh
+  [OK] 云端绑定 = ag_elf_zh（已回读确认）
+       身份卡：本地=圣诞精灵·zh ｜ 云端=ag_elf_zh ｜ 唤醒词=sheng dan jing ling
+```
+另只读复核 ai_device：`…644c → ag_elf_zh`（本次改动），`…6448 → ag_santa_zh`、`…64f4 → ag_bear_r08_zh`、`…63d4 → ag_cookie_r25_zh` 三块**未动**。
+
+# 4. 开机日志 8 条（`C:\AITOY\_tmp\elf-boot.log`，-Reset 25 秒，逐条原文）
+```
+I (5750) DollVoice: voice pack: 16/16 clips present
+I (5760) DollVoice: voice pack: 3 bgm track(s) present (music pad)
+W (1330) esp_spot_s3: touch pads ready (profile): IO3=belly(4) IO9=hand(2) IO13=hat(1) IO14=foot(2) bgm=IO7 (threshold 0.05)
+W (1260) esp_spot_s3: touch sensitivity: threshold=0.050 milli=50 (sens level 9)
+W (1120) esp_spot_s3: motion desense: push_threshold_mg=180 push_min_hold_ms=45 push_gyro_gate_dps=58 shake_threshold_mg=1900 shake_min_peaks=3 shake_cooldown_ms=700 imu_push_cooldown_ms=1200
+I (1390) AudioCodec: audio volume: 100 / 100 (codec gain -3.6dB, source pinned) volume default=100 pin=1
+I (5770) Application: OTA server in use: http://192.168.0.104:8002/xiaozhi/ota/
+I (8540) CustomWakeWord: Command: sheng dan jing ling, Text: 圣诞精灵, Action: wake
+```
+（另有 `1 active speech commands` / `Command 1: sheng dan jing ling`；板子已连 WiFi、拿到 IP，OTA 正常。）
+
+# 5. 台账/计划表
+**对账表**（`C:\AITOY\批量烧录对账.csv`，追加 1 行，diff 原文）：
+```
+2026-10-02 15:31:35,d0:cf:13:31:64:4c,elf,zh,产品档elf,OK,OK,OK,圣诞精灵·四触点=肚子/手/帽子/脚 ｜ 旧测试板顶替，用户授权 ｜ 日志=C:\AITOY\_tmp\elf-boot.log
+```
+**计划表（重要偏差，请过目）**：我按你给的原文先加了**活动行**，只读校验直接失败（原文）：
+```
+[失败] 计划表读不了：计划表里 MAC d0:cf:13:31:64:4c 出现了不止一次（第 54 行又写了一遍）—— 同一块板写两行时本脚本不替你挑，请删掉一行   (exit 2)
+```
+这是脚本设计好的硬规则（表头也写明），**同一 MAC 两活动行会让 batch-flash.ps1 对全部板子整表拒绝**。按你定的优先级"不破坏原有行"，旧行（第 43 行 santa/生产中文/【受保护·勿动】）一字未动，我把新行改成**注释行**保存（内容原样 + 一行说明）：
+```
+# d0:cf:13:31:64:4c,elf,zh,产品档elf,旧测试板顶替（用户授权）—— 暂不生效：与上面 santa 那行同 MAC，同一 MAC 两活动行会让 batch-flash.ps1 整表拒绝（脚本不替你挑一行）；本次已按此实烧（见 批量烧录对账.csv 2026-10-02 那行），产品档固件走 build-test-profile.bat elf flash <COMx>
+```
+两文件改动均只有这 1 行（与备份 diff 仅 4a5 / 53a54），UTF-8+BOM/CRLF 保持。只读解析校验复跑（`batch-flash.ps1 -Mac d0:cf:13:31:64:4c -AllowProtected`，不带 -Yes）：**exit 0**，`计划表行：第 43 行 —— santa / zh / 生产中文`，末尾"两个字都没写"。证据文件：`_tmp\plan-validate-stage1.txt`、`_tmp\plan-validate-stage2.txt`。若你想让计划表把这块板记成 elf，需二选一（都是你的决定）：改 batch-flash.ps1 的同 MAC 规则，或把旧行替换掉——目前两者都没做。
+
+# 6. 给用户的动作清单
+1. 摸 **IO3 = 肚子**（belly_1~4 条轮播）　2. 摸 **IO9 = 手**（hand_1/2）　3. 摸 **IO13 = 帽子**（hat_1）　4. 摸 **IO14 = 脚**（foot_1/2）　5. 摸 **IO7 = 音乐**（3 首 BGM）　6. 摇一摇（摇晃降敏档 v1b）　7. 说 **「圣诞精灵」** 唤醒　8. 跑菜单第 16 项验收
+
+# 7. 一句话结论
+旧测试板 `d0:cf:13:31:64:4c`（COM5）已成功顶替烧成 **elf/zh 产品档**：固件+资源包双哈希校验通过、开机日志 8 条关键行全部命中、云端绑定回读为 `ag_elf_zh`，其余三块板与原有台账行均未受影响。
+**若实际接线与假设不同（比如帽子/脚接反了）：只改 `C:\AITOY\tools\touch-profiles.txt` 里 elf 行的那一格（第 5~8 列 = IO3/IO9/IO13/IO14 的功能名），然后重跑 `build-test-profile.bat elf flash COM5` + `flash-assets.bat elf zh COM5 d0:cf:13:31:64:4c` 即可**；其余任何地方都不用动。

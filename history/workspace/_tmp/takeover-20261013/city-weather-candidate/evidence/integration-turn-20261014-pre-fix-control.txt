@@ -1,0 +1,19 @@
+FAIL  a_slow_fetch_new_input_discards_old -> AssertionError: 旧请求被淘汰后：不得发 STT: [{'caller': '_send_answer', 'text': '广州天气怎么样'}]
+FAIL  b_two_concurrent_weather_queries -> AssertionError: 先到的那条停在天气路由
+FAIL  c_weather_then_news -> AssertionError: 天气→新闻之后：不得发 STT: [{'caller': '_send_answer', 'text': '广州天气怎么样'}]
+PASS  d_news_then_weather
+PASS  e_plain_chat_falls_through_to_llm_once
+FAIL  f1_abort_during_fetch_same_generation -> AssertionError: 请求停在天气路由上
+FAIL  f2_stale_abort_from_previous_turn_is_recoverable -> AssertionError: 命中之后、任何 await 之前必须已把遗留 abort 归一化（v3.1）: True
+FAIL  f3_stale_abort_then_second_abort_during_fetch -> AssertionError: 窗口开始处应已归一化: True
+FAIL  f4_stale_abort_then_abort_during_stt_await -> AssertionError: 仍然停在天气路由（已认领）
+FAIL  g1_close_after_chat_during_fetch -> AssertionError: 请求停在天气路由上
+FAIL  g2_stop_event_during_fetch -> AssertionError: stop_event 之后：不得发 STT: [{'caller': '_send_answer', 'text': '广州天气怎么样'}]
+FAIL  g3_close_after_chat_before_request -> AssertionError: 请求停在天气路由上
+FAIL  h_new_turn_during_stt_await -> AssertionError: 失效回合不得进 TTS 队列: [<__main__.FakeMsg object at 0x000002069F495D30>, <__main__.FakeMsg object at 0x000002069F495AF0>, <__main__.FakeMsg object at 0x000002069F495EE0>]
+FAIL  i_valid_request_speaks_normally -> AssertionError: 成功日志必须写 sent=True discarded=null: ['[aitoy weather] city=广州 period=current days=None rain=False cached=False ok=True reason=None answer=广州市今晚晴，今天 23~32℃，体感 25°（来源：和风天气，10月14日 10:00） sent=True']
+FAIL  j1_discarded_turn_writes_no_weather_context -> AssertionError: 请求停在天气路由上
+PASS  j2_news_turn_leaves_no_trace
+------------------------------------------------------------
+cases=16 pass=3 fail=13 asserts=79
+CONTROL_EXIT=1

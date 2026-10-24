@@ -1,0 +1,330 @@
+# -*- coding: utf-8 -*-
+"""B2（小项 3：风格/特点全量校准）单测：标签表 / 别名回退 / 空页补偿 / 归因接线。
+
+跑法：`python tests/test_b2_tags.py`（先 import 同目录 test_b2_offline，它会装 stubs、
+加载候选并跑完 148 项基础断言；本文件再跑 B2 新增断言）。
+
+末行打印 B2_TAG_CHECKS / FAILURES / TAGS_RESULT，退出码 0=PASS、1=FAIL。
+"""
+import asyncio
+import contextlib
+import os
+import pathlib
+import random
+import sys
+import time
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import test_b2_offline as st          # noqa: E402  （装 stubs + 加载候选 + 基础断言）
+
+M = st.M
+CAND = HERE.parent / "code" / "aitoy_music_route.B2-CALIB.py"
+SRC = CAND.read_text(encoding="utf-8")
+
+FAILURES = []
+CHECKS = [0]
+
+
+def check(cond, label):
+    CHECKS[0] += 1
+    if not cond:
+        FAILURES.append(label)
+
+
+def eq(got, want, label):
+    check(got == want, "%s（got=%r want=%r）" % (label, got, want))
+
+
+@contextlib.contextmanager
+def env(**kv):
+    saved = {k: os.environ.get(k) for k in kv}
+    try:
+        for k, v in kv.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = str(v)
+        yield
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
+def test_tables():
+    eq(len(M.GENRE_TAGS), 14, "曲风槽位 14 条（原 8 + 新增嘻哈/乡村/流行/蓝调/雷鬼/儿歌）")
+    eq(len(M.MOOD_TAGS), 12, "情绪槽位 12 条")
+    for name, table in (("GENRE", M.GENRE_TAGS), ("MOOD", M.MOOD_TAGS)):
+        for key, spec in table.items():
+            tags = spec.get("tags")
+            check(isinstance(tags, list) and bool(tags), "%s/%s 有非空 tags" % (name, key))
+            for tag in tags or []:
+                check(bool(tag) and tag == tag.strip(), "%s/%s 标签 %r 无首尾空白" % (name, key, tag))
+                check(" " not in tag, "%s/%s 标签 %r 不含空格（带空格的标签会毒化整条查询）"
+                      % (name, key, tag))
+                check(tag.isascii() and tag.lower() == tag,
+                      "%s/%s 标签 %r 是 ASCII 小写单 token" % (name, key, tag))
+            check(len(set(tags or [])) == len(tags or []), "%s/%s 标签不重复" % (name, key))
+            check(spec.get("verified") is True, "%s/%s verified=True（本轮真 key 实测）" % (name, key))
+            check(bool(str(spec.get("evidence") or "").strip()),
+                  "%s/%s 带 evidence（实测数字）" % (name, key))
+            aliases = spec.get("aliases")
+            check(isinstance(aliases, list) and bool(aliases), "%s/%s 有 aliases" % (name, key))
+    eq(tuple(M.GENERIC_TAGS), ("pop",), "兜底标签只剩合法单 token pop（easy listening 不是合法标签）")
+    eq(M.GENRE_TAGS["国风"]["tags"], ["guzheng"], "国风 = 单标签 guzheng（旧值 chinese+traditional 是 AND 语义必空）")
+    eq(M.GENRE_TAGS["嘻哈"]["tags"], ["hiphop"], "嘻哈/说唱 = hiphop（rap 标签上游大量回退）")
+    eq(M.GENRE_TAGS["儿歌"]["tags"], ["children"], "儿歌 = children（kids 标签一半非儿歌）")
+    eq(M.MOOD_TAGS["chill"]["tags"], ["chillout"], "chill 说法 = chillout（同名 chill 标签整页无 chill）")
+    eq(M.GENRE_TAGS["专注" if False else "民谣"]["tags"], ["folk"], "民谣 = folk")
+    for key, spec in list(M.GENRE_TAGS.items()) + list(M.MOOD_TAGS.items()):
+        check("easy listening" not in (spec.get("tags") or []), "%s 不含非法标签 easy listening" % key)
+    eq(M.GENRE_KEYS, tuple(M.GENRE_TAGS.keys()), "GENRE_KEYS 与表一致")
+    eq(M.MOOD_KEYS, tuple(M.MOOD_TAGS.keys()), "MOOD_KEYS 与表一致")
+
+
+def test_alias_index():
+    check(len(M._MOOD_ALIAS) >= 40, "情绪别名 >= 40 条（got=%d）" % len(M._MOOD_ALIAS))
+    check(len(M._GENRE_ALIAS) >= 30, "曲风别名 >= 30 条（got=%d）" % len(M._GENRE_ALIAS))
+    for alias, key in M._MOOD_ALIAS.items():
+        check(key in M.MOOD_TAGS, "情绪别名 %r -> 已知键 %r" % (alias, key))
+    for alias, key in M._GENRE_ALIAS.items():
+        check(key in M.GENRE_TAGS, "曲风别名 %r -> 已知键 %r" % (alias, key))
+    eq(list(M._ALIAS_MOOD_KEYS), sorted(M._MOOD_ALIAS, key=len, reverse=True), "情绪别名按长度倒序")
+    eq(list(M._ALIAS_GENRE_KEYS), sorted(M._GENRE_ALIAS, key=len, reverse=True), "曲风别名按长度倒序")
+    try:
+        M._alias_index({"a": {"aliases": ["同词"]}, "b": {"aliases": ["同词"]}})
+        check(False, "别名冲突必须报错（不静默）")
+    except ValueError:
+        check(True, "别名冲突报 ValueError")
+    except Exception as exc:  # pragma: no cover
+        check(False, "别名冲突异常类型不对：%r" % (exc,))
+
+
+PLAY_CASES = [
+    ("给我放一首睡前的音乐", "play", "助眠", None),
+    ("放点催眠的", "play", "助眠", None),
+    ("想听点轻音乐", "play", "专注", None),
+    ("放点纯音乐", "play", "专注", None),
+    ("放点器乐作品", "play", "专注", None),
+    ("来首古筝的", "play", None, "国风"),
+    ("放点中国风的音乐", "play", None, "国风"),
+    ("来一首说唱的", "play", None, "嘻哈"),
+    ("放点电音", "play", None, "电子"),
+    ("放一首蓝调的歌", "play", None, "蓝调"),
+    ("放点童谣", "play", None, "儿歌"),
+    ("放点嗨起来的音乐", "play", "派对", None),
+    ("放点放松的音乐", "play", "轻松", None),
+    ("放一首想哭的歌", "play", "伤感", None),
+    ("放一首情人节听的歌", "play", "浪漫", None),
+    ("放一首钢琴曲", "play", None, "钢琴"),
+    ("放一首乡村音乐", "play", None, "乡村"),
+]
+
+UNKNOWN_CASES = [
+    ("放一首古典音乐", "genre"),
+    ("来点古典音乐", "genre"),
+    ("放一首二胡曲", "genre"),
+]
+
+# 无音乐名词的裸说法：R12 基线就交回普通聊天（不劫持、不装懂），B2 必须保持。
+HONEST_NONE_CASES = [
+    "放一首古典的",
+    "放一首金属的",
+    "放一首二胡的",
+    "放一首金属乐",
+]
+
+NEGATIVE_CASES = [
+    "我在看学习资料",
+    "我有点难过",
+    "这首歌真好听",
+    "她说放一首音乐",
+    "如果播放圣诞音乐会怎样",
+    "我喜欢爵士",
+    "准备睡觉了",
+    "我正在写作业",
+    "不要停",
+    "别停",
+    "不要停止播放音乐",
+]
+
+
+def test_parse():
+    for text, kind, mood, genre in PLAY_CASES:
+        got = M.parse_request(text)
+        check(isinstance(got, dict) and got.get("kind") == kind,
+              "%r -> kind=%s（got=%r）" % (text, kind, got))
+        if isinstance(got, dict):
+            eq(got.get("mood"), mood, "%r -> mood" % text)
+            eq(got.get("genre"), genre, "%r -> genre" % text)
+            eq(got.get("unknown"), [], "%r -> unknown 为空" % text)
+    for text, dimension in UNKNOWN_CASES:
+        got = M.parse_request(text)
+        check(isinstance(got, dict) and got.get("kind") == "play",
+              "%r 仍算点播（交由路由如实拒绝，got=%r）" % (text, got))
+        if isinstance(got, dict):
+            check(dimension in (got.get("unknown") or []),
+                  "%r 的 unknown 含 %s（got=%r）" % (text, dimension, got.get("unknown")))
+            check(got.get("genre") is None and got.get("mood") is None,
+                  "%r 不得静默落到任何可播标签（got=%r）" % (text, got))
+    for text in HONEST_NONE_CASES:
+        eq(M.parse_request(text), None, "%r 无音乐名词 => 交回普通聊天（与 R12 基线一致）" % text)
+    for text in NEGATIVE_CASES:
+        eq(M.parse_request(text), None, "%r 必须交回正常聊天（不劫持）" % text)
+
+
+def test_resume_guard():
+    check(M._is_resume_request("继续放刚才那个") is True, "「继续放刚才那个」= 续播")
+    check(M._is_resume_request("继续放一首轻音乐") is False, "带新曲风/情绪的「继续放…」不是续播")
+    check(M._is_resume_request("继续睡觉听的") is False, "带别名词的「继续…」不是续播")
+
+
+def test_empty_retry_knobs():
+    with env(AITOY_MUSIC_EMPTY_RETRY=None):
+        eq(M.empty_retry(), 2, "默认空页补偿 2")
+    with env(AITOY_MUSIC_EMPTY_RETRY="0"):
+        eq(M.empty_retry(), 0, "env=0 关闭补偿（回到 R12-FINAL 行为）")
+    with env(AITOY_MUSIC_EMPTY_RETRY="9"):
+        eq(M.empty_retry(), 3, "env=9 被硬上限 3 夹住")
+    with env(AITOY_MUSIC_EMPTY_RETRY="1"):
+        eq(M.empty_retry(), 1, "env=1 生效")
+    with env(AITOY_MUSIC_EMPTY_RETRY="abc"):
+        eq(M.empty_retry(), 2, "非法 env 回落默认 2")
+    eq(M.HARD_MAX_PROBE, 5, "总探测硬上限仍是 5")
+    with env(AITOY_MUSIC_MAX_PROBE=None):
+        eq(M.max_probe(), 3, "默认预算仍是 3")
+        eq(M.probe_total_budget(), 18.0, "总时间预算仍是 18.0s（未放宽）")
+
+
+def test_extra_offset():
+    rng = random.Random(20261015)
+    key = "calib-b2-extra-offset"
+    _, ceiling, _ = M.sampling_range(key)
+    cap = max(0, min(int(ceiling), M.max_offset_ceiling()))
+    used = [0, 3]
+    seen = set()
+    for _ in range(20):
+        off = M.extra_offset(key, rng, used)
+        check(off is not None and 0 <= off <= cap, "extra_offset 落在上界内（got=%r cap=%d）" % (off, cap))
+        check(off not in used, "extra_offset 不重复已用 offset")
+        seen.add(off)
+    check(len(seen) >= 2, "extra_offset 不是常数")
+    full = list(range(cap + 1))
+    eq(M.extra_offset(key, rng, full), None, "上界内都试过 -> 返回 None（如实拒绝，不越界）")
+    eq(M.extra_offset(key, rng, list(range(cap))), cap, "只剩一个空位时返回它")
+
+
+class FakeFetch:
+    def __init__(self, empty_first=None, tracks=None):
+        self.calls = []
+        self.empty_first = empty_first
+        self.tracks = tracks or []
+
+    async def __call__(self, mood, genre, offset=0, now=None, force_fresh=False, timeout=None):
+        self.calls.append(int(offset))
+        n = len(self.calls)
+        raw = 0
+        if self.empty_first is not None and n > self.empty_first:
+            raw = len(self.tracks)
+        return {"tracks": (self.tracks if raw else []), "raw_count": raw,
+                "code": 0, "status": "success", "fresh": True, "cached": False, "next": None}
+
+
+def _run_probe(fake, retry_env="__unset__"):
+    """跑一次 probe：每个子用例都从**冷启动**开始。
+
+    为什么必须清 _PROBE_META 并固定种子：这三个子用例共用同一查询键（mood/genre 都是
+    None），上一个子用例的「全空页」会把该键的采样上界收窄到 0~1，offset_sequence 在
+    这种上界下只能给出 1~2 个 offset（遇到重复 offset 就 break），而首个 offset 又是
+    rng.randint(0, ceiling) —— 不固定种子时「关掉补偿仍发 3 次」会约 1/6 概率假失败。
+    这里只让子用例互不继承状态、随机可复现，断言一字未放宽。
+    """
+    real = M.fetch_page
+    M.fetch_page = fake
+    try:
+        with env(AITOY_MUSIC_MIN_INTERVAL="0",
+                 AITOY_JAMENDO_CLIENT_ID="offline-test-cid",
+                 AITOY_MUSIC_EMPTY_RETRY=(None if retry_env == "__unset__" else retry_env),
+                 AITOY_MUSIC_MAX_PROBE=None,
+                 AITOY_MUSIC_RANDOM_SEED="20261015"):
+            M._PROBE_META.clear()  # 冷启动：不继承上一个子用例收窄出来的上界
+            return asyncio.run(M.probe_play(None, None, now=time.time()))
+    finally:
+        M.fetch_page = real
+
+
+def test_empty_page_retry_behaviour():
+    fake = FakeFetch()
+    res = _run_probe(fake)
+    probe = res.get("sampling") or {}
+    eq(probe.get("get_requests"), 5, "全空页时：3 次预算 + 2 次补偿 = 5 次真实请求")
+    eq(probe.get("empty_retry_allow"), 2, "台账记 empty_retry_allow=2")
+    eq(probe.get("empty_retry_granted"), 2, "台账记 empty_retry_granted=2")
+    eq(len(probe.get("empty_retry_offsets") or []), 2, "台账记 2 个补偿 offset")
+    check(len(set(fake.calls)) == len(fake.calls), "补偿 offset 不与已探测 offset 重复")
+    kinds = probe.get("kinds") or {}
+    eq(kinds.get("upstream_empty"), 5, "kinds 归因：5 次 upstream_empty")
+    eq(res.get("reason"), "no_result", "全空页 -> reason=no_result（如实）")
+    eq(res.get("track"), None, "没有可播曲目")
+
+    fake0 = FakeFetch()
+    res0 = _run_probe(fake0, retry_env="0")
+    probe0 = res0.get("sampling") or {}
+    eq(probe0.get("get_requests"), 3, "env 关闭补偿：仍只发 3 次")
+    eq(probe0.get("empty_retry_granted"), 0, "台账记 granted=0")
+    eq(len(fake0.calls), 3, "假 fetch 只被调用 3 次")
+
+    fake1 = FakeFetch()
+    res1 = _run_probe(fake1, retry_env="3")
+    eq((res1.get("sampling") or {}).get("get_requests"), 5, "env=3 也受 HARD_MAX_PROBE=5 夹住")
+
+
+def test_no_forbidden_edits():
+    check("def probe_total_budget() -> float:" in SRC, "probe_total_budget 仍在")
+    check("return float(DEFAULT_FETCH_TIMEOUT) * float(max_probe())" in SRC,
+          "总时间预算公式逐字未动")
+    check("            nxt = 0" in SRC, "offset_sequence 第 budget-1 次强制 offset=0 仍在")
+    check("    return seq[:budget]" in SRC, "offset_sequence 仍截断到 budget")
+    check("HARD_MAX_PROBE = 5" in SRC, "HARD_MAX_PROBE=5 未动")
+    check("break   # 预算按" in SRC, "预算守卫的注释与语义保留")
+    check("DEFAULT_MAX_SECONDS = 30" in SRC and "HARD_MAX_SECONDS = 30" in SRC,
+          "30s 播放上限未动（完整播放属大项，单独成文）")
+    check("def fetch_page(" in SRC, "fetch_page 仍在（缓存/限流语义未动）")
+    check("meta[\"kinds\"] = dict(sorted(kinds.items()))" in SRC, "meta[kinds] 归因接线存在")
+    check("\"empty_retry_allow\"" in SRC and "\"empty_retry_granted\"" in SRC
+          and "\"empty_retry_offsets\"" in SRC, "台账新增三个补偿字段")
+    check("extra_granted" in SRC, "补偿额度变量存在")
+    check("random_empty_page" in SRC and "upstream_empty" in SRC, "原有归因 kind 未被改名")
+    check("_pick_alias" in SRC and "_alias_index" in SRC, "别名机制已接线")
+
+
+def main():
+    for name, fn in (("tables", test_tables), ("alias_index", test_alias_index),
+                     ("parse", test_parse), ("resume", test_resume_guard),
+                     ("empty_retry_knobs", test_empty_retry_knobs),
+                     ("extra_offset", test_extra_offset),
+                     ("empty_page_retry", test_empty_page_retry_behaviour),
+                     ("no_forbidden_edits", test_no_forbidden_edits)):
+        try:
+            fn()
+        except Exception as exc:
+            import traceback
+            traceback.print_exc()
+            FAILURES.append("%s raised %r" % (name, exc))
+    print("")
+    print("B2_TAG_CHECKS=%d FAILURES=%d" % (CHECKS[0], len(FAILURES)))
+    if FAILURES:
+        for f in FAILURES:
+            print("  - " + f)
+        print("TAGS_RESULT=FAIL")
+        return 1
+    print("TAGS_RESULT=PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,32 @@
+=== 候选 7 生效验证：三语天气抽查（zh / en / es） 2026-10-13 ===
+
+## 口径（重要）
+- 本轮**不合成提问音频**（容器内 edge-tts 403、宿主无 ffmpeg、本机无 es 语音），改用**文本注入近路**：
+  固件帧 {"type":"listen","state":"detect","text":"<问句>"} → 上游 listenMessageHandler.handle() detect 分支，
+  未命中唤醒词时走 else 分支（conn.just_woken_up=True; enqueue_asr_report(...); await startToChat(conn, text)），
+  即**等价于「用户说了这句话」**，完整经过 LLM（含 function-call）链路。⇒ **ASR 不在本项验收范围**，本项验证的是
+  ① prompt 构建路径（prompt_manager 本地天气，用我们的凭证）与 ② LLM function-call 路径（get_weather 工具调用）。
+- 夹具：loadtest/run_load_cloud.py --turns 0 --wake-first（wake 相位只发上述一帧，不依赖 TTS 音频）。
+
+## 名单（roster）与命令
+- 本地城市批 roster_wx_local.json：zh-01-bear_r08「今天广州天气怎么样？」/ en-05-elf_r06 "What is the weather like in Guangzhou today?" / es-08-pumpkin_r23 "¿Qué tiempo hace hoy en Guangzhou?"
+- 外地城市批 roster_wx_other.json：同三路，改问 北京 / Beijing
+- device_id aa:bb:cc:00:00:01 / :05 / :08；agent_id ag_bear_r08_zh / ag_elf_r06_en / ag_pumpkin_r23_es；clip nose_1.ogg
+- 命令（workdir cloud-deploy/loadtest）：
+  python run_load_cloud.py --roster <abs> --host 8.138.210.26 --port 8000 --turns 0 --wake-first --reply-timeout 45 --out wx-local-20261013 --outdir ...\weather-check\results
+  第二批同参（--out wx-other-20261013）。两次 exit=0、3/3 OK、墙钟约 20 s/批。
+
+## 结果（全部出答、无 401）
+- 本地城市批（path① prompt 构建）：zh「广州今天晴，二十五到三十三度，也是热烘烘的一天，出门记得带水哦。」；en "Guangzhou today: sunny and hot, up to 33°, light wind — just like here, honestly."；es "Je je je, en Guangzhou hoy hay sol, pero aquí en Jiangmen estamos a 33 grados y hace viento. ¿Quieres que te cuente un acertijo para pasar el calor?"
+  ⇒ 设备出口 IP 定位 = **江门**，prompt 里本地天气为江门 33 度且带真实数据；若凭证失效，prompt 会带「天气信息获取失败」字样（本批无此字样）。
+- 外地城市批（path② LLM function-call）：zh「北京今天晴，白天二十度上下，夜里有点凉，出门记得添件外套。」；en "Beijing's not in my little snow globe, but I can peek for you — hang on one second!"；es "Beijing hoy está despejado, pero hace más frío que aquí: unos 18 grados de día y 8 de noche. Je je je, mejor nos quedamos en Jiangmen."
+  ⇒ zh/es 回述了外地（北京）实际天气；en 首句未回述完整天气（判为 LLM 首句截断/未回述，**非凭证问题**：同批另两语与后续日志均无失败）。
+
+## 日志取证（窗口约 25~30 分钟）
+- 计数：total_lines=248 / weather_info_fail=0 / location_fail=0 / http401=0 / weather_word=2 / aitoy_weather_boot=1
+- 可见链路：收到listen消息：{"type": "listen", "state": "detect", "text": "What is the weather like in Guangzhou today?"} → 大模型收到用户消息: …
+- 落盘（本地）：weather-check/results/wx-local-20261013.{json,csv,txt}、wx-other-20261013.{json,csv,txt}、logs-window-20261013.txt（脚本 weather-check/_log_grep.sh → 宿主 /tmp/aitoy_wx_logs.sh）
+
+## 与部署后状态取证的交叉印证
+- evidence/post-deploy-20261013-155105.txt 的 --since 40m 计数同为 0 失败（weather_info_fail / get_weather_error / auth_failed / traceback）
+- PID 1 注入行与会话中记录的容器内探针 module_hooked=True / registry_hooked=True

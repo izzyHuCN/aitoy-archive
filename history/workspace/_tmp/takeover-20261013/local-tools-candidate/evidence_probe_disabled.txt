@@ -1,0 +1,133 @@
+=== 容器内探针（关闭态；fake conn；不触真实 TTS）===
+=== A. 模块身份与真实导入路径 ===
+   [OK]   route 真实路径                         /opt/xiaozhi-esp32-server/patches/aitoy_local_route.py
+   [OK]   route.__name__                     patches.aitoy_local_route
+   [OK]   容器内 sha aitoy_local_route.py       f936a594b1d096f9
+   [OK]   容器内 sha receiveAudioHandle.py      26563bac921b5f33
+   [OK]   容器内 sha aitoy_calc.py              2df9f2f1cdd5a462
+   [OK]   容器内 sha aitoy_countdown.py         e8bf2afce2042e4c
+   [OK]   容器内 sha aitoy_datetime.py          bd530250fb53b3a4
+   [OK]   _load_tools->calc                  patches.aitoy_calc
+   [OK]   _load_tools->countdown             patches.aitoy_countdown
+   [OK]   _load_tools->datetime              patches.aitoy_datetime
+=== B. hook 绑定（真实 module 而非 fallback）===
+从API读取配置
+   [OK]   hook._aitoy_local_route 身份         patches.aitoy_local_route.route_local_tool
+   [OK]   录音 hook 仍在                         patches.aitoy_audio_capture
+   [OK]   长句灯控仍在                             ok
+=== C. 纯函数：parse + run + format ===
+   [OK]   parse 23乘17是多少？                    {'tool': 'calc', 'payload': {'expression': '23*17'}, 'source_text': '23乘17是多少'}
+   [OK]   value 23乘17是多少？                    got=391 ok=True
+   [OK]   answer 23乘17是多少？                   结果是 391
+   [OK]   parse 23乘17是多少                     {'tool': 'calc', 'payload': {'expression': '23*17'}, 'source_text': '23乘17是多少'}
+   [OK]   value 23乘17是多少                     got=391 ok=True
+   [OK]   answer 23乘17是多少                    结果是 391
+   [OK]   parse 一米是多少英寸？                     {'tool': 'calc', 'payload': {'expression': '1', 'unit_from': 'm', 'unit_to': 'in'}, 'source_text': '一米是多少英寸', 'unit_from_label': '米', 'unit_to_label': '英寸', 'value_label': '一'}
+   [OK]   value 一米是多少英寸？                     got=39.3700787402 ok=True
+   [OK]   unit 一米是多少英寸？                      'in'
+   [OK]   answer 一米是多少英寸？                    一米约 39.37 英寸
+   [OK]   parse 1米等于多少英寸                     {'tool': 'calc', 'payload': {'expression': '1', 'unit_from': 'm', 'unit_to': 'in'}, 'source_text': '1米等于多少英寸', 'unit_from_label': '米', 'unit_to_label': '英寸', 'value_label': '1'}
+   [OK]   value 1米等于多少英寸                     got=39.3700787402 ok=True
+   [OK]   unit 1米等于多少英寸                      'in'
+   [OK]   answer 1米等于多少英寸                    1米约 39.37 英寸
+   [OK]   parse 一公斤等于多少斤？                    {'tool': 'calc', 'payload': {'expression': '1', 'unit_from': 'kg', 'unit_to': 'jin'}, 'source_text': '一公斤等于多少斤', 'unit_from_label': '公斤', 'unit_to_label': '斤', 'value_label': '一'}
+   [OK]   value 一公斤等于多少斤？                    got=2 ok=True
+   [OK]   unit 一公斤等于多少斤？                     'jin'
+   [OK]   answer 一公斤等于多少斤？                   一公斤约 2 斤
+   [OK]   parse 三米是多少厘米？                     {'tool': 'calc', 'payload': {'expression': '3', 'unit_from': 'm', 'unit_to': 'cm'}, 'source_text': '三米是多少厘米', 'unit_from_label': '米', 'unit_to_label': '厘米', 'value_label': '三'}
+   [OK]   value 三米是多少厘米？                     got=300 ok=True
+   [OK]   unit 三米是多少厘米？                      'cm'
+   [OK]   answer 三米是多少厘米？                    三米约 300 厘米
+   [OK]   parse 两米是多少厘米                      {'tool': 'calc', 'payload': {'expression': '2', 'unit_from': 'm', 'unit_to': 'cm'}, 'source_text': '两米是多少厘米', 'unit_from_label': '米', 'unit_to_label': '厘米', 'value_label': '两'}
+   [OK]   value 两米是多少厘米                      got=200 ok=True
+   [OK]   unit 两米是多少厘米                       'cm'
+   [OK]   answer 两米是多少厘米                     两米约 200 厘米
+   [OK]   parse 23乘17是多少呢                    {'tool': 'calc', 'payload': {'expression': '23*17'}, 'source_text': '23乘17是多少呢'}
+   [OK]   value 23乘17是多少呢                    got=391 ok=True
+   [OK]   answer 23乘17是多少呢                   结果是 391
+   [FAIL] parse 请问一下，12加30等于多少？              None
+   [OK]   parse 今天星期几？                       {'tool': 'datetime', 'payload': {'scope': 'weekday'}, 'source_text': '今天星期几'}
+   [OK]   ok 今天星期几？                          {'ok': True, 'iso': '2026-10-13T23:45:59.547844+08:00', 'date': '2026-10-13', 'weekday': {'zh': '星期二', 'en': 'Tuesday', 
+   [OK]   answer 今天星期几？                      今天是 2026年10月13日，星期二
+    今天星期几？           -> 今天是 2026年10月13日，星期二
+   [OK]   parse 今天星期几                        {'tool': 'datetime', 'payload': {'scope': 'weekday'}, 'source_text': '今天星期几'}
+   [OK]   ok 今天星期几                           {'ok': True, 'iso': '2026-10-13T23:45:59.547903+08:00', 'date': '2026-10-13', 'weekday': {'zh': '星期二', 'en': 'Tuesday', 
+   [OK]   answer 今天星期几                       今天是 2026年10月13日，星期二
+    今天星期几            -> 今天是 2026年10月13日，星期二
+   [OK]   parse 现在几点？                        {'tool': 'datetime', 'payload': {'scope': 'time'}, 'source_text': '现在几点'}
+   [OK]   ok 现在几点？                           {'ok': True, 'iso': '2026-10-13T23:45:59.547926+08:00', 'date': '2026-10-13', 'weekday': {'zh': '星期二', 'en': 'Tuesday', 
+   [OK]   answer 现在几点？                       现在 23:45
+    现在几点？            -> 现在 23:45
+   [OK]   parse 现在纽约几点                       {'tool': 'datetime', 'payload': {'scope': 'time', 'tz': 'America/New_York'}, 'source_text': '现在纽约几点', 'tz_label': '纽约'}
+   [OK]   ok 现在纽约几点                          {'ok': True, 'iso': '2026-10-13T11:45:59.548014-04:00', 'date': '2026-10-13', 'weekday': {'zh': '星期二', 'en': 'Tuesday', 
+   [OK]   answer 现在纽约几点                      纽约现在 11:45
+    现在纽约几点           -> 纽约现在 11:45
+   [OK]   parse 离圣诞节还有几天？                    {'tool': 'countdown', 'payload': {'target': 'christmas'}, 'source_text': '离圣诞节还有几天', 'target_label': '圣诞节'}
+   [OK]   ok 离圣诞节还有几天？                       {'ok': True, 'days': 73, 'target_iso': '2026-12-25', 'target_label': 'christmas', 'today': '2026-10-13', 'tz': 'Asia/Sha
+   [OK]   answer 离圣诞节还有几天？                   离圣诞节（2026-12-25）还有 73 天
+    离圣诞节还有几天？        -> 离圣诞节（2026-12-25）还有 73 天
+   [OK]   parse 今天是几号                        {'tool': 'datetime', 'payload': {'scope': 'date'}, 'source_text': '今天是几号'}
+   [OK]   ok 今天是几号                           {'ok': True, 'iso': '2026-10-13T23:45:59.548073+08:00', 'date': '2026-10-13', 'weekday': {'zh': '星期二', 'en': 'Tuesday', 
+   [OK]   answer 今天是几号                       今天是 2026年10月13日
+    今天是几号            -> 今天是 2026年10月13日
+=== D. 不劫持（必须不命中）===
+   [OK]   不命中 把灯调成蓝色                         None
+   [OK]   不命中 今天天气怎么样                        None
+   [OK]   不命中 圣诞兔子                           None
+   [OK]   不命中 你好呀                            None
+   [OK]   不命中 如果23乘17是多少                     None
+   [OK]   不命中 3乘4abc是多少                      None
+   [OK]   不命中 故事里3乘4是多少                      None
+   [OK]   不命中 帮我讲个故事吧                        None
+   [OK]   不命中 别算23乘17                        None
+=== E. datetime 取值范围 ===
+   [OK]   time ok                            2026-10-13T23:45:59.548170+08:00
+   [OK]   hour 0-23                          23
+   [OK]   minute 0-59                        45
+   [OK]   weekday 映射                         {'zh': '星期二', 'en': 'Tuesday', 'es': 'martes'}
+   [OK]   date 合法                            '2026-10-13'
+   [OK]   纽约 tz                              '2026-10-13T11:45:59.548253-04:00'
+   [OK]   非法 tz 不抛异常                         {'ok': False, 'iso': None, 'date': None, 'weekday': None, 'tz': None, 'epoch': None, 'tz_source': None, 'source': 'serve
+=== F. 真实类签名（主链装载的同款类）===
+   [OK]   send_stt_message 可接受 (conn, text)  (conn: 'ConnectionHandler', text)
+   [OK]   三个 DTO 构造                          SentenceType.FIRST ContentType.TEXT SentenceType.LAST
+   [OK]   Message 构造                         <core.utils.dialogue.Message object at 0x7f7cac228760>
+   [OK]   store_tts_text 真实签名                ('core.providers.tts.base', 'TTSProviderBase', '(self, sentence_id, text)')
+    store_tts_text: ('core.providers.tts.base', 'TTSProviderBase', '(self, sentence_id, text)')
+=== G. _send_answer / route_local_tool 隔离 fake conn ===
+   [OK]   G1 返回 True                         True
+   [OK]   G1 STT 已发                          '23乘17是多少？'
+   [OK]   G1 队列 3 条                          ['SentenceType.FIRST', 'SentenceType.MIDDLE', 'SentenceType.LAST']
+   [OK]   G1 队列类型                            ['ACTION', 'TEXT', 'ACTION']
+   [OK]   G1 文本内容                            '结果是 391'
+   [OK]   G1 历史 2 条                          [('user', '23乘17是多少？'), ('assistant', '结果是 391')]
+   [OK]   G1 store_tts_text                  [('48753014b8eb4e68858c6e7514eec593', '结果是 391')]
+   [OK]   G1 sentence_id 一致                  '48753014b8eb4e68858c6e7514eec593'
+   [OK]   G2 返回 True（已发 STT 算已处理）            True
+   [OK]   G2 无历史                             0
+   [OK]   G2 无 TTS 入队                        ok
+   [OK]   G3 返回 True（不重复作答）                  True
+   [OK]   G3 TTS 未入队                         ok
+   [OK]   G3 历史仅 1 条                         1
+   [OK]   G4 关闭态 False                       False
+   [OK]   G4 无副作用                            ok
+   [OK]   G5 错 MAC False                     False
+   [OK]   G5 无副作用                            ok
+   [OK]   G6 缺声明 False                       False
+   [OK]   G6b role_id==MAC 无标识 False         False
+   [OK]   G6c 显式声明 True                      True
+   [OK]   G6d 非白名单 False                     False
+   [OK]   G7 非工具句 False                      False
+   [OK]   G7 无副作用                            ok
+
+=== 结果汇总 ===
+  通过 104 / 105
+  失败项:
+   - parse 请问一下，12加30等于多少？ | None
+  探针结论: FAIL
+  probe_rc=1
+
+=== 容器 env（应无 LOCAL_ROUTE）===
+0
+=== 探针后异常计数（近 3 分钟）: 0
+=== 真实 TTS 队列未被消费（近 3 分钟 tts 事件）: 0

@@ -1,0 +1,210 @@
+# S5 延迟根因：容器侧源码摘录（只读捕获）
+# 宿主机：ecs-user@8.138.210.26｜容器：xiaozhi-esp32-server
+# 命令：ssh <host> bash /tmp/container_s5_excerpts.sh（只读 sha256sum / nl / docker inspect）
+### sha256
+9b9dba36e4f110017596f975503d893d1a134071bf953ce9021020b8d0436c6e  /opt/xiaozhi-esp32-server/core/handle/sendAudioHandle.py
+f0869f1f2f670d09522ba86611a155bbe2f5924573e9769dcc9e4de84adb3b40  /opt/xiaozhi-esp32-server/core/utils/audioRateController.py
+8c9c6d9da3774d2f78d05e5d0e7c5081d750752466f36a593733911430bac00f  /opt/xiaozhi-esp32-server/core/providers/tts/base.py
+96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df  /opt/xiaozhi-esp32-server/patches/aitoy_music_route.py
+### sendAudioHandle.py 21-83
+    21	async def sendAudioMessage(conn: "ConnectionHandler", sentenceType, audios, text, sentence_id=None):
+    22	    # 跳过旧句子残留音频
+    23	    if sentence_id is not None and sentence_id != conn.sentence_id:
+    24	        return
+    25	
+    26	    if conn.tts.tts_audio_first_sentence:
+    27	        conn.logger.bind(tag=TAG).info(f"发送第一段语音: {text}")
+    28	        conn.tts.tts_audio_first_sentence = False
+    29	
+    30	    if sentenceType == SentenceType.FIRST:
+    31	        # 同一句子的后续消息加入流控队列，其他情况立即发送
+    32	        if (
+    33	            hasattr(conn, "audio_rate_controller")
+    34	            and conn.audio_rate_controller
+    35	            and getattr(conn, "audio_flow_control", {}).get("sentence_id")
+    36	            == conn.sentence_id
+    37	        ):
+    38	            conn.audio_rate_controller.add_message(
+    39	                lambda: send_tts_message(conn, "sentence_start", text)
+    40	            )
+    41	        else:
+    42	            # 新句子或流控器未初始化，立即发送
+    43	            await send_tts_message(conn, "sentence_start", text)
+    44	
+    45	    await sendAudio(conn, audios)
+    46	    # 发送句子开始消息
+    47	    if sentenceType is not SentenceType.MIDDLE:
+    48	        conn.logger.bind(tag=TAG).info(f"发送音频消息: {sentenceType}, {text}")
+    49	
+    50	    # 发送结束消息（如果是最后一个文本）
+    51	    # 通话需要维持speaking状态
+    52	    if not conn.calling and sentenceType == SentenceType.LAST:
+    53	        await send_tts_message(conn, "stop", None)
+    54	        if conn.close_after_chat:
+    55	            await conn.close()
+    56	
+    57	
+    58	async def _wait_for_audio_completion(conn: "ConnectionHandler"):
+    59	    """
+    60	    等待音频队列清空并等待预缓冲包播放完成
+    61	
+    62	    Args:
+    63	        conn: 连接对象
+    64	    """
+    65	    if hasattr(conn, "audio_rate_controller") and conn.audio_rate_controller:
+    66	        rate_controller = conn.audio_rate_controller
+    67	        send_delay_ms = conn.config.get("tts_audio_send_delay", 0)
+    68	        conn.logger.bind(tag=TAG).debug(
+    69	            f"等待音频发送完成，队列中还有 {len(rate_controller.queue)} 个包"
+    70	        )
+    71	        await rate_controller.queue_empty_event.wait()
+    72	
+    73	        if send_delay_ms > 0:
+    74	            # 自定义节奏：等待最后帧在客户端播放完成
+    75	            playback_time = 2 * rate_controller.interval_ms / 1000.0
+    76	        else:
+    77	            # 默认节奏：前 N 帧预缓冲已直接发出，需要等待它们播放完成
+    78	            playback_time = (PRE_BUFFER_COUNT + 2) * rate_controller.interval_ms / 1000.0
+    79	        await asyncio.sleep(playback_time)
+    80	
+    81	        conn.logger.bind(tag=TAG).debug("音频发送完成")
+    82	
+    83	
+### sendAudioHandle.py 293-318
+   293	    if state == "stop":
+   294	        # 保存当前的 sentence_id，用于后续判断是否是当前轮次
+   295	        current_sentence_id = conn.sentence_id
+   296	        # 播放提示音
+   297	        tts_notify = conn.config.get("enable_stop_tts_notify", False)
+   298	        if tts_notify:
+   299	            stop_tts_notify_voice = conn.config.get(
+   300	                "stop_tts_notify_voice", "config/assets/tts_notify.mp3"
+   301	            )
+   302	            audios = await audio_to_data(stop_tts_notify_voice, is_opus=True)
+   303	            await sendAudio(conn, audios)
+   304	        # 等待所有音频包发送完成
+   305	        await _wait_for_audio_completion(conn)
+   306	
+   307	        # 检查是否是当前轮次
+   308	        if current_sentence_id != conn.sentence_id:
+   309	            return
+   310	
+   311	        # 停止音频发送循环（仅在流控器已初始化时调用）
+   312	        if hasattr(conn, "audio_rate_controller") and conn.audio_rate_controller:
+   313	            conn.audio_rate_controller.stop_sending()
+   314	        conn.clearSpeakStatus()
+   315	
+   316	    # 发送消息到客户端
+   317	    await conn.websocket.send(json.dumps(message))
+   318	
+### audioRateController.py 28-34 / 60-90 / 148-156
+    28	        self.start_timestamp = None  # 开始时间戳（只读，不修改）
+    29	        self.pending_send_task = None
+    30	        self.logger = logger
+    31	        self.queue_empty_event = asyncio.Event()  # 队列清空事件
+    32	        self.queue_empty_event.set()  # 初始为空状态
+    33	        self.queue_has_data_event = asyncio.Event()  # 队列数据事件
+    34	        self._last_queue_empty_time = 0  # 上次队列清空的时间（秒）
+    60	                self.logger.bind(tag=TAG).debug(
+    61	                    f"队列从空恢复，重置时间戳，当前播放位置: {self.play_position}ms，间隔: {elapsed_since_empty:.0f}ms"
+    62	                )
+    63	
+    64	        self.queue.append(("audio", opus_packet))
+    65	        # 相关事件处理
+    66	        self.queue_empty_event.clear()
+    67	        self.queue_has_data_event.set()
+    68	
+    69	    def add_message(self, message_callback):
+    70	        """
+    71	        添加消息到队列（立即发送，不占用播放时间）
+    72	
+    73	        Args:
+    74	            message_callback: 消息发送回调函数 async def()
+    75	        """
+    76	        if len(self.queue) == 0 and self.play_position > 0:
+    77	            elapsed_since_empty = (time.monotonic() - self._last_queue_empty_time) * 1000
+    78	            if elapsed_since_empty >= self.interval_ms:
+    79	                self.start_timestamp = time.monotonic() - (self.play_position / 1000)
+    80	                self.logger.bind(tag=TAG).debug(
+    81	                    f"队列从空恢复，重置时间戳，当前播放位置: {self.play_position}ms，间隔: {elapsed_since_empty:.0f}ms"
+    82	                )
+    83	
+    84	        self.queue.append(("message", message_callback))
+    85	        # 相关事件处理
+    86	        self.queue_empty_event.clear()
+    87	        self.queue_has_data_event.set()
+    88	
+    89	    def _get_elapsed_ms(self):
+    90	        """获取已经过的时间（毫秒）"""
+   148	                except Exception as e:
+   149	                    self.logger.bind(tag=TAG).error(f"发送音频失败: {e}")
+   150	                    raise
+   151	
+   152	        # 队列处理完后清除事件
+   153	        self.queue_empty_event.set()
+   154	        self.queue_has_data_event.clear()
+   155	        self._last_queue_empty_time = time.monotonic()  # 记录队列清空时间
+   156	
+### base.py 414-472
+   414	    def _audio_play_priority_thread(self):
+   415	        # 需要上报的文本和音频列表
+   416	        enqueue_text = None
+   417	        enqueue_audio = []
+   418	        while not self.conn.stop_event.is_set():
+   419	            text = None
+   420	            try:
+   421	                try:
+   422	                    item = self.tts_audio_queue.get(timeout=0.1)
+   423	                    if len(item) == 4:
+   424	                        sentence_type, audio_datas, text, sentence_id = item
+   425	                    else:
+   426	                        sentence_type, audio_datas, text = item
+   427	                        sentence_id = None
+   428	                except queue.Empty:
+   429	                    if self.conn.stop_event.is_set():
+   430	                        break
+   431	                    continue
+   432	
+   433	                if self.conn.client_abort:
+   434	                    logger.bind(tag=TAG).debug("收到打断信号，跳过当前音频数据")
+   435	                    enqueue_text, enqueue_audio = None, []
+   436	                    continue
+   437	
+   438	                # 收到下一个文本开始或会话结束时进行上报
+   439	                if sentence_type is not SentenceType.MIDDLE:
+   440	                    if self.report_on_last:
+   441	                        # 累积模式：适用于全程只有一个语音流的TTS（如REDACTED）
+   442	                        # FIRST时只记录文本，音频持续累积，仅在LAST时统一上报
+   443	                        if text:
+   444	                            enqueue_text = text
+   445	                        if sentence_type == SentenceType.LAST:
+   446	                            enqueue_tts_report(self.conn, enqueue_text, enqueue_audio)
+   447	                            enqueue_audio = []
+   448	                            enqueue_text = None
+   449	                    else:
+   450	                        # 非累积模式：每个句子分别上报
+   451	                        if enqueue_text is not None:
+   452	                            enqueue_tts_report(self.conn, enqueue_text, enqueue_audio)
+   453	                        enqueue_audio = []
+   454	                        enqueue_text = text
+   455	
+   456	                # 收集上报音频数据
+   457	                if isinstance(audio_datas, bytes):
+   458	                    enqueue_audio.append(audio_datas)
+   459	
+   460	                # 发送音频
+   461	                future = asyncio.run_coroutine_threadsafe(
+   462	                    sendAudioMessage(self.conn, sentence_type, audio_datas, text, sentence_id),
+   463	                    self.conn.loop,
+   464	                )
+   465	                future.result()
+   466	
+   467	                # 记录输出和报告
+   468	                if self.conn.max_output_size > 0 and text:
+   469	                    add_device_output(self.conn.headers.get("device-id"), len(text))
+   470	
+   471	            except Exception as e:
+   472	                logger.bind(tag=TAG).error(f"audio_play_priority_thread: {text} {e}")
+### container status
+running-healthy
+

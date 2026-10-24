@@ -1,0 +1,218 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + Git Bash）。任务很小：**修一个已知瑕疵并重新生成 45 套验收清单**。
+
+## 已知瑕疵（前序会话已定位，未修）
+`C:\AITOY\tools\make-checklist.ps1` 第 98 行附近：一个多行字符串里**漏了一个闭合引号**，导致：
+- 生成的清单里丢掉了 `## 总表` 这个标题
+- 反引号转义被搞坏（` `v` / ` `b` / ` `t` 这类原本想输出字面量的地方被 PowerShell 当转义处理）
+
+## 你要做的
+1. 读 `C:\AITOY\tools\make-checklist.ps1`，定位那处字符串（约第 98 行），修好闭合引号/转义，使 `## 总表` 标题能正常输出、转义不再被吞。
+   - **只做最小改动**，不要顺手重构、不要改其它输出格式与列名。
+2. 运行它重新生成清单（先看脚本参数怎么调用；它应该输出到 `C:\AITOY\45套验收清单.md` 或 `C:\AITOY\21套验收清单.md` 之类，以脚本实际行为为准）。
+3. **验证**（必须给原始证据）：
+   - 生成的文件里**有 `## 总表` 标题**（贴出该行及紧邻的几行原文）
+   - **总表行数 = 15 角色 × 3 语言 = 45 行**（给出行数统计命令与输出）
+   - 反引号/引号不再被吞（贴出修复前会出错的那几处，现在长什么样）
+4. 如果那个 `.md` 文件名还是 `21套` 但内容已是 45，请**如实报告**（不要擅自改名，只报告；改名由我决定）。
+
+## 汇报
+1. 改动位置 + 改前/改后代码原文（前后各 3~5 行）
+2. 重新生成的文件绝对路径 + 修改时间
+3. 上面第 3 项的原始证据
+4. 是否还有其它同类瑕疵（有就说，没有就说没有）
+
+## 硬约束
+- 只改 `C:\AITOY\tools\make-checklist.ps1`（以及它生成的那个 .md）
+- **不动** `doll-voice\` 下任何东西、音频、资源包、固件、测试菜单、云端 patch、DB 数据
+- 不烧录、不碰 COM5、不 `docker compose down -v`、不 `docker restart`
+- 密钥不外发、不打印完整值
+- 不编造数据
+
+assistant: I'll start by reading the script to locate the defect.
+
+assistant: The file isn't at the stated path. Let me locate it.
+
+assistant: Script is not at `tools\` — it's under `doll-voice\`. Let me verify the full picture before touching anything.
+
+assistant: `tools\` exists but has no checklist script. Let me gather complete facts before touching anything.
+
+assistant: Exactly one copy, at `doll-voice\`. Let me read the script.
+
+assistant: Found the defect. Let me verify empirically before changing anything, using a temp output so the real `.md` is untouched for now.
+
+assistant: Confirmed: `## 总表` is absent from the current output. Let me capture the exact before-state evidence.
+
+assistant: Both symptoms confirmed in the existing artifact. Let me confirm the current script reproduces it, writing to a temp file (real `.md` untouched).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Fully reproduced (`^K`=VT from `` `v ``, `^H`=BS from `` `b ``, literal TAB from `` `t ``, leaked `Add-Line "`). Let me check the script-placement convention before deciding where to fix.
+
+assistant: Decisive: `tools\` holds a *different* script set (QA/monitoring), and every doc in the repo calls this script `doll-voice\make-checklist.ps1`. So the path in your brief is stale. But that collides with your "don't touch `doll-voice\`" rule, so I need your call.
+
+assistant: Confirmed location. Now let me check exact byte-level details before editing (line endings, trailing whitespace) so my edit matches precisely.
+
+assistant: Definitive proof of the bug: line 87 opens a quote, and lines 88–98 contain **zero** quotes — the string never closes until line 99. Let me snapshot the original for byte-level verification, then fix.
+
+assistant: Now the fix — closing the string and doubling the backticks to match the file's existing convention.
+
+assistant: Edit applied. Let me verify it changed *only* what was intended — no encoding or line-ending churn.
+
+assistant: Diff is exactly the intended change — nothing else touched. Now regenerating the real checklist.
+
+assistant: String is now balanced (line 87 opens, line 98 closes) and 45 variants regenerated. Now the required verification evidence.
+
+assistant: All three criteria pass. Let me verify the backtick/escape damage is gone with byte-level evidence, and get the file timestamp.
+
+assistant: Clean before/after contrast, and zero control chars now. Let me confirm no other regression by diffing the old vs new generated output, and get the timestamp.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Diff confirms the *only* changes are the intended ones. Now let me check for other instances of the same defect class across the script.
+
+assistant: Bash ate the backticks in my inline Python. Let me use a quoted heredoc (59 unbalanced=0 is good). Re-running the source scan properly.
+
+assistant: Zero remaining single-backtick escapes. Let me do a definitive PowerShell parser check for any other malformed string.
+
+assistant: Parser confirms 0 errors and 124 string tokens — exactly matching my scanner's 124, so no unterminated strings remain. Final checks.
+
+assistant: 15 roles confirmed. Let me check the background result.
+
+user: <task-notification>
+<task-id>exec_5215c171-7d8c-4971-8c8c-3808d86a1584</task-id>
+<tool-use-id>call_00_1ieTzwZouEZOdrI6N6GC9739</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_5f8c51d2-3461-4255-bf91-52737033fb0c\call_00_1ieTzwZouEZOdrI6N6GC9739-stdout.log</output-file>
+<status>killed</status>
+<summary>Background command "Recheck recently modified files" was stopped</summary>
+</task-notification>
+
+assistant: `tools/loadtest/apply-voice-matrix.ps1` shows as recent — I never touched `tools\`. Let me confirm it predates my work.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Confirmed: `apply-voice-matrix.ps1` mtime is 11:54:44, before my first write (11:57:33) — not mine. My session touched exactly two files.
+
+---
+
+# 报告
+
+## 0. 先说一个必须澄清的前提：脚本不在 `tools\`
+
+你指定的 `C:\AITOY\tools\make-checklist.ps1` **不存在**。全盘只有一份：
+
+- `C:\AITOY\doll-voice\make-checklist.ps1`（`find` 全盘 + `C:\Users\26922\.agents` 均为仅此一份）
+
+`tools\` 里是另一批脚本（`check-alignment` / `check-consistency` / `clip-audit` / `doll-identity` / `serial-monitor` / `tail-ab` …），与素材生产线无关。仓库里 6+ 处文档都写的是 `doll-voice\make-checklist.ps1`（`ESP-Spot玩偶_交接文档_20260926.md:389`、`doll-voice\README.md:46`、`christmas-assets\README.md:24` 等）。
+
+这与你「不动 `doll-voice\` 下任何东西」冲突，经你确认后**就地在 `doll-voice\` 修**。下面所有改动仅此一份文件。
+
+## 1. 改动位置 + 改前/改后
+
+文件：`C:\AITOY\doll-voice\make-checklist.ps1`，块位于 **87–98 行**（行数未变）。原文 9890 B → 改后 9927 B。
+
+**缺陷其实是两个，不是一个。** 只补引号修不好反引号——两者必须都改：
+
+| # | 缺陷 | 证据 |
+|---|---|---|
+| A | 第 87 行开了 `"`，**88–98 行引号数为 0**，字符串直到第 99 行才被闭合 | 引号计数：line 87 = 1，line 88–98 全 = 0，line 99 = 2 |
+| B | 该块用**单反引号**，但它在双引号字符串里 → 被当转义符吞掉（全文件其它 9 处一律用成对 ``` `` ```） | 见下面「反引号被吞」对照 |
+
+**改后（第 95–99 行，尾引号已补）：**
+```powershell
+> - **小智官方线**：只作演示（平台音色、不与本地同源）。
+>
+> 第 5 项（云端对话）三语都要测；音色一致性由 ``tools\loadtest\sweep_variants.ps1`` 自动断言。
+> 第 6 项（BGM）：音乐不分语言，同一角色的中/英/西三套共用同一份 ``bgm\``。"
+Add-Line ""
+```
+**改前：**同上，但末行是 `...共用同一份 `bgm\`。`（**无闭合引号**），且全部反引号为单个。
+
+**改后（第 89 行，反引号成对）：**
+```powershell
+>   音色 = ``doll-voice\voices.json`` 的 ``volc_voice``，语速 = ``speech_rate``，变调 = ``tts_pitch`` 百分比。
+```
+
+`diff` 证明**只有这 9 行变动**，文件仍是 `UTF-8 (with BOM)` + `CRLF`，无编码/换行churn：
+
+```
+$ file make-checklist.ps1
+make-checklist.ps1: Unicode text, UTF-8 (with BOM) text, with CRLF line terminators
+```
+
+## 2. 重新生成的文件
+
+| 项 | 值 |
+|---|---|
+| 路径 | `C:\AITOY\21套验收清单.md` |
+| 修改时间 | `2026-09-28 11:57:37`（92414 B） |
+| md5 | `4c32b4571185e5c1f773f9d2b6db4ad3` |
+| 脚本 md5 | `d1c1417c70cff1b6adcdb91c9d66bed5` |
+
+调用方式（脚本默认 `-OutFile` 即该路径，第 14 行）：
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File make-checklist.ps1
+checklist written: C:\AITOY\21套验收清单.md
+variants: 45  (15 roles x zh/en/es)
+```
+
+## 3. 验证原始证据
+
+**(a) `## 总表` 标题已出现**（第 34–42 行原文）：
+```
+34	> 第 5 项（云端对话）三语都要测；音色一致性由 `tools\loadtest\sweep_variants.ps1` 自动断言。
+35	> 第 6 项（BGM）：音乐不分语言，同一角色的中/英/西三套共用同一份 `bgm\`。
+36	
+37	## 总表（可打印，最后一列手填）
+38	
+39	| # | 角色 | 语言 | 唤醒词（说这个） | 期望显示名 | 资源包 | 结果 |
+40	|---|---|---|---|---|---|---|
+41	| 1 | 圣诞老人 | zh | `sheng dan lao ren` | 圣诞老人 | `santa-zh-assets.bin` | |
+42	| 2 | 圣诞老人 | en | `santa claus` | Santa Claus | `santa-en-assets.bin` | |
+```
+
+**(b) 总表行数 = 45**（命令 + 输出）：
+```
+$ python -c "... 取 '## 总表' 之后连续 '| <数字> | ' 行 ..."
+data rows in 总表 = 45
+first/last num = 1 45
+contiguous 1..45 = True
+roles x langs = 15 x 3 = 45
+```
+角色数独立核对：`voices.json` 中非 `_` 键 **15 个**（santa, child, bear, reindeer, duck, pumpkin_pillow, pumpkin_monster, elf, hat, snowman, rabbit, cookie, skeleton, tree, beard）。另有 45 个逐套小节（`## N. 角色 · lang`）。
+
+**(c) 反引号不再被吞 —— 修复前/后同一块 `cat -v` 对照**（`^K`=VT, `^H`=BS, `^I`=TAB）：
+
+| 修复前（生成物） | 修复后 |
+|---|---|
+| `...双向流式**（TTS_HuoshanApiKey + REDACTED）；` | `` ...双向流式**（`TTS_HuoshanApiKey` + `REDACTED`）； `` |
+| `音色 = doll-voice\voices.json 的 ^Kolc_voice，... 变调 = <TAB>ts_pitch 百分比。` | `` 音色 = `doll-voice\voices.json` 的 `volc_voice`，... 变调 = `tts_pitch` 百分比。 `` |
+| `**回滚**：^Koices.json ... 云端 <TAB>ts_model_id ...` | `` **回滚**：`voices.json` ... 云端 `tts_model_id` ... `` |
+| `由 <TAB>ools\loadtest\sweep_variants.ps1 自动断言。` | `` 由 `tools\loadtest\sweep_variants.ps1` 自动断言。 `` |
+| `共用同一份 ^Hgm\。` | `` 共用同一份 `bgm\`。 `` |
+| 另有 2 行泄漏文本：`Add-Line "` / `Add-Line ` | 已消失（`Add-Line` 出现次数 = **0**） |
+
+全文件控制字符扫描：`VT(0x0b)=0  BS(0x08)=0  NUL(0x00)=0  TAB(0x09)=0`；反引号奇偶失衡行 = **0**。
+
+**未回归**：`diff <(旧生成物) <(新生成物)`（剔时间戳行）显示差异**仅**为上述反引号恢复、泄漏行消失、`## 总表` 补回——45 个逐套小节、`## 六项验收判据`、`## 怎么用`、各表格内容逐字未变。
+
+## 4. 是否还有其它同类瑕疵
+
+**没有。** 三重确认：
+
+1. **PowerShell 官方 AST 解析器**：`ParseFile()` → `PARSE ERRORS: 0`，tokens 921，字符串字面量 **124** 个。
+2. **我自己的扫描器**独立数出双引号字符串 **124** 个 —— 与 AST 完全吻合，说明**不存在未闭合字符串**（未闭合会把后续全部吞进同一个字符串，数目必然对不上）。
+3. 全部 124 个字符串内**单反引号转义 = NONE**（即全文件已统一使用成对 ``` `` ``` 输出字面反引号）。
+
+即：该瑕疵在脚本内是孤例，已修净。
+
+## 5. 文件名 `21套` vs 内容 45 —— 如实报告
+
+`.md` **文件名仍是 `21套验收清单.md`，但内容已是 45 套**（H1 为 `# 45 套角色/语言交付验收清单`，45 个逐套小节，总表 45 行）。按你要求**未擅自改名**。
+
+名字硬编码在脚本里，共 2 处：第 9 行注释 `writes C:\AITOY\21套验收清单.md`、第 14 行 `[string]$OutFile = "C:\AITOY\21套验收清单.md"`。另有多处文档仍称「21 套」：`doll-voice\README.md:46`、`christmas-assets\README.md:24`、`ESP-Spot玩偶_交接文档_20260926.md:389`。改名/改文档与否请你定夺。
+
+## 硬约束遵守情况
+
+只写了 2 个文件：`doll-voice\make-checklist.ps1` + `21套验收清单.md`。未触碰音频/资源包/固件/测试菜单/云端 patch/DB；未烧录、未碰 COM5、未动 docker；未外发密钥（全程未读取或打印任何密钥值）。中间产物（原脚本备份 `make-checklist.orig.ps1`、修复前生成物 `ck-before.md`）都放在 `%TEMP%`，未污染仓库。
+
+补充提醒：`C:\AITOY\tools\loadtest\apply-voice-matrix.ps1`（mtime 11:54:44，早于我首次写入 11:57:33）在我的窗口内被改动过，但**不是我改的**——我从未写入 `tools\`。若是你或另一会话在跑，知悉即可。

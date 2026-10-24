@@ -1,0 +1,34 @@
+# R37 只读实测：apply 门禁时序余量 + 「台架板在线」判据（生产零写入）
+# 生成：2026-10-16 03:39 CST（第 37 轮）｜手段：宿主只读探针（两个，跑完自删；仅 /tmp/r37.json 临时用后删）｜**compose / 容器 / 补丁 / .env 全未写**
+
+## §0 结论（两条都能改变窗口动作）
+
+1. **`GATE_WAIT=120 s` 有 ~3–20× 余量，但要记住门禁比 docker 的 `start_period` 更严**：容器启动实测 **≈5 s**（`State.StartedAt 2026-10-15T16:34:28.07Z` → `Websocket地址是 ws://…:8000/xiaozhi/v1/` 于 `00:34:33`），健康探针是**纯 TCP 双端口连通**（`/health-python.sh`，8000 + 8003），`interval=30s` ⇒ 正常情况下门禁在 **10–35 s** 内就通过。但 healthcheck 的 `start_period=180 s` **大于** 门禁的 120 s：万一容器真的 120 s 还没 healthy，门禁会超时并自动回滚（脚本 rc=**9** / 窗口 rc=**5**）——**那是门禁超时，不是部署坏了**，补救见 §3。
+2. **「台架板在线」有确定性的只读判据，且此刻为「不在线」**：容器内 `/proc/net/tcp` 里 **local `:1F40`(=8000) 且 `st=01`(ESTABLISHED)** 的会话 = 有设备连着；`03:39` 实测 **0 条**（只有 `0A` 监听与 `06` TIME_WAIT），宿主 `ss -tn state established '( sport = :8000 )'` 同样为空 ⇒ 两条独立证据一致：**台架板此刻不在线**。上窗的 20–30 min 试听全靠这台板，所以这条已加进执行单 §0 第 7 条（`LISTEN-RUNSHEET-B9B7.md`）。
+
+## §1 健康检查与启动时序（实测）
+
+* compose `:116-124`（app 容器）：`test: ["CMD-SHELL", "bash /health-python.sh"]`、`interval: 30s`、`timeout: 8s`、`retries: 5`、**`start_period: 180s`**；`docker inspect` 读数逐字一致（`Test/Interval=30000000000/Timeout=8000000000/Retries=5/StartPeriod=180000000000`）。
+* `/health-python.sh`（416 B，容器内 `/`）全文：`exec 3<>/dev/tcp/127.0.0.1/8000 || exit 1` / `exec 4<>/dev/tcp/127.0.0.1/8003 || exit 1` / `exit 0` —— 注释写明：两个端口都监听才算进入服务状态；app.py 初始化失败会退出、端口消失 ⇒ unhealthy。**每次检查 ~13–14 ms**（健康日志 `Start→End`）。
+* 最近 5 次健康检查（docker 只保留 5 条）：`03:36:43 / 03:37:13 / 03:37:43 / 03:38:13 / 03:38:43`，全部 `rc=0`、节拍 30 s ⇒ 现行容器持续健康。
+* 启动序列（`tmp/server.log`，与 `docker logs` 一致）：`00:34:29` GC 管理器/VAD/组件初始化 → `00:34:33` `ASR模块初始化完成` + `视觉分析接口是 http://172.19.0.5:8003/…` + **`Websocket地址是 ws://172.19.0.5:8000/xiaozhi/v1/`** ⇒ 端口就绪 ≈ 启动后 **5 s**。
+* 部署脚本侧：`force_up()`（`:161-163`）→ `say UP_DONE`（`:380`）→ `sleep "$BOOT_WAIT"`（`:381`，默认 **8 s**）→ `gate()`（`:180-190`）内 `wait_healthy()`（`:165-178`，每 2 s 轮询、上限 `GATE_WAIT=120`）⇒ 实测启动 5 s < 8 s 等待 < 30 s 首检 < 120 s 上限，四层都不紧张。
+
+## §2 「台架板在线」判据（本轮新增，写入执行单 §0 第 7 条）
+
+* **TCP 面（与设备固件、日志级别无关，最硬）**：容器内 `/proc/net/tcp` 里 `local` 端口 = `1F40`（hex 8000）且 `st=01` 的行 = 已建立的设备会话；远端地址给出对端 IP:端口。
+* **日志面（能认出是哪一台）**：`core/connection.py` 是**挂载件**（compose `:83` `- ./patches/connection.py:/opt/xiaozhi-esp32-server/core/connection.py:ro`），其 `:211-222` 取 `x-real-ip`/`x-forwarded-for` 或 `ws.remote_address` 作 `client_ip`、并把**整个 headers 字典**打进 INFO：`f"{self.client_ip} conn - Headers: {self.headers}"`（`:218-220`），其中 `device-id` 就是 `_mac(conn)` 读的那个头（`:222`）⇒ `grep -cF "d0:cf:13:31:63:d4" tmp/server.log` 直接数「台架板连过几次」。
+* `03:39:07` 实测：`DEVICE_ESTABLISHED 0`（容器 `/proc/net/tcp` 只有 `0B00007F:B24F`(127.0.0.11:45647) / `00000000:1F40` / `00000000:1F43` 三条 `0A` 监听 + 四条 `06` TIME_WAIT）、宿主 `ss` 空、`server.log` 仍 12 行（自 `00:34:28` 启动以来无连接行）⇒ **台架板不在线**。
+* 与第 33 轮结论一致（`music-path-preflight-r33.txt`：日志无设备会话行、`data/aitoy_music` 0 件、`LOG_MUSIC_HITS 0`）。
+
+## §3 窗口动作（由本轮结论衍生的两条）
+
+1. **上窗 T−10 先验台架板在线**（第 7 条）：三条读数都应为 0/0/0 之外的形态（`DEVICE_ESTABLISHED ≥1`、`CONN_LINES ≥1`、`BOARD_MAC_LINES ≥1`）；若全 0，**先给板子上电/联网并唤醒一次**再进 §0.5——否则路由的两道静默闸门会让你白听 20 分钟。
+2. **`GATE_FAIL` 的正确解读与补救**：若 apply 出现 `GATE_FAIL health=status=running health=starting …`（宿主/容器 SHA 尚未比对）⇒ 自动回滚，脚本 rc=9、窗口 rc=5；**这不是部署失败**，而是门禁（120 s）比 docker 的 start_period（180 s）严格。补救：`GATE_WAIT=240 sudo -n bash /tmp/final-deploy/_host_final_deploy.sh apply` 重跑一次——自动回滚已把 compose/补丁/容器复原，所以这次仍算「第一次 apply」（执行单 §1「只跑一次」针对的是 `go` 成功之后再 `go`）。
+3. 附带：窗口内 `docker logs` 会被 `[aitoy-mtrim]`（每 30 s 一行，`rss≈1.47 GB / heap 999 MB / freeblk 4.7 MB`）占满，**音乐与连接日志都要看 `tmp/server.log`**（执行单 §3 口径不变）。
+
+## §4 边界
+
+* 本轮**只读**：两个探针只跑 `docker inspect/` `docker exec cat`/`docker logs`/`ss`/`ls`；宿主临时文件 `/tmp/r37.json` 与两个探针脚本收尾已删（`REMOTE_RC=0`）。生产 compose 12,792 B / `00102cfc…`、三件 `5bb3f075…/338cca5f…/96ddf454…`、`running/healthy restarts=0`、暂存面顶层 16 项均未变。
+* 未测（仍要真 `go` 才知道）：真镜像 `--force-recreate --no-deps` 冷启动的实际时长（本轮量的是 `00:34:28` 那次真实重启的启动序列，≈5 s）、上下游依赖在真实重建时的就绪时序。
+* 未改任何代码/脚本/compose/交付面；交付面 37/37 通过（清单自身 9,031 B / `9c080f6f…`）。

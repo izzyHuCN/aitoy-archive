@@ -1,0 +1,512 @@
+# -*- coding: utf-8 -*-
+"""B6 口令层离线套件：判句矩阵 + 语言隔离 + 上下文守卫 + 路由接线（零网络、零真机）。
+
+B6 口径修订（相对 B5，见 music-batch/CHANGES-B6.md）：
+  ① 裸停 = 暂停、显式停 = 彻底停止（保留 / 丢弃续播点）：en 裸 stop、es 裸 para|pausa 与
+     zh「停一下 / 暂停」一律归 pause；只有点出宾语或动作的形式（stop playing / stop the
+     music / para la musica / 停止播放）才归 stop。
+  ② 语言隔离：词表 / 填充词 / 否定词 / 引用词四张表逐语言独立，一种语言只认自己那张表；
+     B5 让 es 复用 en 形状（西语词折成英文词形），实测 language=es 会接受英文 stop /
+     go on / next —— 本套件 §I 用双向矩阵把这条钉死。
+
+覆盖：
+  A 表与形状：老三表一个字没改（B6 仍是超集）、次序 pause > stop > next > resume、
+    en / es 两族（裸停 vs 显式停）互不重叠、es 表独立（COMMAND_ES_WORDS 已删除）
+  B zh 正例：四个动作 × 自然说法
+  C zh 负例：普通聊天提到口令词一律不接管（照旧走今天的老路径）
+  D suppressed：否定 / 转述 / 引用 / 讨论 ⇒ 交回角色 LLM
+  E en 正例 + 裸停/显式停分界（B6 核心）
+  F es 独立表：西语正例 + 西语二义词负例（不再复用 en 形状）
+  G _command_ready：非中文无音乐上下文一律 False；resume 必须真有可续之物
+  H 路由接线：命中即执行（走同一条分派、不落到 _handle_play）、未命中 / 被压制一律 False
+  I 语言隔离双向矩阵：本语言正例命中、别语言反例一律不命中（en / es / zh 三向）
+
+Run:  python tests/test_b6_commands.py
+"""
+import asyncio
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import test_b6_offline as st   # noqa: E402  （复用 B6 的候选加载器与桩）
+
+M = st.M
+CHECKS = [0]
+FAILURES = []
+CALLS = []
+
+
+def check(cond, label):
+    CHECKS[0] += 1
+    if not cond:
+        FAILURES.append(label)
+        print("  FAIL: " + label)
+    return bool(cond)
+
+
+def eq(got, want, label):
+    return check(got == want, "%s (got=%r want=%r)" % (label, got, want))
+
+
+def cmd(text, language="zh"):
+    return M.match_music_command(text, language)
+
+
+# ---------------------------------------------------------------- A 表与形状
+def t_a_tables():
+    print("[A] 表与形状")
+    zh = tuple(word for _kind, words in M.COMMAND_ZH for word in words)
+    for word in tuple(M.PAUSE_PATTERNS) + tuple(M.STOP_PATTERNS) + tuple(M.NEXT_PATTERNS):
+        check(word in zh, "A 老表仍是 B6 超集的子集：%r" % word)
+    eq([kind for kind, _w in M.COMMAND_ZH], ["pause", "stop", "next", "resume"],
+       "A zh 次序 = 今天 parse_request 的判句次序")
+    for kind, shapes in M.COMMAND_EN:
+        check(all(isinstance(s, tuple) and s for s in shapes), "A en 表 %s 是 token 序列" % kind)
+    eq(sorted(kind for kind, _s in M.COMMAND_EN), ["next", "pause", "resume", "stop"],
+       "A en 四个动作齐全")
+    eq(sorted(kind for kind, _s in M.COMMAND_ES), ["next", "pause", "resume", "stop"],
+       "A es 四个动作齐全")
+    en = dict(M.COMMAND_EN)
+    es = dict(M.COMMAND_ES)
+    check(not (set(en["pause"]) & set(en["stop"])), "A en 暂停族与停止族不重叠")
+    check(not (set(es["pause"]) & set(es["stop"])), "A es 暂停族与停止族不重叠")
+    for shape in (("stop",), ("stop", "it"), ("stop", "this"), ("stop", "that"),
+                  ("stop", "music")):
+        check(shape in set(en["pause"]), "A en 裸停族归暂停：%r" % (shape,))
+    for shape in (("stop", "the", "music"), ("stop", "playing"), ("turn", "it", "off"),
+                  ("shut", "it", "off")):
+        check(shape in set(en["stop"]), "A en 显式停族归停止：%r" % (shape,))
+    for shape in (("para",), ("pausa",), ("espera",)):
+        check(shape in set(es["pause"]), "A es 裸停族归暂停：%r" % (shape,))
+    for shape in (("para", "musica"), ("apaga", "musica"), ("quita", "cancion")):
+        check(shape in set(es["stop"]), "A es 显式停族归停止：%r" % (shape,))
+    check("musica" not in M.COMMAND_ES_FILLERS and "cancion" not in M.COMMAND_ES_FILLERS,
+          "A es 填充词里没有宾语名词（否则裸 para 与 para la musica 分不开）")
+    check("a" not in M.COMMAND_LATIN_FILLERS and "the" not in M.COMMAND_LATIN_FILLERS,
+          "A 填充词里没有冠词（否则 stop for a moment 永远命中不到）")
+    check(not hasattr(M, "COMMAND_ES_WORDS"), "A B5 的「折成英文词形」映射已删除")
+    check(hasattr(M, "COMMAND_ES_VERBS"), "A 换成西语内部词形归一表 COMMAND_ES_VERBS")
+    eq(M._command_table("en")[1], M.COMMAND_NEGATION_EN, "A en 否定词取自 en 自己那张表")
+    eq(M._command_table("es")[1], M.COMMAND_NEGATION_ES, "A es 否定词取自 es 自己那张表")
+    check(M._command_table("ja") is None, "A 没有语言表 ⇒ 本层不接管")
+    eq(M.COMMAND_EN_COMPAT_LANGS, ("es",), "A 兼容 en 表的语言只有 es（zh/en 严格隔离）")
+    eq(M._command_attempts("es"), ("es", "en"), "A es 先试西语表、再试 en 表")
+    eq(M._command_attempts("en"), ("en",), "A en 只试 en 表")
+    eq(M._command_attempts("zh"), (), "A zh 不在拉丁表里：中文走 _command_probe_zh 分支")
+    eq(M._command_attempts("ja"), (), "A 没有表的语言没有任何尝试")
+    en_words = ("stop", "pause", "next", "go", "on", "continue", "silence", "playing")
+    check(all(not all(token in en_words for token in shape)
+              for _kind, shapes in M.COMMAND_ES for shape in shapes),
+          "A es 表本身不含纯英文口令（英语走显式兼容路径，不是藏在西语表里）")
+    eq(cmd("", "zh"), (None, False), "A 空串不是口令")
+    eq(cmd("pause", "ja"), (None, False), "A 未知语言不接管")
+
+
+# ---------------------------------------------------------------- B zh 正例
+ZH_POSITIVE = (
+    ("pause", ("暂停", "暂停一下", "暂停播放", "暂停音乐", "先暂停", "停一下", "先停一下",
+               "停一停", "暂停一会儿", "稍停一下", "宝贝停一下", "停下")),
+    ("stop", ("停止播放", "停止音乐", "别放了", "不要放了", "关掉音乐", "关掉歌", "不听了",
+              "别唱了", "不要再放了", "别再放了", "停下音乐",
+              # 「不要继续放」是让音乐停，不是继续：老判句当续播，B5 纠正成 stop
+              "不要继续放了", "别继续放了", "不想继续放了", "不要接着放了")),
+    ("next", ("换一首", "换一个", "换首歌", "换一首歌", "下一首", "再换一首", "再来一首",
+              "换个音乐", "下一曲")),
+    ("resume", ("继续放", "接着放", "继续播", "接着播", "继续音乐", "继续刚才", "再放一遍",
+                "重新放一遍", "继续", "继续吧", "接着", "接着吧")),
+)
+
+
+def t_b_zh_positive():
+    print("[B] zh 正例")
+    for kind, texts in ZH_POSITIVE:
+        for text in texts:
+            got, blocked = cmd(text, "zh")
+            check(got == kind and blocked is False,
+                  "B zh %s：%r（got=%r blocked=%r）" % (kind, text, got, blocked))
+
+
+# ---------------------------------------------------------------- C zh 负例
+ZH_NEGATIVE = (
+    "这首歌叫什么名字", "这首歌的歌词是什么", "这首歌是谁唱的",
+    "下一站去哪", "停下来喝口水", "我暂停一下工作", "先停一下手头的事",
+    "播放列表里有什么", "明天的天气怎么样", "不要停", "别停了", "换一首歌听听",
+    "你知道下一首是什么吗", "把音量调小一点",
+    # 老判句自己就挡住了（RESUME_BLOCK_WORDS 含「故事」）：本层既不该接管，也不必压制
+    "继续放个故事",
+)
+
+
+def t_c_zh_negative():
+    print("[C] zh 负例（普通聊天不许被接管）")
+    for text in ZH_NEGATIVE:
+        got, blocked = cmd(text, "zh")
+        eq(got, None, "C zh 不命中：%r" % text)
+        check(blocked is False, "C zh 不压制（照旧走老路径）：%r" % text)
+    # 「我们继续刚才的话题」「不要继续放了」今天都会被老续播判句误认成续播
+    # （前者：放着音乐时抢走一次闲聊；后者：音乐反而会**开始/继续**放）——
+    # 这两条正是 B5 要改掉的越权，见 D：本层直接否决。
+    check(M._is_resume_request("我们继续刚才的话题") is True,
+          "C 老判句确实会误认续播（B5 修的就是它）：我们继续刚才的话题")
+    check(M._is_resume_request("不要继续放了") is True,
+          "C 老判句确实会误认续播（B5 修的就是它）：不要继续放了")
+
+
+# ---------------------------------------------------------------- D suppressed
+ZH_SUPPRESSED = (
+    ("不要停止播放", "stop"),
+    ("不想停止播放", "stop"),
+    ("不要暂停", "pause"),
+    ("别暂停", "pause"),
+    ("不用暂停", "pause"),
+    ("不要换一首", "next"),
+    ("不要换一首歌", "next"),
+    ("他说换一首", "next"),
+    ("她说明天换一首", "next"),
+    ("你说的暂停", "pause"),
+    # 老续播判句是子串匹配，认「继续放/接着放」；这几句它都会误认，本层否决
+    ("我们继续刚才的话题", "resume"),
+    ("他说继续放", "resume"),
+    ("继续放是什么意思", "resume"),
+    ("接着放那本书", "resume"),
+)
+
+
+def t_d_suppressed():
+    print("[D] suppressed：否定 / 转述 / 引用 ⇒ 交回角色 LLM")
+    for text, kind in ZH_SUPPRESSED:
+        eq(cmd(text, "zh"), (None, True), "D 压制（本应 %s）：%r" % (kind, text))
+    for text in ("不要换一首", "他说换一首"):
+        check(M._is_next_request(M.normalize(text, "zh")) is True,
+              "D 老判句确实会误当换曲（B5 修的就是它）：%r" % text)
+    check(M._is_stop_request(M.normalize("不要停止播放", "zh")) is True,
+          "D 老判句确实会误当停止（B5 修的就是它）：不要停止播放")
+    check(M._command_blocked("please do not stop", "en", "stop") is True, "D en do not 被守卫")
+    check(M._command_blocked("stop no", "en", "stop") is True, "D en 否定 token 被守卫")
+    check(M._command_blocked("what does stop mean", "en", "stop") is True, "D en 引用词被守卫")
+    check(M._command_blocked("no para la musica", "es", "stop") is True,
+          "D es 否定词（no）被守卫")
+    check(M._command_blocked("que dice la cancion", "es", "stop") is True,
+          "D es 引用词（que dice）被守卫")
+    check(M._command_blocked("停止播放", "zh", "stop") is False, "D 正常口令不被守卫")
+    check(M._command_blocked("para la musica", "es", "stop") is False,
+          "D es 正常口令不被守卫")
+
+
+# ---------------------------------------------------------------- E en 正例
+EN_POSITIVE = (
+    ("pause", ("pause", "pause it", "pause the music", "pause the song", "pause playing",
+               "hold on", "wait", "wait a second", "wait a moment", "stop for a moment",
+               "stop for a second", "stop for a bit", "please pause the music",
+               "stop for a moment please",
+               # B6：裸停族从 stop 迁到 pause（日常英语里一句 stop 就是「先停一下」）
+               "stop", "stop it", "stop this", "stop that", "stop music")),
+    ("stop", ("stop the music", "stop the song", "stop playing", "stop playing the music",
+              "turn it off", "turn off the music", "shut it off", "silence",
+              "stop the music please")),
+    ("resume", ("continue", "continue playing", "continue the music", "continue the song",
+                "go on", "keep playing", "resume", "carry on", "please continue")),
+    ("next", ("next", "next one", "next song", "next track", "play next", "skip", "skip this",
+              "skip this song", "another one", "change the song", "change song",
+              "next song please")),
+)
+EN_NEGATIVE = ("what does stop mean", "the song is called stop", "next week we travel",
+               "wait for me", "stop the story", "not now")
+
+
+def t_e_en():
+    print("[E] en 正例与裸停/显式停分界（B6 核心修订）")
+    for kind, texts in EN_POSITIVE:
+        for text in texts:
+            got, blocked = cmd(text, "en")
+            check(got == kind and blocked is False,
+                  "E en %s：%r（got=%r blocked=%r）" % (kind, text, got, blocked))
+    # 裸停 ⇒ 暂停（保留续播点）：B5 这几条全是 stop，B6 改口径
+    eq(cmd("stop", "en"), ("pause", False), "E 裸 stop ⇒ 暂停（B6 改口径）")
+    eq(cmd("stop it", "en"), ("pause", False), "E stop it ⇒ 暂停")
+    eq(cmd("stop this", "en"), ("pause", False), "E stop this ⇒ 暂停")
+    eq(cmd("stop for a moment", "en")[0], "pause", "E stop for a moment ⇒ 暂停")
+    eq(cmd("stop for a bit", "en")[0], "pause", "E stop for a bit ⇒ 暂停")
+    # 显式停 ⇒ 结束并丢弃续播点（B5 已是 stop，B6 保持不变）
+    eq(cmd("stop the music", "en"), ("stop", False), "E stop the music ⇒ 停止")
+    eq(cmd("stop playing", "en"), ("stop", False), "E stop playing ⇒ 停止")
+    eq(cmd("turn it off", "en"), ("stop", False), "E turn it off ⇒ 停止")
+    # "now" 是填充词不是宾语：stop now 与裸 stop 同族（暂停），stop the music 才是停止。
+    eq(cmd("stop now", "en"), ("pause", False), "E stop now ⇒ 暂停（now 是填充词，不是宾语）")
+    for text in EN_NEGATIVE:
+        got, blocked = cmd(text, "en")
+        eq(got, None, "E en 不命中：%r" % text)
+        check(blocked is False, "E en 不压制：%r" % text)
+
+
+# ---------------------------------------------------------------- F es
+ES_POSITIVE = (
+    ("pause", ("pausa", "pausa la musica", "pausa la cancion", "espera", "espera un poco",
+               "espera ahi", "para", "para un momento", "parate", "detente", "para aqui")),
+    ("stop", ("para la musica", "para la cancion", "para el tema", "apaga la musica",
+              "quita la musica", "apaga la cancion")),
+    ("resume", ("continua", "continúa", "continua la musica", "sigue", "sigue la musica",
+                "otra vez", "desde el principio")),
+    ("next", ("siguiente", "siguiente cancion", "cambia la cancion", "cambia la musica",
+              "salta", "otra")),
+)
+ES_NEGATIVE = ("el tiempo es bonito", "para donde vas", "para ti", "pausa el video",
+               "espera a tu hermano")
+# 用户 2026-10-15 口径订正：**西语模式也接受英语控制口令**（「西语也是接受英语的指令的」）。
+# 这条是需求，不是隔离缺陷；英文语义照 B6 口径走（裸 stop ⇒ 暂停）。
+ES_COMPAT = (("pause", "stop"), ("pause", "stop it"), ("pause", "pause the music"),
+             ("stop", "stop the music"), ("stop", "stop playing"),
+             ("resume", "go on"), ("resume", "continue"), ("next", "next"),
+             ("next", "next song"))
+
+
+def t_f_es():
+    print("[F] es 独立表（B6 新写，不再复用 en 形状）")
+    for kind, texts in ES_POSITIVE:
+        for text in texts:
+            got, blocked = cmd(text, "es")
+            check(got == kind and blocked is False,
+                  "F es %s：%r（got=%r blocked=%r）" % (kind, text, got, blocked))
+    for text in ES_NEGATIVE:
+        got, blocked = cmd(text, "es")
+        eq(got, None, "F es 不命中：%r" % text)
+        check(blocked is False, "F es 不压制：%r" % text)
+    # 裸停与显式停的分界：同一个动词，带不带宾语是两回事
+    eq(cmd("para", "es"), ("pause", False), "F 裸 para ⇒ 暂停（B6 改口径）")
+    eq(cmd("para la musica", "es"), ("stop", False), "F para la musica ⇒ 停止")
+    # 西语模式下英语口令必须照样中（用户口径），且沿用英文的裸停/显式停分界。
+    for kind, text in ES_COMPAT:
+        eq(cmd(text, "es"), (kind, False), "F es 兼容英语 %s：%r" % (kind, text))
+    eq(cmd("stop now", "es"), ("pause", False), "F es 里 stop now ⇒ 暂停（now 是填充词）")
+
+
+# ---------------------------------------------------------------- G 上下文守卫
+def _conn(language="zh"):
+    conn = st.FakeConn(st.FakeTTS())
+    if language != "zh":
+        conn.config = {"selected_module": {"TTS": "Z"}, "TTS": {"Z": {"language": language}}}
+    return conn
+
+
+def t_g_ready():
+    print("[G] _command_ready：上下文守卫（全部 fail-closed）")
+    conn = _conn("en")
+    state = M._state(conn)
+    for kind in ("pause", "stop", "next", "resume"):
+        check(M._command_ready(conn, "stop", kind, "en") is False,
+              "G en 没有音乐上下文时不接管：%s" % kind)
+    es_conn = _conn("es")
+    M._state(es_conn)
+    for kind in ("pause", "stop", "next", "resume"):
+        check(M._command_ready(es_conn, "para", kind, "es") is False,
+              "G es 没有音乐上下文时不接管：%s" % kind)
+    state["last_music_at"] = M.clock_now()
+    check(M._command_ready(conn, "stop", "stop", "en") is True, "G en 上下文内 stop 可以接管")
+    check(M._command_ready(conn, "pause", "pause", "en") is True, "G en 上下文内 pause 可以接管")
+    check(M._command_ready(conn, "next", "next", "en") is True, "G en 上下文内 next 可以接管")
+    check(M._command_ready(conn, "continue", "resume", "en") is False,
+          "G en 只有 last_music_at 不算可续（必须真有在途 / 暂停点）")
+    state["playing"] = True
+    check(M._command_ready(conn, "continue", "resume", "en") is True, "G en 正在放时 resume 可以接管")
+    state["playing"] = False
+    with tempfile.TemporaryDirectory() as tmp:
+        master = Path(tmp) / "master.wav"
+        master.write_bytes(b"RIFF0000WAVE")
+        state["resume"] = {"master": str(master), "paused_at": M.clock_now()}
+        check(M._command_ready(conn, "continue", "resume", "en") is True,
+              "G en 有有效暂停点时 resume 可以接管")
+        state["resume"] = {"master": str(master),
+                           "paused_at": M.clock_now() - M.resume_ttl() - 10.0}
+        check(M._command_ready(conn, "continue", "resume", "en") is False,
+              "G en 暂停点过期后 resume 不可以接管")
+    zh = _conn()
+    M._state(zh)
+    check(M._command_ready(zh, "继续", "resume") is False, "G zh 无在途音乐时不接管续播")
+    check(M._command_ready(zh, "换一首", "next") is False, "G zh 无音乐上下文时不接管换曲")
+    check(M._command_ready(zh, "暂停", "pause") is True,
+          "G zh 暂停照旧交给 _handle_pause 自带守卫（与今天一致）")
+    check(M._command_ready(zh, "停止播放", "stop") is True,
+          "G zh 停止照旧交给 _handle_stop 自带守卫（与今天一致）")
+
+
+# ---------------------------------------------------------------- H 路由接线
+class _Recorder(object):
+    """把四个动作 handler 换成记账桩：只验「谁被调到」，不验 handler 内部（媒体套件已验）。"""
+
+    NAMES = ("_handle_pause", "_handle_resume", "_handle_stop", "_handle_next", "_handle_play")
+
+    @staticmethod
+    def _make(name):
+        async def _handler(*_a, **_kw):
+            CALLS.append(name)
+            return True
+        return _handler
+
+    def __enter__(self):
+        self.saved = {}
+        for name in self.NAMES:
+            self.saved[name] = getattr(M, name)
+            setattr(M, name, self._make(name))
+        return self
+
+    def __exit__(self, *_exc):
+        for name, handler in self.saved.items():
+            setattr(M, name, handler)
+        return False
+
+
+def _route(text, language="zh", playing=True, last_music=True):
+    conn = _conn(language)
+    conn.device_id = M.TARGET_MAC
+    conn.agent_id = M.AGENT_WHITELIST[0]
+    state = M._state(conn)
+    state["playing"] = playing
+    if last_music:
+        state["last_music_at"] = M.clock_now()
+    del CALLS[:]
+    with _Recorder():
+        result = asyncio.run(M.route_music_command(conn, text))
+    return result, list(CALLS)
+
+
+def t_h_route():
+    print("[H] 路由接线：命中即执行 / 不劫持")
+    with tempfile.TemporaryDirectory() as tmp:
+        saved = {key: os.environ.get(key) for key in
+                 ("AITOY_MUSIC", "AITOY_JAMENDO_CLIENT_ID", "AITOY_MUSIC_DIR")}
+        os.environ["AITOY_MUSIC"] = "1"
+        os.environ["AITOY_JAMENDO_CLIENT_ID"] = "offline-cid"
+        os.environ["AITOY_MUSIC_DIR"] = tmp
+        try:
+            for text, want in (("暂停", "_handle_pause"), ("停一下", "_handle_pause"),
+                               ("停止播放", "_handle_stop"), ("别放了", "_handle_stop"),
+                               ("换一首", "_handle_next"), ("下一首", "_handle_next"),
+                               ("继续放", "_handle_resume")):
+                result, calls = _route(text)
+                check(result is True, "H 命中即执行：%r 返回 True" % text)
+                eq(calls, [want], "H 命中即执行：%r 只走 %s" % (text, want))
+            for text in ("明天的天气怎么样", "这首歌叫什么名字", "他说换一首", "不要换一首"):
+                result, calls = _route(text)
+                check(result is False, "H 不劫持：%r 返回 False" % text)
+                eq(calls, [], "H 不劫持：%r 不触发任何动作" % text)
+            _result, calls = _route("stop", "en")
+            eq(calls, ["_handle_pause"], "H en 裸 stop ⇒ 暂停（B6 口径）")
+            _result, calls = _route("stop the music", "en")
+            eq(calls, ["_handle_stop"], "H en stop the music ⇒ 停止（B6 口径）")
+            _result, calls = _route("stop for a moment", "en")
+            eq(calls, ["_handle_pause"], "H en stop for a moment ⇒ 暂停")
+            _result, calls = _route("pause", "en")
+            eq(calls, ["_handle_pause"], "H en pause ⇒ 暂停")
+            _result, calls = _route("next", "en")
+            eq(calls, ["_handle_next"], "H en next ⇒ 换曲")
+            _result, calls = _route("go on", "en")
+            eq(calls, ["_handle_resume"], "H en go on ⇒ 续播")
+            _result, calls = _route("para", "es")
+            eq(calls, ["_handle_pause"], "H es 裸 para ⇒ 暂停（B6 口径）")
+            _result, calls = _route("para la musica", "es")
+            eq(calls, ["_handle_stop"], "H es para la musica ⇒ 停止（B6 口径）")
+            _result, calls = _route("sigue", "es")
+            eq(calls, ["_handle_resume"], "H es sigue ⇒ 续播")
+            _result, calls = _route("siguiente", "es")
+            eq(calls, ["_handle_next"], "H es siguiente ⇒ 换曲")
+            # 用户 2026-10-15 口径：西语模式**接受英语**，所以英文口令在 es 下必须执行。
+            result, calls = _route("go on", "es")
+            check(result is True, "H 英文口令在 es 下照样执行（用户口径）：go on")
+            eq(calls, ["_handle_resume"], "H es 里 go on ⇒ 续播")
+            result, calls = _route("stop", "es")
+            eq(calls, ["_handle_pause"], "H es 里裸 stop ⇒ 暂停（英文口径照走）")
+            result, calls = _route("stop the music", "es")
+            eq(calls, ["_handle_stop"], "H es 里 stop the music ⇒ 停止")
+            # 但中文口令在 es 下仍然不接管（es 只多一张 en 表，不是「什么都接」）。
+            result, calls = _route("继续放", "es")
+            check(result is False, "H es 不接中文口令：继续放")
+            eq(calls, [], "H es 不接中文口令时不触发任何动作")
+            result, calls = _route("stop", "en", playing=False, last_music=False)
+            check(result is False, "H en 无音乐上下文：stop 返回 False（不劫持英文闲聊）")
+            eq(calls, [], "H en 无音乐上下文：stop 不触发任何动作")
+        finally:
+            for key, value in saved.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+
+# ---------------------------------------------------------------- I 语言范围矩阵
+# 本语言正例：这条在**本语言**下必须命中（否则本层白白不认识自己的话）。
+LANG_OWN = (
+    ("en", (("pause", "pause"), ("pause", "stop"), ("pause", "wait a moment"),
+            ("stop", "stop the music"), ("stop", "turn it off"),
+            ("resume", "go on"), ("next", "next song"))),
+    ("es", (("pause", "pausa"), ("pause", "para"), ("pause", "espera ahi"),
+            ("stop", "para la musica"), ("stop", "apaga la musica"),
+            ("resume", "sigue"), ("next", "siguiente cancion"))),
+    ("zh", (("pause", "停一下"), ("pause", "暂停播放"), ("stop", "停止播放"),
+            ("stop", "关掉音乐"), ("resume", "继续放"), ("next", "换一首"))),
+)
+# 兼容路径：这些语言在接受本语言表之外，还要接受 en 表（用户 2026-10-15 口径 ⇒ 只有 es）。
+LANG_COMPAT = (
+    ("es", (("pause", "stop"), ("pause", "pause the music"), ("stop", "stop the music"),
+            ("stop", "stop playing"), ("resume", "go on"), ("resume", "continue"),
+            ("next", "next"), ("next", "next song"))),
+)
+# 别语言反例：这些在**本语言**下必须一条都不命中。zh 与 en **严格隔离**（B6 的核心修订：
+# B5 的 en 表会接西语同形词）；es 只额外认英语（见 LANG_COMPAT），所以它的反例只剩中文。
+FOREIGN = (
+    ("en", ("pausa", "para", "para la musica", "sigue", "siguiente", "cambia la cancion")),
+    ("zh", ("pause", "stop", "go on", "next", "pausa", "para la musica", "sigue")),
+    ("en", ("暂停", "停止播放", "继续放", "换一首")),
+    ("es", ("暂停", "停止播放", "继续放", "换一首")),
+    ("zh", ("continue", "silence", "otra vez", "cambia la musica")),
+)
+
+
+def t_i_isolation():
+    print("[I] 语言范围矩阵（zh/en 严格隔离；es 额外兼容英语）")
+    for language, cases in LANG_OWN:
+        for kind, text in cases:
+            got, blocked = cmd(text, language)
+            check(got == kind and blocked is False,
+                  "I %s 本语言口令必须命中 %s：%r（got=%r blocked=%r）"
+                  % (language, kind, text, got, blocked))
+    for language, cases in LANG_COMPAT:
+        for kind, text in cases:
+            got, blocked = cmd(text, language)
+            check(got == kind and blocked is False,
+                  "I %s 兼容英语口令 %s：%r（got=%r blocked=%r）"
+                  % (language, kind, text, got, blocked))
+    for language, texts in FOREIGN:
+        for text in texts:
+            got, blocked = cmd(text, language)
+            eq(got, None, "I %s 不认别语言口令：%r" % (language, text))
+            check(blocked is False, "I %s 不因此压制（交回角色 LLM）：%r" % (language, text))
+    # 同形不同义的词按语言分开：「para」在 es 是裸停（暂停），在 en 什么都不是。
+    eq(cmd("para", "es"), ("pause", False), "I 隔离：para 在 es ⇒ 暂停")
+    eq(cmd("para", "en"), (None, False), "I 隔离：para 在 en ⇒ 不接")
+    eq(cmd("pausa", "es"), ("pause", False), "I 隔离：pausa 在 es ⇒ 暂停")
+    eq(cmd("pausa", "en"), (None, False), "I 隔离：pausa 在 en ⇒ 不接")
+    eq(cmd("go on", "en"), ("resume", False), "I 隔离：go on 在 en ⇒ 续播")
+    eq(cmd("go on", "es"), ("resume", False), "I 兼容：go on 在 es ⇒ 续播（用户口径）")
+
+
+def main():
+    t_a_tables()
+    t_b_zh_positive()
+    t_c_zh_negative()
+    t_d_suppressed()
+    t_e_en()
+    t_f_es()
+    t_g_ready()
+    t_h_route()
+    t_i_isolation()
+    print("B6_CMD_CHECKS=%d FAILURES=%d" % (CHECKS[0], len(FAILURES)))
+    print("CMD_RESULT=" + ("PASS" if not FAILURES else "FAIL"))
+    return 1 if FAILURES else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+

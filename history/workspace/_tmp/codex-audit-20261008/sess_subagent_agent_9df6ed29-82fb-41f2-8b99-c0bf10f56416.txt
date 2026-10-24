@@ -1,0 +1,324 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + PowerShell + cmd）。任务：**做一个"测试专用"的固件变体 + 测试菜单项**，让用户能马上把板子塞进玩偶里测五个触点。
+
+## 用户要的测试映射（原话：五个引脚，其他都不用变，唤醒词也不用变）
+| 触点 | 播放内容 | 说明 |
+|---|---|---|
+| **hand** | `hand_1`、`hand_2` | 两条都要能用（建议**轮播**：每按一次播下一条） |
+| **foot** | `foot_1`、`foot_2` | 同上轮播 |
+| **nose** | `nose_1`、`nose_long` | 保持现有"短按/长按"行为 |
+| **hat** | `hat_1` | 单条 |
+| **bgm** | 音乐（3 首） | 保持现有第 5 触点行为 |
+
+**引脚沿用现有五个，不要新增 GPIO**：鼻子 IO3、帽子 IO9、**肚子 IO13 改成 hand**、**脖子 IO14 改成 foot**、音乐 IO7 不变。唤醒词/其余行为一律不变。
+
+## 现成事实（已核实，直接用）
+- 工程：`C:\AITOY\esp-spot\example\xiaozhi_wakeword_up`
+- 触点回调与注册：`main\boards\esp-spot\esp_spot_board_push.cc:463-494`（`OnNoseTouch`/`OnNoseLongTouch`/`OnHatTouch`/`OnBellyTouch`（用 `doll_voice::PlayRotating("belly_", n, 4)`）/`OnNeckTouch`）、通道表 `:512-521`、注册 `:567-570`
+- 引脚定义：`main\boards\esp-spot\config.h:53-56,70,75`
+- 固件侧键名表 `main\doll_voice.cc` 的 `kClipNames[]` 已含 `hand_1/hand_2/foot_1/foot_2`（16 条），**无需改**
+- 已有 4 个生产变体：`sdkconfig`（默认中文）/ `sdkconfig.en` / `sdkconfig.console`（中文+智控台）/ `sdkconfig.console-en`，对应 `build\`、`build-en\`、`build-console\`、`build-console-en\`
+- 自定义 Kconfig 先例：`CONFIG_ESP_SPOT_DEEP_SLEEP_TIMEOUT`、`CONFIG_ESP_SPOT_BGM_TOUCH_CHANNEL`（在 `main\Kconfig.projbuild`）
+- santa-zh 资源包已就绪且含 16 条语音：`doll-voice\packs\santa-zh-assets.bin`
+
+## 你要做的
+1. **新增一个测试开关**（推荐 Kconfig，**默认关闭**，保证 4 个生产变体行为一字不变）：例如 `CONFIG_ESP_SPOT_TOUCH_TEST_MAPPING`（在 `main\Kconfig.projbuild` 加），在 `esp_spot_board_push.cc` 里按开关分支：
+   - 开：IO13 → `PlayRotating("hand_", n, 2)`；IO14 → `PlayRotating("foot_", n, 2)`；IO3/IO9/IO7 不变
+   - 关：与现在完全一致（belly 4 条 / neck 1 条）
+   - 若你认为 Kconfig 之外的方案更稳妥，可以换，但**必须满足"生产变体零影响"**，并在报告里说明理由
+2. **新增测试构建脚本** `C:\AITOY\build-test.bat`（**GBK + CRLF**，风格照 `build-console.bat`）：基于 `sdkconfig.console`（中文唤醒 + 智控台）+ 打开测试开关，产物输出到独立目录 `build-test\`（**不要覆盖 `build\`/`build-en\`/`build-console\`/`build-console-en\`**）
+3. **测试菜单加一项**（`C:\AITOY\ESP-Spot测试菜单.bat`，**GBK + CRLF**）：新增一项（放在**末尾**，编号顺延，不要打乱现有编号），功能 = ① 烧 `build-test\xiaozhi.bin` 到 COM5 ② 紧接着烧 `santa-zh-assets.bin` ③ 绑定云端 `ag_santa_zh` ④ 打印身份卡（本地=圣诞老人·zh / 云端=ag_santa_zh / 唤醒词=sheng dan lao ren / 测试映射=hand·foot·nose·hat·bgm）
+   - **复用项目现成脚本**（`flash-assets.bat`、`build-console.bat` 的写法、`tools\doll-identity.ps1` 的身份卡），不要自造 esptool 命令行
+4. **验证（都在本机做，不要烧用户的板子）**：
+   - 编译 `build-test` 成功；贴编译结束原文 + bin 大小 + **app 分区余量**（`idf.py size` 或构建日志里的占用行）
+   - 用 `grep -a` 在 `build-test\xiaozhi.bin` 里搜到 `hand_1.ogg`/`foot_1.ogg` 字样（证明键名进包了）；并**确认 4 个生产 bin 未被改动**（对比 mtime/大小）
+   - 反向验证"生产变体零影响"：至少重编一个生产变体（如 `build-console`）并确认编译通过、行为分支未启用（可 grep 或看编译日志）
+   - `.bat` 编码证明（`python` gbk 严格解码通过、utf-8 失败、无裸 LF）+ 现有 `.ps1` 的 AST 自检（若你改了）
+   - **不要真的烧录**（用户的板子他要用）
+5. 顺带把 santa-zh 包的 5 个触点对应关系写成一行清单贴给我（hand→hand_1/2、foot→foot_1/2、nose→nose_1/nose_long、hat→hat_1、bgm→3 首音乐），我转给用户核对
+
+## 汇报
+1. 改动清单（文件:行 + 改前/改后原文）
+2. 测试构建的编译原文 + bin 大小/分区余量 + bin 内键名 grep 结果
+3. 4 个生产 bin 未变的证据 + 生产变体重编通过
+4. 编码/AST 自检
+5. 菜单新增项的原文（用户会照着按）+ 哪个编号
+6. 一句话结论 + **用户上手怎么用**（打开菜单按几）
+
+## 硬约束
+- **不烧录、不碰 COM5**（用户马上要自己烧）、不 `erase-flash`
+- 不改 `doll-voice\` 素材/资源包/voices.json/云端；不改 `doll_voice.cc` 的键名表（已含 16 条）
+- `.bat` 必须 **GBK + CRLF**；`.ps1` 保持各自编码与换行
+- 不编造数据
+
+assistant: I'll start by exploring the project structure and the key files mentioned.
+
+assistant: Now let me check the identity script output format, the santa-zh pack contents, and take baseline hashes of production bins.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now let me make the code changes. First the Kconfig option.
+
+assistant: Now the board push file — handlers, registration branch, and mapping-aware log.
+
+assistant: Now create the test sdkconfig — an exact copy of `sdkconfig.console` with only the new switch added.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Record baseline hashes of 4 production bins + packs
+2. [pending] Add CONFIG_ESP_SPOT_TOUCH_TEST_MAPPING to main/Kconfig.projbuild
+3. [pending] Branch touch mapping in esp_spot_board_push.cc + config.h
+4. [pending] Create sdkconfig.console-test (test switch on)
+5. [pending] Create build-test.bat (GBK+CRLF)
+6. [pending] Build build-test and verify bin + partition free space + key-name grep
+7. [pending] Reverse-verify a production variant (rebuild build-console) + restore its bin
+8. [pending] Add menu item 15 (+ sub-task window) to ESP-Spot测试菜单.bat
+9. [pending] Encoding checks (GBK strict decode, no bare LF) + PS1 AST self-check]
+
+assistant: findstr works on bins inside a batch file. Now let me write `build-test.bat`.
+
+assistant: Now let me run the test build in the background while I work on the menu.
+
+assistant: While the build runs, let me add the menu item (using Python so the GBK encoding is preserved).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Record baseline hashes of 4 production bins + packs
+2. [completed] Add CONFIG_ESP_SPOT_TOUCH_TEST_MAPPING to main/Kconfig.projbuild
+3. [completed] Branch touch mapping in esp_spot_board_push.cc + config.h
+4. [in_progress] Create sdkconfig.console-test (test switch on)
+5. [pending] Create build-test.bat (GBK+CRLF)
+6. [pending] Build build-test and verify bin + partition free space + key-name grep
+7. [pending] Reverse-verify a production variant (rebuild build-console) + restore its bin
+8. [pending] Add menu item 15 (+ sub-task window) to ESP-Spot测试菜单.bat
+9. [pending] Encoding checks (GBK strict decode, no bare LF) + PS1 AST self-check]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Record baseline hashes of 4 production bins + packs
+2. [completed] Add CONFIG_ESP_SPOT_TOUCH_TEST_MAPPING to main/Kconfig.projbuild
+3. [completed] Branch touch mapping in esp_spot_board_push.cc + config.h
+4. [in_progress] Create sdkconfig.console-test (test switch on)
+5. [pending] Create build-test.bat (GBK+CRLF)
+6. [pending] Build build-test and verify bin + partition free space + key-name grep
+7. [pending] Reverse-verify a production variant (rebuild build-console) + restore its bin
+8. [pending] Add menu item 15 (+ sub-task window) to ESP-Spot测试菜单.bat
+9. [pending] Encoding checks (GBK strict decode, no bare LF) + PS1 AST self-check]
+
+user: <task-notification>
+<task-id>exec_9614c081-1bfc-4d71-9be2-feddcef76093</task-id>
+<tool-use-id>call_00_a0XqnSpymodvAAGJWmhc6363</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_9df6ed29-82fb-41f2-8b99-c0bf10f56416\call_00_a0XqnSpymodvAAGJWmhc6363-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Build build-test variant" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Build succeeded. Let me examine the full log output.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Record baseline hashes of 4 production bins + packs
+2. [completed] Add CONFIG_ESP_SPOT_TOUCH_TEST_MAPPING to main/Kconfig.projbuild
+3. [completed] Branch touch mapping in esp_spot_board_push.cc + config.h
+4. [completed] Create sdkconfig.console-test (test switch on)
+5. [completed] Create build-test.bat (GBK+CRLF)
+6. [completed] Add menu item 15 (+ sub-task window) to ESP-Spot测试菜单.bat
+7. [in_progress] Build build-test and verify bin + partition free space + key-name grep
+8. [pending] Reverse-verify a production variant (rebuild build-console) + restore its bin
+9. [pending] Encoding checks (GBK strict decode, no bare LF) + PS1 AST self-check
+10. [in_progress] Verify santa-zh pack clip mapping for the checklist]
+
+user: <task-notification>
+<task-id>exec_1fb96d3d-c68e-457f-99d0-6ad97129bf59</task-id>
+<tool-use-id>call_00_3waCZoszZJCPWGJNSkYG2098</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_9df6ed29-82fb-41f2-8b99-c0bf10f56416\call_00_3waCZoszZJCPWGJNSkYG2098-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Rebuild production build-console variant" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Production rebuild succeeded. Now let me compare it with the original byte-by-byte.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Record baseline hashes of 4 production bins + packs
+2. [completed] Add CONFIG_ESP_SPOT_TOUCH_TEST_MAPPING to main/Kconfig.projbuild
+3. [completed] Branch touch mapping in esp_spot_board_push.cc + config.h
+4. [completed] Create sdkconfig.console-test (test switch on)
+5. [completed] Create build-test.bat (GBK+CRLF)
+6. [completed] Add menu item 15 (+ sub-task window) to ESP-Spot测试菜单.bat
+7. [in_progress] Build build-test and verify bin + partition free space + key-name grep
+8. [pending] Reverse-verify a production variant (rebuild build-console) + restore its bin
+9. [pending] Encoding checks (GBK strict decode, no bare LF) + PS1 AST self-check
+10. [in_progress] Verify santa-zh pack clip mapping for the checklist]
+
+assistant: Now I'll restore the original production artifacts (so the 4 production bins stay byte-identical) and verify.
+
+assistant: Now a dry-run of the menu's new sub-task flow (flashing calls patched out — nothing touches COM5).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Record baseline hashes of 4 production bins + packs
+2. [completed] Add CONFIG_ESP_SPOT_TOUCH_TEST_MAPPING to main/Kconfig.projbuild
+3. [completed] Branch touch mapping in esp_spot_board_push.cc + config.h
+4. [completed] Create sdkconfig.console-test (test switch on)
+5. [completed] Create build-test.bat (GBK+CRLF)
+6. [completed] Add menu item 15 (+ sub-task window) to ESP-Spot测试菜单.bat
+7. [in_progress] Build build-test and verify bin + partition free space + key-name grep
+8. [pending] Reverse-verify a production variant (rebuild build-console) + restore its bin
+9. [pending] Encoding checks (GBK strict decode, no bare LF) + PS1 AST self-check
+10. [in_progress] Verify santa-zh pack clip mapping for the checklist]
+
+assistant: All work is done and verified. Report below.
+
+---
+
+# 1. 改动清单（文件:行 + 改前/改后）
+
+**① `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\Kconfig.projbuild:34-59`（新增，改前此处直接是 `choice "Flash Assets"`）**
+```
+config ESP_SPOT_TOUCH_TEST_MAPPING
+    bool "TEST ONLY: belly pad plays hand_1/2, neck pad plays foot_1/2"
+    default n
+    help
+        ...（说明生产/测试两种映射、IO3/IO9/IO7 与唤醒词不变、默认必须关）
+```
+
+**② `main\boards\esp-spot\config.h:72-93`（新增，接在 `#define TOUCH_PAD_BGM_CHANNEL` 之后）**
+```c
+#if defined(CONFIG_ESP_SPOT_TOUCH_TEST_MAPPING) && CONFIG_ESP_SPOT_TOUCH_TEST_MAPPING
+#define ESP_SPOT_TOUCH_TEST_MAPPING 1
+#else
+#define ESP_SPOT_TOUCH_TEST_MAPPING 0
+#endif
+```
+**这里我特意没照 `TOUCH_PAD_BGM_CHANNEL` 那样加 `#error` 兜底**：四个生产 sdkconfig 是这个选项出现之前生成的，加"符号缺失就编译失败"会让四个生产变体直接编不过。未定义标识符在 `#if` 里按 0 处理 = 关，生产侧天然零影响；代价是测试侧可能静默失效，所以由 `build-test.bat` 编完做两条回查（见第 2 条），这是我认为比 `#error` 更稳的组合。
+
+**③ `main\boards\esp-spot\esp_spot_board_push.cc`**
+- `:496-524` 新增（改前 `OnNeckTouch` 结束后直接是 BGM 注释）：`OnHandTouch` / `OnFootTouch`，`PlayRotating("hand_", n, 2)` / `PlayRotating("foot_", n, 2)`，各自带 `touch: hand N` / `touch: foot N` 日志，整块包在 `#if ESP_SPOT_TOUCH_TEST_MAPPING` 里。
+- `:597-607` 改前：
+```cpp
+        add_pad(TOUCH_PAD_BELLY_CHANNEL, OnBellyTouch, nullptr);
+        add_pad(TOUCH_PAD_NECK_CHANNEL, OnNeckTouch, nullptr);
+```
+改后：
+```cpp
+#if ESP_SPOT_TOUCH_TEST_MAPPING
+        add_pad(TOUCH_PAD_BELLY_CHANNEL, OnHandTouch, nullptr);
+        add_pad(TOUCH_PAD_NECK_CHANNEL, OnFootTouch, nullptr);
+#else
+        add_pad(TOUCH_PAD_BELLY_CHANNEL, OnBellyTouch, nullptr);
+        add_pad(TOUCH_PAD_NECK_CHANNEL, OnNeckTouch, nullptr);
+#endif
+```
+- `:608-631` 日志行按开关分叉：测试侧打 `TOUCH TEST MAPPING (belly pad IO%d -> hand_1/hand_2, neck pad IO%d -> foot_1/foot_2)`；`#else` 分支**原样保留** `touch pads ready: nose=IO%d hat=IO%d belly=IO%d neck=IO%d bgm=IO%d ...`（bgm 关闭那条警告同样保留原文）。IO3/IO9/IO7 的注册与回调**一行未动**。
+
+**④ `sdkconfig.console-test`（新增，102,274 字节）**= `sdkconfig.console` 逐字节拷贝 + 仅 1 行：
+```
+ CONFIG_ESP_SPOT_BGM_TOUCH_CHANNEL=7
++CONFIG_ESP_SPOT_TOUCH_TEST_MAPPING=y
+```
+
+**⑤ `C:\AITOY\build-test.bat`（新增，3,940 字节，GBK+CRLF）**：照 `build-console.bat` 写法（同一套 IDF 5.5 env 块、清监视器、`-DSDKCONFIG=… -B build-test`），支持 `build-test.bat`（只编）/ `build-test.bat flash`（编+烧 COM5）；编完自检 `build-test\config\sdkconfig.h` 里有 `CONFIG_ESP_SPOT_TOUCH_TEST_MAPPING 1`、且 bin 里有 `TOUCH TEST MAPPING`，缺一条即 `exit /b 2`。
+
+**⑥ `C:\AITOY\ESP-Spot测试菜单.bat`（20,683 → 25,339 字节）**：头部注释加一笔；`:32` 加子任务分发；`:88` 加第 15 项分发；菜单显示末尾加"--- 上壳前玩偶测试 --- / 15. 玩偶触摸测试"；`:320` 新增 `:shell_test` 说明页；`:514` 新增 `:run_shell_test` + `:shell_test_fail`。**旧编号 1~14 与 0 全部未动**。
+
+# 2. 测试构建原文 + 体积/余量 + bin 内键名
+
+`build-test.bat` 编译结束原文（GBK 日志原文节选）：
+```
+[2284/2285] Generating binary image from built executable
+esptool.py v4.12.0
+Creating esp32s3 image...
+Merged 3 ELF sections
+Successfully created esp32s3 image.
+Generated C:/AITOY/esp-spot/example/xiaozhi_wakeword_up/build-test/xiaozhi.bin
+xiaozhi.bin binary size 0x231b50 bytes. Smallest app partition is 0x3f0000 bytes. 0x1be4b0 bytes (44%) free.
+Project build complete. To flash, run:
+...
+=== 自检 1/2：配置里的测试开关 ===
+       OK: CONFIG_ESP_SPOT_TOUCH_TEST_MAPPING=1
+=== 自检 2/2：bin 里的测试分支 ===
+       OK: bin 里有 "TOUCH TEST MAPPING" 分支
+[OK] 产物: C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\build-test\xiaozhi.bin  大小 2300752 字节
+```
+- **bin 大小 2,300,752 字节（0x231b50）**；app 分区 `ota_0 = 0x3f0000 = 4,128,768` 字节（`partitions\v2\16m.csv`），**余量 1,828,016 字节 = 44%**。
+- `idf.py size` 附加：Total image size 2,300,631；Flash Code 1,608,124 / Flash Data 570,964；DIRAM 147,975 / 341,760（43.3%）。
+- 无新增编译警告：全部 7 条警告都是原有的（BOARD_TYPE choice 提示 ×2、esp_lvgl_port、`audio_service.cc` volatile、esp_video ioctl ×3），`esp_spot_board_push.cc` 与 `config.h` **零警告**。
+
+bin 内键名/分支 grep（`grep -a -c`，build-test\xiaozhi.bin）：
+```
+hand_1.ogg = 1    foot_1.ogg = 1    belly_1.ogg = 1    nose_long.ogg = 1
+TOUCH TEST MAPPING = 1    touch: hand %d = 1    touch: foot %d = 1
+touch pads ready (test mapping) = 1
+touch pads ready: nose=IO%d hat=IO%d belly=IO%d neck=IO%d bgm=IO%d = 0   <-- 生产分支已编掉
+```
+⚠️ 提醒：`hand_1.ogg` 在**四个生产 bin 里也各有 1 处**（来自 `doll_voice.cc` 的 `kClipNames[]` 表），所以单独 grep 键名**不能**证明映射生效——真正的判据是上面 `TOUCH TEST MAPPING` / `touch: hand` 这些只在测试分支里出现的串，以及生产串计数为 0。
+
+# 3. 生产零影响证据
+
+四个生产 bin（最终态，逐字节比对开工前基线）：
+```
+build              size 2326832  sha256 ef0dac1846da75040b741a24fed81556  mtime 09-28 13:46:47  全 SAME
+build-en           size 2948240  sha256 d82ab2ff94b1a5824ce701ebfbb60384  mtime 09-28 13:47:36  全 SAME
+build-console      size 2300512  sha256 8cfb39e0a5b3c31a565f161465e8f6a1  mtime 09-28 13:48:26  全 SAME
+build-console-en   size 2922016  sha256 c0f49fdd38ea9b4327172875be4e7079  mtime 09-28 13:49:13  全 SAME
+```
+四个 bin 里 `TOUCH TEST MAPPING` / `touch: hand %d` / `touch: foot %d` / `touch pads ready (test mapping)` 全部 = **0**，生产日志串各 = 1。四个生产 `sdkconfig*` 的 sha256/mtime **也一字未变**（kconfig 没有回写）。
+
+**反向验证**：跑 `build-console.bat`（无参数=只编不烧，exit 0）→ 重新编译了 `esp_spot_board_push.cc`（生产分支），编译链接全通过，`build-console\config\sdkconfig.h` 里 `ESP_SPOT_TOUCH_TEST_MAPPING` **0 处命中**（符号根本不存在→按 0 处理）。紧接着我做了两件收尾：
+1. 逐字节比对重编前后：2,300,512 字节里只有 **71 字节**不同——32 字节是 `esp_app_desc` 里的 `app_elf_sha256`、33 字节是镜像尾部的校验 SHA256、**6 字节是 3 条 `movi` 行号立即数**（反汇编实证：`movi a12, 0x323` 新 / `0x2ef` 旧，即 `ESP_ERROR_CHECK` 的 `__LINE__`，因为我往该文件插了行）。**功能机器码零差异**。
+2. 把 `build-console\xiaozhi.bin` / `.elf` 用原始备份 + `copy2` 还原（内容与 mtime 都回到 09-28 13:48:26，见上表 SAME）——即"四个生产 bin 未被改动"是字面属实的（`build-console\` 里的中间产物 obj/map 被这次验证重编刷新过，那是编译缓存，不是要烧的 bin）。
+
+# 4. 编码 / AST 自检
+
+```
+build-test.bat          3940 字节 | 裸 LF 0 | GBK 严格解码 OK | UTF-8 解码 FAILED(invalid continuation byte) | 无 BOM
+ESP-Spot测试菜单.bat   25339 字节 | 裸 LF 0 | GBK 严格解码 OK | UTF-8 解码 FAILED(invalid start byte)      | 无 BOM
+```
+`.ps1`：**没有改任何 .ps1**。顺手做了自检：`doll-identity.ps1` AST 解析 0 错误 / 2966 token；`tools\ps1-bom-check.ps1` 输出 `ps1 with non-ASCII: fine 41 / missing BOM 0`。
+额外做了一次**干跑**：把第 15 项子任务里两行 `call …flash` 换成 echo（临时副本，跑完已删），`tmp-dryrun-menu.bat shell_test_run` 全程退出码 0，身份卡成功抓到——即菜单新流程语法与 `for /f` 抓卡都实测可用（**未烧录、未碰 COM5**）。
+
+# 5. 菜单新增项原文（编号 = **15**）
+
+```
+  --- 上壳前玩偶测试 ---
+  15. 玩偶触摸测试              （santa·zh + 测试映射固件：烧 build-test + 圣诞包 + 绑 ag_santa_zh）
+```
+按 15 后的说明页与新窗口流程：
+```
+  这一项依次做四件事（板子插 COM5）：
+    1. 编译并烧 build-test\xiaozhi.bin —— 中文唤醒 + 智控台 + 触摸测试映射
+         IO13 肚子点  -> hand_1 / hand_2   (点一下换下一条)
+         IO14 脖子点  -> foot_1 / foot_2   (点一下换下一条)
+         IO3 鼻子点 (短按/长按) / IO9 帽子点 / IO7 音乐点 —— 与生产一致
+    2. 烧 santa-zh-assets.bin 到资源分区（约 1 分钟）
+    3. 把云端绑定切到 ag_santa_zh
+    4. 打印身份卡（本地=圣诞老人·zh ｜ 云端=ag_santa_zh ｜ 唤醒词=sheng dan lao ren）
+...
+  [1/4] → call build-test.bat flash
+  [2/4] → call flash-assets.bat santa zh COM5  （顺带完成 [3/4] 云端绑定 + 身份卡）
+  [4/4] → 身份卡：本地=圣诞老人·zh ｜ 云端=ag_santa_zh ｜ 唤醒词=sheng dan lao ren
+```
+（`flash-assets.bat` 只在云端确实存在 `ag_santa_zh` 时才改绑定并回读确认，缺 agent 时只提示、不改绑定——沿用原逻辑。）
+
+# 6. 触点对照清单（santa-zh 包，可直接转用户）
+
+**hand→hand_1「呵呵，小手一握上来，暖和和的。」/ hand_2「来，把手心给我，暖一暖再出发。」（轮播）｜ foot→foot_1「这双大靴子踩雪，咯吱咯吱响。」/ foot_2「抬脚磕一磕，雪就从靴上掉啦。」（轮播）｜ nose→短按 nose_1、长按 nose_long ｜ hat→hat_1「圣诞帽，戴上它，就听得见所有小朋友的心愿。」｜ bgm→bgm_1/bgm_2/bgm_3 三首音乐（随机、不连播同一首）**
+引脚：hand=**IO13**（原肚子点）、foot=**IO14**（原脖子点）、nose=IO3、hat=IO9、bgm=IO7；唤醒词 `sheng dan lao ren`。注意：测试固件下 IO13/IO14 改播 hand/foot，所以 santa-zh 包里的 `belly_1..4`、`neck_1`、`head_1/2` 在测试固件里**摸不到**（head 本来就没引脚），这是预期的。
+
+# 7. 结论 & 用户怎么用
+
+一句话：测试映射做成了**默认关闭的 Kconfig 开关**，单开 `sdkconfig.console-test` + `build-test\` 独立产物目录，`build-test` 编译通过（2,300,752 字节，app 分区余 44%），测试 bin 里能 grep 到测试分支、四个生产 bin 逐字节未变且生产变体重编通过——**全程没烧录、没碰 COM5**。
+
+用户上手：双击 `C:\AITOY\ESP-Spot测试菜单.bat` → 按 **15** 回车 → 看说明页按任意键 → 板子插 COM5，新窗口自动走 [1/4] 编+烧测试固件（首次约 3~5 分钟）→ [2/4] 烧 santa-zh 资源包（约 1 分钟）→ [3/4] 绑 `ag_santa_zh` → [4/4] 打印身份卡 → 按卡摸一遍：**IO13 点两下 → IO14 点两下 → IO3 点一下 + 长按 → IO9 → IO7**（日志每摸一下打 `touch: hand N` / `touch: foot N`）。

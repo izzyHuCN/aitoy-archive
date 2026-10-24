@@ -1,0 +1,59 @@
+user: 你在 C:\AITOY 工作区执行一次**只读**通读任务，范围是 C:\AITOY\app\ 整个子树。
+
+【只读契约 · 必须遵守】
+1) 严禁任何写操作：不得创建/修改/删除/移动文件，不得构建（禁止 flutter build / pub get）、不得 git 写命令、不得联网。只允许 read / grep / glob / 只读 PowerShell。
+2) 每条结论带证据：绝对路径 + 行号或原文短句。读不到写"未读/不存在"，禁止推测填充。
+3) 排除这些目录：app\flutter_app\build\、app\flutter_app\.dart_tool\、任意 .mimosa\。
+4) 不要调用 skill 工具加载任何技能，直接按本契约执行。
+
+【要读的】
+A. app\ 根目录文档（每个都要读）：00_交接文档_App.md、01_需求与设计.md、02_接口清单.md、03_固件改动_BLE配网.md、04_产品目录.md、05_给接手的AI_任务清单.md、06_素材与待补清单.md、CLAUDE.md、README.md、待云端配合.md、待固件配合.md、待机器狗配合.md、待确认_关于页与帮助文案.md、文档缺口汇总_20260930.md、进度与交接_App侧.md。公司发展总书-广州星优境鸿科技有限公司.docx 只需报大小/类型，不要解析。
+B. app\flutter_app\：pubspec.yaml（依赖+版本）、lib\ 下的目录结构与主要 dart 文件清单（文件名+用途推断，抽样读 5-8 个核心文件）、test\ 目录测试文件数量与覆盖主题、assets\ 与 data\ 的内容类型与体积。
+C. app\robotdog\：目录结构、ToyDogUnified 工程（platformio.ini / src / 主要 .ino/.cpp 文件）、硬件资料_2026-10-05\ 里有什么、有没有测试报告。
+D. app\assets\、app\data\：内容盘点（文件类型/数量/作用）。
+
+【汇报格式，≤1400 字】
+① 已读/盘点清单（分组：文档 / Dart 代码 / 资源 / 机器狗）
+② 每个文档 1-2 句要点
+③ Flutter App 的功能面、依赖、测试规模（文件数、用例数）
+④ 机器狗工程的现状与待验项
+⑤ 未读/跳过 + 原因
+⑥ 风险、矛盾、待办
+Your parent agent id is "session-9c303005-d739-418c-8d48-49641e4c08ff". Before you finish, send your result to that agent with send_message({ agent_id: "session-9c303005-d739-418c-8d48-49641e4c08ff", message: "<self-contained result>" }). The parent shares your workspace but does not automatically receive your transcript, tool output, or reasoning. Send earlier messages as well when a finding changes what the parent should do next; sending a message does not end your turn.
+
+assistant: I'll start by mapping the workspace structure, then read documents in parallel batches.
+
+assistant: Now reading the app-root documents. Batch 1:
+
+assistant: Documents are large (~230KB total). I'll parallelize the doc survey to subagents while I inspect code/assets myself.
+
+assistant: Two subagents launched (third hit the child limit — I'll handle those docs myself). Meanwhile, structural inspection:
+
+assistant: ## C:\AITOY\app 只读通读报告
+
+**① 清单** 文档 15/15 全读（14 份 .md；`公司发展总书…docx` 1,990,151B 只报大小类型）｜Dart：`lib\` 35 文件全盘点，抽样实读 6（main.dart 284 行全读、routes.dart 48、catalog.dart 76、api_client.dart/robot_dog_service.dart/ble_service.dart 提纲）｜资源 assets 33 + data 2 逐文件 MD5 校验｜test 11 文件逐用例计数｜机器狗 robotdog 全树，实读 build_report.md、test_plan.md 全文。
+
+**② 文档要点**
+- `00_交接文档_App.md`：三侧分工+7 步验收判据+三条红线；口径 26 型号全在玩偶线、dog 0 型号。
+- `01_需求与设计.md`：逐页元素+三态；§4 BLE 状态机 9 正常态+failed、5 具名失败；主按钮≥52dp、字号≥16sp。
+- `02_接口清单.md`：已存在 30（A/B/C/D/E）+ 新增 10（N1–N10）；P0=N1/N2/N4/N7/N8/N9。
+- `03_固件改动_BLE配网.md`：BluFi 配网方案；服务 `0xFFFF`、写 `0xFF01`/通知 `0xFF02`、广播名 `AIToy-`+MAC 后 3 字节。
+- `04_产品目录.md`：2 线 26 型号 30 SKU 90 agent；**全文无价格内容**（grep"价"零命中）。
+- `05_给接手的AI_任务清单.md`：M0→M6，每步目标/改文件/完成判据。
+- `06_素材与待补清单.md`：★★★三项（狗工程、高清图、联调凭据）阻断开工；AI 备案 2~3 月须先启动。
+- `CLAUDE.md`：接手 AI 指令集，M0/M1 真机通过、151 测试全绿。
+- `README.md`：接手包定位；三条红线"历史是空的、设备是扫不到的、狗是没有的"。
+- `待云端配合.md`：A1 登录文档三处不符（须 SM2、字段 `uuid` 实为 `captchaId`、验证码强制）；N5 已用 B3 `summaryMemory` 替代。
+- `待固件配合.md`：玩偶固件 `sdkconfig:833` `CONFIG_BT_ENABLED is not set`，全库无 blufi 命中。
+- `待机器狗配合.md`：狗线 P0 七项（量产鉴权/多板区分/配网/通知契约/遥控器协议/Gen2/灯光键）。
+- `待确认_关于页与帮助文案.md`：2026-09-30 已确认并落地；隐私/协议正文待法务、备案号待办。
+- `文档缺口汇总_20260930.md`：一页纸差异（SM2、短码矛盾、帧结构漏三处、`03` 路径缺根）。
+- `进度与交接_App侧.md`：最新提交 `d060a11`，151/151；真机未测遥控。
+
+**③ Flutter App** 功能面：登录（SM2+图形验证码）、产品目录、玩偶 BLE 配网向导、设备绑定、对话历史、记忆、机器狗 BLE 遥控、设置/关于/帮助/法律；**11 页全部真实实现**。依赖：http、flutter_blue_plus `^1.32.0`、provider、flutter_secure_storage、shared_preferences、intl、dart_sm `^0.1.5`、flutter_localizations。中英西三语 225 条×3。测试 **11 文件 / 151 用例**（实测逐文件计数 8+10+19+29+15+11+6+13+18+17+5=151，与文档吻合）。
+
+**④ 机器狗工程** 现状：**无 `platformio.ini`**（全树 0 命中，也无 CMakeLists/sdkconfig/.pio）——实为 **Arduino CLI** 工程，`ToyDogUnified.ino` 仅占位，入口 `src/main.cpp`；构建命令见 `docs/build_report.md:21`（arduino-cli + Arduino-ESP32 3.3.2）。src 分 actions 17 / app 3 / hardware 10 / services 17。**有测试报告**：`build_report.md`（2026-10-04，**未连实机**；应用 1,246,955B/61%，静态 89,404B/27%；BLE 关 1,042,355B/51%）+ `test_plan.md`（已执行 11 项主机检查；**上板验收 18 项 H01–H07/N01–N05/B01–B02/F01–F02/R01 全部"待执行"**）。`硬件资料_2026-10-05\`（8 文件）：6 张 PCB 图 + 2 个嘉立创 EDA `.epro2`（星优2代遥控板 674KB / 星优3代 AI 机芯 1.1MB）。
+
+**⑤ 未读/跳过** `build\`、`.dart_tool\`、`.mimosa\`（契约排除）；`.epro2` 二进制；`.git` 对象；pages/models/theme/l10n 35 文件中约 27 个未逐行（只读提纲）。
+
+**⑥ 风险/矛盾/待办** ①**依赖漂移**：pubspec `flutter_blue_plus ^1.32.0` vs CLAUDE.md 称 1.36.x。②`flutter_app\README.md` 状态行仍写"M0 骨架、无业务、不要演示"，且 §4 遥控器行仍写"不接真实下发"——**严重过期**。③pubspec 注释仍写"26 型号/无 Flutter"，实际 28 型号。④`03 §5.2` 短码**规则对、例子错**（重复两次）。⑤assets/data 实测 `fsutil` 返回 **4390 非重解析点**，确认是副本非联接（33/33、2/2 逐字节一致）。⑥**云端 P0 三项未做**：`auth.enabled=false`、明文 HTTP、`/config/**` 匿名。⑦"我的设备"用遍历 26 型号的临时方案，**量产有隐私问题**。⑧遥控未上硬件；固件侧无量产鉴权。

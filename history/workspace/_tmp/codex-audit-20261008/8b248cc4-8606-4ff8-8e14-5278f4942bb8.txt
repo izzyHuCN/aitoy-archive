@@ -1,0 +1,62 @@
+user: 你是只读调查员。工作区 C:\AITOY。严禁任何写操作（不建/改/删文件、不构建、不联网、不跑 git 写命令），只用 read / grep / glob / 只读 PowerShell。不要调用 skill 工具。
+
+任务：完整通读以下 3 个文件（逐行读完，不要只读开头），然后输出紧凑报告。
+1. C:\AITOY\app\03_固件改动_BLE配网.md
+2. C:\AITOY\app\04_产品目录.md
+3. C:\AITOY\app\05_给接手的AI_任务清单.md
+
+输出格式（中文，硬上限 900 字，不要客套）：
+对每个文件给：
+- 行数 + 一句话定位
+- 章节骨架：一级/二级标题（带行号，形如 `§5.2 广播名 L210`）
+- 关键事实 5-8 条：具体常量/数字/口径/判据，每条带 `文件:行号` 证据
+- "待确认/TBD/未定" 标记带行号
+
+特别注意并明确回答：
+- 03 里 BLE 服务 UUID / 写特征 / 通知特征 / CCCD / 广播名规则 / 厂商数据 AD 结构 / BluFi 应用层消息 分别是什么值，在哪些行？§9 的 P0 事项是什么？
+- 03 里 App 侧要实现的协议约定（§5）包含哪些子节？
+- 04 里产品目录口径：产品线数、型号数、SKU 数、agent 数、命名规则（型号 slug 形如 xxx_r05？）、价格策略；狗线型号是哪些？
+- 05 里 M0~M6 每个里程碑的"完成判据"各是什么（逐条列出，带行号）？
+
+禁止推测：读不到就写"未读/不存在"。所有结论必须可回溯到行号。
+Your parent agent id is "09a533bf-74dc-4f18-81bb-2692b5de2b7e". Before you finish, send your result to that agent with send_message({ agent_id: "09a533bf-74dc-4f18-81bb-2692b5de2b7e", message: "<self-contained result>" }). The parent shares your workspace but does not automatically receive your transcript, tool output, or reasoning. Send earlier messages as well when a finding changes what the parent should do next; sending a message does not end your turn.
+
+assistant: I'll read the three files completely, starting with checking their sizes.
+
+assistant: **03_固件改动_BLE配网.md（695行）** BLE/BluFi 配网固件方案+协议+验收
+骨架：§0现状 L12｜§1新增5项 L43｜§2改文件 L57（2.1 sdkconfig L70/2.2组件 L93）｜§3范本 L101（3.1-3.7 L106/115/147/154/194/220/249）｜§4流程 L263｜§5协议 L282｜§6联动 L475（6.1-6.5 L477/489/496/500/505）｜§7验收V1-V29 L517（7.1-7.5 L521/531/540/551/562）｜§8风险 L577（8.1-8.5 L579/622/631/645/663）｜§9阶段 L675｜§10 L688
+- 服务UUID 16位`0xFFFF`、128位`0000FFFF-0000-1000-8000-00805F9B34FB`（AD内LSB-first `FB 34 9B 5F…`）；写`0xFF01`(P2E,prf.h:47)/通知`0xFF02`(E2P,:48)/CCCD`0x2902`；写反="连上发什么都没反应" L288-295
+- 广播名 `AIToy-XXXXXX`=MAC后3字节大写hex（d0:cf:13:31:64:4c→AIToy-133164），12B≤31 L300-309
+- 厂商数据16B：`FF 0E`｜CID2B小端(测试0xFFFF)｜MAC6B｜line(01玩偶/02狗)｜stage(00空闲/01广播/02已连/03连WiFi/04联网/05失败)｜fw｜rsv×2 L317-329
+- 帧 `type=((type&3)|(subtype<<2))`：CONN_TO_AP 0x0C/STA_SSID 0x09/STA_PASSWD 0x0D/WIFI_REP 0x3D/CUSTOM_DATA 0x4D；单帧255/缓冲1024 L361-387
+- 应用层 UTF-8 JSON≤512B(on 0x4D)：设备→hello/state/done/fail/bye，App→hello/stop/scan；协商完成前拒收 L389-427
+- 超时 DH30s/广播10min/等PWD30s/STA30s/DHCP15s/总120s/重试隔60s；退避30→60→120→240s(MAX5) L433-439,471
+- 体积 ota_0=4,128,768B；en构建70.8%仅余1.15MB；Bluedroid+BluFi估600~800KB待实测 L581-592
+§9 P0 L679：开BT(BLE-only)+Bluedroid+BluFi、广播名AIToy-XXXXXX、DH+AES、SSID/密码写NVS、hello/state/done/fail、联网后关蓝牙 → 验收V1~V15。
+§5子节 L284-441：5.1 GATT/UUID、5.2广播名、5.3厂商数据、5.4帧格式、5.5应用层、5.6超时、5.7状态机。
+待实测/TBD：L8、L86-91、L119-121、L249-259、L332-336、L592、L620、L626、L667、L681、L691-692
+
+**04_产品目录.md（243行）** 商品目录真源（同 data/products.json）
+骨架：三层口径 L8｜§1产品线 L21｜§2型号总表 L30（品类分组 L66）｜§3三语agent L81｜§4一图两做 L101｜§5编号规则 L118｜§6图片 L136｜§7狗线待确认 L145｜§8 json字段 L172｜§9缺口 L218｜§10来源 L230
+- 产品线2：doll玩偶26型号；dog机器狗**0型号**(⛔待工程与协议) L23-26
+- 型号26(row05…row30，一图一行)L13；SKU30(voices.json `*_rNN`)L14；一图两做4个(row18/19/20/29)⇒26型号=30SKU=90agent(×zh/en/es)L16-17
+- 命名：型号id `doll-row05`L183；SKU slug `santa_r05`(角色_rNN)L34/86；agent `ag_<slug>_<lang>`L86；编号`a-组-产品号-变体号`（a圣诞=基础12+SKU28、b万圣=3+2；基础角色变体=1）L120-127
+- 品类5类：大5/中6/小挂件7/抱枕4/发光音乐4=26；万圣仅row23、row24 L70-76
+- 图26张300×224占位图(_archive\sku-imgs) L138-141
+- 狗线仅硬件：esp-spot/ESP32-S3/dev_d0cf1331644c MAC d0:cf:13:31:64:4c/借用ag_gnome_r10_en；缺型号·人设·agent·动作 L149-168
+- **价格策略：全文无价格内容（grep"价"0命中）→未提及/不存在**
+- §9缺口：无按MAC查绑定/验证码接口、chat_history_conf=0、无记忆接口、无HTTPS、仅占位图 L222-226
+TBD/未定：L26、§4 L101-111(待业务裁决)、L131、L139、L154、L204/L213
+
+**05_给接手的AI_任务清单.md（266行）** M0→M6+完成判据（v0.1/2026-09-28）
+骨架：总览L10（依赖L22、硬前置L32）｜M0 L36｜M1 L69｜M2 L102｜M3 L137｜M4 L168｜M5 L197｜M6 L226｜附L256（各节顺序：目标/改文件/完成判据/前置/难点）
+M0 L54-57：flutter/adb有输出+doctor三项过｜analyze 0error｜真机7页能进能返+主题出自lib\theme\｜baseUrl仅1处
+M1 L86-90：智控台登录成功｜错密码给人话｜冷启动仍登录态｜首页与products.json逐项一致｜登出清token
+M2 L118-122：真机扫到玩偶(短码)+滤掉邻居｜设备上线(云端列表/串口见该MAC)｜云端agent_id指所选角色+设备换人设｜卡片"在线"/解绑云端解除｜失败态逐条可复现(关蓝牙/错密码/5G/离线/绑定码超时)
+M3 L151-156：前置云端落库后2~3轮库里有行否则全Mock｜谁说的/内容/时间准到分｜分页+下拉｜空态≠"开通中"｜断网显缓存不清空｜401回登录
+M4 L182-186：画像按类分组(生日/爱好/心情/愿望/习惯/禁忌)｜关开关云端真不写｜删后云端真没了｜空态"它还在认识你"+不露内部字段｜与云端一致
+M5 L211-215：重命名双侧更新(不写设备)｜解绑二次确认+以云端为准｜政策/协议离线可开+AI说明有位｜OTA显版本/升级由设备/不伪造进度｜退登清token不残留
+M6 L241-245：release能装/登录/看历史｜换机不改码可连(baseUrl指云)｜政策协议与权限一致｜弹窗前有说明+拒绝降级不崩｜材料齐(图标/高清截图/描述/备案)
+TBD：L188(10 vs 20轮)、L221(设备版本接口)、L237(渠道)、L217/L247(文案·公司信息·备案2~3月)
+
+全程无写操作、无联网、无 git 写命令；三文件逐行读完（695/243/266行），结果已发给父 agent。

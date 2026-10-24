@@ -1,0 +1,107 @@
+=== util.py 100-160 ===
+
+def write_json_file(file_path, data):
+    """将数据写入 JSON 文件"""
+    with open(file_path, "w", encoding="utf-8") as file:
+        json.dump(data, file, ensure_ascii=False, indent=4)
+
+
+def remove_punctuation_and_length(text):
+    # 全角符号和半角符号的Unicode范围
+    full_width_punctuations = (
+        "！＂＃＄％＆＇（）＊＋，－。／：；＜＝＞？＠［＼］＾＿｀｛｜｝～"
+    )
+    half_width_punctuations = r'!"#$%&\'()*+,-./:;<=>?@[\]^_`{|}~'
+    space = " "  # 半角空格
+    full_width_space = "　"  # 全角空格
+
+    # 去除全角和半角符号以及空格
+    result = "".join(
+        [
+            char
+            for char in text
+            if char not in full_width_punctuations
+            and char not in half_width_punctuations
+            and char not in space
+            and char not in full_width_space
+        ]
+    )
+
+    if result == "Yeah":
+        return 0, ""
+    return len(result), result
+
+
+def check_model_key(modelType, modelKey):
+    if "你" in modelKey:
+        return f"配置错误: {modelType} 的 API key 未设置,当前值为: {modelKey}"
+    return None
+
+
+def parse_string_to_list(value, separator=";"):
+    """
+    将输入值转换为列表
+    Args:
+        value: 输入值，可以是 None、字符串或列表
+        separator: 分隔符，默认为分号
+    Returns:
+        list: 处理后的列表
+    """
+    if value is None or value == "":
+        return []
+    elif isinstance(value, str):
+        return [item.strip() for item in value.split(separator) if item.strip()]
+    elif isinstance(value, list):
+        return value
+    return []
+
+
+def check_ffmpeg_installed() -> bool:
+    """
+    检查当前环境中是否已正确安装并可执行 ffmpeg。
+
+=== listenMessageHandler.py (container) 1-40 ===
+# =============================================================================
+# AITOY 本地补丁 · B3（2026-10-07，用户第 4 条 + 第 6 条）
+#
+# 来源：从运行中的镜像 1:1 取出（未改动）
+#   docker cp xiaozhi-esp32-server:/opt/xiaozhi-esp32-server/core/handle/textHandler/listenMessageHandler.py
+#   upstream 路径：/opt/xiaozhi-esp32-server/core/handle/textHandler/listenMessageHandler.py
+#   upstream md5(2026-10-07)：edb8ba4a908711007b6f77a58f2eca35（116 行）
+#
+# 本文件只改 handle() 里 state == "detect" 那一段的两处，其余逐字保留：
+#
+#   1) 唤醒词判定（第 1 处）
+#      原：is_wakeup_words = filtered_text in conn.config.get("wakeup_words")
+#      问题：智控台 sys_params 310 wakeup_words 里是 11 个**通用助手名**
+#            （你好小智；你好小志；小爱同学；…；嘿你好呀），一个玩偶名都不在里头。
+#            ⇒ 孩子叫玩偶的名字时走的是 else 分支（当成"孩子说的话"丢给 LLM），
+#              既没有"被叫到"的语义，也陪聊不起来。
+#      现在：并上 patches/aitoy_wake_words.json（由 tools\gen-aitoy-wake-words.py
+#            从 doll-voice\voices.json 生成；50 角色×3 语 = 150 条，88 个归一化键）。
+#            键的来源是设备真实发来的串：固件 custom_wake_word.cc:174 发的是资源包
+#            index.json 里的 **text** 字段（= voices.json 的 wake_display，中文角色
+#            就是汉字），而 multinet 真正匹配的是 **command** 字段（= wake）。
+#            所以表里两种键都有（display 为主、command 为备）。
+#            归一化口径与服务端 core/utils/util.py remove_punctuation_and_length()
+#            完全一致（删掉全部半/全角标点与空格），本文件只多做一次 .lower()。
+#
+#   2) 问候语（第 2 处）
+#      原：enqueue_asr_report(conn, "嘿，你好呀", []) / await startToChat(conn, "嘿，你好呀")
+#      问题："嘿，你好呀" 就在 sys_params 310 的唤醒词表里 ⇒ 会命中
+#            helloHandle.checkWakeupWords() 的缓存分支，播那条通用助手音色的
+#            wakeup_words_short.wav「我在这里哦！」，不是这个玩偶在说话。
+#      现在：命中玩偶名时，把那句问候换成**这个玩偶的展示名**（按连接的 TTS
+#            language 选 zh/en/es 写法）。它不在唤醒词表里 ⇒ 走 LLM，让模型用
+#            <identity> 里的角色人设回一句短话（长度硬约束在
+#            patches/agent-base-prompt.txt 的 <brevity_directive>，默认 ≤12 字）。
+#            顺带：用户第 4 条要的"叫一声名字，云端立马识别到是在叫他"就是这一跳。
+#
+# 生效方式（两个 compose 文件都要挂）：
+#   ./patches/listenMessageHandler.py:/opt/xiaozhi-esp32-server/core/handle/textHandler/listenMessageHandler.py:ro
+# 改完必须清 Redis 里与本文件无关但会串味的缓存并 recreate 容器：
+#   docker compose -f docker-compose.full.yml up -d xiaozhi-esp32-server
+=== container file sha256 vs host ===
+89e464233631d45503096def184fbe935aea93ba5efc944ea086268c4e49c191  /opt/xiaozhi-esp32-server/core/handle/textHandler/listenMessageHandler.py
+89e464233631d45503096def184fbe935aea93ba5efc944ea086268c4e49c191  /opt/xiaozhi/patches/listenMessageHandler.py
+DONE

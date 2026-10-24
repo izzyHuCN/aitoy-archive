@@ -1,0 +1,158 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。任务：**重做 `beard-es` 这一套（本地音频 + 资源包）**，因为声学实测发现它异常。
+
+## 异常证据（子代理实测，别重新论证）
+- `beard-es` 成品 `doll-voice\beard\es\ogg\*.ogg` 的 **LUFS = −24.3**，而管线目标是 **−18 LUFS**（同一槽位的"本地链复现"是 −19.4，其他 7 个抽样槽位都在 −17.4~−19.6）→ 低 6 dB
+- 它的 F0 中位数比同参数复现低 23%、有效语音短 3%
+- 结论：**这一套的音频是异常产物，需要重合成**
+
+## 怎么做
+1. 重合成（合成腿现在是**单向流式**，很快，单槽约 40 秒）：
+   ```
+   powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only beard-es -OutCsv 'C:\AITOY\doll-voice\_regen-beard-es-fix.csv'
+   ```
+   成功判据：输出 `OK  10 段 ... 超6秒 0`、日志里 `clips=10` 且 `tail_bad=0`。
+2. 重打它的资源包：
+   ```
+   powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/build-all-packs.ps1' -Only beard-es
+   ```
+   成功判据：`OK  X.XX MB  bgm=3`。
+3. **验证（必须给数字）**：
+   a) `oggs 数量`：`ls -1 /c/AITOY/doll-voice/beard/es/ogg/*.ogg | wc -l` = 10
+   b) **LUFS 复测**：对新的 10 段逐段测 `ffmpeg -i <file> -af ebur128=peak=true -f null - 2>&1 | grep -A4 "Integrated" | grep "I:"`（或 `loudnorm=print_format=json` 看 `input_i`），把 10 段的 **Integrated LUFS** 贴出来；**判据：应落在 −17~−19.5 之间**（与其它槽位一致），如果仍是 −24 左右就说明脚本有问题，**停下来报告并别继续**。
+   c) 时长：`iconv -f UTF-16LE -t UTF-8 "$LOCALAPPDATA/Temp/regen-beard-es.log" | grep -a "bytes"` 贴 10 段
+   d) 包：`python 'C:/AITOY/doll-voice/show-pack.py' | grep -A4 beard-es` → 应 `clips: 13`、`files: 15`
+   e) 全套质检不受影响：`powershell -NoProfile -File 'C:/AITOY/doll-voice/verify-packs.ps1'` → 结尾应仍是 `clips checked: 450` / `structure OK for 450 of 450 clips` / `all packs OK`，且无 `over limit` 段落
+4. 顺便只读核对：**这一套的 10 段是否都晚于 `voices.json` 的 mtime**（证明是新产物）：`ls -la --time-style=+%m-%d\ %H:%M /c/AITOY/doll-voice/beard/es/ogg/` + `stat -c%y /c/AITOY/doll-voice/voices.json`
+
+## 汇报
+1. 重合成与重打包的成果行原文
+2. 新的 10 段 **Integrated LUFS** 数字（这是本次任务的核心证据）
+3. 10 段时长 + `clips=`/`tail_bad=` 行
+4. `show-pack.py` 的 beard-es 段 + `verify-packs` 结尾三行
+5. 10 段 mtime 与 voices.json mtime 的对比结论
+6. 任何失败：贴原始错误，不要自己改脚本/配置
+
+## 硬约束
+- 只重做 `beard-es`（**不要跑全量重跑、不要动其它槽位、不要跑 sweep**）
+- 不改脚本/voices.json/lines.json/其它角色的音频
+- **不要烧录、不要占用 COM5**（另有人在用串口）；不动 docker（脚本自己会只读查 Key）
+- 不编造数据
+
+assistant: I'll start by verifying the current state of the `beard-es` audio files before regeneration.
+
+assistant: Let me record baseline state and check the scripts.
+
+assistant: Baseline captured. Let me measure the anomalous baseline LUFS (for before/after proof) and inspect the regen script.
+
+assistant: Baseline confirms the anomaly (spread -18.2 to -25.3, `neck_1` at -24.3). Now running the regeneration.
+
+assistant: Regen OK. Let me check the log and measure new LUFS.
+
+assistant: New LUFS is still anomalous (spread -17.8 to -25.8, several at ~-24/-25.8). Before declaring failure, let me validate my measurement against a control slot.
+
+assistant: Filter chain declares `loudnorm(-18 LUFS)`. Let me get control-group measurements from other slots for comparison.
+
+assistant: Control slots show similar per-clip spread (-16.3 to -23.9), so spread alone is not the anomaly. But the beard-es median is unchanged vs. the old anomalous set. Let me survey all slots for context while reading the pipeline scripts.
+
+assistant: Now I understand the chain: `loudnorm=I=-18:TP=-1.5:LRA=11` (single-pass) + `apad`. Let me check the survey progress and the remaining scripts' safety.
+
+assistant: All 10 new files are 23:58/23:59 vs voices.json 15:16 (newer ✓). Now let me cross-check LUFS independently and gather peak/LRA to identify the mechanism.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Critical signal: true peak is pinned at the -1.5 dBTP ceiling while integrated loudness sits 6-8 dB low. Let me confirm the mechanism with raw metrics.
+
+user: <task-notification>
+<task-id>exec_fa8bec1b-4aef-469b-9e42-54191f44b2e8</task-id>
+<tool-use-id>call_00_0iZBf6ndadvGjdMUB8NL2783</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_7000684f-9c04-4beb-99dd-1dfc8d41bce6\call_00_0iZBf6ndadvGjdMUB8NL2783-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Survey LUFS across all es slots" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Mechanism signal: `belly_4` has crest factor 19.8 dB vs `boot` 7.7 dB, both with peak at the TP ceiling. Let me verify within the speech region and read the completed survey.
+
+assistant: Let me fix the metric extraction and test the double-pitch-shift hypothesis (beard-es shares its voice with santa-es, which has pitch=1.0).
+
+assistant: Confirmed: bad clips have 22-25 dB crest vs 16.8 (boot) at the same peak — peak-limited. Let me run a decisive loudnorm test and the F0 double-shift check.
+
+assistant: Decisive: a second loudnorm pass lifts `belly_4` -25.8 → -19.3 and tightens the spread from 8 dB to 2.5 dB. Let me debug the F0 script.
+
+assistant: Path format issue — Windows Python needs `C:/` paths. Let me rerun.
+
+assistant: F0 check is inconclusive (beard/santa ratio 0.84 vs expected 0.88 — consistent with a single pitch application, `belly_2` even 1.02). Let me verify the pack-side tools are read-only before the final read-only checks.
+
+assistant: `verify-packs.ps1` is read-only (ffprobe/ffmpeg/validator only, no writes, no COM5, no docker). Running the repo-wide QC to confirm nothing else was affected.
+
+assistant: Stopping here per the gate in the instructions. Report below.
+
+## Verdict: regen ran clean but the LUFS gate **FAILED** → step 2 (repack) deliberately **NOT** run
+
+The mechanical gates passed, but the core measurement did **not** land in `-17~-19.5`, so per your instruction (`如果仍是 −24 左右…停下来报告并别继续`) I stopped before touching the pack. The shipped pack still contains the old audio — nothing half-updated.
+
+### 1. Results lines (verbatim)
+Regen:
+```
+[1] beard-es ...  OK  10 段 84.8 KB 最长 3.49s 超6秒 0
+
+汇总：1 套，失败 0 套
+  明细：C:\AITOY\doll-voice\_regen-beard-es-fix.csv
+```
+CSV: `"beard-es","10","86859","3.49","0","OK",""`
+
+Repack: **not executed** (gate failed). No raw errors — the regen exited 0.
+
+### 2. New 10 segments, Integrated LUFS (the core evidence) — target −18, judgement −17~−19.5
+| segment | ebur128 I | loudnorm `input_i` | true peak |
+|---|---|---|---|
+| boot | **−17.8** | −17.55 | −1.5 |
+| wake | **−18.6** | −18.47 | −1.1 |
+| belly_1 | −19.3 | −19.37 | −1.4 |
+| nose_1 | −20.5 | −20.50 | −1.7 |
+| belly_3 | −20.6 | −20.66 | −1.5 |
+| hat_1 | −21.0 | −20.97 | −1.5 |
+| neck_1 | −21.4 | −21.41 | −1.7 |
+| belly_2 | **−24.3** | −24.36 | −1.9 |
+| nose_long | **−24.9** | −24.97 | −1.7 |
+| belly_4 | **−25.8** | −25.61 | −1.6 |
+
+Two independent methods agree to ≤0.2 LU. **FAIL**: only 3 of 10 are in range; spread = 8.0 dB.
+
+Key point: this is **not a changed slot**. Old median −20.75, new median −20.8 (near-identical distribution, all 10 file sizes changed, so the rerun really happened). Resynthesis does not fix it — the anomaly is deterministic for this slot.
+
+Cross-slot survey (all 15 `es` slots, same method): beard is the **only** slot with clips below −24 (3 of them); next worst single clip anywhere is santa-es `wake` −23.9. beard median −20.8 is the lowest of all 15 (next lowest duck −19.35).
+
+### 3. Durations + gate lines (verbatim from `%LOCALAPPDATA%\Temp\regen-beard-es.log`)
+```
+boot      10887 bytes  语音  3.45s + 尾垫 0.86s
+wake      11149 bytes  语音  3.49s + 尾垫 0.82s
+nose_1     8434 bytes  语音  2.49s + 尾垫 0.83s
+nose_long  7811 bytes  语音  2.39s + 尾垫 0.73s
+hat_1      8324 bytes  语音  2.40s + 尾垫 0.94s
+belly_1    7985 bytes  语音  2.35s + 尾垫 0.77s
+belly_2    8318 bytes  语音  2.41s + 尾垫 0.90s
+belly_3    8464 bytes  语音  2.36s + 尾垫 0.98s
+belly_4    8330 bytes  语音  2.51s + 尾垫 0.83s
+neck_1     7157 bytes  语音  2.21s + 尾垫 0.65s
+clips=10  total=86859 bytes  over_6s=0
+tail_bad=0  pad=0.50s
+```
+`clips=10` ✓, `tail_bad=0` ✓, `oggs 数量 = 10` ✓
+
+### 4. Pack + full QC
+`show-pack.py` beard-es (stale pack, not rebuilt): `size 3123997 bytes / checksum 0xDC2E / files: 15 / clips: 13` — matches your expected counts, but it is still the old audio, so it does not validate the new clips.
+`verify-packs.ps1` tail: `clips checked: 450` / `structure OK for 450 of 450 clips` / `all packs OK`, and **no `over limit` section** — repo-wide QC unaffected.
+
+### 5. mtime comparison
+All 10 new `.ogg` are `09-27 23:58`/`23:59`; `voices.json` = `2026-09-27 15:16:23`, `lines.json` = `10:41:52`. **All 10 are newer than voices.json** ✓. Caveat: the old set (22:13/22:14) was also newer than voices.json, so this check alone cannot discriminate old from new — the log + changed byte sizes do.
+
+### 6. Root cause (found, not fixed — needs a script edit you forbade)
+The deficit is **single-pass `loudnorm` under-convergence on ~2.4 s clips**, and it is peak-bound:
+- Speech-region crest factor: `boot` 16.8 dB (RMS −18.28, peak −1.50) vs `belly_4` **24.7 dB** (RMS −26.29, peak −1.60), `belly_2` 22.5, `nose_long` 23.3. Same peak, ~8 dB less RMS.
+- Re-applying the *identical* chain (`loudnorm=I=-18:TP=-1.5:LRA=11,apad=pad_dur=0.5`) to the outputs: `belly_4` −25.8 → **−19.3**, `nose_long` −24.9 → −19.9, `boot` −17.8 → −17.4. Spread collapses 8.0 dB → 2.5 dB.
+
+So one more loudnorm pass (i.e. two-pass / `linear=true` with measured params in `C:\AITOY\doll-voice\make-pack-tts.ps1` line 94/99) would bring this slot in line. That is a pipeline change — **I made no edits** to any script, `voices.json`, `lines.json`, or other roles, and never touched COM5 or docker.
+
+One item I could not reproduce: the reported "F0 23% low". Using the shared voice (`es_male_dani_uranus_bigtts`; santa-es has pitch=1.0 as reference), beard-es/santa-es median-F0 ratio is 0.84 (expected 0.88 for a single 0.88 shift), and `belly_2` is 1.02 — i.e. consistent with a single pitch application, no evidence of double-shifting in the new files. Treat that claim as inconclusive, not confirmed.
+
+**Needed from you:** whether to (a) edit the loudnorm stage to two-pass and re-roll `beard-es`, or (b) ship the current −17.8…−25.8 set as-is. I did not proceed on either.

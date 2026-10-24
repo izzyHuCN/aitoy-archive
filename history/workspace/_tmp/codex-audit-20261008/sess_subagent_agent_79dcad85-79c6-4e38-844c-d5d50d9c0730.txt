@@ -1,0 +1,241 @@
+user: You are exploring a Windows repo at C:\AITOY (an ESP32 AI plush-toy product). Search breadth: very thorough. Report file paths + line numbers + concrete details. Do not propose changes; just map facts.
+
+CONTEXT: The product has 7 doll roles × 3 languages (zh/en/es) = 21 "sets". Each set has a LOCAL voice pack of 10 pre-generated audio clips (boot/wake/nose_1/nose_long/hat_1/belly_1..4/neck_1) that live on the device. Each set also has a persona text and a wake word. Voice specs live in C:\AITOY\doll-voice\voices.json.
+
+I need a complete map of the VOICE GENERATION TOOLCHAIN and every place a per-role voice choice is recorded, so that changing a voice can be propagated everywhere.
+
+Please find and report:
+
+1. C:\AITOY\doll-voice\voices.json — the full structure: every field per role/language (voice, rate, pitch, name, wake, wake_display, lang_code). List the current voice + rate + pitch for ALL 7 roles × 3 languages (santa, child, bear, reindeer, duck, pumpkin_pillow, pumpkin_monster). This is the most important deliverable — be exhaustive and exact.
+
+2. C:\AITOY\doll-voice\make-pack-tts.ps1 — how it turns voices.json into ogg files: which TTS engine (edge-tts?), exact command/flags, how rate/pitch are applied (rubberband?), loudness normalization, output format/spec (Opus/OGG, sample rate, frame size, bitrate), retry logic, and how pitch/rate/pitch values map to that command. Quote the key lines. Also note any hardcoded voice names (not read from voices.json).
+
+3. Other scripts in C:\AITOY\doll-voice\ (roles.json, make-all-packs.bat, build-pack.ps1, verify-packs.ps1, show-pack.py, make-checklist.ps1, make-pack.ps1) — what each does, and specifically: which files they read/write, whether they hardcode voice names or languages, and what artifacts they regenerate (e.g. C:\AITOY\21套验收清单.md).
+
+4. EVERY other file in the repo (outside doll-voice) that references per-role voice names, voice-model names, wake words, or the 21-set matrix — for example: C:\AITOY\christmas-assets\*.md (esp. 小智控制台_21智能体操作单.md), C:\AITOY\21套验收清单.md, C:\AITOY\21套验收_完整测试流程.md, C:\AITOY\ESP-Spot玩偶_*.md docs, C:\AITOY\tools\loadtest\*.ps1 (prep-group.ps1, sweep_variants.ps1, set-es-asr.ps1), C:\AITOY\doll-product\*.md, C:\AITOY\ESP-Spot测试菜单.bat, C:\AITOY\doll-test-21.*, C:\AITOY\flash-assets.bat. For each: what voice/role/language data it contains and whether it would go stale if a voice changed.
+
+5. C:\AITOY\xiaozhi-server\seed_agents.sql — for each of the 21 agents: the agent id, and the tts_voice_id / llm/asr model ids and the persona source. Report the tts_voice_id per agent exactly (this is the cloud-side voice mapping).
+
+6. Where the firmware's local pack lives and how it is produced: C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\doll_voice_pack\ (list files), and how build-pack.ps1 / build-console.bat feed it, plus any generated assets bin (build*/generated_assets.bin). Also note where the resource packs live (C:\AITOY\doll-voice\packs\*.bin) and which script rebuilds them.
+
+Report as a structured list of file → what it holds → whether a voice change would invalidate it. Be precise and include exact current voice names.
+
+assistant: I'll start by exploring the repo structure and the key voice generation files in parallel.
+
+assistant: Now let me read all the doll-voice scripts in parallel.
+
+assistant: Now let me read the remaining doll-voice scripts and check directory structures.
+
+assistant: Now let me check the firmware pack dir, lines.json structure, and seed_agents.sql.
+
+assistant: Now let me examine seed_agents.sql for the 21 agents.
+
+assistant: Let me extract the exact agent → tts_voice_id mapping from seed_agents.sql.
+
+assistant: Now let me search the wider repo for the voice mapping and other references.
+
+assistant: Let me narrow the search to the doc files and check the deploy artifact.
+
+assistant: Let me find what the built-in TTS_EdgeTTS000x ids map to in the exported DB.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me grep for all hardcoded voice-name references across the repo.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Map voices.json full structure and 21 voice specs
+2. [completed] Map make-pack-tts.ps1 TTS pipeline
+3. [in_progress] Map other doll-voice scripts (roles.json, build-pack, verify, checklist, delivery)
+4. [pending] Find all repo files referencing voice/wake/21-set matrix
+5. [completed] Map seed_agents.sql tts_voice_id per agent
+6. [pending] Map firmware pack dir + assets bin generation]
+
+assistant: # VOICE GENERATION TOOLCHAIN — COMPLETE MAP
+
+## 1. `C:\AITOY\doll-voice\voices.json` — THE ONLY SOURCE OF TRUTH (21 sets)
+
+Structure: top-level keys = 7 role names. Each role has a `_comment`-adjacent note and `zh`/`en`/`es` sub-objects with **exactly 7 fields**:
+`voice`, `rate`, `pitch`, `name`, `wake`, `wake_display`, `lang_code`.
+- `rate` = edge-tts percent (signed; negative = slower)
+- `pitch` = ffmpeg rubberband factor (1.0 = unchanged, `formant=shifted`)
+- `lang_code` = `cn` | `en` → selects the MultiNet model. **There is no Spanish MultiNet model, so every `es` variant is `lang_code: "en"`.**
+- File-level `_comment` at line 2 explicitly says: "Voice, speaking rate and character pitch per role+lang live in voices.json" and "there is no Spanish MultiNet model, so es variants run the en model".
+
+### Exhaustive table (voices.json lines 3–37)
+
+| Role | Lang | line | voice | rate | pitch | name | wake | wake_display | lang_code |
+|---|---|---|---|---|---|---|---|---|---|
+| **santa** | zh | 4 | `zh-CN-YunjianNeural` | −10 | 0.88 | 圣诞老人 | `sheng dan lao ren` | 圣诞老人 | cn |
+| santa | en | 5 | `en-US-ChristopherNeural` | −8 | 0.88 | Santa Claus | `santa claus` | Santa Claus | en |
+| santa | es | 6 | `es-MX-JorgeNeural` | −8 | 0.88 | Papá Noel | `santa claus` | Papá Noel | en |
+| **child** | zh | 9 | `zh-CN-YunxiaNeural` | 0 | 1.15 | 圣诞小孩 | `sheng dan xiao hai` | 圣诞小孩 | cn |
+| child | en | 10 | `en-US-AnaNeural` | 0 | 1.12 | Christmas Kid | `christmas kid` | Christmas Kid | en |
+| child | es | 11 | `es-MX-DaliaNeural` | 0 | 1.15 | Niño de Navidad | `christmas kid` | Niño de Navidad | en |
+| **bear** | zh | 14 | `zh-CN-YunxiNeural` | −8 | 0.86 | 圣诞小熊 | `sheng dan xiao xiong` | 圣诞小熊 | cn |
+| bear | en | 15 | `en-US-GuyNeural` | −8 | 0.86 | Christmas Bear | `christmas bear` | Christmas Bear | en |
+| bear | es | 16 | `es-MX-JorgeNeural` | −8 | 0.86 | Osito de Navidad | `christmas bear` | Osito de Navidad | en |
+| **reindeer** | zh | 19 | `zh-CN-XiaoxiaoNeural` | +6 | 1.10 | 圣诞麋鹿 | `sheng dan mi lu` | 圣诞麋鹿 | cn |
+| reindeer | en | 20 | `en-US-AriaNeural` | +6 | 1.10 | Christmas Reindeer | `christmas deer` | Christmas Reindeer | en |
+| reindeer | es | 21 | `es-MX-DaliaNeural` | +6 | 1.10 | Reno de Navidad | `christmas deer` | Reno de Navidad | en |
+| **duck** | zh | 24 | `zh-CN-XiaoyiNeural` | +12 | 1.28 | 圣诞鸭子 | `sheng dan ya zi` | 圣诞鸭子 | cn |
+| duck | en | 25 | `en-US-JennyNeural` | +12 | 1.28 | Christmas Duck | `christmas duck` | Christmas Duck | en |
+| duck | es | 26 | `es-MX-DaliaNeural` | +12 | 1.28 | Patito de Navidad | `christmas duck` | Patito de Navidad | en |
+| **pumpkin_pillow** | zh | 29 | `zh-CN-XiaoxiaoNeural` | −8 | 0.96 | 南瓜抱枕 | `nan gua bao zhen` | 南瓜抱枕 | cn |
+| pumpkin_pillow | en | 30 | `en-US-JennyNeural` | −8 | 0.96 | Pumpkin Pillow | `pumpkin pillow` | Pumpkin Pillow | en |
+| pumpkin_pillow | es | 31 | `es-MX-DaliaNeural` | −8 | 0.96 | Cojín Calabaza | `pumpkin pillow` | Cojín Calabaza | en |
+| **pumpkin_monster** | zh | 34 | `zh-CN-YunjianNeural` | −6 | 0.68 | 南瓜怪 | `nan gua guai` | 南瓜怪 | cn |
+| pumpkin_monster | en | 35 | `en-US-GuyNeural` | −6 | 0.68 | Pumpkin Monster | `pumpkin monster` | Pumpkin Monster | en |
+| pumpkin_monster | es | 36 | `es-MX-JorgeNeural` | −6 | 0.68 | Monstruo Calabaza | `pumpkin monster` | Monstruo Calabaza | en |
+
+**Reuse collisions worth noting:** `es-MX-DaliaNeural` is used by 4 roles (child/reindeer/duck/pumpkin_pillow); `es-MX-JorgeNeural` by 3 (santa/bear/pumpkin_monster); `zh-CN-XiaoxiaoNeural` by 2 (reindeer/pumpkin_pillow); `zh-CN-YunjianNeural` by 2 (santa/pumpkin_monster); `en-US-JennyNeural` by 2 (duck/pumpkin_pillow); `en-US-GuyNeural` by 2 (bear/pumpkin_monster).
+
+---
+
+## 2. `C:\AITOY\doll-voice\make-pack-tts.ps1` — ogg generator (edge-tts)
+
+Params (lines 16–22): `-Role` (mandatory), `-Lang` (`zh|en|es`), `-FirmwarePackDir` (default `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\doll_voice_pack`), `-Install`, `-KeepTts`.
+
+**Reads:** `voices.json` (line 33) + `<role>/<lang>/lines.json` (line 30). **No hardcoded voice names anywhere** — grep-confirmed clean.
+
+Key lines:
+- L40 rate arg: `$rateArg = "{0}{1}%" -f $(if ([int]$cfg.rate -ge 0) { "+" } else { "" }), [int]$cfg.rate`
+- L42 the filter chain (transform + loudness in ONE ffmpeg pass):
+  `$pitchFilter = "rubberband=pitch=$pitch`:formant=shifted,loudnorm=I=-18:TP=-1.5:LRA=11"`
+- L80 TTS call (rate glued with `=`, stderr merged+dropped):
+  `& python -m edge_tts --voice $voice "--rate=$rateArg" --text $text --write-media $mp3 2>&1 | Out-Null`
+- L78-88 **retry logic: up to 3 tries**, 2 s sleep, success = exit 0 AND file exists AND size > 1024 bytes; else `throw`. Comment L77: "the service sometimes answers with an empty body".
+- L90 encode:
+  `& ffmpeg -y -v error -i "$mp3" -af "$pitchFilter" -c:a libopus -b:a 24k -ac 1 -ar 16000 -frame_duration 60 "$ogg"`
+- Output spec: **Opus-in-OGG, 24 kbps, mono, 16000 Hz declared, 60 ms frames, −18 LUFS / TP −1.5 / LRA 11**.
+- L94 ffprobe duration; L97 flags `> 6.0 s` as "too long".
+- L102 deletes the intermediate `tts/` dir unless `-KeepTts`.
+- L106-113 `-Install`: **wipes all `*.ogg` in `doll_voice_pack`** then copies, and prints "next: delete build\generated_assets.bin, then build again".
+
+Intermediates: `<role>/<lang>/tts/*.mp3` (scratch) → `<role>/<lang>/ogg/*.ogg` (real artifact, 10 files each, verified: all 21 dirs have exactly 10).
+
+---
+
+## 3. Other scripts in `C:\AITOY\doll-voice\`
+
+| File | Reads | Writes | Hardcoded? | Invalidated by a voice change? |
+|---|---|---|---|---|
+| **roles.json** | — | — | **YES, entirely** — all 7 roles hardcode `voice_zh`/`voice_en` = `Microsoft Huihui Desktop` / `Microsoft Zira Desktop`, plus separate `rate`/`pitch` and `name` | It is a **second, divergent voice table**. Values differ from voices.json (e.g. santa rate −2/pitch 0.80 vs −10/0.88). Already stale/unused by the edge path. |
+| **make-pack.ps1** (legacy SAPI) | `roles.json` (L39), `lines.json` | `<role>/<lang>/wav/*.wav` → `ogg/*.ogg`, then wipes+copies into `doll_voice_pack` | Voice from roles.json, not voices.json. `-Lang` only `zh\|en` (**no `es`**) | Yes — stale path, but still functional and would overwrite ogg dirs with SAPI output. |
+| **make-all-packs.bat** | — | calls `make-pack-tts.ps1` | L14 hardcodes role list `santa child bear reindeer duck pumpkin_pillow pumpkin_monster`; L17 hardcodes `for %%L in (zh en es)` | Yes (role/language list is a second copy of the matrix) |
+| **build-pack.ps1** | `voices.json` (L45), `<role>/<lang>/ogg/*` + firmware's `scripts\build_default_assets.py`, `managed_components\espressif__esp-sr\model`, `78__xiaozhi-fonts` | temp sdkconfig in `%TEMP%`; **`C:\AITOY\doll-voice\packs\<role>-<lang>-assets.bin`** | L51 **hardcodes the model flag strings** `CONFIG_SR_MN_CN_MULTINET7_QUANT=y` / `CONFIG_SR_MN_EN_MULTINET7_QUANT=y` keyed off `lang_code`. Default `-Threshold 30`. Auto-picks python from `C:\Espressif\python_env\idf5.5_py3.11_env` (L79-81) | **YES — this is what rebuilds `packs\*.bin`.** It reads `wake`/`wake_display`/`lang_code` but NOT `voice`/`rate`/`pitch` directly; a voice change invalidates the *inputs* (ogg files) so the bin must be rebuilt. |
+| **verify-packs.ps1** | `voices.json` (roles list only, L25-26), `<role>/<lang>/ogg` | nothing (read-only) | L21-22 hardcodes the 10 clip names; L23 hardcodes `@("zh","en","es")`; L82 calls `C:\AITOY\christmas-assets\check_ogg_structure.py` | No (it re-reads the ogg dirs). Loose `-MaxSeconds 6.0`, `-MaxBootSeconds 7.0`. |
+| **show-pack.py** | `doll-voice/packs/*.bin` (regex `^[a-z_]{1,24}-(zh\|en\|es)-assets\.bin$`) | nothing | No voice names; prints `index.json`'s `multinet_model.language` / `threshold` / `commands` (wake word + display) | No. Read-only auditor; recommends `build-pack.ps1` if empty. |
+| **make-checklist.ps1** | `voices.json` (L56), `<role>/<lang>/lines.json` | **`C:\AITOY\21套验收清单.md`** (L13, L150) | L18-26 hardcodes the 7 roles + zh display names + `family`; L27 `@("zh","en","es")`; L43-54 hardcodes the 3-sentence dialogue scripts; L83-91 hardcodes a **dated** "云侧语言通道实测结果" block naming `zh_female_vv_uranus_bigtts` / `en_male_tim_uranus_bigtts` / `en_female_dacey_uranus_bigtts` / `mx_male_marcelo_uranus_bigtts` | **YES. A voice change makes `21套验收清单.md` stale — re-run this script.** Note it does NOT emit the local `voice`/`rate`/`pitch` at all, only wake/wake_display/lang_code/name. |
+| **make-delivery-audio.ps1** | `voices.json` (L53), `<role>/<lang>/lines.json` (L86), `<role>/<lang>/ogg/*.ogg` | `C:\AITOY\交付素材_方案一_<语言>音频\` (per-role folders + `README.md` + `音频清单.csv`); refuses to overwrite without `-Force`, and refuses if target contains `voices.json` (L47) | L29-40 hardcodes the 10 clip names + categories + trigger pins (IO3/IO9/IO13/IO14); L24 `LANG_LABEL = @{en="英文"; zh="中文"; es="西语"}`. Emits per-clip cue text from lines.json. Uses `-Lang` default `en`. Optional `-Mp3` at 48 kbps/16 kHz | **YES — pure copy of the ogg dirs, so a voice change means re-run.** Also emits a "规格（量产口径）" block asserting Opus-in-OGG/16 kHz/60 ms/−18 LUFS. |
+| **README.md** (19.9 KB) | — | — | L117-137 a **hand-maintained duplicate of the full 21-row voices.json table** (voice/rate/pitch/wake/wake_display/model); L270-285 a pasted verify-packs output; L202-206 the currently-live cloud voice `zh_female_vv_uranus_bigtts` + candidate list | **YES, stale on any voice change.** L244-250 is the critical consistency contract (see §7). |
+
+No batch loops `build-pack.ps1` over all 21 sets — packs are built one role/lang at a time.
+
+---
+
+## 4. Every other repo file holding per-role voice / wake / 21-set data
+
+### 4a. Cloud-side (proxy/console) — must be edited in lockstep
+
+| File | What it holds | Stale on voice change? |
+|---|---|---|
+| `C:\AITOY\xiaozhi-server\seed_agents.sql` (428 lines, 117 KB) | 21 `INSERT INTO ai_agent` rows + 14 `ai_tts_voice` rows (L13-26) + 2 `ai_model_config` rows. Header says "由本机脚本生成" but **no generator exists in the repo** — it is hand/one-shot generated. | **YES — this is the cloud voice mapping (see §5).** |
+| `C:\AITOY\deploy\out\db.sql` (329 KB, exported 2026-09-23) | Full mysqldump: `ai_agent` (21 rows, same tts_voice_ids), `ai_tts_voice`, `ai_device`. Produced by `C:\AITOY\deploy\export-local.ps1`. | **YES — pre-built deployment artifact.** |
+| `C:\AITOY\xiaozhi-server\data\.config.yaml.bak-before-multilingual` + `.config.yaml.local-mode` | Local single-persona modes. `.local-mode` L203-216 = the santa zh persona; L795 `voice: zh-CN-XiaoxiaoNeural`, L829/L868/L893 `speaker: zh_female_*_bigtts`, L939 `voice: zh_male_shaonianzixin_moon_bigtts`, and L870-872 the TTS authorization findings. | Partially — only santa zh persona; **not** per-role voices. |
+| `C:\AITOY\xiaozhi-server\server-config-template.yaml` (58 KB) | Upstream template; ~20 `voice:`/`speaker:` defaults (Edge/CosyVoice/Volcengine). Not role-specific. | No |
+| `C:\AITOY\xiaozhi-server\patches\REDACTED.py` L23 | docstring `speaker: zh_female_vv_uranus_bigtts` | Cosmetic |
+| `C:\AITOY\ESP-Spot玩偶_自建侧完整版说明.md` L16, L25, L30, L80 | States "音色 = 与触摸语音包同一位 edge 音色"; quotes real log lines `private_voice: zh-CN-YunxiNeural`, `private_voice: es-MX-JorgeNeural`; documents the EdgeTTS switch | **YES — logs quoted are per-role.** |
+| `C:\AITOY\ESP-Spot玩偶_云端迁移执行方案.md` L64, L73, L135, L147-151 | Says db.sql carries "21 智能体 + 音色行"; documents the "改音色走智控台" path | Partially |
+| `C:\AITOY\ESP-Spot玩偶_交接文档_20260923.md` L85, L87, L109, L113-115, L159, L222-232 | "`tts_voice_id` = **与该角色触摸包同一音色**"; Edge-vs-Volcengine decision; timbre-cache note | **YES (claims consistency)** |
+| `C:\AITOY\tools\loadtest\sweep_variants.ps1` | Reads `voices.json` L43-44; L41 hardcodes the 7 roles; L54 regex-scrapes `"private_voice":"..."` from container logs; L104 **asserts `cloudVoice == voices.json[role][lang].voice`**; L133 writes `christmas-assets\cloud-sweep-<date>.csv` | It IS the verifier — a voice change needs a re-run, else its CSV asserts stale expectations. |
+| `C:\AITOY\tools\loadtest\prep-group.ps1` | L17 hardcodes the 7 roles; reads `voices.json` L72-75 for wake/wake_display and `lines.json` for cues; L80-84 hardcodes dialogue; L60 builds `ag_<role>_<lang>`; writes `.flashed-firmware.txt` | Reads live, so no; but hardcoded role list. |
+| `C:\AITOY\tools\loadtest\set-es-asr.ps1` | L62 `UPDATE ai_agent SET asr_model_id=... WHERE id LIKE '%_es'` (touches 7 es agents, not voices) | No |
+| `C:\AITOY\christmas-assets\cloud-sweep-20260923.csv` | 14 rows; columns `云端音色,期望音色,音色一致` with e.g. `en-US-ChristopherNeural,en-US-ChristopherNeural,是` | **YES — frozen snapshot of 2026-09-23 expected voices.** |
+| `C:\AITOY\christmas-assets\test-results-20260923.csv` / `-20260922.csv` | Per-variant verdicts (role,lang,pack,wake word) | Historical record |
+
+### 4b. Firmware / build — hardcoded wake word baked into sdkconfigs
+
+| File | What it holds |
+|---|---|
+| `esp-spot\example\xiaozhi_wakeword_up\sdkconfig` (L653-656) | `CONFIG_USE_CUSTOM_WAKE_WORD=y`, `CONFIG_CUSTOM_WAKE_WORD="sheng dan lao ren"`, `..._DISPLAY="圣诞老人"`, `..._THRESHOLD=20` |
+| `sdkconfig.console` | **identical** (sheng dan lao ren / 圣诞老人 / 20) |
+| `sdkconfig.console-en` | **identical** (though L763-772 select the **EN** MultiNet model) |
+| `sdkconfig.en` | **identical** |
+| `sdkconfig.selfhosted` | **identical** |
+| `esp-spot\...\main\doll_voice.cc` L21-30 | Hardcoded 10 clip filenames: `boot.ogg, wake.ogg, nose_1.ogg, nose_long.ogg, hat_1.ogg, belly_1..4.ogg, neck_1.ogg`; L88 builds `%s%d.ogg` |
+| `esp-spot\...\main\doll_voice_pack\` | **Currently holds 10 .ogg** with mtimes `2026-09-21 23:02` and sizes matching `santa/zh/ogg-sapi/` exactly (e.g. `belly_1.ogg` = 12913 bytes). **It is the OLD SAPI pack, stale vs the edge-tts regeneration of 2026-09-22 19:39.** |
+| `build\generated_assets.bin`, `build-console\generated_assets.bin`, `build-console-en\generated_assets.bin`, `build-en\generated_assets.bin` | CMake-time embedded assets images; must be deleted for a rebuild to pick up changed clips (stated in make-pack-tts.ps1 L112, make-pack.ps1 L113, README L73) |
+| `C:\AITOY\doll-voice\packs\*.bin` (21 files, ~2.75–2.86 MB each) | Built by `build-pack.ps1`. Filenames `<role>-<lang>-assets.bin`. `flash-assets.bat` writes them to the **assets partition at 0x800000** (`partitions/v2/16m.csv`, 8 MB). |
+
+Matrix/language-hardcoding files: `flash-assets.bat` L23 (pack path pattern), L89 (role list) — **stale if packs not rebuilt**. `build-console.bat` L22-30 picks `sdkconfig.console[-en]` → build dirs. `build-lang-en.bat` L40. `ESP-Spot测试菜单.bat` L19, L39 (menu item 10 → doll-test-21). `doll-test-21.bat` + `doll-test-21.ps1` (L31-40 hardcodes 7 roles × 3 langs; L48 reads voices.json; L51-55 hardcodes dialogue; L120-129 auto-checks `voice pack: 10/10` and `Command: <wake>, Text: <wake_display>, Action: wake`; L214 restores `santa zh`; writes `christmas-assets\test-results-<date>.csv`). `tools\selfcheck.py` L29-37 lists `doll-voice/packs/santa-zh-assets.bin`, `doll-voice/voices.json`, `21套验收清单.md`. `ESP-Spot开发指南.md` L45-47, L77, L85-88, L92-113, L126 ("音色「幽默大爷」"), L151. `ESP-Spot玩偶项目交接文档.md` L33, L146, L180, L205, L207, L254, L284-285. `christmas-assets\小智控制台_21智能体操作单.md` L37-59 (per-set 音色建议 column: 幽默大爷/温暖阿虎·Alvin/熊二/童声/沙哑男声), L98. `doll-product\README.md` L22. `christmas-assets\tts_santa.ps1` L16 (`Microsoft Huihui Desktop` default). `christmas-assets\make-ogg.bat` L30/L53 (16 kbps chime vs 24 kbps spoken). `christmas-assets\ESP-Spot圣诞个性化说明.md` L181, L244.
+
+---
+
+## 5. `C:\AITOY\xiaozhi-server\seed_agents.sql` — 21 agents, exact `tts_voice_id`
+
+Column order: `id, agent_code, agent_name, asr_model_id, vad_model_id, llm_model_id, tts_model_id, tts_voice_id, tts_language, tts_volume, tts_rate, tts_pitch, mem_model_id, intent_model_id, system_prompt, chat_history_conf, lang_code, language, sort, ...`
+All 21 share: `ASR_DoubaoStreamASRApiKey`, `VAD_SileroVAD`, `LLM_DeepSeekLLM`, `TTS_EdgeTTS`, `tts_volume=50`, `tts_rate=0`, `tts_pitch=0`, `Memory_nomem`, `Intent_nointent`, `sort=50`. Persona source = the corresponding `doll-voice\<role>\<lang>\persona.txt` body inlined as `system_prompt`. Line numbers (each is one very long physical line): santa zh=48, en=69, es=90; child 107/124/141; bear 160/179/198; reindeer 217/236/255; duck 274/293/312; pumpkin_pillow 331/350/369; pumpkin_monster 388/407/426.
+
+| Agent id | agent_name | tts_voice_id | tts_language | lang_code / language | resolves to (voice) | seed_agents.sql line |
+|---|---|---|---|---|---|---|
+| `ag_santa_zh` | 圣诞老人·中文 | **`TTS_EdgeTTS0004`** | zh-CN | zh-CN / zh | `zh-CN-YunjianNeural` | 48 |
+| `ag_santa_en` | 圣诞老人·English | `TTS_EdgeTTS9100` | en-US | en-US / en | `en-US-ChristopherNeural` | 69 |
+| `ag_santa_es` | 圣诞老人·Espanol | `TTS_EdgeTTS9101` | es-MX | es-MX / es | `es-MX-JorgeNeural` | 90 |
+| `ag_child_zh` | 圣诞小孩·中文 | **`TTS_EdgeTTS0006`** | zh-CN | zh-CN / zh | `zh-CN-YunxiaNeural` | 107 |
+| `ag_child_en` | 圣诞小孩·English | `TTS_EdgeTTS9102` | en-US | en-US / en | `en-US-AnaNeural` | 124 |
+| `ag_child_es` | 圣诞小孩·Espanol | `TTS_EdgeTTS9103` | es-MX | es-MX / es | `es-MX-DaliaNeural` | 141 |
+| `ag_bear_zh` | 圣诞小熊·中文 | **`TTS_EdgeTTS0005`** | zh-CN | zh-CN / zh | `zh-CN-YunxiNeural` | 160 |
+| `ag_bear_en` | 圣诞小熊·English | `TTS_EdgeTTS9104` | en-US | en-US / en | `en-US-GuyNeural` | 179 |
+| `ag_bear_es` | 圣诞小熊·Espanol | `TTS_EdgeTTS9105` | es-MX | es-MX / es | `es-MX-JorgeNeural` | 198 |
+| `ag_reindeer_zh` | 圣诞麋鹿·中文 | **`TTS_EdgeTTS0001`** | zh-CN | zh-CN / zh | `zh-CN-XiaoxiaoNeural` | 217 |
+| `ag_reindeer_en` | 圣诞麋鹿·English | `TTS_EdgeTTS9106` | en-US | en-US / en | `en-US-AriaNeural` | 236 |
+| `ag_reindeer_es` | 圣诞麋鹿·Espanol | `TTS_EdgeTTS9107` | es-MX | es-MX / es | `es-MX-DaliaNeural` | 255 |
+| `ag_duck_zh` | 圣诞鸭子·中文 | **`TTS_EdgeTTS0003`** | zh-CN | zh-CN / zh | `zh-CN-XiaoyiNeural` | 274 |
+| `ag_duck_en` | 圣诞鸭子·English | `TTS_EdgeTTS9108` | en-US | en-US / en | `en-US-JennyNeural` | 293 |
+| `ag_duck_es` | 圣诞鸭子·Espanol | `TTS_EdgeTTS9109` | es-MX | es-MX / es | `es-MX-DaliaNeural` | 312 |
+| `ag_pumpkin_pillow_zh` | 万圣南瓜抱枕·中文 | **`TTS_EdgeTTS0001`** | zh-CN | zh-CN / zh | `zh-CN-XiaoxiaoNeural` | 331 |
+| `ag_pumpkin_pillow_en` | 万圣南瓜抱枕·English | `TTS_EdgeTTS9110` | en-US | en-US / en | `en-US-JennyNeural` | 350 |
+| `ag_pumpkin_pillow_es` | 万圣南瓜抱枕·Espanol | `TTS_EdgeTTS9111` | es-MX | es-MX / es | `es-MX-DaliaNeural` | 369 |
+| `ag_pumpkin_monster_zh` | 万圣南瓜怪·中文 | **`TTS_EdgeTTS0004`** | zh-CN | zh-CN / zh | `zh-CN-YunjianNeural` | 388 |
+| `ag_pumpkin_monster_en` | 万圣南瓜怪·English | `TTS_EdgeTTS9112` | en-US | en-US / en | `en-US-GuyNeural` | 407 |
+| `ag_pumpkin_monster_es` | 万圣南瓜怪·Espanol | `TTS_EdgeTTS9113` | es-MX | es-MX / es | `es-MX-JorgeNeural` | 426 |
+
+**Critical split:** the 7 **zh** agents point at the *upstream built-in* ids `TTS_EdgeTTS0001/0003/0004/0005/0006`, which are NOT defined in seed_agents.sql. Their names live in the dump `C:\AITOY\deploy\out\db.sql`:
+- `TTS_EdgeTTS0001` = `zh-CN-XiaoxiaoNeural` (EdgeTTS女声-晓晓) → reindeer_zh, pumpkin_pillow_zh
+- `TTS_EdgeTTS0003` = `zh-CN-XiaoyiNeural` (EdgeTTS女声-晓伊) → duck_zh
+- `TTS_EdgeTTS0004` = `zh-CN-YunjianNeural` (EdgeTTS男声-云健) → santa_zh, pumpkin_monster_zh
+- `TTS_EdgeTTS0005` = `zh-CN-YunxiNeural` (EdgeTTS男声-云希) → bear_zh
+- `TTS_EdgeTTS0006` = `zh-CN-YunxiaNeural` (EdgeTTS男声-云夏) → child_zh
+
+The 14 en/es ids `TTS_EdgeTTS9100–9113` **are** re-declared in seed_agents.sql L13-26 with `ON DUPLICATE KEY UPDATE tts_voice=VALUES(tts_voice)`. So changing an **en/es cloud voice** means editing both the `ai_tts_voice` row and the agent's `tts_voice_id`; changing a **zh cloud voice** means editing `ai_agent.tts_voice_id` (and/or the pre-existing 000x row) outside this file.
+
+Device binding: L428 `ag_bear_zh` for MAC `d0:cf:13:31:64:4c`. `deploy/out/db.sql` shows the same 21 tts_voice_ids, with the es agents' `asr_model_id` changed to `ASR_Qwen3Flash` (set-es-asr.ps1 had been run).
+
+---
+
+## 6. Firmware local pack + how it is produced
+
+- **Live pack dir:** `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\doll_voice_pack\` — 10 files + `.gitkeep`: `belly_1..4.ogg, boot.ogg, hat_1.ogg, neck_1.ogg, nose_1.ogg, nose_long.ogg, wake.ogg`. **Its contents today are the SAPI pack** (byte-identical to `doll-voice\santa\zh\ogg-sapi\`, mtime 2026-09-21 23:02) — i.e. **not** what `voices.json` currently specifies.
+- **Producers, two paths:**
+  1. `make-pack-tts.ps1 -Install` (preferred; L106-113 wipe-and-copy) — edge-tts output.
+  2. `make-pack.ps1` (legacy; L100-108 wipe-and-copy) — SAPI output from `roles.json`.
+  Both take `-FirmwarePackDir` defaulting to that path. `build-pack.ps1` does **not** write here — it only reads `<role>/<lang>/ogg`.
+- **Feed into the build:** `build-console.bat cn|en` builds `build-console` / `build-console-en` from `sdkconfig.console` / `sdkconfig.console-en`, then optionally `-p COM5 flash`. `flash-idf55.bat` builds `build` from `sdkconfig`; `build-lang-en.bat` builds `build-en` from `sdkconfig.en`. Each build regenerates its own `build*/generated_assets.bin` (present in all 4 dirs) which embeds the `doll_voice_pack` clips + `assets\` sounds. **Changing a clip requires deleting `generated_assets.bin` first** (stated verbatim in make-pack-tts.ps1 L112 and make-pack.ps1 L113).
+- **Resource packs:** `C:\AITOY\doll-voice\packs\<role>-<lang>-assets.bin` — all 21 present (verified listing), built by **`build-pack.ps1`** only. Consumed by `flash-assets.bat <role> <lang> [port]` → `python -m esptool --chip esp32s3 -p <port> write_flash 0x800000 "<pack>"`. `doll-test-21.ps1` and `prep-group.ps1` drive that. No all-21 loop exists.
+- **Unrelated (non-doll) voice pack:** `C:\AITOY\christmas-assets\apply-voice.bat` switches the firmware's *UI* sounds (`common/popup.ogg`, `common/success.ogg`, `locales/zh-CN/wificonfig.ogg`) between `ogg\` (chime) / `optional-voice\` (SAPI santa) / `original\` (factory). Echoes of it survive in `ESP-Spot开发指南.md` L47. Independent of voices.json.
+
+---
+
+## 7. The propagation contract (stated in-repo) and current staleness
+
+`C:\AITOY\doll-voice\README.md` L244-250 states the rule verbatim: a doll's on-touch voice (local pack, from `voices.json.voice`) and its conversation voice (cloud TTS `private_voice`, from the agent's `tts_voice_id`) **must be the same voice** — "改任一侧都必须同时改另一侧" (change one side, you must change the other). It records "2026-09-23 核对结果：21 套全部一致". `sweep_variants.ps1` L104 is the enforcement: `$voiceOk = ($cloudVoice -ne "" -and $cloudVoice -eq $expectedVoice)`.
+
+`voices.json` is declared the "唯一真源" (single source of truth) at README L39.
+
+**Minimum propagation set for one voice change (all mechanically verified):**
+`voices.json` → re-run `make-pack-tts.ps1 -Role X -Lang Y` → re-run `build-pack.ps1 -Role X -Lang Y` (regenerates `packs\X-Y-assets.bin`) → `ai_tts_voice` row + `ai_agent.tts_voice_id` (seed_agents.sql L13-26 / ai_agent rows) → re-run `make-checklist.ps1` (regenerates `21套验收清单.md`) → re-run `verify-packs.ps1` → re-run `make-delivery-audio.ps1` if交付素材 shipped → re-run `sweep_variants.ps1` (re-assert + refresh `cloud-sweep-<date>.csv`) → hand-refresh the hand-maintained tables in `doll-voice\README.md` §4 (L117-137), `ESP-Spot玩偶_自建侧完整版说明.md` (L25/L30), `ESP-Spot玩偶_交接文档_20260923.md` (L109/L113-115), `christmas-assets\小智控制台_21智能体操作单.md` §2 音色建议 column, `ESP-Spot开发指南.md` L126, `ESP-Spot玩偶项目交接文档.md`, `doll-product\README.md` L22.
+
+**Already stale right now (facts, not suggestions):** `doll_voice_pack\` = SAPI pack while `voices.json` = edge spec; `roles.json` voice table diverges from `voices.json`; all 5 `sdkconfig*` files still bake `CONFIG_CUSTOM_WAKE_WORD="sheng dan lao ren"` / `圣诞老人` / threshold **20** (vs threshold **30** in `build-pack.ps1`), and `sdkconfig.console-en`/`sdkconfig.en` carry that *Chinese* wake word despite selecting the EN MultiNet model; `deploy\out\db.sql` predates nothing voice-wise but is a frozen dump; `christmas-assets\cloud-sweep-20260923.csv` and `test-results-2026092{2,3}.csv` are frozen snapshots.

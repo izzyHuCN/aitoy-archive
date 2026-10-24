@@ -1,0 +1,193 @@
+# B4/B5 容器门禁证据（gate 1 九套离线装置 + gate 2 十六例边界探针）
+
+日期：2026-10-15（Asia/Shanghai）。主机：`ecs-user@8.138.210.26`（key `C:/Users/26922/.ssh/aitoy-expo-key.pem`，`sudo -n` 可用）。
+容器：`xiaozhi-esp32-server`（共享生产容器）；生产路由 `/opt/xiaozhi-esp32-server/patches/aitoy_music_route.py` 全程只读。
+装置：本地打包 → `scp` 到宿主 `/tmp` → `tar` 展开 → `docker cp` 进容器；假上游协议 + 真 Opus 编码 + 真发送节奏，**零真实 Jamendo / TTS / ASR / LLM 诊断轮**。
+短界环境：`AITOY_MUSIC_SETTLE_BOUND=3`、`AITOY_MUSIC_CANCEL_BOUND=3`、`AITOY_MUSIC_STOP_BOUND=3`、`AITOY_MUSIC_ANNOUNCE_BOUND=4`（boundary/entry 探针另加 `--entry-auto-abort`；layer2 探针不加）。
+
+**能证明 / 不能证明**：能证明「候选模块在真容器、真框架 provider（`core/providers/tts/base.py`）、真消费路径下的交付 / 暂停 / 续播 / 停止 / 换代 / 有界收尾行为」；**不能**证明板端何时出声，也不能替「播放中能否听见口令」（板端收音 / AEC）给结论 —— 本证据只到 WS 发送层。
+
+## 1 staging（宿主与容器内 SHA 与本地逐字节一致）
+
+```
+56c155db0c82bd6b430feee6f4dd3444b660be2d8e8ff132554995b5a058f74f  /tmp/b4b5-gate/code/aitoy_music_route.B4-MEDIA.py
+4c66bb94b3719635bd95e5ccd620ce04e6159adad6d30636bdc0876b9846779c  /tmp/b4b5-gate/code/aitoy_music_route.B5-CMD.py
+96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df  /tmp/b4b5-gate/code/aitoy_music_route.R12-FINAL.py
+7bfe6a7deeb455cc2427027e8b07500e090650ec50c52d15eaf539443174ac9c  /tmp/b4b5-gate/tests/test_b4_close.py
+d6b4005cbc0b45850feb7fcefd3810f1a60051dc9ceb3414fbca58156cfda0bc  /tmp/b4b5-gate/tests/test_b4_media.py
+095925cb37af0566b6683f92b562cf2896cff2cb4f66122576f22f1c61c3254a  /tmp/b4b5-gate/tests/test_b4_offline.py
+9400badef938e71922b6b3b39e4ce99be5d4f8b3849bf9f73f78a4ceecb429fe  /tmp/b4b5-gate/tests/test_b4_tags.py
+da7c26358e8ddd7f68e1e1fc88710006f25b1fa2f76705c91b329c0cf276277e  /tmp/b4b5-gate/tests/test_b5_close.py
+f144dfb673d557591d6444155002e8bd8829220a179b32eca4bea6d752f3f07c  /tmp/b4b5-gate/tests/test_b5_commands.py
+3dc1d42891e80f5cf4b140c7df02e4a085774576ad8901b2c56a54c7909cd2be  /tmp/b4b5-gate/tests/test_b5_media.py
+8fd424535985de5f267cbaa9232c4035b542bc52529e76223df36e557aacb365  /tmp/b4b5-gate/tests/test_b5_offline.py
+46c94dce8c907a21d3b7ca3111134f74993e196cfe99a846cedf54722b4c3a19  /tmp/b4b5-gate/tests/test_b5_tags.py
+43207b1c7172ee810c7c013cc82a8de6013157487329ad85ad0e35d49fb29988  /tmp/b4b5-gate/probes/probe_boundary_events_v2.py
+3fb6d019441bf9294f79e3310125339c2ac08ccfd26c594e5c054e98fbdfb4fe  /tmp/b4b5-gate/probes/probe_entry_recovery.py
+2bfa5625f59a10b6e018a2f1bc602f805edaf35952cce480114acc8a4c87d5f7  /tmp/b4b5-gate/probes/_probe_layer2_cand_two_turns.py
+25cf03b390f980c03ef6ee3dd692c48cfe1cc766cd4eee1be15e31d25f52ce60  /tmp/b4b5-gate/probes/_prove_dup_fix.py
+```
+
+## 2 生产路由零写入
+
+```
+BEFORE 96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df  /opt/xiaozhi-esp32-server/patches/aitoy_music_route.py
+AFTER  96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df  /opt/xiaozhi-esp32-server/patches/aitoy_music_route.py
+```
+
+## 3 gate 1：容器内九套离线装置（python3.10.21，`py_compile` 先行）
+
+```
+test_b5_offline.py 0
+test_b5_tags.py 0
+test_b5_close.py 0
+test_b5_media.py 0
+test_b5_commands.py 0
+test_b4_offline.py 0
+test_b4_tags.py 0
+test_b4_close.py 0
+test_b4_media.py 0
+```
+
+每套计数：`test_b5_offline.py` CHECKS=148 FAILURES=0；`test_b5_tags.py` B5_TAG_CHECKS=541 FAILURES=0；`test_b5_close.py` B5_CLOSE_CHECKS=28 FAILURES=0；`test_b5_media.py` B5_MEDIA_CHECKS=212 FAILURES=0；`test_b5_commands.py` B5_CMD_CHECKS=264 FAILURES=0；`test_b4_offline.py` CHECKS=148 FAILURES=0；`test_b4_tags.py` B4_TAG_CHECKS=541 FAILURES=0；`test_b4_close.py` B4_CLOSE_CHECKS=28 FAILURES=0；`test_b4_media.py` B4_MEDIA_CHECKS=212 FAILURES=0。
+
+## 4 gate 2：十六例边界探针（B4 `56c155db…` / B5 `4c66bb94…`，全部 rc=0）
+
+| 探针 | 脚本 / mode | rc | 结论行 |
+|---|---|---|---|
+| `b5-close-inflight` | boundary close-inflight 1 轮 | 0 | GATE_OK candidate sha=<cand> mode=close-inflight rounds=1 |
+| `b5-playing-switch` | boundary cross-playing 3 轮 --require-recovery | 0 | STRICT_RECOVERY_RESULT sid=e6e44c5bce594e39a2178a5aa90cdbdd file_ws=500 subtitles=1 first_sent_for=e6e44c5bce594e39a2178a5aa90cdbdd |
+| `b5-stop` | boundary stop 2 轮（第 2 轮停） | 0 | STOP_RESULT handled=true sent=true playing=false parked_for=555b72feda124c65b10acaeda96f111c |
+| `b5-normal` | boundary normal 2 轮 | 0 | GATE_OK candidate sha=<cand> mode=normal rounds=2 |
+| `b4-close-inflight` | boundary close-inflight 1 轮 | 0 | GATE_OK candidate sha=<cand> mode=close-inflight rounds=1 |
+| `b4-playing-switch` | boundary cross-playing 3 轮 --require-recovery | 0 | STRICT_RECOVERY_RESULT sid=a0b5cde8db4544ad960db5256d6c4e6f file_ws=500 subtitles=1 first_sent_for=a0b5cde8db4544ad960db5256d6c4e6f |
+| `b5-race` | layer2 race 3 轮 gap 0.5 | 0 | GATE_OK candidate sha=<cand> mode=race rounds=3 |
+| `b5-never-finish` | layer2 never-finish 3 轮 | 0 | GATE_OK candidate sha=<cand> mode=never-finish rounds=3 |
+| `b5-late-first` | layer2 late-first 2 轮 tts-delay 2.0 | 0 | GATE_OK candidate sha=<cand> mode=late-first rounds=2 |
+| `b5-normal-lateeos` | layer2 normal 2 轮 finish-delay 2.0 | 0 | GATE_OK candidate sha=<cand> mode=normal rounds=2 |
+| `b4-race` | layer2 race 3 轮 gap 0.5 | 0 | GATE_OK candidate sha=<cand> mode=race rounds=3 |
+| `b4-late-first` | layer2 late-first 2 轮 tts-delay 2.0 | 0 | GATE_OK candidate sha=<cand> mode=late-first rounds=2 |
+| `b5-entry-fault` | entry never-finish 3 轮 第 2 轮故障 --require-recovery | 0 | STRICT_RECOVERY_RESULT sid=d5a5f7ab57f24112b070b0be218c9166 file_ws=500 subtitles=1 first_sent_for=d5a5f7ab57f24112b070b0be218c9166 |
+| `b5-entry-stop` | entry stop 2 轮 | 0 | STOP_RESULT handled=true sent=true playing=false parked_for=77b3f371337b41e898f3d7cda33e574f |
+| `b5-entry-late-first` | entry late-first 2 轮 --require-recovery | 0 | STRICT_RECOVERY_RESULT sid=a3d3135c60054289979958b5f7e29217 file_ws=500 subtitles=1 first_sent_for=a3d3135c60054289979958b5f7e29217 |
+| `b4-entry-fault` | entry never-finish 3 轮 第 2 轮故障 --require-recovery | 0 | STRICT_RECOVERY_RESULT sid=f6a8b58368c248868f0e9e7407935422 file_ws=500 subtitles=1 first_sent_for=f6a8b58368c248868f0e9e7407935422 |
+
+逐例关键行（模块自身 queued/first_sent/end 状态与 WS 帧分开记）：
+
+### b5-close-inflight  (rc=0)
+```
+GATE_OK candidate sha=<cand> mode=close-inflight rounds=1
+REAL_CLOSE_DONE stop_event=true
+```
+### b5-playing-switch  (rc=0)
+```
+GATE_OK candidate sha=<cand> mode=cross-playing rounds=3
+ROUND_STATE round=undefined queued_for=75fef896 first_sent_for=75fef896 released_frames=undefined ws_file_frames=2 settle_ms=1071
+ROUND_STATE round=undefined queued_for=bebf5a4f first_sent_for=bebf5a4f released_frames=undefined ws_file_frames=4 settle_ms=1076
+ROUND_STATE round=undefined queued_for=e6e44c5b first_sent_for=e6e44c5b released_frames=undefined ws_file_frames=504 settle_ms=31263
+STRICT_RECOVERY_RESULT sid=e6e44c5bce594e39a2178a5aa90cdbdd file_ws=500 subtitles=1 first_sent_for=e6e44c5bce594e39a2178a5aa90cdbdd
+```
+### b5-stop  (rc=0)
+```
+GATE_OK candidate sha=<cand> mode=stop rounds=2
+ROUND_STATE round=undefined queued_for=null first_sent_for=null released_frames=undefined ws_file_frames=0 settle_ms=1828
+STOP_RESULT handled=true sent=true playing=false parked_for=555b72feda124c65b10acaeda96f111c
+ROUND_STATE round=undefined queued_for=555b72fe first_sent_for=555b72fe released_frames=undefined ws_file_frames=8 settle_ms=2235
+STOP_SENTENCE spoken=true bounded_failure=false
+```
+### b5-normal  (rc=0)
+```
+GATE_OK candidate sha=<cand> mode=normal rounds=2
+ROUND_STATE round=undefined queued_for=null first_sent_for=null released_frames=undefined ws_file_frames=0 settle_ms=825
+ROUND_STATE round=undefined queued_for=f92d7490 first_sent_for=f92d7490 released_frames=undefined ws_file_frames=500 settle_ms=31269
+```
+### b4-close-inflight  (rc=0)
+```
+GATE_OK candidate sha=<cand> mode=close-inflight rounds=1
+REAL_CLOSE_DONE stop_event=true
+```
+### b4-playing-switch  (rc=0)
+```
+GATE_OK candidate sha=<cand> mode=cross-playing rounds=3
+ROUND_STATE round=undefined queued_for=df737c72 first_sent_for=null released_frames=undefined ws_file_frames=1 settle_ms=1074
+ROUND_STATE round=undefined queued_for=54fd9eff first_sent_for=54fd9eff released_frames=undefined ws_file_frames=5 settle_ms=1079
+ROUND_STATE round=undefined queued_for=a0b5cde8 first_sent_for=a0b5cde8 released_frames=undefined ws_file_frames=510 settle_ms=31272
+STRICT_RECOVERY_RESULT sid=a0b5cde8db4544ad960db5256d6c4e6f file_ws=500 subtitles=1 first_sent_for=a0b5cde8db4544ad960db5256d6c4e6f
+```
+### b5-race  (rc=0)
+```
+GATE_OK candidate sha=<cand> mode=race rounds=3
+ROUND_STATE round=undefined queued_for=null first_sent_for=null released_frames=undefined ws_file_frames=0 settle_ms=500
+ROUND_STATE round=undefined queued_for=cf2fd19d first_sent_for=cf2fd19d released_frames=undefined ws_file_frames=500 settle_ms=33354
+```
+### b5-never-finish  (rc=0)
+```
+GATE_OK candidate sha=<cand> mode=never-finish rounds=3
+ROUND_STATE round=undefined queued_for=null first_sent_for=null released_frames=undefined ws_file_frames=0 settle_ms=825
+WATCHDOG release watchdog timeout sid=fa4181a56b5c4b3b987d2635aa837bb9 bound=20.0s released=False
+ROUND_STATE round=undefined queued_for=fa4181a5 first_sent_for=null released_frames=undefined ws_file_frames=0 settle_ms=21719
+WATCHDOG release watchdog timeout sid=9ec1adbeb48245a1bf12e91247368217 bound=20.0s released=False
+ROUND_STATE round=undefined queued_for=9ec1adbe first_sent_for=null released_frames=undefined ws_file_frames=0 settle_ms=21720
+```
+### b5-late-first  (rc=0)
+```
+GATE_OK candidate sha=<cand> mode=late-first rounds=2
+ROUND_STATE round=undefined queued_for=null first_sent_for=null released_frames=undefined ws_file_frames=0 settle_ms=825
+ROUND_STATE round=undefined queued_for=6d13b6ec first_sent_for=6d13b6ec released_frames=undefined ws_file_frames=500 settle_ms=32283
+```
+### b5-normal-lateeos  (rc=0)
+```
+GATE_OK candidate sha=<cand> mode=normal rounds=2
+ROUND_STATE round=undefined queued_for=null first_sent_for=null released_frames=undefined ws_file_frames=0 settle_ms=825
+ROUND_STATE round=undefined queued_for=e6a4937e first_sent_for=e6a4937e released_frames=undefined ws_file_frames=500 settle_ms=33282
+```
+### b4-race  (rc=0)
+```
+GATE_OK candidate sha=<cand> mode=race rounds=3
+ROUND_STATE round=undefined queued_for=null first_sent_for=null released_frames=undefined ws_file_frames=0 settle_ms=500
+ROUND_STATE round=undefined queued_for=78b2a78f first_sent_for=78b2a78f released_frames=undefined ws_file_frames=500 settle_ms=33376
+```
+### b4-late-first  (rc=0)
+```
+GATE_OK candidate sha=<cand> mode=late-first rounds=2
+ROUND_STATE round=undefined queued_for=null first_sent_for=null released_frames=undefined ws_file_frames=0 settle_ms=825
+ROUND_STATE round=undefined queued_for=2051c25f first_sent_for=2051c25f released_frames=undefined ws_file_frames=500 settle_ms=32276
+```
+### b5-entry-fault  (rc=0)
+```
+GATE_OK candidate sha=<cand> mode=never-finish rounds=3
+ROUND_STATE round=undefined queued_for=null first_sent_for=null released_frames=undefined ws_file_frames=0 settle_ms=825
+WATCHDOG release watchdog timeout sid=34c1a6fed3d0421f9834b2e19f304abb bound=20.0s released=False
+ROUND_STATE round=undefined queued_for=34c1a6fe first_sent_for=null released_frames=undefined ws_file_frames=0 settle_ms=21718
+ROUND_STATE round=undefined queued_for=d5a5f7ab first_sent_for=d5a5f7ab released_frames=undefined ws_file_frames=500 settle_ms=31386
+STRICT_RECOVERY_RESULT sid=d5a5f7ab57f24112b070b0be218c9166 file_ws=500 subtitles=1 first_sent_for=d5a5f7ab57f24112b070b0be218c9166
+```
+### b5-entry-stop  (rc=0)
+```
+GATE_OK candidate sha=<cand> mode=stop rounds=2
+ROUND_STATE round=undefined queued_for=null first_sent_for=null released_frames=undefined ws_file_frames=0 settle_ms=1827
+STOP_RESULT handled=true sent=true playing=false parked_for=77b3f371337b41e898f3d7cda33e574f
+ROUND_STATE round=undefined queued_for=77b3f371 first_sent_for=77b3f371 released_frames=undefined ws_file_frames=8 settle_ms=2235
+STOP_SENTENCE spoken=true bounded_failure=false
+```
+### b5-entry-late-first  (rc=0)
+```
+GATE_OK candidate sha=<cand> mode=late-first rounds=2
+ROUND_STATE round=undefined queued_for=null first_sent_for=null released_frames=undefined ws_file_frames=0 settle_ms=825
+ROUND_STATE round=undefined queued_for=a3d3135c first_sent_for=a3d3135c released_frames=undefined ws_file_frames=500 settle_ms=32287
+STRICT_RECOVERY_RESULT sid=a3d3135c60054289979958b5f7e29217 file_ws=500 subtitles=1 first_sent_for=a3d3135c60054289979958b5f7e29217
+```
+### b4-entry-fault  (rc=0)
+```
+GATE_OK candidate sha=<cand> mode=never-finish rounds=3
+ROUND_STATE round=undefined queued_for=null first_sent_for=null released_frames=undefined ws_file_frames=0 settle_ms=826
+WATCHDOG release watchdog timeout sid=a6f4788c565d467f884a75b458066b41 bound=20.0s released=False
+ROUND_STATE round=undefined queued_for=a6f4788c first_sent_for=null released_frames=undefined ws_file_frames=0 settle_ms=21724
+ROUND_STATE round=undefined queued_for=f6a8b583 first_sent_for=f6a8b583 released_frames=undefined ws_file_frames=500 settle_ms=31371
+STRICT_RECOVERY_RESULT sid=f6a8b58368c248868f0e9e7407935422 file_ws=500 subtitles=1 first_sent_for=f6a8b58368c248868f0e9e7407935422
+```
+
+## 5 原始输出
+
+`/tmp/b4b5-gate-out.tgz`：31 个文件（九套套件 stdout、十六例探针 trace、`suites.exit`、`matrix.exit`），sha256 `786d26e1a4982b65cc9e7d2c05321fb40aa5e633863e148b9c0d4761d59868b1`（750697 B）。
+本地留档：`C:/AITOY/_tmp/gate/b4b5-gate-out/`（同一 tarball 展开，sha 一致）；驱动脚本：`tasks/_host_b4b5_gate1.sh`、`tasks/_host_b4b5_gate2.sh`、`tasks/_host_b4b5_pull.sh`。

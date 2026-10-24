@@ -1,0 +1,173 @@
+user: Read-only web research task (WebSearch / WebFetch only). Do NOT modify anything, do not log into any site, do not write files.
+
+CONTEXT: A Chinese maker is building a product line of plush dolls (7 character types) on an ESP32-S3 board. Each doll needs cloud voice chat: speech recognition (ASR) + LLM dialogue + speech synthesis (TTS). They currently use the OFFICIAL xiaozhi platform (xiaozhi.me / api.tenclass.net) but its free tier is "开源版 — 仅限学习，不得用于商业、生产或盈利场景" and the "正式版" (commercial licence) shows as unavailable in their console. They want a cost comparison between:
+  (A) the official xiaozhi platform (their 正式版 / commercial route),
+  (B) self-built: 火山引擎/豆包 (Volcengine/Doubao) ASR + TTS + DeepSeek LLM.
+
+RESEARCH AND REPORT with concrete numbers and citations (URLs). Use current pricing pages; if a price is not public, say so explicitly instead of guessing. Mark every uncertainty.
+
+1. 火山引擎 (Volcengine / 豆包) 语音技术 pricing — the parts a toy needs:
+   - 语音合成 TTS: the 大模型语音合成 / 豆包语音合成 (bigTTS) product. Price per 万字符 (10k characters) or per 小时; is there a free quota; how many voices (音色) are included; is 商用 allowed on the paid tier; is a 并发/资源包 (concurrency package) required for real-time streaming (e.g. 一句话/流式合成)? Give the cheapest realistic configuration for ~1 doll and for ~100 dolls.
+   - 语音识别 ASR: 流式语音识别 (streaming ASR) — price per 小时 or per 次, free quota, concurrency requirements, and whether 大模型流式语音识别 differs in price from the older 语音识别.
+   - Whether there is an official 免费额度 (free trial quota) for developers and its size/duration.
+2. DeepSeek API pricing: current price for deepseek-chat (and deepseek-reasoner if relevant) — 输入 (cache hit / cache miss) and 输出 per 百万 tokens, plus any off-peak discount. Cite the official pricing page.
+3. The OFFICIAL xiaozhi platform route: is there a published price for 小智 正式版 / 商业授权 (or any 会员/付费计划)? What are the terms of the 开源版 (the exact wording about non-commercial use) and what does a developer have to do to get commercial rights (contact, pricing indications, any public forum posts)? If nothing is public, say so.
+4. A realistic COST MODEL for one doll, stated assumptions included:
+   - Assume: a child talks to the doll ~20 times/day, each 20–40 s of speech; the doll answers with ~40–80 Chinese characters per reply; ~30 days/month. Compute monthly 元/doll for route (B) using the prices you found (ASR hours, TTS characters, LLM tokens). Show the arithmetic and the assumptions clearly.
+   - Also compute a small-shop scenario: 50 dolls with the same usage (to show whether concurrency packages/scale change the picture).
+5. Any 国内 alternatives worth mentioning briefly for comparison (e.g. 阿里云智能语音, 讯飞, 百度, 腾讯, 以及 Coze/扣子 的语音能力) — one line each with a price pointer, only if you find a concrete price.
+
+Deliver a table-first report (route, unit price, what it covers) plus the cost model with arithmetic. Be explicit about which numbers are official vs community-reported vs estimated.
+
+assistant: I'll research this systematically. Let me start with parallel searches on the key pricing topics.
+
+assistant: Let me fetch the official pricing pages directly.
+
+assistant: The DeepSeek page has changed significantly. Let me verify with the Chinese page and find Volcengine's actual rate cards.
+
+assistant: The Volcengine docs are JS-rendered SPAs. Let me triangulate via targeted searches and alternative sources.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: ## 报告：ESP32-S3 毛绒玩具云端语音（ASR + LLM + TTS）成本对比
+
+**重要方法论说明（先读）**：`docs.volcengine.com/docs/6561/1359370`（豆包语音官方计费说明）与 `volcengine.com/product/*` 都是 JS 单页渲染，直接抓取只能拿到导航壳、拿不到价目表。因此下表中标 **[官方-直读]** 的是我直接抓取页面正文核实的；标 **[官方-检索]** 的是搜索引擎对该官方页面的摘要/快照（我无法逐字复核表格）；标 **[第三方]** 的是其他文档或社区转述。火山引擎所有价格请上线前在控制台"计费说明"页复核一次。
+
+---
+
+### 1. 路线 B 单价表：火山引擎 / 豆包语音
+
+| 项目 | 规格 | 单价 | 计费单位 | 免费额度 | 来源可信度 |
+|---|---|---|---|---|---|
+| 语音识别 | 大模型流式语音识别（小时版） | **4.5 元/小时** | 按音频时长，毫秒累加折小时 | 每应用 **20 小时** | [官方-检索] |
+| 语音识别 | 流式语音识别（小模型/历史版） | **3.5 元/小时**（另有 1.5 元/小时历史档） | 同上 | 每应用 20 小时 | [官方-检索] |
+| 语音识别 | 豆包流式语音识别模型2.0-小时版 | 资源 ID `volc.bigasr.sauc.duration`，价目同 4.5 元/小时档 | 同上 | 同上 | [官方-检索] |
+| 语音识别 | 大模型流式语音识别-**并发版** | **1500 元/并发/月**，不再收时长费；无默认并发 | 并发×月 | 无 | [官方-检索] |
+| 语音识别 | 豆包流式语音识别模型2.0-**并发版** | **500 元/并发/月**，不再收时长费 | 并发×月 | 无 | [官方-检索] |
+| 语音识别 | 正式版默认并发 | 报告 10 / 50 两种说法，**未核实** | — | — | [未核实] |
+| 语音合成 | 大模型语音合成（标准音色） | **5 元/万字符** | 字符（汉字/字母/标点/空格各算 1） | 大模型 **2 万字符**（小模型档为 2 万次） | [官方-检索] |
+| 语音合成 | 大模型语音合成（精品音色） | **8 元/万字符** | 同上 | 同上 | [官方-检索] |
+| 语音合成 | 豆包语音合成2.0-系统音色 | **3 元/万字符**（0.0003 元/字符） | 同上 | — | **[官方-直读]**（扣子文档） |
+| 语音合成 | 大模型语音合成-**并发版** | **2000 元/并发/月**，不再收字符费；无默认并发 | 并发×月 | 无 | [官方-检索] |
+| 语音合成 | 声音复刻音色槽位 | 后付费无阶梯；预付费 138/88/58/38/28 元/音色（按 0–50 / 51–100 / 101–200 / 201–5000 / 5001–10000 个全额累进） | 个 | 15 次训练 | [官方-检索] |
+| 语音合成 | 大模型精品复刻音色 | 标准版 30000 元/音色、专业版 80000 元/音色 | 个 | — | [官方-检索] |
+| 促销 | AI 普惠季（需核实是否仍有效） | 16.80 元/10 万字符（≈1.68 元/万字符） | — | — | [第三方/促销] |
+
+其他关键口径（[官方-检索]）：
+- 语音合成**单次文本 ≤300 汉字（1024 字节）按次计费**，玩具 40–80 字回复完全落在一次调用内；SSML 标签也计费；失败调用不计费。
+- 端到端实时语音大模型是**按 token** 计费（输入音频约 6.25 token/秒，输出音频约 25 token/秒），与"ASR + LLM + TTS 分离"不是一套账。
+- **风险点（重要）**：多处文档称"**目前语音合成大模型版本仅针对已认证企业用户开放使用**"，声音复刻同样需企业认证；个人开发者可通过 `console.volcengine.com/speech/service/8` 等入口开通**普通音色**（有社区反馈个人号可开通）。你的项目是量产商品，建议直接用企业主体实名，否则 5 元/万字符这一档可能拿不到。[官方-检索 + 社区]
+- 免费额度按**每个"豆包语音应用"**发放；社区有"用完了再建个新应用继续拿 20 小时"的说法 —— **这属于灰色用法，不要写进商业方案**。[社区]
+
+**最省的现实配置**
+- 1 台玩具：不需要买并发。ASR 走 4.5 元/小时后付费 + TTS 走 5 元/万字符后付费，零门槛开通，默认并发（报道 10）足够 1 台设备。
+- 100 台玩具：仍建议先走按量后付费（并发版要 500–2000 元/并发/月起，见下方 break-even），达到规模后再评估 ASR 并发版。
+
+---
+
+### 2. DeepSeek API 现价 [官方-直读]（2026-09-22 抓取）
+
+**注意：`deepseek-chat` 与 `deepseek-reasoner` 已于 2026-07-24 正式下线**（官方更新日志原文："deepseek-chat 与 deepseek-reasoner 将于三个月后（2026-07-24）停止使用"）。当前模型名为 `deepseek-flash`（=V4.1-Flash）与 `deepseek-v4-pro`。
+
+| 项目（元/百万 tokens） | deepseek-flash | deepseek-v4-pro |
+|---|---|---|
+| 输入（缓存命中）空闲 | 0.02 | 0.15 |
+| 输入（缓存命中）高峰 | 0.04 | 0.30 |
+| 输入（缓存未命中）空闲 | **1** | 4.5 |
+| 输入（缓存未命中）高峰 | **2** | 9.0 |
+| 输出 空闲 | **4** | 13.5 |
+| 输出 高峰 | **8** | 27.0 |
+
+- 高峰时段：**周一至周五 9:00–12:00、14:00–18:00（北京时间，不含法定节假日）**；其余时间与周末全天按空闲价，空闲价=高峰价的一半。
+- 并发上限：flash 2500，v4-pro 500。文档只给 USD，人民币数字取自中文页（api-docs.deepseek.com/zh-cn/quick_start/pricing）。
+- 玩具场景应选 `deepseek-flash` 非思考模式；`deepseek-v4-pro` 对 60 字回复没有性价比。
+
+---
+
+### 3. 路线 A：官方小智平台（xiaozhi.me）
+
+| 事项 | 结论 | 来源 |
+|---|---|---|
+| 开源版许可条款原文 | 我**未能从公开网页上找到**"仅限学习，不得用于商业、生产或盈利场景"这段字面表述。你看到的是控制台内文本。公开可核实的只有：GitHub 固件 `78/xiaozhi-esp32` 是 **MIT 许可，明确允许商业用途**；限制针对的是**官方服务器服务**，不是代码 | [官方-直读] |
+| 正式版/商用版是否有公开价格 | **没有公开价格**。安信可（Ai-Thinker）原文："安信可提供的授权版在购买硬件时已包含 Lisence 费用，一次付费终身免费"；且"开源版：暂时免服务费，请重点关注虾哥的服务器开放时间" | [官方-直读] |
+| 如何拿到商用权 | 安信可 FAQ 原文："**商业版需要额外的授权费用，且绑定到设备，目前不支持在线升级授权，如需商用版请购买商用版设备，或者联系商务获取授权。**" 即：买商用版硬件（授权随硬件买断），或**联系商务询价**（无公开价目） | [官方-直读] |
+| 已知的付费项 | 声音复刻：**原价 150 元 / 活动价 99 元**，由小智AI平台收取，"该定价不分开源版和商用版" | [官方-直读] |
+| 控制台"正式版不可用" | 与"不支持在线升级授权、须联系商务"一致。**没有公开的自助下单入口，也没有任何公开报价数字** | [官方-直读 + 你的现象] |
+| 免费侧的收紧 | 社区/媒体称：个人免费侧被限制为"小智 lite""DeepSeek 量化版"，需**绑定 GitHub 完成开发者认证**才解锁更多模型/MCP/知识库；官方服务器对个人盈利行为开始限制 | [社区/媒体，未核官方公告] |
+
+**结论**：路线 A 无法做数字对比——它的价格是"一次性、随硬件、按台、需商务询价"，且**没有任何公开数字**。可用的替代锚点：官方商用授权如果折合到每台每年低于约 490 元/年（路线 B 的每台年成本），A 才更便宜；但 A 同时把模型选择权交出去了。
+
+**第三条路（多数量产团队实际选的）**：自建服务器（`xinnan-tech/xiaozhi-esp32-server`，MIT，最新 v0.9.5 / 2026-06-30）+ 下方路线 B 的 API。固件 MIT 允许商用，这就绕开了官方服务器限制，代价是 TTS/ASR 的并发与稳定性要自己扛。
+
+---
+
+### 4. 单台成本模型（路线 B，自建）
+
+**假设**（你给的 + 我的补充，全部为估算）
+- 每天 20 次对话；每次语音 20/30/40 秒（取 30 秒为主算）；每月 30 天
+- 每次回复 40/60/80 汉字（取 60 字为主算）
+- 中文 token 估算按 DeepSeek 口径：**1 汉字 ≈ 0.6 token**
+- 每轮 LLM 输入 ≈ 系统提示词 600 字（360 tok）+ 历史约 600 字（360 tok）+ 用户语音转写约 150 字（90 tok）≈ **800 tok**；输出 60 字 ≈ **40 tok**
+- ASR 取大模型流式 4.5 元/小时；TTS 取标准大模型音色 5 元/万字符；LLM 取 `deepseek-flash` 空闲价
+- 不含：设备端流量/WiFi、服务器、运维、失败重试、唤醒词误触发
+
+**主算（30 秒 / 60 字）**
+- 语音时长：20 × 30 s = 600 s = 10 min/天 → **5.0 小时/月**
+  - ASR = 5.0 × 4.5 = **22.50 元**
+- 合成字数：20 × 60 = 1200 字/天 → **3.6 万字符/月**
+  - TTS = 3.6 × 5 = **18.00 元**
+- LLM：输入 20 × 800 × 30 = 480,000 tok = 0.48 M × 1 元 = **0.48 元**；输出 20 × 40 × 30 = 24,000 tok = 0.024 M × 4 元 = **0.10 元** → **0.58 元**
+- **合计 ≈ 41.1 元/台/月（≈ 493 元/台/年）**
+
+**区间（低：20 秒 / 40 字；高：40 秒 / 80 字）**
+- 低：ASR 3.33 h × 4.5 = 15.00 + TTS 2.4 万 × 5 = 12.00 + LLM ~0.4 = **≈ 27.4 元**
+- 高：ASR 6.67 h × 4.5 = 30.00 + TTS 4.8 万 × 5 = 24.00 + LLM ~1.0 = **≈ 55.0 元**
+- 若全部落在 DeepSeek 高峰时段，LLM 部分升到约 **1.15 元**，对总数影响 <1%。
+
+**TTS 档位敏感性（同一用量 3.6 万字符/月）**：2.0 系统音色 3 元/万 → **10.8 元**；标准 5 元/万 → **18.0 元**；精品/复刻 8 元/万 → **28.8 元**。这是整个模型里最大的单点变量。
+**ASR 档位敏感性（同 5 h/月）**：小模型 3.5 元/小时 → **17.5 元**；4.5 元/小时 → **22.5 元**。
+**最省组合（小模型 ASR + 2.0 系统音色 TTS + flash）= 17.5 + 10.8 + 0.6 ≈ 28.9 元/台/月**（前提是企业认证/音色权限都能开通，且小模型识别率在儿童语音上可接受——儿童语音对 ASR 是明显难点，不建议为省 5 元冒险）。
+
+**一次免费额度的价值**：ASR 20 小时 ≈ 90 元（够 4 个"台·月"）；TTS 2 万字符 ≈ 10 元（只够 0.55 个"台·月"）。对量产基本可忽略。
+
+---
+
+### 5. 50 台小作坊场景
+
+| 项目 | 用量/月 | 按量后付费 | 并发版对比 |
+|---|---|---|---|
+| ASR | 5 h × 50 = **250 小时** | 250 × 4.5 = **1125 元** | 豆包流式2.0-并发版 500 元/并发/月：若峰值并发 ≤2 → 1000 元（省 11%）；若 1 → 500 元（省 56%）；大模型并发版 1500 元/并发 → 只有在峰值并发 =1 时才划算 |
+| TTS | 3.6 万 × 50 = **180 万字符** | 180 × 5 = **900 元** | 并发版 2000 元/并发/月 >> 900 元，**50 台阶段绝不划算**；break-even 在 2000/18 ≈ **111 台** |
+| LLM | 24 M 输入 / 1.2 M 输出 | ≈ **29 元** | 无并发版概念（并发上限 2500，远够） |
+| **合计** | | **≈ 2054 元/月**（41.1 元/台/月） | 最乐观（ASR 并发版 1 路 + 其余按量）≈ **1429 元/月** |
+
+- **规模不改变单价**：这几档都是线性后付费，100 台也不会自动降价；降本只能靠换档（小模型 ASR / 2.0 系统音色 / 资源包）或在 >100 台后上 ASR 并发版。
+- **资源包可省**：检索到的折算价（TTS 低至 1.2 元/万字符、ASR 1 万小时以上 1.8 元/小时）**[未核实]**，若成立，50 台的 TTS 可降到约 216 元/月、ASR 降到约 450 元/月 —— 这是最值得先去控制台确认的一件事。
+- **并发瓶颈提醒**：玩具是"突发并发"型（晚饭后集中说话）。50 台按每天 500 分钟通话摊到 12 小时平均并发仅 0.7，但晚高峰 30 分钟内可能出现 3–5 路并发。买并发版前先用控制台监控峰值并发。
+
+---
+
+### 6. 国内备选（仅列查到确切价格的）
+
+| 供应商 | 能力 | 价格 | 可信度 |
+|---|---|---|---|
+| 腾讯云 | TTS 大模型音色 后付费 | **1.2 元/万字符**（0–10 万/日），≥3000 万/日 0.55；精品音色 **0.3 元/万字符**；超自然大模型 6.5→4.9 | **[官方-直读]** cloud.tencent.com/document/product/1073/34112 |
+| 腾讯云 | TTS 免费额度 / 并发 | 大模型音色 **10 万字符**、超自然 2 万、基础/精品 **800 万字符**（3 个月，一次性）；并发叠加包 350 元/并发/月（大模型/超自然）、200 元（精品），默认 10/20/20 路 | **[官方-直读]** |
+| 腾讯云 | ASR（TRTC 场景） | 0.017 元/分钟 ≈ **1.02 元/小时** | [官方-检索] |
+| 扣子 Coze 专业版 | TTS / ASR | 系统音色 0.0005 元/字符（5 元/万）、豆包2.0 系统音色 0.0003（3 元/万）、复刻 0.0008（8 元/万）；大模型流式 ASR **0.075 元/分钟（=4.5 元/小时）**、小模型流式 0.0584 → 0.02 元/分钟阶梯 | **[官方-直读]** docs.coze.cn/coze_pro_asr_tts_fee |
+| 阿里云智能语音交互 | 实时 ASR / 一句话 / TTS | 实时语音识别 **3.50 元/小时**起（梯度至 1.20）；一句话识别 3.50 元/千次；流式文本语音合成 **1.00 元/万字**；千问3-ASR-Flash-Realtime ≈1.12 元/小时；新用户 3 个月免费试用；商用版默认 200 路并发 | [官方-检索，链接未核实] |
+| 讯飞开放平台 | 在线 TTS / 语音听写 | 在线语音合成 **7.7 元/万次**起（标准 15.38）；语音听写免费 **500 次/天**；发音人授权 2 万元/年、明星 IP 10 万元/年 | [官方-检索，差异大，务必自查] |
+| 百度智能云 | 短文本在线合成 | 后付费 **20 元/万次**（基础音库 0–600 万次/月）；预付费 100 万次 1200 元（12 元/万次）；精品音库 30 元/万次；流式文本在线合成低至 0.5 元/万字符 | [官方-检索] |
+
+**一句话结论**：就"儿童陪伴玩具"这个用法，**腾讯云 TTS（大模型音色 1.2 元/万字符）比火山 5 元/万字符便宜约 4 倍**，且免费额度大 5 倍（10 万字符）；火山胜在音色质量和情感/方言（角色扮演类音色多），是"玩具要可爱拟人"这个需求的关键。**建议 TTS 二选一按音色试听定，ASR 优先火山大模型流式（儿童语音识别率）+ DeepSeek flash 兜底 LLM**；成本主体是 ASR+TTS（占 99%），LLM 可以忽略。
+
+---
+
+### 主要来源
+- 火山豆包语音计费：https://docs.volcengine.com/docs/6561/1359370 、https://docs.volcengine.com/docs/6561/1359369 、音视频场景 TTS/ASR 说明 https://docs.volcengine.com/docs/6975/1392584 、ASR 产品页 https://www.volcengine.com/product/asr
+- DeepSeek：https://api-docs.deepseek.com/zh-cn/quick_start/pricing 、更新日志 https://api-docs.deepseek.com/zh-cn/updates
+- 扣子/Coze 语音计费：https://docs.coze.cn/coze_pro_asr_tts_fee
+- 腾讯云 TTS 计费：https://cloud.tencent.com/document/product/1073/34112
+- 小智/安信可：商用说明 https://docs.ai-thinker.com/aipi-palchatv1/instructions_v2.x_commercial.html 、FAQ https://docs.aithinker.com/aipi-palchatv2/FAQ.html 、固件 https://github.com/78/xiaozhi-esp32 、自建服务器 https://github.com/xinnan-tech/xiaozhi-esp32-server 、官网 https://xiaozhi.me
+
+**未公开 / 需你自行确认的三件事**：(1) 官方小智正式版的任何价格数字——完全不公开，只能联系商务；(2) 火山"仅企业认证可开通语音合成大模型"是否仍生效（个人号能否走 service/8 入口拿到 5 元/万字符档）；(3) 火山语音资源包的当前折算价（TTS 1.2 元/万字符、ASR 1.8 元/小时那组数字我没有可复核的来源）。

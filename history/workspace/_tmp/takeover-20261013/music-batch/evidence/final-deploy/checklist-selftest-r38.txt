@@ -1,0 +1,209 @@
+# R38 只读实测：执行单 §0 七条「照单实跑」自测 —— 发现并修掉一条静默缺陷
+# 生成：2026-10-16 03:45 CST（第 38 轮）｜手段：把执行单 §0 代码块**机械抽取**成 7 个条目文件（逐字节等于单行原文，未重打一字）+ 一个宿主驱动脚本，按单上命令逐条实跑
+# 边界：**生产零写入**；除 /tmp/final-deploy 下的 window 日志/步进/标记外没有任何写入；未改代码/脚本/compose/交付面
+
+## §0 为什么做这件事（选题理由）
+
+* 第 33 轮已经吃过一次「单上命令照抄却跑不起来」的亏（第 6 项被插在档位探针的 `PY` 收尾之前 ⇒ 两个 heredoc 嵌套，第 39 行 `PY` 会变成孤立命令 `command not found`）；那次靠**逐行读结构**发现，没有实跑验证。
+* 最坏的一类缺陷是**静默**的：命令 rc=0、却没有输出 —— 上窗 T−10 的操作者看到空输出既不会报错也不知道少了一项自证。本轮把「单上七条能不能原地跑出它承诺的值」变成可执行验证。
+
+## §1 方法（可复现）
+
+* 抽取：读 `LISTEN-RUNSHEET-B9B7.md`，定位 `# 1)` 行（当轮在第 10 行）到其后第一个 ````` 围栏（第 44 行），按 `^# \d\)` 切成 7 块，逐块写成 `01.sh`…`07.sh`；写盘后**回读比对**，断言与单上原文逐字节相等（本轮断言通过：2+2+2+2+12+11+3 行）。
+* 执行：`C:\AITOY\_tmp\gate\r38\selftest\driver.sh`（上传到宿主 `/tmp/r38/`）先打 BEFORE 指纹 → 逐条 `timeout 300 bash NN.sh` 并打印 `ITEMNN_RC=$?` → 打 AFTER 指纹。**逐条 rc 由宿主脚本内部打印**（不经过 pwsh，避免 `$?` 被本地 shell 抢先展开——本轮我第一版诊断就踩了这个坑，`echo RC=$?` 在 pwsh 里变成 `RC=True`）。
+* 环境：`ssh -i C:/Users/26922/.ssh/aitoy-expo-key.pem ecs-user@8.138.210.26`，`who=ecs-user`、`host=iZ7xv11mdnfom15jxy272gZ`；`sudo -n` 可用。
+
+## §2 结论一：修前第 6 条**静默失效**（本轮发现并已修）
+
+* 现象：第 6 条（音乐通路自证）在宿主上实跑 **rc=0 但零输出**；单独跑、`bash -x` 跑都只看到 `+ sudo -n docker exec xiaozhi-esp32-server python3 -` 之后什么都没有。
+* 原因：该行缺 `-i`（`sudo -n docker exec xiaozhi-esp32-server python3 - <<'PY'`）⇒ `docker exec` 不接 stdin ⇒ 容器内 `python3 -` 从空 stdin 读到 EOF、**编译空脚本**、静默退 0。第 5 条（档位探针）同型写法带了 `-i`，所以一直正常 —— 这正是它没被发现的原因。
+* 修法：`§0` 第 6 条命令行加 `-i`，并在注释里写明原因；修后同一条实跑输出 4 行：`MUSIC_SWITCH '1' True` / `JAMENDO_CLIENT_ID set len=8` / `MUSIC_AGENT 'ag_rabbit_r26_zh'` / `TARGET_MAC d0:cf:13:31:63:d4` ⇒ 与第 33 轮只读探针所得一致。
+* 附带教训：正文里的「第 33 轮实测」值是**另一个探针**跑出来的，单上命令当时并没有跑过 —— 所以「值有出处」≠「单上命令跑得出来」，只有实跑能证明后者（R33 的嵌套 heredoc 与 R38 的缺 `-i` 是同一类风险的两个样本）。
+
+## §3 结论二：修后七条**全绿**，且生产指纹前后逐字相等
+
+* 七条 rc：`ITEM01_RC=0 … ITEM07_RC=0`（整轮 2026-10-16 03:44:38 CST → 03:44:39 CST，**1 秒**）。
+* 生产指纹（BEFORE 与 AFTER 逐字相等）：compose `12792 / 00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58`；宿主三件 `sendAudioHandle.py 14585 / 5bb3f075…`、`audioRateController.py 8748 / 338cca5f…`、`aitoy_music_route.py 192341 / 96ddf454…`；`CTR state=running health=healthy restarts=0 started=2026-10-15T16:34:28.072462193Z`；`/opt/xiaozhi/.env size=587 mtime=1791956195`（未变）；`BAKS 3 BACKUPDIRS 0`。
+* 唯一变化都在 /tmp/final-deploy：新增 `window-20261016-034328.log` 与 `window-20261016-034438.log`（`WINDOWLOGS 1→3`）、`STAGE_TOP 16→18`、`before.stamp` 被第 2 条刷新（`1792093478|2026-10-16 03:44:38|`，**两行**格式 ⇒ 第 29 轮「当前 revision 的 mark 写两行」在真机得到确认）、`STAGE_VERIFY_FILES total 44→45`（多出的正是新 window 日志）。
+* 各条实跑值：
+  * 第 1 条 `WINDOW_BEGIN mode=dry` → `COMPOSE_CONFIG_OK` → `WINDOW_STEP plan rc=0` → `WINDOW_PLAN_OK` → `WINDOW_DRY_OK 只读预演结束，生产未被触碰`（真机当前 revision 首次 dry：此前 01:25 那次是**旧 revision**，第 36 轮记录）。
+  * 第 4 条 `STAGE_VERIFY_MAN 9c080f6f… 9031` → `rows=37 payload_ok=33 bad=0 refs_not_staged=4` → `STAGE_VERIFY_STATE absent（尚未在真机上 apply 过，go 才是第一次）` → `STAGE_VERIFY_OK`（与单上第 4 条 bullet 的期望逐字一致）。
+  * 第 5 条 `DEFAULT_MAX_SECONDS = 30 | HARD_MAX_SECONDS = 30` + `MAX_SECONDS_ENV None` + `MAX_SECONDS_EFFECTIVE 30.0`（= 单上「上窗前期望」）。
+  * 第 7 条 `DEVICE_ESTABLISHED 0 / CONN_LINES 0 / BOARD_MAC_LINES 0` ⇒ 板子仍不在线（与 03:39 一致）。
+
+## §4 结论三：档位选择的**代价表**（本轮给负责人的决策辅助，不改任何东西）
+
+* 依据第 19 轮只读实测（`evidence/final-deploy/download-deadline-r19.txt`）：mp31 = **12,203 B/秒音频**；下载闸门 `DEFAULT_DOWNLOAD_TIMEOUT + 1.0 = 13.0 s` 硬墙（候选 `:214` + `:4697-:4700`，与曲长无关）；实测吞吐 **220.7–482.6 KB/s**（台账 7 行，中位 297.6）。
+* 换算（下载该档位所需的秒数 `= 档位 × 12,203 B/s ÷ 吞吐`）：
+
+| 档位 | 下载需求 | 220.7 KB/s（最差） | 251.8 KB/s（今天低档） | 297.6 KB/s（中位） | 320 s 以内曲子 | 判定 |
+| --- | --- | --- | --- | --- | --- | --- |
+| **180 s** | 2.20 MB | **9.7 s ✓** | 8.5 s ✓ | 7.2 s ✓ | 截在 180 s | 稳（余量 ≥3 s） |
+| **240 s** | 2.93 MB | **13.3 s ✗** | 11.4 s ✓ | 9.6 s ✓ | 3–4 分钟曲整曲 | 甜点但最差网络贴墙 |
+| **300 s**（默认/未设） | 3.66 MB | **16.6 s ✗** | **14.5 s ✗** | 12.3 s ✓（余量 0.7 s） | 覆盖最长 | 长曲有概率听到「音乐这次放不了。」 |
+
+* 表里「✗」= 撞墙 ⇒ 用户听到 **「音乐这次放不了。」**、日志 `play failed: TimeoutError: …`、**台账不写这一行**、属**已知限制不是部署失败**（R19 §3.3/§3.4；再点一次通常会换更短/更快候选）。
+* `actual_seconds` 的判据（候选 `:4400`/`:4417`/`:4423`：`ended_reason ∈ completed/stopped/paused/superseded/failed`、`actual_seconds = pushed_ms/1000`）：判「整曲放完」不能只看 `ended_reason=completed`（被档位截断也是 `completed`），要拿 `download_bytes ÷ 12,203` 当曲长估计：`actual_seconds ≈ download_bytes/12203` ⇒ 整曲；`actual_seconds ≈ 档位` 且明显小于估计 ⇒ **被档位截断**。
+* `gain` 与其它功能不动；档位只写 compose 行（第 31/35 轮口径）；`.env` 不在 `rollback` 还原面。
+
+## §5 宿主原始输出（修后那次，2026-10-16 03:44:38 CST，逐字；已删去 stage-verify 的 extra-file 明细以控篇幅）
+
+```
+SELFTEST_BEGIN 2026-10-16 03:44:38 CST host=iZ7xv11mdnfom15jxy272gZ who=ecs-user
+--- BEFORE ---
+COMPOSE 12792 00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58
+HOSTPATCH sendAudioHandle.py 14585 5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3
+HOSTPATCH audioRateController.py 8748 338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68
+HOSTPATCH aitoy_music_route.py 192341 96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+CTR state=running health=healthy restarts=0 started=2026-10-15T16:34:28.072462193Z
+BAKS 3 BACKUPDIRS 0 STAGE_TOP 17 WINDOWLOGS 2
+MARKS before.stamp boot.stamp t0.stamp t1.stamp t2.stamp 
+BEFORE_STAMP 1792093408|2026-10-16 03:43:28| 
+ENV size=587 mtime=1791956195
+=== ITEM 01 begin 2026-10-16 03:44:38 ===
+WINDOW_BEGIN mode=dry at=2026-10-16 03:44:38 CST host=iZ7xv11mdnfom15jxy272gZ
+WINDOW_FILES deploy=/tmp/final-deploy/_host_final_deploy.sh check=/tmp/final-deploy/_host_post_deploy_check.sh log=/tmp/final-deploy/window-20261016-034438.log self=/tmp/final-deploy/_host_window_run.sh
+WINDOW_STEP plan begin
+PLAN mode=plan compose=/opt/xiaozhi/docker-compose.cloud.yml hostp=/opt/xiaozhi/patches src=/tmp/final-deploy/patches container=xiaozhi-esp32-server service=xiaozhi-esp32-server
+SRC_SHA_OK
+time="2026-10-16T03:44:38+08:00" level=warning msg="/opt/xiaozhi/docker-compose.cloud.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+COMPOSE_CONFIG_OK
+CURRENT_STATE_KNOWN host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+--- current ---
+HOST send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+CONT send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+HEALTH status=running health=healthy restarts=0
+--- staged ---
+STAGED sendAudioHandle.py sha=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 bytes=14585
+STAGED audioRateController.py sha=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 bytes=8748
+STAGED aitoy_music_route.py sha=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef bytes=271171
+--- target ---
+TARGET send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+--- plan ---
+1) backup compose -> /opt/xiaozhi/docker-compose.cloud.yml.bak.<ts> ; 备份三个宿主件 -> /tmp/final-deploy/backup-<ts>/ ; 记录 PRE_HOST_* 与 PRE_CONT_* 到 /tmp/final-deploy/last-apply.env
+2) compose 保证两条 core mount 行（route 行已在）；需要时插入 # [17] 注记
+3) install 三个宿主件到 /opt/xiaozhi/patches/
+4) sudo -n docker compose -f /opt/xiaozhi/docker-compose.cloud.yml up -d --force-recreate --no-deps xiaozhi-esp32-server
+5) 门禁 healthy（最多 120 s）+ 三件 SHA（宿主/容器）+ import 探针；任一失败进入 auto_rollback
+6) auto_rollback 五步复核（还原 cmp / config -q / force-recreate / healthy / PRE_HOST_*+PRE_CONT_* 全等）后才打 AUTO_ROLLBACK_OK；否则 AUTO_ROLLBACK_FAILED + 退 10 或 11
+7) 成功打 FINAL_DEPLOY_OK
+FINAL_PLAN_DONE
+WINDOW_STEP plan rc=0
+WINDOW_PLAN_OK
+WINDOW_DRY_OK 只读预演结束，生产未被触碰
+WINDOW_GO_HINT 真跑：sudo -n bash /tmp/final-deploy/_host_window_run.sh go
+ITEM01_RC=0
+=== ITEM 01 end 2026-10-16 03:44:38 ===
+=== ITEM 02 begin 2026-10-16 03:44:38 ===
+LISTEN_MARK label=before epoch=1792093478 local=2026-10-16 03:44:38 utc=2026-10-15T19:44:38Z
+ITEM02_RC=0
+=== ITEM 02 end 2026-10-16 03:44:38 ===
+=== ITEM 03 begin 2026-10-16 03:44:38 ===
+2026-10-16 03:44:38
+ITEM03_RC=0
+=== ITEM 03 end 2026-10-16 03:44:38 ===
+=== ITEM 04 begin 2026-10-16 03:44:38 ===
+STAGE_VERIFY_TS 2026-10-16 03:44:38 CST
+STAGE_VERIFY_MAN 9c080f6feaaf44e4686ca7f31464b807de540a9d32cd6e76f8df2962fb86d284 9031
+ROW 1 OK patches/sendAudioHandle.py 14585 mtime=2026-10-16 00:46:05
+ROW 2 OK patches/audioRateController.py 8748 mtime=2026-10-16 00:46:06
+ROW 3 OK patches/aitoy_music_route.py 271171 mtime=2026-10-16 00:46:07
+ROW 4 OK _host_final_deploy.sh 17986 mtime=2026-10-16 01:42:50
+ROW 5 OK _host_post_deploy_check.sh 8446 mtime=2026-10-16 01:13:24
+ROW 6 OK _host_window_run.sh 4808 mtime=2026-10-16 01:24:55
+ROW 7 OK _host_listen_evidence.sh 8279 mtime=2026-10-16 01:08:06
+ROW 8 OK tests/test_b9_shared.py 17303 mtime=2026-10-16 00:47:28
+ROW 9 OK tests/test_b9_cancel.py 10167 mtime=2026-10-16 00:53:10
+ROW 10 OK tests/b7/test_b7_offline.py 42070 mtime=2026-10-16 01:11:58
+ROW 11 OK tests/b7/test_b7_tags.py 15397 mtime=2026-10-16 01:11:58
+ROW 12 OK tests/b7/test_b7_close.py 10523 mtime=2026-10-16 01:11:58
+ROW 13 OK tests/b7/test_b7_media.py 41274 mtime=2026-10-16 01:11:58
+ROW 14 OK tests/b7/test_b7_commands.py 27968 mtime=2026-10-16 01:11:58
+ROW 15 OK LISTEN-KIT-B9B7.md 11215 mtime=2026-10-16 01:08:06
+ROW 16 OK DEPLOY-B9B7.md 31218 mtime=2026-10-16 01:45:08
+ROW 17 OK RECORD-LISTEN-B9B7.md 4343 mtime=2026-10-16 01:08:06
+ROW 18 OK evidence/final-deploy/deploy-script-selftest.txt 5077 mtime=2026-10-16 01:16:05
+ROW 19 OK evidence/final-deploy/shared-suite-container.txt 4220 mtime=2026-10-16 01:16:05
+ROW 20 OK evidence/final-deploy/final-plan-server.txt 2868 mtime=2026-10-16 01:16:05
+ROW 21 OK evidence/final-deploy/compose-dryrun-real.txt 2898 mtime=2026-10-16 01:16:05
+ROW 22 OK evidence/final-deploy/postdeploy-before.txt 1001 mtime=2026-10-16 01:16:05
+ROW 23 OK evidence/final-deploy/postdeploy-expect-notdeployed.txt 1011 mtime=2026-10-16 01:16:05
+ROW 24 OK evidence/final-deploy/postdeploy-b7-rehearsal.txt 5382 mtime=2026-10-16 01:16:05
+ROW 25 OK evidence/final-deploy/window-runner-selftest.txt 6229 mtime=2026-10-16 01:42:50
+ROW 26 OK evidence/final-deploy/window-runner-dry-server.txt 4409 mtime=2026-10-16 01:25:53
+ROW 27 OK evidence/final-deploy/deploy-rollback-hardening.txt 40830 mtime=2026-10-16 01:42:50
+ROW 28 OK evidence/final-deploy/listen-kit-selftest.txt 2883 mtime=2026-10-16 01:16:05
+ROW 29 OK evidence/final-deploy/staged-view-server.txt 2330 mtime=2026-10-16 01:16:05
+ROW 30 OK evidence/final-deploy/staged-view-server-0105.txt 3739 mtime=2026-10-16 01:16:05
+ROW 31 OK evidence/final-deploy/staged-view-server-0116.txt 5758 mtime=2026-10-16 01:17:14
+ROW 32 OK evidence/final-deploy/production-b9-live-log.txt 2280 mtime=2026-10-16 01:18:30
+ROW 33 OK evidence/final-deploy/staged-manifest-sweep-0143.txt 8591 mtime=2026-10-16 01:45:08
+ROW 34 REF-not-staged music-batch/CHANGES-B9.md
+ROW 35 REF-not-staged music-batch/CHANGES-B7.md
+ROW 36 REF-not-staged music-batch/DESIGN-S5-INTRO-LATENCY.md
+ROW 37 REF-not-staged music-batch/OPERATE-B6.md
+STAGE_VERIFY_SUMMARY rows=37 payload_ok=33 bad=0 refs_not_staged=4
+STAGE_VERIFY_STATE absent（尚未在真机上 apply 过，go 才是第一次）
+--- extra files（清单未列的暂存面文件：清单自身、运行产物等）---
+EXTRA SHA256SUMS-B9B7.txt 9031 B mtime=2026-10-16 01:45:41
+EXTRA listen-marks/before.stamp 31 B mtime=2026-10-16 03:44:38
+EXTRA listen-marks/boot.stamp 31 B mtime=2026-10-16 01:05:06
+EXTRA listen-marks/t0.stamp 11 B mtime=2026-10-16 01:01:44
+EXTRA listen-marks/t1.stamp 11 B mtime=2026-10-16 01:02:23
+EXTRA listen-marks/t2.stamp 31 B mtime=2026-10-16 01:05:06
+EXTRA production-b9-live-log.txt 2280 B mtime=2026-10-16 01:18:30
+EXTRA tier-apply.py 11902 B mtime=2026-10-16 03:12:02
+EXTRA window-20261016-012527.log 2960 B mtime=2026-10-16 01:25:28
+EXTRA window-20261016-034328.log 3216 B mtime=2026-10-16 03:43:28
+EXTRA window-20261016-034438.log 3216 B mtime=2026-10-16 03:44:38
+EXTRA window-steps/plan.out 2719 B mtime=2026-10-16 03:44:38
+STAGE_VERIFY_FILES total=45
+STAGE_VERIFY_OK
+ITEM04_RC=0
+=== ITEM 04 end 2026-10-16 03:44:38 ===
+=== ITEM 05 begin 2026-10-16 03:44:38 ===
+MAX_SECONDS_CONSTS ENV_MAX_SECONDS = "AITOY_MUSIC_MAX_SECONDS" | DEFAULT_MAX_SECONDS = 30 | HARD_MAX_SECONDS = 30  # 需求硬上限：任何配置都不能超过 30 秒
+MAX_SECONDS_ENV None
+MAX_SECONDS_EFFECTIVE 30.0
+ITEM05_RC=0
+=== ITEM 05 end 2026-10-16 03:44:38 ===
+=== ITEM 06 begin 2026-10-16 03:44:38 ===
+MUSIC_SWITCH '1' True
+JAMENDO_CLIENT_ID set len=8
+MUSIC_AGENT 'ag_rabbit_r26_zh'
+TARGET_MAC d0:cf:13:31:63:d4
+ITEM06_RC=0
+=== ITEM 06 end 2026-10-16 03:44:38 ===
+=== ITEM 07 begin 2026-10-16 03:44:38 ===
+DEVICE_ESTABLISHED 0
+CONN_LINES 0
+BOARD_MAC_LINES 0
+12
+ITEM07_RC=0
+=== ITEM 07 end 2026-10-16 03:44:38 ===
+--- AFTER ---
+COMPOSE 12792 00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58
+HOSTPATCH sendAudioHandle.py 14585 5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3
+HOSTPATCH audioRateController.py 8748 338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68
+HOSTPATCH aitoy_music_route.py 192341 96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df
+CTR state=running health=healthy restarts=0 started=2026-10-15T16:34:28.072462193Z
+BAKS 3 BACKUPDIRS 0 STAGE_TOP 18 WINDOWLOGS 3
+MARKS before.stamp boot.stamp t0.stamp t1.stamp t2.stamp 
+BEFORE_STAMP 1792093478|2026-10-16 03:44:38| 
+ENV size=587 mtime=1791956195
+SELFTEST_DONE 2026-10-16 03:44:39 CST
+```
+
+## §6 修前那次第 6 条的原始输出（2026-10-16 03:43:28 CST，静默）
+
+```
+=== ITEM 06 begin 2026-10-16 03:43:28 ===
+ITEM06_RC=0
+```
+
+## §7 边界与残留
+
+* 生产零写入（§3 指纹）；容器未重启、未重建；未跑 `_host_post_deploy_check.sh`（第 36 轮已确认它**不是只读**）。
+* 宿主 `/tmp/r38/`（8 个文件）+ 本轮新增的两个 window 日志与 `before.stamp`留在 `/tmp/final-deploy`（**这是单上第 1/2 条的正常产物**，不是脏数据）；`STAGE_VERIFY_FILES` 计数因此 +1，判定仍是 `STAGE_VERIFY_OK`。
+* 本轮结束时的执行单字节：`LISTEN-RUNSHEET-B9B7.md` = **43,954 B / `79ea45838368c3a288eac1f81fb6f209fa676a4a9538fa3bfcf74b8b5510f1a4` / 272 行 / 纯 LF / fence 10**（本轮共 4 处编辑：`:41` 附近第 6 条加 `-i` + 注释；`:47` 新增 §0「照单实跑」自测 bullet；`:162` 新增 §4 B1「档位与墙的代价」；`:270` 新增 §12 本证据指针）。
+* 本文件面外（不入 `SHA256SUMS-B9B7.txt`、不上传 `/tmp/final-deploy/`）；交付面复核见本轮报告。

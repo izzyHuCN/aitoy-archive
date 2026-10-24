@@ -1,0 +1,2311 @@
+"""aitoy_music_route.py —— AITOY「音乐点播」候选路由（在线随机点播版，默认关闭、未部署）
+
+本轮（2026-10-14，任务 ④）把「固定取第一首」改成**每次点播都做在线查询 + 有界 offset 随机抽样**。
+行为与真实抽样范围见同目录 RANDOM_SELECTION_DESIGN.md；证据见
+evidence/jamendo-calibration-round2-20261014.txt（标签语义）、evidence/jamendo-api-verify-20261014.txt（鉴权/流）
+与 evidence/jamendo-calibration-round3-20261014.txt / .json（安静类 tags=chillout，2026-10-14 第三轮）。
+
+调研结论（证据见同目录 DESIGN_MUSIC.md；本文件不在服务器上，未挂载、未启用）：
+  * 音乐音频**不需要**交给角色 TTS，也不需要歌词。下发走的是现役 TTS 队列的
+    ContentType.FILE 分支：
+        core/providers/tts/base.py:393-399
+        elif ContentType.FILE == message.content_type:
+            self._process_remaining_text_stream(opus_handler=self.handle_opus)
+            self._process_audio_file_stream(tts_file, callback=self.handle_opus)
+  * 所以「播放音乐」= 往 conn.tts.tts_text_queue 放一条
+        TTSMessageDTO(sentence_id=..., sentence_type=SentenceType.MIDDLE,
+                      content_type=ContentType.FILE, content_file=<本地文件路径>)
+    上游现役实现就是这么做的：plugins_func/functions/play_music.py:215-222。
+  * opus 编码参数（24000Hz 默认 / 单声道 / 16bit / 60ms 帧）全部由框架负责：
+        core/providers/tts/base.py:307-313  OpusEncoderUtils(sample_rate=conn.sample_rate, channels=1, frame_size_ms=60)
+        core/utils/util.py:346-390        pcm_to_data_stream(... frame_duration=60 ...)
+        core/handle/sendAudioHandle.py:16 AUDIO_FRAME_DURATION = 60
+    本模块**不碰** opus，只保证交付一个 ffmpeg 生成、已截到 <=30s 的 wav。
+
+随机抽样（Jamendo 没有 random 排序、返回头没有总数：results_count 只是本次返回条数）：
+  * 只有 limit（最大 200）与 offset 可用，唯一分页线索是 headers.next；
+  * 每首歌最多 AITOY_MUSIC_MAX_PROBE（默认 3）次 HTTP：① 在 [0, 采样上界] 内随机取 offset
+    拉一页 → 该页**过滤后为空**则 ② 把 offset 折半再试 → 仍空则 ③ 取 offset=0；
+  * 过滤后按注入种子（AITOY_MUSIC_RANDOM_SEED）的 random.Random 均匀选一首，绝不是 tracks[0]；
+  * 「已知非空的最大 offset」按查询键记在进程内（_PROBE_META），用于收窄/放宽下次的采样上界；
+  * **实际抽样范围 = offset ∈ [0, observed_ceiling]（另有 AITOY_MUSIC_MAX_OFFSET_CEILING 硬上限），
+    不是全库均匀随机，也拿不到库总数** —— 任何文档/日志/汇报都不得写成「全库随机」。
+  * 上界不是硬编码 40：冷启动从 40 起，之后由**真实分页观察**驱动扩张/收窄
+    （满页 => ×2 扩张；非 0 offset 的短页 => 直接定出结果集总数；空页 => 收窄），
+    上限 = AITOY_MUSIC_MAX_OFFSET_CEILING（默认 2000）。台账每首一行如实记录
+    采样范围、依据（range_basis）、已验证下界与（若有）短页定出的总数。
+  * 为什么不用官方 fullcount（2026-10-14 两次授权 GET，evidence/jamendo-fullcount-round4-20261014.txt）：
+    本账户 /tracks 的 fullcount=true **既不给 results_fullcount，还会把该次响应的 results
+    打成空集**（同条件 limit=2&offset=46 却有 2 条）=> 生产路径绝不发 fullcount。
+
+不做什么（严格边界）：
+  * 不使用公共测试 client_id（缺失即不命中并写一条日志）。
+  * 不批量下载曲库、不把音乐做成离线资源包（临时文件一律删除，见 sweep()）。
+  * **不缓存 audio 直链**：from= 带时效令牌；缓存里只留标签/分页元数据（TTL 600-900s），
+    每次播放现取（selftest D19/D24 有断言）。
+  * 解析不出已知曲风/情绪时**明确说一句且不发任何 HTTP**（不假装支持，不静默降级）。
+  * 曲风+情绪组合查询 0 结果时**如实说一句**，不偷偷换类别、不放本地备曲。
+  * 不对音乐套角色 TTS 的 pitch/voice_fx：edge.py 的滤镜链只作用于 TEXT 合成，
+    FILE 分支完全绕开它（patches/edge_tts_postprocess.py:11-26）。引导语 TEXT 仍走角色声音。
+
+清理与防串音（只读调研 Q4 的落点）：
+  * 子进程：所有 ffmpeg 句柄登记在 state["procs"]；正常/超时在 finally 里摘登记，
+    **取消（CancelledError）也在 trim_to_wav 里先 kill()+wait() 再抛出**（旧写法只摘登记
+    不杀进程 => _supersede 的 kill_all_procs 找不到它，ffmpeg 变孤儿继续写 wav）。
+  * 流/队列：停止 = conn.clear_queues() + 设备侧 tts stop + sentence_id 轮换
+    （core/handle/abortHandle.py:9-19、core/connection.py:1686-1697、
+      core/handle/sendAudioHandle.py:23 与 core/providers/tts/base.py:375/379 的丢弃规则）。
+  * 回合有效性：受理时记下本回合标识（本模块 generation + conn.sentence_id +
+    **主链共享世代 conn._aitoy_lighting_generation**，见 GEN_ATTR/_claim_shared_gen），
+    网络查询/下载/转码/发 STT 之后逐次复核；失效就丢弃旧结果、不覆盖新 sid、
+    不把旧结果回给 LLM。已被受理的输入即便随后被淘汰，也返回 True（不回落给角色 LLM）。
+  * 文件：交付给队列的 wav 放在 tts.output_file 下（base.py:40
+    self.output_file = config.get("output_dir", "tmp/")），交给框架的 delete_audio_file
+    逻辑删除（base.py:541-547）；**绝不在交付后立刻 unlink**——TTS 线程可能还在读它，
+    提前删除会变成 pydub 读文件异常 = 句柄/串音事故。本模块只清理「没交付出去」的残留：
+    未交付的 wav 在生成时就登记进 state["files"]，取消/异常时删掉并摘登记；
+    一旦 _put(FILE) 交付成功立刻摘登记（所有权移交框架，交给 delete_audio_file/sweep）。
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextvars
+import json
+import os
+import random
+import re
+import time
+import uuid
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+
+try:
+    from loguru import logger
+except Exception:  # pragma: no cover - 离线自测环境没有 loguru 时的降级
+    import logging
+
+    logger = logging.getLogger("aitoy_music")
+
+TAG = "aitoy_music"
+
+# 脱敏：httpx 的异常文本里含**带 client_id 的完整 URL**，而 loguru 的 {} 与 str.format
+# 都不做任何过滤 => 任何要落日志或进返回值的异常文本先过这里。
+_REDACT_URL = re.compile(r"(?i)https?://[^\s'\"<>]+")
+_REDACT_PARAM = re.compile(r"(?i)\b(client_id|from|access_token|refresh_token|token)=[^&\s]*")
+
+
+def redact(text: Any) -> str:
+    """把 URL 与凭据参数换成占位符，只保留「哪里失败」的可用信息（不落明文凭据）。"""
+    out = str(text)
+    out = _REDACT_URL.sub("https://<redacted>", out)
+    out = _REDACT_PARAM.sub(lambda m: "%s=<redacted>" % m.group(1), out)
+    return out
+
+
+# --------------------------------------------------------------------------
+# 开关 / 白名单（照抄现役 patches/aitoy_local_route.py:24-93 的 fail-closed 模式）
+# --------------------------------------------------------------------------
+ENV_SWITCH = "AITOY_MUSIC"
+ENV_AGENT = "AITOY_MUSIC_AGENT"
+ENV_CLIENT_ID = "AITOY_JAMENDO_CLIENT_ID"
+ENV_LEDGER = "AITOY_MUSIC_LEDGER"
+ENV_DIR = "AITOY_MUSIC_DIR"
+ENV_MAX_SECONDS = "AITOY_MUSIC_MAX_SECONDS"
+ENV_FETCH_TIMEOUT = "AITOY_MUSIC_FETCH_TIMEOUT"
+ENV_DOWNLOAD_TIMEOUT = "AITOY_MUSIC_DOWNLOAD_TIMEOUT"
+ENV_STRICT_DOWNLOAD = "AITOY_MUSIC_STRICT_DOWNLOAD"  # =1 时严格遵守 audiodownload_allowed（缺字段视为不准）
+ENV_LICENSE_ALLOW = "AITOY_MUSIC_LICENSE_ALLOW"  # 逗号分隔的 CC 许可 id 白名单（by,by-sa,...）；默认空 = 不过滤
+
+# ---- 本轮（④ 在线随机点播）新增的可配置项，全部有默认值 ----------------------
+ENV_PAGE_LIMIT = "AITOY_MUSIC_PAGE_LIMIT"          # 默认 20；硬上限 200（Jamendo limit 最大 200）
+ENV_MAX_PROBE = "AITOY_MUSIC_MAX_PROBE"            # 默认 3；硬上限 5（每首歌最多几次 HTTP）
+ENV_RECENT_AVOID = "AITOY_MUSIC_RECENT_AVOID"      # 默认 5；硬上限 20（换一首避开最近 N 首）
+ENV_RANDOM_SEED = "AITOY_MUSIC_RANDOM_SEED"        # 仅测试用：注入固定种子 => 选曲/offset 可复现
+
+TARGET_MAC = "d0:cf:13:31:63:d4"
+AGENT_WHITELIST = ("ag_rabbit_r26_zh", "ag_rabbit_r26_en", "ag_rabbit_r26_es")
+
+TRUTHY = ("1", "true", "yes", "on")
+
+DEFAULT_MAX_SECONDS = 30
+HARD_MAX_SECONDS = 30  # 需求硬上限：任何配置都不能超过 30 秒
+DEFAULT_LEDGER = "data/aitoy_music_ledger.jsonl"
+DEFAULT_FETCH_TIMEOUT = 6.0
+DEFAULT_DOWNLOAD_TIMEOUT = 12.0
+MAX_DOWNLOAD_BYTES = 6 * 1024 * 1024
+MAX_TITLE_CHARS = 40
+JAMENDO_MIN_INTERVAL = 5.0           # 默认 5s（Jamendo 侧建议的最小间隔）；可用 env 覆盖，自测里设为 0
+HARD_MAX_MIN_INTERVAL = 60.0
+# 被最小调用间隔（限流窗口）挡住时，最多静等多少秒去凑齐本次探测（0 = 不等待，直接如实放弃）。
+# 5 秒是 Jamendo 侧建议的最小间隔；这里只等一个窗口，不做长时间重试。
+PROBE_MAX_WAIT = 5.0
+
+# ---- 分页 / 抽样参数（默认值 + 硬上限；env 只能收紧或在上限内调整）----------
+DEFAULT_PAGE_LIMIT = 20
+HARD_PAGE_LIMIT = 200          # Jamendo 文档：limit 最大 200（evidence/jamendo-calibration-round2-20261014.txt:31）
+DEFAULT_MAX_PROBE = 3
+HARD_MAX_PROBE = 5             # 默认 3：随机 offset / 折半 / offset=0
+HARD_MAX_PROBE_OFFSET = 200    # 任务书要求「最多 3 次 HTTP（可 env 配置）」，这里给一个明白的上限
+DEFAULT_RECENT_AVOID = 5
+HARD_RECENT_AVOID = 20
+# 抽样上界（offset 随机范围的上限）**不是库总数**，只是「本进程已验证到的 offset 范围」：
+#   冷启动 = DEFAULT_OFFSET_CEILING；随后由真实分页观察驱动扩张/收窄（见 _record_observation）。
+# 库总数为什么拿不到（2026-10-14 两次授权 GET，evidence/jamendo-fullcount-round4-20261014.txt）：
+#   /tracks 的 fullcount=true 在本账户下既不给 headers.results_fullcount，还会把该次响应的
+#   results 打成空集（同条件 limit=2&offset=46 却有 2 条）=> 生产路径**绝不发 fullcount**，
+#   退化为有界探索：满页 => 上界扩张；非 0 offset 的短页 => 定为总数；空页 => 上界收窄。
+DEFAULT_OFFSET_CEILING = 40    # 冷启动抽样上界；不是库总数（第一首歌之后就会被真实观察顶大）
+MAX_OFFSET_CEILING = 2000      # 观察驱动扩张的硬上限；env AITOY_MUSIC_MAX_OFFSET_CEILING ∈ [40, 2000]
+WIDEN_AFTER = 3                # 连续 N 次抽到上界附近（命中 ≈ 上界）就把上界 ×2（有上限）
+GROWTH_FACTOR = 2              # 满页观察 => 采样上界至少 ×2（观察驱动扩张）
+# 空页只是**有时效的弱观察**（2026-10-15 容器内实测：同一参数 40 秒内 2 条 ↔ 0 条交替）：
+#   * 单次空页不得把采样范围永久钉死，也不得抹掉已验证过的范围；
+#   * 只在 TTL 内作为「跨页随机」的短时参考，过期即回落（成功证据永不遗忘）；
+#   * 这里**不增加任何 HTTP**：过期只是换一个采样上界，探测预算（budget）不变。
+EMPTY_HINT_TTL = 300.0         # 空页观察有效期（秒）；超时后不再收窄采样上界
+# 元数据（标签/分页）缓存 TTL：默认取下界 600s，上界 900s；env 只能在 [600, 900] 内调。
+# 音频直链**永不缓存** —— 它带时效令牌（见 fetch_page / _meta_only）。
+JAMENDO_CACHE_TTL_MIN = 600.0   # 下界：env 调不到更短（元数据至少留 10 分钟）
+JAMENDO_CACHE_TTL_MAX = 900.0   # 上界：env 调不到更长
+JAMENDO_CACHE_TTL = JAMENDO_CACHE_TTL_MIN  # 默认取下界 600s
+ENV_CACHE_TTL = "AITOY_MUSIC_CACHE_TTL"
+ENV_MIN_INTERVAL = "AITOY_MUSIC_MIN_INTERVAL"        # 进程级最小调用间隔（秒）；默认 5.0，只给离线自测/校准用
+
+# ---- 本轮（2026-10-15 音量收口）：**仅音乐音频文件**的线性增益 ----------------
+# 用户反馈：音乐比对话响得多，并明确「除了 bgm 的音量，其它音量都不用改」。
+# 所以这里只做一件事：ffmpeg 产出音乐 wav 时做一次线性衰减（默认 0.25 约 -12.04 dB）。
+#   * 不碰设备音量/喇叭（不调用 audio_speaker.set_volume）；
+#   * 不碰角色 TTS 的 vol/rate/pitch —— 引导语/问候/失败与停止提示仍是原对话音量；
+#   * 不碰任何已有音频素材，也不改写原 mp3（它本来就是交付后即删的临时件）；
+#   * 只允许衰减（0.0..1.0）：>1 一律夹到 1.0，**不提供放大**（放大可能削顶）。
+ENV_GAIN = "AITOY_MUSIC_GAIN"       # 默认 0.25；范围 [0, 1]；非法/NaN/inf 回落默认值
+DEFAULT_MUSIC_GAIN = 0.25           # 试听起点；可按耳听再调：调的是这一个文件的增益，不是设备音量
+HARD_MUSIC_GAIN = 1.0               # 上界 = 保持原样（绝不放音）
+GAIN_FILTER_FMT = "volume=%.6f"     # ffmpeg af 滤镜；只在 gain < 1.0 时插入命令
+
+# ---- 文案 ------------------------------------------------------------------
+# 立即回话 = **真实加载状态**（用户反馈：启动太慢，至少要说明在准备），不谎称已经在放。
+# 「十几到二十几秒」不是倒计时、也不是保证上限，是对自己测量的直白复述：
+#   2026-10-14 实机台账 timings_ms = probe 3412 + download 11282 + transcode 79 => ready 14775ms；
+#   板日志反推 opus 编码 + 首帧下发再 0.5~1.2s（音乐首帧约在请求后 16s 出声，见 ROUND10 报告）。
+#   整首 mp3 下载受网络与 12s 下载超时影响，更久是可能的 => 所以说区间、不说准数。
+LOADING_ZH = "正在给你找{mood}的音乐，大概要等十几到二十几秒，准备好就播放。"
+LOADING_GENRE_ZH = "正在给你找{genre}风格的音乐，大概要等十几到二十几秒，准备好就播放。"
+# 超过预估仍未 ready 时**只补一次**的真实进度句（非阻塞；当前回合仍有效且未交付未失败才发）。
+SLOW_ZH = "这次加载有点慢，我还在准备。"
+SLOW_NOTICE_SECONDS = 25.0  # 预估上界之后仍没 ready 才补一句；<= 0 表示关闭这个提示
+NO_RESULT_ZH = "这次在曲库里没找到合适的，过一会儿再点一次吧。"
+FAIL_ZH = "音乐这会儿放不了，稍后再试。"
+STOPPED_ZH = "好的，已经停了。"
+COMBINE_EMPTY_ZH = "这类风格的曲子我这儿暂时没有，换个别的试试。"
+NO_PLAYABLE_ZH = "找到的曲子这会儿都放不了，换一首试试吧。"
+ALL_RECENT_ZH = "最近都放过这些了，等会儿再换个新的给你。"
+# round11：探测**没跑完预算**（时间不够、请求没发满）时的如实文案 ——
+# 绝不说「没找到」（那时我们并不知道库里有没有合适的）。
+PROBE_BUSY_ZH = "我这边查得有点慢，没确认到结果，你过一会儿再说一次吧。"
+# round11 空口承诺守卫：「继续放/接着放」这类**没有对象**的续播请求的如实回答。
+# 本模块没有「续播上一首」的能力，所以绝不假装在放（三种状态分开说）。
+RESUME_ZH = "我这边还不能接着放上一首，你说想听什么，我重新给你找一首。"
+RESUME_PLAYING_ZH = "正在给你放呢。"
+RESUME_LOADING_ZH = "还在给你找呢，准备好就放。"
+UNKNOWN_MOOD_ZH = "这个心情的曲子我这儿暂时还没有。"
+UNKNOWN_GENRE_ZH = "这个曲风我这儿暂时还没有。"
+UNKNOWN_BOTH_ZH = "这个曲风我这儿暂时还没有，换个别的试试。"
+
+
+def enabled() -> bool:
+    """总开关：默认关闭。只有 AITOY_MUSIC 显式为真才可能命中。"""
+    return (os.environ.get(ENV_SWITCH) or "").strip().lower() in TRUTHY
+
+
+def _mac(conn) -> str:
+    for attr in ("device_id", "mac_address"):
+        value = getattr(conn, attr, None)
+        if isinstance(value, str) and value:
+            return value.strip().lower()
+    return ""
+
+
+def _agent(conn) -> Tuple[str, str]:
+    """返回 (agent_id, 来源)。来源只用于日志，不参与判定。"""
+    for attr in ("agent_id", "agentId", "agent"):
+        value = getattr(conn, attr, None)
+        if isinstance(value, str) and value.strip():
+            return value.strip(), "conn." + attr
+    config = getattr(conn, "config", None)
+    if isinstance(config, dict):
+        for key in ("agent_id", "agentId"):
+            value = config.get(key)
+            if isinstance(value, str) and value.strip():
+                return value.strip(), "config." + key
+        role_id = config.get("role_id")
+        if isinstance(role_id, str) and role_id.strip() and role_id.strip().lower() != _mac(conn):
+            return role_id.strip(), "config.role_id"
+    return "", "none"
+
+
+def _agent_allowed(conn) -> Tuple[bool, str, str]:
+    """fail-closed：标识缺失时必须由 env 显式声明，且声明值要在白名单里。"""
+    agent, source = _agent(conn)
+    if not agent:
+        declared = (os.environ.get(ENV_AGENT) or "").strip()
+        if declared and declared in AGENT_WHITELIST:
+            return True, declared, "env:" + ENV_AGENT
+        return False, "", source
+    if agent in AGENT_WHITELIST:
+        return True, agent, source
+    return False, agent, source
+
+
+def _language(conn) -> str:
+    config = getattr(conn, "config", None)
+    if not isinstance(config, dict):
+        return "zh"
+    try:
+        name = (config.get("selected_module") or {}).get("TTS")
+        lang = ((config.get("TTS") or {}).get(name) or {}).get("language") or ""
+    except Exception:
+        return "zh"
+    lang = str(lang).lower()
+    if lang.startswith("en"):
+        return "en"
+    if lang.startswith("es"):
+        return "es"
+    return "zh"
+
+
+# --------------------------------------------------------------------------
+# 可配置项读取（全部有默认值；env 只能在硬上限内调整）
+# --------------------------------------------------------------------------
+def _env_int(name: str, default: int, low: int = 1, high: Optional[int] = None) -> int:
+    try:
+        value = int(float((os.environ.get(name) or "").strip() or default))
+    except Exception:
+        value = default
+    value = max(low, value)
+    if high is not None:
+        value = min(value, high)
+    return value
+
+
+def _env_float(name: str, default: float, low: float, high: float) -> float:
+    try:
+        value = float((os.environ.get(name) or "").strip() or default)
+    except Exception:
+        value = default
+    return max(low, min(value, high))
+
+
+def page_limit() -> int:
+    """每页条数（Jamendo limit），默认 20，硬上限 200。"""
+    return _env_int(ENV_PAGE_LIMIT, DEFAULT_PAGE_LIMIT, 1, HARD_PAGE_LIMIT)
+
+
+def max_probe() -> int:
+    """每首歌最多几次 HTTP（offset 探测预算），默认 3，硬上限 5。"""
+    return _env_int(ENV_MAX_PROBE, DEFAULT_MAX_PROBE, 1, HARD_MAX_PROBE)
+
+
+def recent_avoid() -> int:
+    """换一首时避开最近 N 首已播曲目，默认 5，硬上限 20。"""
+    return _env_int(ENV_RECENT_AVOID, DEFAULT_RECENT_AVOID, 0, HARD_RECENT_AVOID)
+
+
+def min_interval() -> float:
+    """进程级最小调用间隔：默认 5.0s；env 可调（>=0），供离线自测/部署校准使用。"""
+    return _env_float(ENV_MIN_INTERVAL, JAMENDO_MIN_INTERVAL, 0.0, HARD_MAX_MIN_INTERVAL)
+
+
+def cache_ttl() -> float:
+    """标签/分页元数据缓存 TTL：默认 600s，env 只能在 [600, 900] 内调。"""
+    return _env_float(ENV_CACHE_TTL, JAMENDO_CACHE_TTL, JAMENDO_CACHE_TTL_MIN, JAMENDO_CACHE_TTL_MAX)
+
+
+def max_offset_ceiling() -> int:
+    """采样上界（offset 随机范围上限）的硬上限。**这不是库总数**。"""
+    return _env_int("AITOY_MUSIC_MAX_OFFSET_CEILING", MAX_OFFSET_CEILING, DEFAULT_OFFSET_CEILING, 2000)
+
+
+def rng_factory() -> random.Random:
+    """可注入种子的随机数源：AITOY_MUSIC_RANDOM_SEED 仅测试用。"""
+    raw = (os.environ.get(ENV_RANDOM_SEED) or "").strip()
+    if raw:
+        try:
+            return random.Random(int(raw, 10))
+        except Exception:
+            try:
+                return random.Random(raw)
+            except Exception:
+                pass
+    return random.Random()
+
+
+# --------------------------------------------------------------------------
+# client_id：只从 env 读；缺失 = 不命中（绝不使用公共测试 id）
+# --------------------------------------------------------------------------
+_CLIENT_ID_WARNED = [False]
+
+
+def client_id_or_none() -> Optional[str]:
+    value = (os.environ.get(ENV_CLIENT_ID) or "").strip()
+    if value:
+        return value
+    if not _CLIENT_ID_WARNED[0]:
+        _CLIENT_ID_WARNED[0] = True
+        logger.warning(
+            "[aitoy music] {} 未配置：音乐点播不命中（不会回退到任何公共/测试 client_id）",
+            ENV_CLIENT_ID,
+        )
+    return None
+
+
+# --------------------------------------------------------------------------
+# 句法与语义解析（曲风 genre 与 情绪 mood **分别**解析）
+#
+# 标签语义更正（2026-10-14 第二轮实测，覆盖 round-1 的错误主张）：
+#   * tags=      多词用逗号连接 => **AND**（全部命中）
+#       实测 tags=funk,jazz 返回的 73209(tags=funk,jazz,jazzfunk) 与
+#       710584(tags=funk,jazz,chillout) 两条都同时带两个标签。
+#   * fuzzytags= 多词用 + 连接  => **OR**（任一命中）
+#       实测 fuzzytags=funk+jazz 返回的 1230403(tags=funk,soul,rnb) 与
+#       1157361(tags=pop,electronic,funk) 都不带 jazz。
+#   依据：evidence/jamendo-calibration-round2-20261014.txt:7-15（A/B 对照）。
+#   本模块用 tags=（AND）做「曲风+情绪」组合；组合 0 结果时如实说明，不静默降级。
+# --------------------------------------------------------------------------
+STOP_PATTERNS = (
+    "停止播放", "停止音乐", "别放了", "不要放了", "别唱了", "关掉音乐", "关掉歌",
+    "停止", "停一下", "暂停音乐", "暂停播放", "不听了", "别播了",
+)
+NEXT_PATTERNS = (
+    "换一首", "换一个", "换首歌", "换一首歌", "下一首", "再换一首", "再来一首", "换个音乐",
+)
+PLAY_VERBS = ("播放", "放", "来", "听", "要")
+# round7：PLAY_VERBS 不再用于「裸子串」判句（旧缺陷：句中出现 放/来/要/听 就算点播），
+# 保留常量供旧测试与排障引用；真正的句式判据见下方 PLAY_IMPERATIVE_RE。
+# 否定式请求词：出现即不算点播请求（宁可漏报成「不命中」，也不误解用户意图）
+NEGATED_REQUEST_WORDS = ("不要", "不想", "不用", "别再", "别放", "别提", "没有音乐")
+GENERIC_TAGS = ("pop", "easy listening")  # 未指定曲风/情绪时的兜底标签（非「随机全库」）
+# ---- round7：唤醒/聊天劫持修复（2026-10-15） --------------------------------
+# 旧判据的缺陷：bool(mood) or bool(genre) 单独成立就能返回 play，于是任何含标签词
+# 的句子都会被当点播抢答（实测：唤醒词「圣诞兔子」含「圣诞」=> 直接放歌、吃掉问候）。
+# 新判据要求 **明确的点播句式** + **明确的点播对象**，并排除假设/转述/否定/音乐讨论。
+# 方向偏保守：漏报（不命中，交回正常聊天）是安全的，误抢是 bug。
+MUSIC_NOUNS = ("音乐", "歌曲", "歌", "曲子", "曲")
+# 「音乐会/音乐节/音乐课…」是活动或场所，不是点播对象：判名词前先屏蔽这些词。
+MUSIC_NOUN_MASKS = ("音乐会", "音乐节", "音乐课", "音乐学院", "音乐厅")
+# 明确点播句式 ①：祈使/请求（可带礼貌前缀）——「播放音乐」「放一首圣诞音乐」「给我放首歌」。
+PLAY_IMPERATIVE_RE = re.compile(
+    "^(?:请|麻烦|能否|能不能|可不可以|可以|能|帮我|帮忙|给我|你|您|我){0,3}"
+    "(?:播放|放|来|点|唱|播)(?:一?[首段个点些])?"
+)
+# 明确点播句式 ②：愿望 + 动作词——「我想听点轻快的」「我要听音乐」。
+PLAY_DESIRE_VERB_RE = re.compile("(?:我)?(?:想|要)(?:听|放|播放|来|点|唱)")
+# 明确点播句式 ③：愿望 + 音乐名词——「我想要一首愤怒的音乐」。
+PLAY_DESIRE_RE = re.compile("(?:我)?(?:想|要)")
+# 守卫：假设/条件/征询——「如果播放圣诞音乐会怎样」。
+SPECULATIVE_MARKERS = (
+    "如果", "假如", "要是", "倘若", "假使", "万一",
+    "会怎样", "会怎么样", "会如何", "会不会",
+)
+# 守卫：转述他人话语——「他说放一首音乐」。
+QUOTED_SPEECH_RE = re.compile(
+    "(?:他|她|它|他们|她们|人家|别人|有人|朋友|妈妈|爸爸|老师|同学|宝宝)说"
+)
+# 守卫：关于音乐的讨论/提问——「我知道这首歌的名字」。
+MUSIC_TALK_MARKERS = ("知道", "叫什么", "名字", "歌词", "谁唱", "是谁", "介绍", "什么意思", "好不好听")
+# 「换一首」这类词本身不含音乐：只有整句/结尾命中、音乐专用说法、或「换曲提示词 + 音乐
+# 名词」才算 next（否则「我想换一个故事」「这首歌叫什么名字」会被误当一次换曲 HTTP）。
+NEXT_MUSIC_ONLY = ("换一首歌", "换首歌", "换个音乐", "下一首", "再换一首", "再来一首")
+# 换曲提示词：必须与音乐名词同时出现才作数，单独出现（含「音乐/歌」二字）不算 next。
+NEXT_CUE_RE = re.compile("(?:换|再(?:来|放|唱|点|播|换)|下一|下个|别的|另外|其他)")
+# stop 判句前先剥掉的尾部语气词（「停止播放吧」这类口语），最多两层。
+TAIL_PARTICLES = "吧呗啊呀哪哦呢嘛"
+
+# 曲风（genre）-> Jamendo tag。verified 依据 2026-10-14 三轮真实 GET（round1 鉴权/字段、round2 标签语义、round3 安静类；见 evidence/）。
+GENRE_TAGS: Dict[str, Dict[str, Any]] = {
+    "放克": {"tags": ["funk"], "verified": True,
+             "evidence": "round2 A 组 tags=funk,jazz 两条均带 funk(73209/710584)"},
+    "爵士": {"tags": ["jazz"], "verified": True,
+             "evidence": "round2 A 组 73209/710584 均带 jazz；round1 15655 tags=nujazz,jazz"},
+    "摇滚": {"tags": ["rock"], "verified": True,
+             "evidence": "round2 E 组 1204669 tags=pop,country,rock"},
+    "电子": {"tags": ["electronic"], "verified": True,
+             "evidence": "round2 B 组 1157361 tags=pop,electronic,funk；D 组 9507 tags=electronic,rock,gothic"},
+    "钢琴": {"tags": ["piano"], "verified": True,
+             "evidence": "round1 26737 tags=chillout,piano,strings（Lead 真机取回）"},
+    "民谣": {"tags": ["folk"], "verified": False,
+             "evidence": "本轮未做 tags=folk 查询（两轮上限用满），未校准"},
+    "国风": {"tags": ["chinese", "traditional"], "verified": False,
+             "evidence": "本轮未校准；且自带 AND 语义，风险最高"},
+    "圣诞": {"tags": ["christmas"], "verified": False,
+             "evidence": "本轮未校准"},
+}
+
+# 情绪（mood）-> Jamendo tag（同样带 verified 与依据）。
+MOOD_TAGS: Dict[str, Dict[str, Any]] = {
+    "轻快": {"tags": ["happy"], "verified": True,
+             "evidence": "round2 E 组 tags=happy 返回 2 条(1204669/1157362)（limit=2 截断，非全量）"},
+    "欢快": {"tags": ["happy"], "verified": True,
+             "evidence": "同「轻快」：round2 E 组 tags=happy 非空"},
+    "安静": {"tags": ["chillout"], "verified": True,
+             "evidence": "round3 R3-2 tags=chillout 实测非空：26737 Breathe/Tryad（CC BY-SA 2.5）、"
+                         "15655 Invisible Walls/Revolution Void（CC BY-NC-ND 3.0）；"
+                         "round3 R3-1 fuzzytags=chill+ambient 实测 0 条（不采用该组合）"},
+    "轻松": {"tags": ["chillout"], "verified": True,
+             "evidence": "同「安静」：round3 R3-2 tags=chillout 非空（2 条）"},
+    "舒缓": {"tags": ["chillout"], "verified": True,
+             "evidence": "同「安静」：round3 R3-2 tags=chillout 非空（2 条）"},
+    "专注": {"tags": ["instrumental"], "verified": False,
+             "evidence": "本轮未做 tags=instrumental 单独查询；"
+                         "round1 fuzzytags=instrumental+chill 非空但不能证明单词 tags= 非空"},
+    "助眠": {"tags": ["ambient"], "verified": False,
+             "evidence": "round3 R3-1 fuzzytags=chill+ambient 实测 0 条；未单独实测 tags=ambient ⇒ 仍未校准"},
+    "派对": {"tags": ["dance"], "verified": False,
+             "evidence": "本轮未校准；旁证 round2 E 组 1157362 tags=dance,edm"},
+    "伤感": {"tags": ["sad"], "verified": False,
+             "evidence": "本轮未校准"},
+    "浪漫": {"tags": ["romantic"], "verified": False,
+             "evidence": "本轮未校准"},
+    # ⚠️ 近似映射（非官方分类）：round2 C 组 fuzzytags=angry 实测 0 条 => 不许宣称存在
+    #    「愤怒专区」，也不许把愤怒直接等同摇滚；D 组 fuzzytags=aggressive 实测 2 条
+    #    （1521942 tags=rap,hiphop CC BY-SA 3.0 / 9507 tags=electronic,rock,gothic CC BY-NC-SA 2.0/de），
+    #    故用实测非空的 aggressive 作**近似**标签。
+    "愤怒": {"tags": ["aggressive"], "verified": True,
+             "evidence": "round2 D 组 fuzzytags=aggressive 返回 2 条(1521942/9507)；C 组 angry=0 条",
+             "approximate": True,
+             "note": "近似映射、非官方分类：angry 实测 0 条；aggressive 仅作最接近的实测非空标签"},
+    "chill": {"tags": ["chill"], "verified": False,
+              "evidence": "英文留位：round3 只实测 tags=chillout（非空）与 fuzzytags=chill+ambient（0 条），未单独实测 tags=chill"},
+}
+
+MOOD_KEYS = tuple(MOOD_TAGS.keys())
+GENRE_KEYS = tuple(GENRE_TAGS.keys())
+
+
+def mood_tags(mood: Optional[str]) -> List[str]:
+    """情绪 -> 标签。未给出或未知 => 兜底标签（非「随机全库」）。"""
+    if mood and mood in MOOD_TAGS:
+        return list(MOOD_TAGS[mood]["tags"])
+    return list(GENERIC_TAGS)
+
+
+def genre_tags(genre: Optional[str]) -> List[str]:
+    """曲风 -> 标签。未给出或未知 => 兜底标签。"""
+    if genre and genre in GENRE_TAGS:
+        return list(GENRE_TAGS[genre]["tags"])
+    return list(GENERIC_TAGS)
+
+
+def query_tags(mood: Optional[str], genre: Optional[str]) -> List[str]:
+    """曲风+情绪组合标签（tags= 逗号连接 => AND 语义）。"""
+    if not mood and not genre:
+        return list(GENERIC_TAGS)
+    tags: List[str] = []
+    if genre:
+        for tag in genre_tags(genre):
+            if tag not in tags:
+                tags.append(tag)
+    if mood:
+        for tag in mood_tags(mood):
+            if tag not in tags:
+                tags.append(tag)
+    return tags
+
+
+def is_genre(label: Optional[str]) -> bool:
+    return bool(label) and label in GENRE_TAGS
+
+
+def is_mood(label: Optional[str]) -> bool:
+    return bool(label) and label in MOOD_TAGS
+
+
+def normalize(text: str, language: str = "zh") -> str:
+    value = (text or "").strip()
+    value = value.strip("。！!；;，,、~～ ")
+    if language == "es":
+        value = value.strip("¿¡")
+    if language == "zh":
+        value = re.sub(r"\s+", "", value)
+    return value
+
+
+def _pick(fragment: str, keys: Sequence[str]) -> Optional[str]:
+    """取最长（最具体）的命中键：避免「放克」被更短的键抢先命中。"""
+    hits = [key for key in keys if key in fragment]
+    if not hits:
+        return None
+    return max(hits, key=len)
+
+
+def parse_request(text: str, language: str = "zh") -> Optional[Dict[str, Any]]:
+    """把一句话解析成 {kind, mood, genre, unknown}；不认识就返回 None（走原聊天）。
+
+    支持的句式（至少）：
+      「我想要一首<X>的音乐」「放一首<X>风格的音乐」「来一首<X>的」「放<X>音乐」
+      「我想听点<X>的」「换一首」（=next）「停止播放」类（现有）
+    X 可同时含曲风+情绪（如「我想要一首轻快的放克风格的音乐」）。
+    kind=play 时 unknown 列出「被判为类别词但词表里没有」的维度（mood/genre），
+    路由据此**明确说一句且不发 HTTP**（见 route_music_command）。
+
+    英/西句式留位：当前只做中文，见 README_MUSIC.md「未验收项」。
+    """
+    raw = normalize(text, language)
+    if not raw:
+        return None
+    if language != "zh":
+        return None
+    if _is_stop_request(raw):
+        # 整句匹配，避免「不要停止播放」这类否定被误判
+        # 只拦「不要停/别停」这类否定；「不要放了」本身就是要停
+        if "不要停" in raw or "别停" in raw:
+            return None
+        return {"kind": "stop", "mood": None, "genre": None, "unknown": []}
+    if _is_next_request(raw):
+        return {"kind": "next", "mood": None, "genre": None, "unknown": []}
+
+    # 否定式请求（"不要/不想/别再…放音乐"）不作数：既不播音乐，也不抢答成 stop。
+    # 否则「不要停止播放音乐」会被 "音乐" 命中成一次点播（C4b）。
+    if any(word in raw for word in NEGATED_REQUEST_WORDS):
+        return None
+
+    mood = _pick(raw, MOOD_KEYS)
+    genre = _pick(raw, GENRE_KEYS)
+    unknown: List[str] = []
+    if _has_category_word(raw, CANDIDATE_MOOD_WORDS):
+        # 含类别词但没有 mood 命中（且不是曲风词，如「放克」不算 mood 类别）
+        if not mood and not is_genre(genre):
+            unknown.append("mood")
+    if _has_category_word(raw, CANDIDATE_GENRE_WORDS) and not genre and not is_mood(mood):
+        unknown.append("genre")
+
+    # round7：必须同时有「明确的点播句式」与「明确的点播对象」才执行点播。
+    # 只有标签词（「我喜欢爵士」「我有点愤怒」）、角色名（「圣诞兔子」）、音乐讨论
+    # （「这首音乐很好听」）、假设（「如果播放圣诞音乐会怎样」）、转述（「他说放一首音乐」）
+    # 一律不作数——交回正常聊天。旧判据只要 bool(mood)/bool(genre) 单独成立就放歌，
+    # 唤醒词因此被吃掉（真实事故 2026-10-14）。
+    if not _is_play_request(raw, mood, genre):
+        return None
+    return {"kind": "play", "mood": mood, "genre": genre, "unknown": unknown}
+
+
+# 「类别词」候选：句子里出现这些词、但词表里没有对应类别时，明确说一句而不是装懂。
+# 只用确定与音乐情绪/曲风相关的词，宁可漏报成「不命中」也不抢答普通对话。
+CANDIDATE_MOOD_WORDS = (
+    "轻快", "欢快", "安静", "轻松", "舒缓", "专注", "助眠", "派对", "伤感", "浪漫", "愤怒",
+    "生气", "激昂", "忧伤", "快乐", "开心", "平静", "抒情", "治愈", "励志",
+    "happy", "chill", "sad", "angry", "romantic",
+)
+CANDIDATE_GENRE_WORDS = (
+    "放克", "爵士", "摇滚", "电子", "钢琴", "民谣", "国风", "圣诞", "古典", "金属", "嘻哈",
+    "说唱", "蓝调", "雷鬼", "乡村", "流行", "儿歌", "摇滚乐", "电子乐",
+    "funk", "jazz", "rock", "electronic", "piano", "folk",
+)
+
+
+def _has_category_word(raw: str, words: Sequence[str]) -> bool:
+    return any(word in raw for word in words)
+
+
+def _strip_tail_particles(text: str) -> str:
+    """剥掉尾部语气词（「停止播放吧」这类口语），最多两层。"""
+    out = text
+    for _ in range(2):
+        if out and out[-1] in TAIL_PARTICLES:
+            out = out[:-1]
+    return out
+
+
+def _has_music_noun(raw: str) -> bool:
+    """句子里是否把「音乐/歌/曲子」当对象提到（先屏蔽音乐会/音乐节等场所活动词）。"""
+    probe = raw
+    for mask in MUSIC_NOUN_MASKS:
+        probe = probe.replace(mask, "")
+    return any(noun in probe for noun in MUSIC_NOUNS)
+
+
+def _is_stop_request(raw: str) -> bool:
+    """stop 判句（round7：先剥尾部语气词；其余语义与 round4/5 一致）。"""
+    probe = _strip_tail_particles(raw)
+    return any(probe == p or probe.endswith(p) for p in STOP_PATTERNS)
+
+
+def _is_next_request(raw: str) -> bool:
+    """next 判句（round7 收紧）：不再是裸子串命中。
+
+    整句/结尾命中、音乐专用说法、或「换曲提示词 + 音乐名词」才算换曲——否则「我想换一个故事」
+    「这首歌叫什么名字」这类普通聊天会被误当换曲。"""
+    probe = _strip_tail_particles(raw)
+    if any(probe == p or probe.endswith(p) for p in NEXT_PATTERNS):
+        return True
+    if any(word in raw for word in NEXT_MUSIC_ONLY):
+        return True
+    # 光有「音乐/歌」两个字不算换曲：「这首歌叫什么名字」必须留在聊天里。
+    if NEXT_CUE_RE.search(raw) and _has_music_noun(raw):
+        return True
+    return False
+
+
+def _is_play_request(raw: str, mood: Optional[str], genre: Optional[str]) -> bool:
+    """点播判句（round7）：必须同时有「明确句式」与「明确对象」。
+
+    只有标签词、角色名、情绪陈述、音乐讨论、假设、转述都不算点播（交回正常聊天）。"""
+    if not (mood or genre or _has_music_noun(raw)):
+        return False
+    if any(word in raw for word in SPECULATIVE_MARKERS):
+        return False
+    if QUOTED_SPEECH_RE.search(raw):
+        return False
+    if any(word in raw for word in MUSIC_TALK_MARKERS):
+        return False
+    if PLAY_IMPERATIVE_RE.match(raw):
+        return True
+    if PLAY_DESIRE_VERB_RE.search(raw):
+        return True
+    if PLAY_DESIRE_RE.search(raw) and _has_music_noun(raw):
+        return True
+    return False
+
+
+# --------------------------------------------------------------------------
+# Jamendo（v3.0 /tracks）：有界 offset 随机抽样 + 元数据缓存（绝不缓存音频直链）
+# --------------------------------------------------------------------------
+JAMENDO_ENDPOINT = "https://api.jamendo.com/v3.0/tracks/"
+
+# 页缓存：key = client 前缀|tags|limit|offset -> (时间戳, 仅元数据页, 是否本轮新取)
+_PAGE_CACHE: Dict[str, Tuple[float, Dict[str, Any], bool]] = {}
+# 抽样元数据（进程内）：key = client 前缀|tags -> {observed_max_offset, probe_hits, ceiling, lowest_empty}
+_PROBE_META: Dict[str, Dict[str, Any]] = {}
+# 限流：key = client 前缀|tags -> 上次真正发请求的时间
+_LAST_CALL: Dict[str, float] = {}
+
+
+def _query_key(tags: Sequence[str], client_id: str) -> str:
+    return client_id[:6] + "|" + ",".join(tags)
+
+
+def _page_cache_key(tags: Sequence[str], limit: int, offset: int, client_id: str) -> str:
+    return _query_key(tags, client_id) + "|l%d|o%d" % (int(limit), int(offset))
+
+
+def build_query(
+    mood: Optional[str] = None,
+    client_id: str = "",
+    *,
+    genre: Optional[str] = None,
+    offset: int = 0,
+    limit: Optional[int] = None,
+    tags: Optional[Sequence[str]] = None,
+) -> Dict[str, str]:
+    """Jamendo /tracks 查询参数。
+
+    tags= 用**逗号**连接 => AND 语义（曲风+情绪同时命中）；
+    include 用 "licenses+musicinfo"（httpx 编码成 %2B，与 Lead 实测的写法一致）；
+    audioformat=mp31（2026-10-14 实测：audio/mpeg + ID3 开头；mp32 未验证）。
+    """
+    tag_list = list(tags) if tags is not None else query_tags(mood, genre)
+    return {
+        "client_id": client_id,
+        "format": "json",
+        "limit": str(int(limit if limit is not None else page_limit())),
+        "offset": str(int(max(0, offset))),
+        "tags": ",".join(tag_list),
+        "include": "licenses+musicinfo",
+        "audioformat": "mp31",
+        "order": "popularity_total",
+    }
+
+
+def license_allow_list() -> List[str]:
+    """AITOY_MUSIC_LICENSE_ALLOW：CC 许可 id 白名单（如 "by,by-sa,zero"）；默认空 = 不过滤。
+
+    比对许可 id 本身（by / by-sa / by-nc / by-nc-nd ...），不是子串匹配 —— 否则 "by" 会把
+    by-nc-nd 一起放行（evidence/jamendo-api-verify-20261014.txt 里的 4 首有 3 首是 NC-ND）。
+    """
+    raw = (os.environ.get(ENV_LICENSE_ALLOW) or "").replace(" ", ",")
+    return [part.strip().lower() for part in raw.split(",") if part.strip()]
+
+
+def license_id(item: Dict[str, Any]) -> str:
+    """从 license_ccurl 抽许可 id：http://creativecommons.org/licenses/by-nc-nd/3.0/ -> by-nc-nd。"""
+    url = str(item.get("license_ccurl") or "").strip().lower()
+    match = re.search(r"/licenses/([a-z0-9\-]+)", url)
+    return match.group(1) if match else ""
+
+
+def filter_tracks(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """许可门 + 可播放门：只接受带 https 音频地址的条目，并记录 CC 许可与作者。
+
+    产出的每一首都**保留 audio 字段**（每次播放现取现放）；它**绝不**进入 _PAGE_CACHE。
+    """
+    out: List[Dict[str, Any]] = []
+    for item in (payload or {}).get("results") or []:
+        audio = str(item.get("audio") or "").strip()
+        if not audio.startswith("https://"):
+            continue
+        if strict_download() and item.get("audiodownload_allowed") is not True:
+            logger.info("[aitoy music] skip track (audiodownload_allowed != true): {}", item.get("id"))
+            continue
+        allow = license_allow_list()
+        if allow and license_id(item) not in allow:
+            logger.info("[aitoy music] skip track (license {!r} not in allow list): {}", license_id(item), item.get("id"))
+            continue
+        out.append(
+            {
+                "id": str(item.get("id") or ""),
+                "name": str(item.get("name") or "").strip()[:MAX_TITLE_CHARS],
+                "artist": str(item.get("artist_name") or "").strip()[:MAX_TITLE_CHARS],
+                "audio": audio,
+                "shareurl": str(item.get("shareurl") or ""),
+                "license_ccurl": str(item.get("license_ccurl") or ""),
+                "audiodownload_allowed": bool(item.get("audiodownload_allowed", False)),
+            }
+        )
+    return out
+
+
+def _meta_only(track: Dict[str, Any]) -> Dict[str, Any]:
+    """缓存里只留元数据（许可/作者/分页线索），**剥掉 audio 直链**（from= 令牌有时效）。"""
+    return {key: value for key, value in track.items() if key != "audio"}
+
+
+async def _http_get_json(url: str, params: Dict[str, str], timeout: float) -> Dict[str, Any]:
+    import httpx
+
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        resp = await client.get(url, params=params)
+        resp.raise_for_status()
+        return resp.json()
+
+
+def reset_query_state() -> None:
+    """清掉进程内的页缓存 / 抽样元数据 / 限流时间（自测用；线上不调用）。"""
+    _PAGE_CACHE.clear()
+    _PROBE_META.clear()
+    _LAST_CALL.clear()
+
+
+def reset_probe_meta() -> None:
+    """只清抽样元数据（保留页缓存）。"""
+    _PROBE_META.clear()
+
+
+def _probe_state(key: str) -> Dict[str, Any]:
+    state = _PROBE_META.get(key)
+    if state is None:
+        state = {
+            "observed_max_offset": 0,   # 已知非空的最大 offset（这是本模块唯一的「已知范围」真凭据）
+            "lowest_empty_offset": None,  # 已知为空的最小 offset（**弱观察**，只在 TTL 内作数）
+            "lowest_empty_at": None,      # 上面那条空页观察的时刻（epoch 秒；TTL 判据）
+            "ceiling_offset": DEFAULT_OFFSET_CEILING,  # 下次随机 offset 的采样上界
+            "probe_hits": 0,            # 连续「抽到上界附近」次数（用于放宽）
+            "attempts": 0,              # 累计探测次数（观测用）
+            "last_offset": None,
+            "last_empty_offset": None,
+            # 观察驱动扩张用的凭据（都**不是**库总数）：
+            "verified_total_floor": 0,  # 已验证「至少这么多条」= max(offset + raw_count)
+            "total_exact": None,        # 非 0 offset 短页的**当次**推断：offset + raw_count（不是永久库总数）
+            "total_basis": None,        # total_exact 的来源（当前只有 "short_page"）
+            "total_exact_at": None,     # 推断时刻（epoch 秒；台账按 UTC ISO 写出，说明「什么时候、什么口径」）
+            "total_void_reason": None,  # 上一次 total_exact 被作废的原因（满页越过 / 空页矛盾）
+        }
+        _PROBE_META[key] = state
+    return state
+
+
+def empty_hint(state: Dict[str, Any], now: Optional[float] = None) -> Optional[int]:
+    """空页弱观察是否仍然有效：TTL 内返回那个 offset，过期/没有则返回 None。
+
+    空页证据本身**不是**可靠范围界（上游同参数短时间交替空/非空），所以：
+      * 只在 EMPTY_HINT_TTL 内收窄采样上界，过期只是回落，不删任何成功证据；
+      * 不触发重试、不增加 HTTP（调用方一次探测的预算完全不变）；
+      * lowest_empty_at 缺失（旧状态）按「当次会话内有效」处理，语义与改动前一致。
+    """
+    low = state.get("lowest_empty_offset")
+    if low is None:
+        return None
+    stamp = time.time() if now is None else float(now)
+    at = state.get("lowest_empty_at")
+    if at is None:
+        return int(low)
+    if (stamp - float(at)) > EMPTY_HINT_TTL:
+        return None
+    return int(low)
+
+
+def _record_observation(key: str, offset: int, has_results: bool,
+                        raw_count: Optional[int] = None,
+                        limit: Optional[int] = None,
+                        now: Optional[float] = None) -> None:
+    """记一次真实分页观察，并据此收缩/扩大后续随机 offset 的范围（观察驱动扩张）。
+
+    退化原因如实写在这里，也写进台账与文档：库总数拿不到 —— 本账户 /tracks 的
+    fullcount=true 既不给 results_fullcount，还会把该次响应打成空集
+    （evidence/jamendo-fullcount-round4-20261014.txt）。所以只用真实返回条数做有界推断：
+      * 满页（raw_count >= limit）：该 offset 之后还有内容 => 上界至少 ×GROWTH_FACTOR（有硬上限）；
+      * 非 0 offset 的短页（0 < raw_count < limit）：页面已到结果集末尾 => 总数 = offset+raw_count；
+      * 空页（raw_count == 0）：只记一条**有时效的弱观察**（EMPTY_HINT_TTL 内参考），
+        绝不据此把采样上界永久钉死、也绝不抹掉已验证范围；offset=0 的空页不作为范围证据
+        （上游同一参数 40 秒内 2 条 ↔ 0 条交替，见 evidence/credcheck-jamendo-20261015.txt）。
+    范围的真凭据只有「原始返回确实非空」的成功页（raw_count > 0；与许可过滤后剩多少无关），
+    成功页与更早的空页观察矛盾时以成功页为准，并撤销那条空页记录。
+    三个老键（ceiling_offset / observed_max_offset / lowest_empty_offset）语义保持不变，
+    新增键只做「已验证范围」的记录，任何一处都不等于库总数。
+    """
+    limit = max(1, int(limit if limit is not None else page_limit()))
+    if raw_count is None:
+        raw_count = limit if has_results else 0  # 兼容旧调用（只给了 bool）
+    offset = max(0, int(offset))
+    raw_count = max(0, int(raw_count))
+    has_results = bool(has_results) or raw_count > 0
+    state = _probe_state(key)
+    state["attempts"] = int(state.get("attempts") or 0) + 1
+    if has_results:
+        state["last_offset"] = offset
+        if offset > int(state.get("observed_max_offset") or 0):
+            state["observed_max_offset"] = offset
+        floor = offset + raw_count
+        if floor > int(state.get("verified_total_floor") or 0):
+            state["verified_total_floor"] = floor
+        exact_written = False
+        if raw_count < limit and offset > 0:
+            # 非 0 offset 上的短页 = 末尾证据（前面已有非空页做对照），这是没有 fullcount
+            # 时唯一能定出「总数」的凭据；offset=0 的短页不写 total_exact：
+            # 那会把冷启动上界一次收到极窄，且分不清「库就这么小」与「该页之后还有」以外的情形。
+            if state.get("total_exact") != floor:
+                state["total_exact"] = floor
+                state["total_basis"] = "short_page"
+                state["total_exact_at"] = time.time()  # 推断时刻：只代表当次查询的末尾
+                state["total_void_reason"] = None
+            state["ceiling_offset"] = max(0, min(floor - 1, max_offset_ceiling()))
+            state["probe_hits"] = 0
+            exact_written = True
+        elif raw_count >= limit:
+            # 满页越过此前的「短页总数」推断 ⇒ 曲库变大了（或当初那条短页证据不可靠）：
+            # 如实作废旧推断，别让采样上界被永远锁小；本条观察同时抬高 verified_total_floor。
+            prev_exact = state.get("total_exact")
+            if prev_exact is not None and floor > int(prev_exact):
+                logger.info("[aitoy music] total_exact voided by full page: floor={} prev={}",
+                            floor, prev_exact)
+                state["total_exact"] = None
+                state["total_basis"] = None
+                state["total_exact_at"] = None
+                state["total_void_reason"] = "full_page_past_short_page_total"
+            # 满页 ≠ 自动扩张：只有「这次观察已经顶到当前上界」（offset+raw_count >= 上界，
+            # 即上界已被证明不够用）才 ×GROWTH_FACTOR 往前推；否则只把上界补到 offset+一页。
+            # 这样扩张一定有证据（满页且触界），不会因为首页满页就无谓放大采样范围。
+            ceiling_now = int(state.get("ceiling_offset") or DEFAULT_OFFSET_CEILING)
+            cover = max(DEFAULT_OFFSET_CEILING, offset + limit)
+            if floor >= ceiling_now:
+                cover = max(cover, ceiling_now * GROWTH_FACTOR)
+            state["ceiling_offset"] = min(max_offset_ceiling(), max(ceiling_now, cover))
+        else:
+            # offset=0 的短页：只把已知下界记下来，上界按老规则（至少覆盖到 offset 一页）
+            ceiling = min(max_offset_ceiling(), max(DEFAULT_OFFSET_CEILING, offset + limit))
+            if ceiling > int(state.get("ceiling_offset") or DEFAULT_OFFSET_CEILING):
+                state["ceiling_offset"] = ceiling
+        if not exact_written:
+            # 旧规则保留为第二条腿：连续 N 次抽到上界附近就再 ×2（有硬上限）
+            if abs(offset - int(state["ceiling_offset"])) <= limit:
+                state["probe_hits"] = int(state.get("probe_hits") or 0) + 1
+                if state["probe_hits"] >= WIDEN_AFTER:
+                    state["probe_hits"] = 0
+                    state["ceiling_offset"] = min(max_offset_ceiling(), int(state["ceiling_offset"]) * 2)
+            else:
+                state["probe_hits"] = 0
+        # 成功页（原始返回非空）与更早的空页观察矛盾时**成功证据优先**：
+        # 同一 offset 后来成功、或成功页越过了更早的空上界，都撤销那条空页记录。
+        low = state.get("lowest_empty_offset")
+        if low is not None and offset >= int(low):
+            state["lowest_empty_offset"] = None
+            state["lowest_empty_at"] = None
+    else:
+        state["last_empty_offset"] = offset
+        # offset=0 的空页什么范围证据都不写：上游会间歇性返回空集，
+        # 把「首页为空」当成「库很小」会把采样范围永久塌成 [0,1]（且再不会被清掉）。
+        if offset > 0:
+            low = state.get("lowest_empty_offset")
+            if low is None or offset < int(low):
+                state["lowest_empty_offset"] = offset
+            # 任何正 offset 空页都刷新这条弱观察的时刻（TTL 从最后一次空页起算）
+            state["lowest_empty_at"] = time.time() if now is None else float(now)
+        if state.get("total_exact") is not None and int(state["total_exact"]) > offset:
+            # 与「短页定总数」证据矛盾（排序不稳/越界）：如实作废，宁可退化为有界探索
+            state["total_exact"] = None
+            state["total_basis"] = None
+            state["total_exact_at"] = None
+            state["total_void_reason"] = "empty_page_contradicts_short_page_total"
+
+
+def sampling_range(key: str, now: Optional[float] = None) -> Tuple[int, int, int]:
+    """返回 (采样下界, 采样上界, 已知非空的最大 offset)。**上界不是库总数。**
+
+    空页只做**短时**收敛：超过 EMPTY_HINT_TTL 的空页观察不再影响上界（成功证据永不遗忘）。
+    """
+    state = _probe_state(key)
+    ceiling = int(state.get("ceiling_offset") or DEFAULT_OFFSET_CEILING)
+    exact = state.get("total_exact")
+    if exact is not None:
+        # 非 0 offset 的短页已定出结果集末尾：上界钉在它上面（无 fullcount 时的唯一总数证据）
+        ceiling = int(exact) - 1
+    floor = int(state.get("verified_total_floor") or 0)
+    if floor > 0:
+        ceiling = max(ceiling, floor - 1)  # 扩张的底线：至少覆盖已验证到的最后一条
+    low_empty = empty_hint(state, now)
+    if low_empty is not None:
+        ceiling = min(ceiling, max(1, int(low_empty)))
+    ceiling = max(0, min(int(ceiling), max_offset_ceiling()))
+    return 0, ceiling, int(state.get("observed_max_offset") or 0)
+
+
+def _range_basis(key: str, now: Optional[float] = None) -> str:
+    """采样上界的依据（写进台账/日志：如实说明「随机」的实际范围与退化原因）。"""
+    state = _probe_state(key)
+    if state.get("total_exact") is not None:
+        return "short_page_total"
+    if int(state.get("verified_total_floor") or 0) > 0:
+        return "verified_floor"
+    if state.get("lowest_empty_offset") is not None:
+        # 空页观察分新鲜/过期两种：过期不再收窄上界，但如实标注，不装作没发生过
+        return "empty_narrowed" if empty_hint(state, now) is not None else "empty_hint_expired"
+    return "default_cold_start"
+
+
+def offset_sequence(key: str, rng: random.Random, budget: int,
+                    now: Optional[float] = None) -> List[int]:
+    """有界 offset 探测序列：① 随机 → ② 折半 → ③ offset=0 …（最多 budget 次）。
+
+    自测用 random.Random(0) 可以复现 57/28/0 这种确定性序列。
+    """
+    _, ceiling, observed = sampling_range(key, now)
+    budget = max(1, int(budget or 1))
+    seq: List[int] = [int(rng.randint(0, max(0, ceiling)))]
+    low_empty = empty_hint(_probe_state(key), now)
+    for _ in range(1, min(budget, HARD_MAX_PROBE_OFFSET)):
+        current = int(seq[-1])
+        if current <= 0:
+            break
+        if low_empty is not None and int(low_empty) > 0:
+            ceiling_for_half = max(1, int(low_empty))
+        else:
+            ceiling_for_half = max(1, ceiling)
+        nxt = current // 2
+        nxt = max(0, min(nxt, ceiling_for_half))
+        # 第 (budget-1) 次一定是 offset=0（兜底）；其余情况也避免重复 offset
+        if _ is budget - 1:
+            nxt = 0
+        if nxt == current or nxt in seq:
+            nxt = 0 if 0 not in seq else max(0, current // 2)
+            if nxt in seq:
+                break
+        seq.append(int(nxt))
+    return seq[:budget]
+
+
+def _page_from_cache(key: str, stamp: float) -> Optional[Tuple[Dict[str, Any], bool]]:
+    hit = _PAGE_CACHE.get(key)
+    if not hit:
+        return None
+    ts, page, _new = hit
+    if (stamp - ts) >= cache_ttl():
+        return None
+    return page, bool(hit[2])
+
+
+def _store_page(key: str, stamp: float, page: Dict[str, Any], fresh: bool) -> None:
+    _PAGE_CACHE[key] = (stamp, page, fresh)
+
+
+def _cache_entry_count() -> int:
+    return len(_PAGE_CACHE)
+
+
+async def fetch_page(
+    mood: Optional[str] = None,
+    genre: Optional[str] = None,
+    *,
+    offset: int = 0,
+    now: Optional[float] = None,
+    client_id: Optional[str] = None,
+    force_fresh: bool = False,
+) -> Dict[str, Any]:
+    """取**一页**候选（默认 20 条），返回 {tracks, raw_count, offset, limit, next, cached, fresh, tags}。
+
+    * tracks 是**过滤后**的（许可门 + https 可播放门），且带 audio 字段 —— 现取现放；
+    * 缓存只存元数据（无 audio），TTL 600-900s；force_fresh=True 时绕过缓存（探测/播放路径用它）；
+    * 缓存命中的返回体带 stale=True，调用方只能拿它当分页线索，不能当候选；
+    * 最小调用间隔 5s（进程级，按查询键），缓存命中不受此限（不发请求）。
+    """
+    stamp = time.time() if now is None else now
+    cid = client_id if client_id is not None else client_id_or_none()
+    tags = query_tags(mood, genre)
+    if cid is None:
+        return {"tracks": [], "raw_count": 0, "offset": int(offset), "limit": page_limit(),
+                "next": None, "cached": False, "fresh": False, "stale": False, "tags": tags}
+    limit = page_limit()
+    offset = max(0, int(offset))
+    key = _query_key(tags, cid)
+    page_cache_key = _page_cache_key(tags, limit, offset, cid)
+
+    hit = None if force_fresh else _page_from_cache(page_cache_key, stamp)
+    if hit is not None:
+        page, _fresh = hit
+        out = dict(page)
+        out["cached"] = True
+        out["fresh"] = False
+        # 缓存页是**剥离了 audio** 的元数据：调用方可以拿它当分页线索，但不能当候选。
+        out["stale"] = True
+        return out
+
+    if (stamp - float(_LAST_CALL.get(key) or 0.0)) < min_interval() and _LAST_CALL.get(key):
+        return {"tracks": [], "raw_count": 0, "offset": offset, "limit": limit,
+                "next": None, "cached": False, "fresh": False, "tags": tags, "throttled": True}
+    _LAST_CALL[key] = stamp
+    try:
+        payload = await asyncio.wait_for(
+            _http_get_json(
+                JAMENDO_ENDPOINT,
+                build_query(mood, cid, genre=genre, offset=offset, limit=limit, tags=tags),
+                DEFAULT_FETCH_TIMEOUT,
+            ),
+            timeout=DEFAULT_FETCH_TIMEOUT + 1.0,
+        )
+    except Exception as exc:  # 网络/授权/超时都走同一分支
+        # 异常文本里可能有**带 client_id 的完整 URL**：日志与返回值都必须先脱敏
+        logger.warning("[aitoy music] jamendo fetch failed: {}: {}", type(exc).__name__, redact(exc))
+        return {"tracks": [], "raw_count": 0, "offset": offset, "limit": limit,
+                "next": None, "cached": False, "fresh": False, "tags": tags, "error": redact(exc)}
+    headers = (payload or {}).get("headers") or {}
+    status = str(headers.get("status", "success"))
+    if status != "success":
+        logger.warning(
+            "[aitoy music] jamendo status={} code={}",
+            headers.get("status"),
+            headers.get("code"),
+        )
+        return {"tracks": [], "raw_count": 0, "offset": offset, "limit": limit,
+                "next": None, "cached": False, "fresh": False, "tags": tags, "error": "status:" + status}
+    raw_results = list((payload or {}).get("results") or [])
+    tracks = filter_tracks(payload)
+    next_url = str(headers.get("next") or "").strip()
+    if next_url:
+        match = re.search(r"[?&]offset=(\d+)", next_url)
+        if match:
+            next_url = match.group(1)
+        else:
+            # 抽不到 offset 时这里是一条带 client_id 的完整 URL（仅本进程内流转）
+            next_url = redact(next_url)
+    page = {
+        "tracks": [_meta_only(track) for track in tracks],  # 缓存里不留 audio
+        "raw_count": len(raw_results),
+        "offset": offset,
+        "limit": limit,
+        "next": next_url or None,
+        "tags": list(tags),
+    }
+    _store_page(page_cache_key, stamp, page, True)
+    _record_observation(key, offset, bool(raw_results), len(raw_results), limit, now=stamp)
+    out = dict(page)
+    out["tracks"] = [dict(track) for track in tracks]  # 本次调用方拿到带 audio 的完整条目
+    out["cached"] = False
+    out["fresh"] = True
+    out["stale"] = False
+    return out
+
+
+async def fetch_tracks(mood: Optional[str], *, now: Optional[float] = None,
+                       offset: int = 0, genre: Optional[str] = None) -> List[Dict[str, Any]]:
+    """兼容旧签名的薄壳：取指定 offset 的一页，返回**过滤后**的曲目列表（带 audio）。"""
+    page = await fetch_page(mood, genre, offset=offset, now=now)
+    return list(page.get("tracks") or [])
+
+
+# ---- 随机抽样（核心）--------------------------------------------------------
+def _page_candidates(page: Dict[str, Any], exclude: Sequence[str]) -> List[Dict[str, Any]]:
+    out: List[Dict[str, Any]] = []
+    for track in page.get("tracks") or []:
+        if not track.get("audio"):  # 缓存页没有 audio：只有"新取页"会被当作候选
+            continue
+        if str(track.get("id") or "") in exclude:
+            continue
+        out.append(track)
+    return out
+
+
+def _pick_by_seed(candidates: Sequence[Dict[str, Any]], rng: random.Random) -> Optional[Dict[str, Any]]:
+    """在**过滤后**的候选里均匀选一首（绝不是 tracks[0]）。"""
+    if not candidates:
+        return None
+    return dict(candidates[rng.randrange(len(candidates))])
+
+
+async def probe_play(
+    mood: Optional[str] = None,
+    genre: Optional[str] = None,
+    *,
+    exclude: Sequence[str] = (),
+    seed: Any = None,
+    now: Optional[float] = None,
+) -> Dict[str, Any]:
+    """在线随机点播：有界 offset 探测 + 过滤后随机选一首。返回结构化结果（不抛异常）。
+
+    result.reason ∈ {ok, no_result, all_recent, no_playable, error}
+    result.sampling 如实记录**实际抽样范围**（offset ∈ [sample_min, sample_max]，非全库均匀随机）。
+    """
+    rng = seed if isinstance(seed, random.Random) else rng_factory()
+    cid = client_id_or_none()
+    tags = query_tags(mood, genre)
+    budget = max_probe()
+    stamp = time.time() if now is None else float(now)
+    last_offset = 0
+    meta = {"tags": list(tags), "page_limit": page_limit(), "budget": budget,
+            "offsets": [], "get_requests": 0, "distinct_offsets": 0, "observed_ceiling": 0}
+    result: Dict[str, Any] = {
+        "track": None, "allowed_tags": list(tags), "value_tags": [],
+        "reason": "no_result", "raw_count": 0, "candidates": 0, "attempts": 0,
+        "excluded_recent": 0, "offset": 0, "sampling": meta, "segments": [],
+    }
+    if cid is None:
+        result["reason"] = "error"
+        return result
+
+    key = _query_key(tags, cid)
+    offsets = list(offset_sequence(key, rng, budget, now=stamp))
+    pool: List[Dict[str, Any]] = []
+    seen_ids: set = set()
+    raw_total = 0
+    examined: List[int] = []
+    used = 0                      # 真正发出去的 HTTP 次数（<= budget）
+    window = min_interval()       # 进程级最小调用间隔（env 可调；0 = 不限流）
+    deadline = stamp + PROBE_MAX_WAIT  # 限流窗口最多只等这么久（PROBE_MAX_WAIT=0 => 不等待，如实跳过）
+    idx = 0
+    while idx < len(offsets):
+        if used >= budget:
+            break   # 预算按**真实 HTTP 次数**算，发满即停（限流跳过不花预算）
+        offset = int(offsets[idx])
+        idx += 1
+        meta["offsets"].append(offset)
+        if offset not in examined:
+            examined.append(offset)
+        # 一定要**现取**：audio 直链带时效令牌，绝不缓存、绝不复用；
+        # 缓存页（已剥 audio）只当分页线索，不能拿它当候选（否则重复点播会谎报 no_playable）。
+        page = await fetch_page(mood, genre, offset=offset, now=now, force_fresh=True)
+        if page.get("throttled"):
+            # 被最小调用间隔挡住：没有花掉一次 HTTP 预算，也不把它算成一次探测结果。
+            logger.info("[aitoy music] probe throttled at offset={} (skipped)", offset)
+            planned = float(now) if now is not None else time.time()
+            wait = window - (planned - float(_LAST_CALL.get(key) or 0.0)) + 0.05
+            if PROBE_MAX_WAIT > 0.05 and planned + max(0.0, wait) <= deadline:
+                # 只有一个窗口的等待预算：短等后重试同一 offset（探测序列不前进，预算没花掉）
+                await asyncio.sleep(max(0.0, wait))
+                stamp = time.time()
+                idx -= 1
+                continue
+            # 不再等待：如实记为「没取到」，继续序列里的下一个 offset（预算同样没花掉）
+            stamp = planned
+            continue
+        used += 1
+        raw_total += int(page.get("raw_count") or 0)
+        last_offset = offset
+        if page.get("fresh") or page.get("cached"):
+            segment = {
+                "offset": offset,
+                "raw_count": int(page.get("raw_count") or 0),
+                "filtered": len(page.get("tracks") or []),
+                "cached": bool(page.get("cached")),
+                "fresh": bool(page.get("fresh")),
+                "next": page.get("next"),
+            }
+            # 该页里"因最近放过而被排除"的曲目 id（缓存页也带 id，只是没 audio）
+            segment["tracks_meta"] = [str(t.get("id") or "") for t in (page.get("tracks") or [])]
+            result["segments"].append(segment)
+        for track in page.get("tracks") or []:
+            if not track.get("audio"):
+                continue  # 理论上不会发生（已 force_fresh）；保险起见：无 audio 不作候选
+            tid = str(track.get("id") or "")
+            if tid and tid not in seen_ids:
+                seen_ids.add(tid)
+                pool.append(track)
+        if pool:
+            break  # 拿到可用候选就停（每首歌最多 budget 次 HTTP，通常 1 次）
+
+    meta["distinct_offsets"] = len(examined)
+    meta["get_requests"] = int(used)
+    meta["raw_total"] = raw_total
+    # 如实记录实际抽样范围
+    ceiling = sampling_range(key, stamp)[1]
+    meta["sample_min"] = 0
+    meta["sample_max"] = int(max(meta["offsets"])) if meta["offsets"] else 0
+    meta["observed_ceiling"] = int(sampling_range(key, stamp)[2])
+    meta["ceiling_at_probe"] = int(ceiling)
+    # 范围依据（如实标注：这不是库总数，也不是「全库随机」）
+    meta["range_basis"] = _range_basis(key, stamp)
+    meta["verified_total_floor"] = int(_probe_state(key).get("verified_total_floor") or 0)
+    meta["total_exact"] = _probe_state(key).get("total_exact")
+    meta["total_basis"] = _probe_state(key).get("total_basis")
+    meta["total_exact_at"] = _probe_state(key).get("total_exact_at")
+    meta["total_void_reason"] = _probe_state(key).get("total_void_reason")
+    result["attempts"] = len(meta["offsets"])
+    result["raw_count"] = raw_total
+    result["offset"] = int(last_offset)
+    result["candidates"] = len(pool)
+    # 有多少曲目因为「最近放过」被排除（用于 all_recent 的如实归因）
+    seen_any: set = set()
+    for page in result["segments"]:
+        for track in page.get("tracks_meta") or []:
+            seen_any.add(str(track))
+    result["excluded_recent"] = len([tid for tid in seen_any if tid in {str(x) for x in exclude}])
+
+    if not pool:
+        # 归因：0 条原文 vs 有原文但全被过滤
+        result["reason"] = "no_result" if raw_total == 0 else "no_playable"
+        return result
+
+    # 避开最近播过的：**先在候选池里剔除**，再在剩下的合法候选里随机选一首。
+    # 这样"随机"与"避开最近"是同一件事，也不会为了避开而把候选耗尽（旧写法逐个重抽，
+    # 池子小的时候会反复撞上最近曲目，最后谎报 no_playable）。
+    exclude_set = {str(item) for item in exclude}
+    eligible = [t for t in pool if str(t.get("id") or "") not in exclude_set]
+    result["excluded_recent"] = len(pool) - len(eligible)
+    if not eligible:
+        # 候选非空但全在"最近放过"名单里：如实说，不重复放同一首、不放别的类型、不放本地备曲
+        result["reason"] = "all_recent"
+        result["excluded_recent"] = len(exclude_set)
+        return result
+    chosen = _pick_by_seed(eligible, rng)
+    if chosen is None:
+        result["reason"] = "no_playable"
+        return result
+    result["track"] = chosen
+    result["reason"] = "ok"
+    return result
+
+
+# --------------------------------------------------------------------------
+# 台账读取（换一首避开最近曲目用；只读本地文件，不联网）
+# --------------------------------------------------------------------------
+def recent_track_ids(limit: Optional[int] = None) -> List[str]:
+    """从台账读最近播过的 track_id（新的在前）。只读本地 jsonl，缺文件/坏行都不炸。"""
+    count = recent_avoid() if limit is None else int(limit)
+    if count <= 0:
+        return []
+    out: List[str] = []
+    try:
+        path = ledger_path()
+        if not path.exists():
+            return []
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    row = json.loads(line)
+                except Exception:
+                    continue
+                tid = str(row.get("track_id") or "").strip()
+                if tid and tid not in out:
+                    out.append(tid)
+    except Exception as exc:
+        logger.warning("[aitoy music] ledger read failed: {}", redact(exc))
+        return []
+    return out[-count:][::-1] if count else []
+
+
+async def _http_download(url: str, dest: Path, *, timeout: float, max_bytes: int) -> int:
+    import httpx
+
+    total = 0
+    async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+        async with client.stream("GET", url) as resp:
+            resp.raise_for_status()
+            with open(dest, "wb") as fh:
+                async for chunk in resp.aiter_bytes(64 * 1024):
+                    total += len(chunk)
+                    if total > max_bytes:
+                        raise ValueError("download exceeded %d bytes" % max_bytes)
+                    fh.write(chunk)
+    return total
+
+
+async def _spawn_ffmpeg(state: Optional[Dict[str, Any]], cmd: List[str]):
+    proc = await asyncio.create_subprocess_exec(
+        *cmd,
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
+    if state is not None:
+        state.setdefault("procs", set()).add(proc)
+    return proc
+
+
+async def trim_to_wav(
+    state: Optional[Dict[str, Any]],
+    src: Path,
+    dst: Path,
+    *,
+    seconds: float,
+    sample_rate: int,
+    gain: Optional[float] = None,
+) -> None:
+    """ffmpeg 截到 <=30s、单声道、目标采样率。子进程登记后 kill+wait，绝不泄漏。
+
+    gain：**只有音乐这一路**会传（线性衰减，0.0..1.0）。None = 滤镜一个都不加，
+    命令与加增益之前逐字节相同 —— 这也让「只有音乐处理路径受影响」可被机械验证：
+    对话/引导语/失败提示走 TTS 队列的 TEXT 分支，根本不经过这个函数。
+    """
+    filters: List[str] = []
+    if gain is not None and float(gain) < HARD_MUSIC_GAIN:
+        filters = ["-af", GAIN_FILTER_FMT % max(0.0, min(float(gain), HARD_MUSIC_GAIN))]
+    cmd = [
+        "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+        "-i", str(src),
+        "-t", str(int(max(1, min(seconds, HARD_MAX_SECONDS)))),
+        *filters,
+        "-ac", "1",
+        "-ar", str(int(sample_rate or 24000)),
+        "-f", "wav",
+        str(dst),
+    ]
+    proc = await _spawn_ffmpeg(state, cmd)
+    try:
+        code = await asyncio.wait_for(proc.wait(), timeout=DEFAULT_DOWNLOAD_TIMEOUT)
+    except asyncio.TimeoutError:
+        await kill_proc(state, proc)
+        raise TimeoutError("ffmpeg trim timeout")
+    except asyncio.CancelledError:
+        # 取消（换歌/停止/新输入）：**绝不吞异常**，但也不能像旧写法那样只 discard 就撒手 ——
+        # 那会让 _supersede 的 kill_all_procs 再也找不到这个进程（登记已摘），ffmpeg 变孤儿
+        # 继续写 wav。这里先真杀干净（kill + wait + 摘登记）再原样抛出。
+        try:
+            await kill_proc(state, proc)
+        except asyncio.CancelledError:
+            pass  # 二次取消：尽力清理，异常继续往上抛
+        raise
+    finally:
+        # 正常/超时路径在这里摘登记；kill_proc 自带一次摘登记（幂等）
+        if state is not None:
+            state.setdefault("procs", set()).discard(proc)
+    if code != 0:
+        raise RuntimeError("ffmpeg exit %s" % code)
+
+
+async def kill_proc(state: Optional[Dict[str, Any]], proc) -> None:
+    try:
+        if proc.returncode is None:
+            proc.kill()
+        await asyncio.wait_for(proc.wait(), timeout=5.0)
+    except Exception:
+        pass
+    if state is not None:
+        state.setdefault("procs", set()).discard(proc)
+
+
+async def kill_all_procs(state: Optional[Dict[str, Any]]) -> None:
+    if not state:
+        return
+    for proc in list(state.get("procs") or ()):
+        await kill_proc(state, proc)
+
+
+# --------------------------------------------------------------------------
+# 目录 / 台账（许可与来源清单）
+# --------------------------------------------------------------------------
+def music_dir(conn) -> Path:
+    override = (os.environ.get(ENV_DIR) or "").strip()
+    if override:
+        return Path(override)
+    tts = getattr(conn, "tts", None)
+    base = str(getattr(tts, "output_file", "tmp/") or "tmp/")
+    path = Path(base)
+    if not path.is_absolute():
+        path = Path.cwd() / path
+    return path / "aitoy_music"
+
+
+def _iso_utc(ts: Any) -> str:
+    """epoch 秒 → UTC ISO-8601（台账里写清推断时刻，避免被读成「永久库总数」）。"""
+    try:
+        return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(float(ts)))
+    except (TypeError, ValueError):
+        return ""
+
+
+def ledger_path() -> Path:
+    override = (os.environ.get(ENV_LEDGER) or "").strip()
+    return Path(override) if override else Path(DEFAULT_LEDGER)
+
+
+def ledger_append(record: Dict[str, Any]) -> None:
+    """许可/作者/来源台账：一行一条 JSON（格式见 README_MUSIC.md）。"""
+    try:
+        path = ledger_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
+    except Exception as exc:
+        logger.warning("[aitoy music] ledger append failed: {}", redact(exc))
+
+
+def sweep(conn=None, *, max_age: float = 3600.0) -> int:
+    """清理没交付出去 / 框架没删的残留（超过 max_age 秒的 wav/mp3）。"""
+    removed = 0
+    try:
+        directory = music_dir(conn)
+    except Exception:
+        return 0
+    if not directory.exists():
+        return 0
+    now = time.time()
+    for item in directory.iterdir():
+        try:
+            if item.is_file() and (now - item.stat().st_mtime) > max_age:
+                item.unlink()
+                removed += 1
+        except Exception:
+            continue
+    return removed
+
+
+# --------------------------------------------------------------------------
+# 与框架对接：sentence_id / abort / 队列 / 回合有效性
+# --------------------------------------------------------------------------
+def _state(conn) -> Dict[str, Any]:
+    state = getattr(conn, "_aitoy_music", None)
+    if not isinstance(state, dict):
+        state = {"gen": 0, "sid": None, "task": None, "task_gen": None,
+                 "procs": set(), "files": set(),
+                 "mood": None, "genre": None, "played_ids": [], "playing": False,
+                 "failed_for": None, "sent": False, "fetch_count": 0, "stop_counter": 0,
+                 "shared_gen": None,
+                 # round10：delivered_for = 本回合是否已交付（慢加载提示 + 台账口径）；
+                 # slow_notice_for = 补发过「我还在准备」的那一个 sid（只补一次）
+                 "delivered_for": None, "slow_task": None, "slow_notice_for": None}
+        setattr(conn, "_aitoy_music", state)
+        _STATES.append(state)  # 供 shutdown_cleanup() 兜底杀 ffmpeg / 清残留
+    else:
+        state.setdefault("gen", 0)
+        state.setdefault("procs", set())
+        state.setdefault("files", set())
+        state.setdefault("played_ids", [])
+        state.setdefault("genre", None)
+        state.setdefault("fetch_count", 0)
+        state.setdefault("stop_counter", 0)
+        state.setdefault("shared_gen", None)
+        state.setdefault("task_gen", None)
+    return state
+
+
+# 主链共享世代：patches/aitoy_lighting.py:287-289 的 invalidate_lighting_reply(conn) 会在
+# receiveAudioHandle 的 startToChat 入口（**每次用户输入**）把 conn._aitoy_lighting_generation +1。
+# 本模块只读不写；天气/新闻（city-weather-candidate/patches/aitoy_city_weather.py:91 GEN_ATTR）
+# 已按同一语义闭环（容器探针 58/0 含共享世代断言）。
+GEN_ATTR = "_aitoy_lighting_generation"
+
+# 当前正在执行的音乐请求的独占回合快照（m01878 §1）。
+# 为什么用 ContextVar 而不是给 _supersede 加参数：_supersede(conn, state) 的两参签名
+# 是既有复现脚本/自测的桩点契约（Codex 的 review_concurrent_claim_repro_codex.py 与
+# 本包 test_music_round4.py R4-3c 都直接包装它），加参数会把桩点打崩（TypeError =>
+# route 静默回落），所以回合快照走 asyncio 上下文：每个请求的任务各有自己的副本，
+# 后来的请求覆盖不到正在挂起的旧请求。
+_TURN_CTX: "contextvars.ContextVar[Optional[Dict[str, Any]]]" = contextvars.ContextVar(
+    "aitoy_music_turn", default=None
+)
+
+
+def _current_turn() -> Optional[Dict[str, Any]]:
+    """本请求的独占回合快照（没有则为 None，一切判据 fail-open）。"""
+    return _TURN_CTX.get()
+
+
+def _shared_gen(conn) -> Tuple[Optional[int], bool]:
+    """返回 (共享世代, 是否存在)。不存在（离线自测/旧主链）时按「无法判定」处理。"""
+    value = getattr(conn, GEN_ATTR, None)
+    if value is None or isinstance(value, bool):
+        return None, False
+    try:
+        return int(value), True
+    except Exception:
+        return None, False
+
+
+def _claim_shared_gen(conn, state: Dict[str, Any]) -> Optional[int]:
+    """把当前共享世代记进 state —— **仅供诊断/兜底，不再作为回合判据**。
+
+    m01878 §1：这个键活在 per-conn 共享 state 上，后一个音乐请求会覆盖它；旧请求
+    若拿它当唯一依据，就会把自己误判成「当前回合」。任何「本请求是否还有效」的判断
+    都必须用请求独占的 _new_turn() 快照（见 _turn_stale）。
+    """
+    value, present = _shared_gen(conn)
+    state["shared_gen"] = int(value) if present else None
+    return state["shared_gen"]
+
+
+def _new_turn(conn) -> Dict[str, Any]:
+    """请求独占的回合快照：受理时一次拍定，之后任何 await 都只与它比较。
+
+    **不可变**（写一次就只读）：不含 state 引用、不被任何后续请求改写，因此
+    「旧请求读到新快照」这类竞态在数据结构上不可能发生。
+    """
+    value, present = _shared_gen(conn)
+    return {
+        "id": uuid.uuid4().hex,  # 本请求标识（只用于日志）
+        "gen": None,             # 本模块 gen（_supersede 之后由本请求填写）
+        "shared_gen": int(value) if present else None,
+    }
+
+
+def _turn_stale(conn, turn: Optional[Dict[str, Any]]) -> str:
+    """请求独占快照是否已被新输入取代（"" = 仍然有效，否则返回原因）。
+
+    只读 turn 自己拍的共享世代；**不读 state["shared_gen"]**（会被后来的请求覆盖）。
+    主链没有共享世代（离线自测/旧主链）或快照缺失时 fail-open，不拦截。
+    """
+    if not isinstance(turn, dict):
+        return ""
+    recorded = turn.get("shared_gen")
+    if recorded is None:
+        return ""
+    current, present = _shared_gen(conn)
+    if not present:
+        return ""
+    if int(current) != int(recorded):
+        return "shared_gen"
+    return ""
+
+
+def _shared_stale(conn, state: Dict[str, Any]) -> bool:
+    """兜底判据（旧调用点/没有请求快照时用）：共享世代变过 => 旧结果作废。
+
+    注意：这里的 recorded 来自共享 state，可能已被后来的请求覆盖（m01878 §1）；
+    请求路径一律优先用 _turn_stale(conn, turn)。
+    """
+    recorded = state.get("shared_gen")
+    if recorded is None:
+        return False
+    current, present = _shared_gen(conn)
+    if not present:
+        return False
+    return int(current) != int(recorded)
+
+
+def _stale_after_await(conn, state: Optional[Dict[str, Any]], sid: str,
+                       *, turn: Optional[Dict[str, Any]] = None) -> str:
+    """长 await 之后的回合复核："" = 仍然有效，否则返回失效原因（只用于日志）。
+
+    有 turn（请求独占快照）时以它为唯一共享世代依据；没有时才回落到 state。
+    """
+    if getattr(conn, "close_after_chat", False):
+        return "closed"
+    if getattr(conn, "sentence_id", None) != sid:
+        return "superseded"
+    if getattr(conn, "client_abort", False):
+        return "aborted"
+    if turn is not None:
+        return _turn_stale(conn, turn)
+    if state is not None and _shared_stale(conn, state):
+        return "shared_gen"
+    return ""
+
+
+def _current(conn, state: Dict[str, Any], gen: int, sid: str, *,
+             turn: Optional[Dict[str, Any]] = None) -> bool:
+    """照抄 patches/aitoy_local_route.py:373-374 的 _is_current，并加本模块的 generation。
+
+    判据（保持 4 参位置签名，自测 F3c/F3d 直接调用）：本模块 gen、conn.sentence_id、
+    abort/close，外加**主链共享世代**（新输入一进来就作废）。
+
+    给了 turn（请求独占快照）就以 turn 为唯一共享世代依据 —— **不再读会被后来请求
+    覆盖的 state["shared_gen"]**（m01878 §1）；没给 turn 时才回落到 _shared_stale。
+    """
+    if _turn_stale(conn, turn):
+        return False
+    return (
+        state.get("gen") == gen
+        and getattr(conn, "sentence_id", None) == sid
+        and not getattr(conn, "client_abort", False)
+        and not getattr(conn, "close_after_chat", False)
+        and (turn is not None or not _shared_stale(conn, state))
+    )
+
+
+def _turn_token(state: Dict[str, Any]) -> int:
+    """本回合标识（停止时自增 => 旧结果一律作废）。"""
+    return int(state.get("stop_counter") or 0)
+
+
+def _dto(sentence_type, content_type, *, sentence_id: str, detail=None, file=None):
+    from core.providers.tts.dto.dto import TTSMessageDTO
+
+    return TTSMessageDTO(
+        sentence_id=sentence_id,
+        sentence_type=sentence_type,
+        content_type=content_type,
+        content_detail=detail,
+        content_file=file,
+    )
+
+
+def _put(tts, item) -> bool:
+    queue = getattr(tts, "tts_text_queue", None)
+    if queue is None:
+        return False
+    queue.put(item)
+    return True
+
+
+async def _say(conn, tts, sid: str, text: str, *, final: bool = False) -> None:
+    """说一句（TEXT）。final=True 才补 LAST/ACTION。
+
+    关键：音乐 FILE 还没交付前**不能**下发 LAST——LAST 会触发
+    core/handle/sendAudioHandle.py:52-55 的 send_tts_message(conn, "stop", None)，
+    设备会立刻收尾（声音没了、聆听态提前恢复），等于把还没送到的那首歌掐掉。
+    """
+    from core.providers.tts.dto.dto import SentenceType, ContentType
+
+    if text:
+        _put(tts, _dto(SentenceType.MIDDLE, ContentType.TEXT, sentence_id=sid, detail=text))
+        try:
+            tts.store_tts_text(sid, text)
+        except Exception:
+            pass
+    if final:
+        _put(tts, _dto(SentenceType.LAST, ContentType.ACTION, sentence_id=sid))
+
+
+def _clear_tts_text(tts, sid: str) -> None:
+    """抹掉某 sentence_id 的「待播文本」：迟到的实时音频包再也配不到文本。
+
+    为什么必须抹（2026-10-14 实机复现 + 源码定位，见 ROUND10 报告 §2）：
+      * _say 先入队 MIDDLE/TEXT 再 store_tts_text(sid, text)；
+      * install_reply_limit() 会把 tts.store_tts_text **永久**换成 store_spoken_text
+        （它只在同 sid 尚未累积文本时才用调用方传进来的文本，否则回写的是包装队列里
+        已经口播的累积文本）=> 交付音乐时那次 store_tts_text(sid, 曲名) 实际写回的是引导语原文；
+      * REDACTED（resource_type=True）的实时分支
+        core/providers/tts/huoshan_double_stream.py:521-536 每个 EVENT_TTSResponse 都会
+        get_tts_text(conn.sentence_id)，非空就补一个 FIRST =>
+        core/handle/sendAudioHandle.py:30-43 只对 FIRST 发 sentence_start =>
+        板端把同一句话**第二次上屏**（zh-music-gain8-live.log:78/81，间隔 15.1s）。
+
+    交付前清掉，本该配文本的那些实时包就落空（provider 那边只是不再补 FIRST）。
+    只影响本模块自己开的这个 sentence_id：音乐 FILE 音频走 MIDDLE，本来就不发
+    sentence_start，曲名也从没显示过；任何对话路径都不经这里。
+    """
+    fn = getattr(tts, "clear_tts_text", None)
+    if fn is None:
+        return
+    try:
+        fn(sid)
+    except Exception:
+        pass
+
+
+def _cancel_slow_notice(state: Dict[str, Any]) -> None:
+    """撤销「这次加载有点慢」的待发提示（交付/失败/取消/换歌都必须撤销）。"""
+    task = state.pop("slow_task", None)
+    if task is not None and not task.done():
+        task.cancel()
+
+
+def _arm_slow_notice(conn, state: Dict[str, Any], gen: int, sid: str) -> None:
+    """预约唯一一次慢加载提示（非阻塞、有界、绝不跨回合）。
+
+    * 等过 SLOW_NOTICE_SECONDS 还没 ready 才发，且**只发一次**；
+    * 只在当前回合仍有效（_current）且未交付（delivered_for）未失败（failed_for）时发；
+    * 交付/失败/取消时由 _cancel_slow_notice 立即撤销 => 取消后绝不会再冒出一句；
+    * 独立 task：主下载链路一个 await 都不多，不拖慢音乐本身。
+    """
+    delay = float(SLOW_NOTICE_SECONDS or 0.0)
+    if delay <= 0:
+        return
+
+    async def _wait_then_say() -> None:
+        try:
+            await asyncio.sleep(delay)
+        except asyncio.CancelledError:
+            return
+        if state.get("delivered_for") == sid or state.get("failed_for") == sid:
+            return
+        if not _current(conn, state, gen, sid):
+            return
+        state["slow_notice_for"] = sid
+        tts = getattr(conn, "tts", None)
+        if tts is None:
+            return
+        # 这里到 _say 之间没有 await：一旦通过上面三个判断就原子地发出，不会与取消交错
+        await _say(conn, tts, sid, SLOW_ZH)
+
+    _cancel_slow_notice(state)
+    state["slow_task"] = asyncio.create_task(_wait_then_say())
+
+
+async def _open_reply(conn, text: str, state: Optional[Dict[str, Any]] = None, *,
+                      turn: Optional[Dict[str, Any]] = None
+                      ) -> Tuple[Optional[Any], str, bool]:
+    """开一轮新回复：轮换 sentence_id、清 abort、发 STT、装限流。
+
+    返回 (tts, sid, ok)：ok=False 表示这一轮**已被新输入淘汰**（受理时拍的共享世代
+    在 await 期间变过，或 sid 已被新一轮改写）—— 此时不再写 dialogue、不装限流、
+    不下发 FIRST、也不说话，但调用方必须按「已受理」返回（防回落给角色 LLM）。
+
+    turn = 请求独占快照（_new_turn）：**旧请求在 _supersede await 期间醒来时，
+    只拿自己拍的世代与自己拍的世代比**，不会因为 state 已被新请求覆盖而反判为当前。
+    """
+    from core.handle.sendAudioHandle import send_stt_message
+    from core.providers.tts.dto.dto import SentenceType, ContentType
+    from core.utils.dialogue import Message
+
+    tts = getattr(conn, "tts", None)
+    if tts is None:
+        return None, "", False
+    if turn is not None:
+        stale_before = _turn_stale(conn, turn)
+    else:
+        stale_before = "shared_gen" if (state is not None and _shared_stale(conn, state)) else ""
+    if stale_before:
+        # _supersede 的 await 期间新输入已经进来（共享世代已自增）：**不覆盖新 sid、
+        # 不清新 abort、不发 STT**，直接按「已受理但被淘汰」返回。
+        logger.info("[aitoy music] open_reply pre-stale({})", stale_before)
+        return tts, "", False
+    conn.client_abort = False
+    sid = uuid.uuid4().hex
+    conn.sentence_id = sid
+    await send_stt_message(conn, text)
+    if state is not None or turn is not None:
+        stale = _stale_after_await(conn, state, sid, turn=turn)
+        if stale:
+            logger.info("[aitoy music] open_reply superseded({}) sid={}", stale, sid)
+            return tts, sid, False
+    try:
+        conn.dialogue.put(Message(role="user", content=text))
+    except Exception:
+        pass
+    try:
+        from patches.aitoy_reply_limit import install_reply_limit
+
+        install_reply_limit(tts, sid, new_reply=True)
+    except Exception:
+        pass
+    _put(tts, _dto(SentenceType.FIRST, ContentType.ACTION, sentence_id=sid))
+    return tts, sid, True
+
+
+# --------------------------------------------------------------------------
+# 主路由
+# --------------------------------------------------------------------------
+async def route_music_command(conn, text: str) -> bool:
+    """挂载点：core/handle/receiveAudioHandle.py:148 之后、handle_user_intent 之前。
+
+    返回 True = 本回合已被音乐路由消费（主链必须 return，避免重复回答）；
+    返回 False = 完全没碰，原聊天照常。
+    """
+    if not enabled():
+        return False
+    if (_mac(conn) or "") != TARGET_MAC:
+        return False
+    allowed, agent, source = _agent_allowed(conn)
+    if not allowed:
+        logger.warning("[aitoy music] agent not authorized (source={})", source)
+        return False
+    language = _language(conn)
+    req = parse_request(text, language)
+    if req is None:
+        return False
+    state = _state(conn)
+    _claim_shared_gen(conn, state)  # 只记诊断值；回合判据见下一行的请求独占快照
+    # m01878 §1：回合快照必须请求独占（call 对象随请求生灭），绝不用共享 state 当依据
+    call = {"sent": False, "turn": _new_turn(conn)}
+    _TURN_CTX.set(call["turn"])  # 本请求的回合快照：_supersede 等深层调用也只看它
+    sweep(conn)
+    try:
+        if req["kind"] == "stop":
+            return await _handle_stop(conn, text, state, agent, call)
+        if client_id_or_none() is None:
+            return False  # 不命中：交由角色 LLM 正常回答
+        if req["kind"] == "next":
+            return await _handle_next(conn, text, state, agent, call)
+        return await _handle_play(
+            conn, text, state, agent, req.get("mood"), call, genre=req.get("genre"),
+            unknown=req.get("unknown") or [],
+        )
+    except Exception as exc:
+        logger.warning("[aitoy music] failed after_send={}: {}", bool(call["sent"]), redact(exc))
+        return bool(call["sent"])
+
+
+async def _supersede(conn, state: Dict[str, Any]) -> None:
+    """新回合 / 停止：取消后台任务、杀子进程、清理未交付的临时文件。
+
+    **保持 (conn, state) 两参签名**（Codex 复现脚本与 round4 自测 R4-3c 都直接包装它）；
+    本请求的回合快照从 _TURN_CTX 读（见 _current_turn），不靠参数、也不靠共享 state。
+
+    并发保护（m01878 §1）——本函数有多个 await，期间后来的请求会把**自己的**任务/
+    文件登记进同一份 state，所以：
+      ① 进入时若本请求的独占快照已失效（新输入早一步进来）=> 立刻收手，什么都不碰；
+      ② 取消/摘牌只针对「上一代（prev_gen）的任务」（state["task_gen"] 记归属），
+         绝不取消/摘掉更晚请求登记的任务；
+      ③ 每个 await 之后复核 gen，一旦已经前进（= 新请求接管）立即收手，
+         绝不删新请求的文件、也不重置新字段。
+    """
+    if _turn_stale(conn, _current_turn()):
+        logger.info("[aitoy music] supersede skipped: turn already stale")
+        return
+    prev_gen = int(state.get("gen") or 0)
+    my_gen = prev_gen + 1
+    state["gen"] = my_gen
+    owner = state.get("task_gen")
+    mine = owner is None or int(owner) == prev_gen
+    task = state.get("task") if mine else None
+    if mine:
+        # 先摘牌：await 期间新请求必须能登记自己的任务
+        state["task"] = None
+        state["task_gen"] = None
+    if task is not None and not task.done():
+        task.cancel()
+        try:
+            await task
+        except BaseException:
+            pass
+    if int(state.get("gen") or 0) != my_gen:
+        logger.info("[aitoy music] supersede aborted after task wait (gen moved on)")
+        return
+    await kill_all_procs(state)
+    if int(state.get("gen") or 0) != my_gen:
+        logger.info("[aitoy music] supersede aborted after kill_all (gen moved on)")
+        return
+    files = state.get("files")
+    if files is None:
+        state["files"] = set()
+        return
+    for name in list(files):
+        try:
+            Path(name).unlink()
+        except Exception:
+            pass
+    files.clear()
+
+
+async def _decline(conn, text: str, state: Dict[str, Any], reason_text: str,
+                   call: Dict[str, Any]) -> bool:
+    """明确说一句（曲风/情绪认不出、组合查询 0 结果等）。
+
+    **不发任何 HTTP**（selftest D20/E31 有 fetch 次数断言），也不偷偷放无关类型或本地备曲。
+    """
+    turn = (call or {}).get("turn")
+    await _supersede(conn, state)
+    if _turn_stale(conn, turn):
+        # 清理 await 期间新请求已接管：本回合按「已受理」收场，不动新请求的任何状态
+        call["sent"] = True
+        logger.info("[aitoy music] decline dropped during cleanup turn={}",
+                    (turn or {}).get("id"))
+        return True
+    tts, sid, ok = await _open_reply(conn, text, state, turn=turn)
+    if tts is None:
+        return False
+    call["sent"] = True  # 已受理（即便随后被新输入淘汰，也不能回落给角色 LLM）
+    if not ok:
+        logger.info("[aitoy music] decline superseded before send sid={}", sid)
+        return True
+    state["playing"] = False  # 只有本回合仍然有效时才动共享状态（旧请求不许重置新请求）
+    await _say(conn, tts, sid, reason_text, final=True)
+    logger.info("[aitoy music] decline sid={} text={}", sid, reason_text)
+    return True
+
+
+async def _handle_play(
+    conn,
+    text: str,
+    state: Dict[str, Any],
+    agent: str,
+    mood: Optional[str],
+    call: Dict[str, Any],
+    *,
+    genre: Optional[str] = None,
+    unknown: Optional[Sequence[str]] = None,
+) -> bool:
+    unknown = list(unknown or [])
+    if "mood" in unknown and "genre" in unknown:
+        return await _decline(conn, text, state, UNKNOWN_BOTH_ZH, call)
+    if "mood" in unknown:
+        return await _decline(conn, text, state, UNKNOWN_MOOD_ZH, call)
+    if "genre" in unknown:
+        return await _decline(conn, text, state, UNKNOWN_GENRE_ZH, call)
+
+    turn = (call or {}).get("turn")
+    await _supersede(conn, state)
+    if _turn_stale(conn, turn):
+        # 清理 await 期间新请求已接管：不出声、不建任务，也不动新请求的 genre/playing
+        call["sent"] = True
+        logger.info("[aitoy music] play dropped during cleanup turn={}", (turn or {}).get("id"))
+        return True
+    if genre:
+        state["genre"] = genre
+    elif mood:
+        state["genre"] = None
+    tts, sid, ok = await _open_reply(conn, text, state, turn=turn)
+    if tts is None:
+        return False
+    call["sent"] = True  # 副作用已发生：之后即使异常也不能说"未处理"
+    if not ok:
+        # _supersede / STT 的 await 期间来了新输入：本回合不出声、不建后台任务
+        logger.info("[aitoy music] play superseded before intro sid={}", sid)
+        return True
+    state["playing"] = True
+    state["mood"] = mood or state.get("mood")
+    state["failed_for"] = None
+    # 立即回话 = 真实加载态（不谎称已开始播放，也不假称精确倒计时）
+    if genre and mood:
+        intro = LOADING_ZH.format(mood="%s的%s风格" % (mood, genre))[:MAX_TITLE_CHARS]
+    elif genre:
+        intro = LOADING_GENRE_ZH.format(genre=genre)[:MAX_TITLE_CHARS]
+    else:
+        intro = LOADING_ZH.format(mood=mood or "轻快")[:MAX_TITLE_CHARS]
+    await _say(conn, tts, sid, intro)  # 先说真实加载态，把下载延迟如实讲清楚
+    gen = int(state.get("gen") or 0)
+    if isinstance(turn, dict):
+        turn["gen"] = gen
+    _arm_slow_notice(conn, state, gen, sid)  # 超预估只补一次「我还在准备」
+    state["sid"] = sid
+    state["task_gen"] = gen  # 任务归属：_supersede 只许取消上一代的任务
+    state["task"] = asyncio.create_task(
+        _play_after_intro(conn, state, gen, sid, agent, mood, genre, turn=turn)
+    )
+    logger.info("[aitoy music] play agent={} mood={} genre={} sid={}", agent, mood, genre, sid)
+    return True
+
+
+async def _play_after_intro(conn, state: Dict[str, Any], gen: int, sid: str, agent: str,
+                            mood: Optional[str], genre: Optional[str] = None, *,
+                            turn: Optional[Dict[str, Any]] = None) -> None:
+    """后台任务：在线随机抽样 -> 限流下载 -> ffmpeg 截到 <=30s -> 交付 FILE -> LAST。
+
+    任何失败都只播一句（_fail_once），且绝不重复回答。
+    回合有效性：抽样前记下 gen/sid，下载/转码/入队前**逐次复核**；失效立即丢弃旧结果。
+    """
+    tts = getattr(conn, "tts", None)
+    if tts is None:
+        return
+    wav: Optional[Path] = None
+    raw: Optional[Path] = None
+    delivered = False  # True = wav 已交给框架（此后由框架删，本模块绝不提前删）
+    try:
+        stop_token = _turn_token(state)
+        # 启动延迟取证：t0 = 后台任务开始（此刻引导语已入队）
+        t_start = time.monotonic()
+        # 换一首：避开台账里最近播过的曲子（默认最近 5 首，env 可调；只读本地台账，不联网）
+        exclude = recent_track_ids()
+        # probe 含抽样 HTTP，也含被 JAMENDO_MIN_INTERVAL / PROBE_MAX_WAIT 挡住的限流等待；
+        # 限流既不放宽也不跳过，只是把它记清楚（不得为降延迟动随机/限流）。
+        probe = await probe_play(mood, genre, exclude=exclude)
+        t_probe = time.monotonic()
+        state["fetch_count"] = int(state.get("fetch_count") or 0) + int(
+            (probe.get("sampling") or {}).get("get_requests") or 0
+        )
+        state["last_probe"] = probe
+        if not _current(conn, state, gen, sid, turn=turn) or _turn_token(state) != stop_token:
+            logger.info("[aitoy music] drop stale probe sid={}", sid)
+            return
+        reason = probe.get("reason")
+        track = probe.get("track")
+        if track is None:
+            if reason == "no_result":
+                await _fail_once(conn, state, gen, sid, NO_RESULT_ZH, turn=turn)
+            elif reason == "no_playable":
+                await _fail_once(conn, state, gen, sid, NO_PLAYABLE_ZH, turn=turn)
+            elif reason == "all_recent":
+                await _fail_once(conn, state, gen, sid, ALL_RECENT_ZH, turn=turn)
+            else:
+                await _fail_once(conn, state, gen, sid, FAIL_ZH)
+            return
+        directory = music_dir(conn)
+        directory.mkdir(parents=True, exist_ok=True)
+        raw = directory / (sid + ".src.mp3")
+        wav = directory / (sid + ".wav")
+        state["files"].add(str(raw))
+        # 未交付的 wav 也登记：取消/异常时由本模块删干净（见下面 except/finally）
+        state["files"].add(str(wav))
+        t_dl0 = time.monotonic()
+        download_bytes = await asyncio.wait_for(
+            _http_download(track["audio"], raw, timeout=DEFAULT_DOWNLOAD_TIMEOUT, max_bytes=MAX_DOWNLOAD_BYTES),
+            timeout=DEFAULT_DOWNLOAD_TIMEOUT + 1.0,
+        )
+        t_dl1 = time.monotonic()
+        if not _current(conn, state, gen, sid, turn=turn) or _turn_token(state) != stop_token:
+            logger.info("[aitoy music] drop stale download sid={}", sid)
+            _safe_unlink(raw)
+            return
+        gain = music_gain()  # 只作用于这份音乐 wav（默认 0.25 线性衰减，永不放音）
+        await trim_to_wav(state, raw, wav, seconds=max_seconds(),
+                          sample_rate=getattr(conn, "sample_rate", 24000), gain=gain)
+        t_end = time.monotonic()
+        if not _current(conn, state, gen, sid, turn=turn) or _turn_token(state) != stop_token:
+            logger.info("[aitoy music] drop stale transcode sid={}", sid)
+            _safe_unlink(raw)
+            _safe_unlink(wav)
+            return
+        current = _current(conn, state, gen, sid, turn=turn) and _turn_token(state) == stop_token
+        sampling = probe.get("sampling") or {}
+        ledger_append(
+            {
+                "ts": int(time.time()),
+                "source": "jamendo",
+                "track_id": track["id"],
+                "name": track["name"],
+                "artist": track["artist"],
+                "shareurl": track["shareurl"],
+                "license_ccurl": track["license_ccurl"],
+                "audiodownload_allowed": track["audiodownload_allowed"],
+                # 台账一行一首：mood/genre 用空串而不是 null（jsonl 消费方不必再判空）
+                "mood": str(state.get("mood") or ""),
+                "genre": str(state.get("genre") or ""),
+                "agent": agent,
+                "sentence_id": sid,
+                # 交付结果如实落账：没交付出去的也要留痕（打断/换歌）
+                "delivered": bool(current),
+                "temp_file": str(wav),
+                # ---- 响度与启动延迟取证（纯元数据：无 URL、无凭据、无音频直链）----
+                # gain 只是这一个 wav 文件的线性衰减系数，**不是设备音量**，
+                # 也不等于主观响度；30 秒是音频**时长**硬上限，不是启动超时保证。
+                "gain": float(gain),
+                "download_bytes": int(download_bytes or 0),
+                "timings_ms": {
+                    # probe 含抽样 HTTP 与限流等待；ready = 任务开始 -> wav 就绪
+                    # （不含 TTS 线程编码 opus 与板端播放，云端只能看到入队时刻）。
+                    "probe": int((t_probe - t_start) * 1000),
+                    "download": int((t_dl1 - t_dl0) * 1000),
+                    "transcode": int((t_end - t_dl1) * 1000),
+                    "ready": int((t_end - t_start) * 1000),
+                },
+                "timings_note": "probe 含抽样 HTTP 与限流等待；ready = 后台任务开始（引导语已入队）到 wav 就绪，"
+                                 "不含 TTS 线程编码 opus 与板端播放。30 秒是音频时长硬上限，不是启动超时保证。",
+                # 抽样元数据（只记元数据，绝不记 audio 直链 —— 它带时效令牌）
+                "fetch_query": ",".join(sampling.get("tags") or []),
+                "sampling": {
+                    "offset_picked": int(probe.get("offset") or 0),
+                    "offsets_probed": list(sampling.get("offsets") or []),
+                    "get_requests": int(sampling.get("get_requests") or 0),
+                    "sample_min": int(sampling.get("sample_min") or 0),
+                    "sample_max": int(sampling.get("sample_max") or 0),
+                    "observed_ceiling": int(sampling.get("observed_ceiling") or 0),
+                    "ceiling_at_probe": int(sampling.get("ceiling_at_probe") or 0),
+                    # 范围依据：cap = 观察驱动扩张的硬上限；exact = 短页定出的总数（可为 null）
+                    "range_basis": str(sampling.get("range_basis") or "default_cold_start"),
+                    "verified_total_floor": int(sampling.get("verified_total_floor") or 0),
+                    "total_exact": sampling.get("total_exact"),
+                    # 短页推断的口径与时刻：没有 total_exact 时两者为 null；被作废时只留原因
+                    "total_basis": sampling.get("total_basis"),
+                    "total_exact_at": (
+                        _iso_utc(sampling.get("total_exact_at"))
+                        if sampling.get("total_exact_at") else None
+                    ),
+                    "total_void_reason": sampling.get("total_void_reason"),
+                    "offset_ceiling_cap": int(max_offset_ceiling()),
+                    "page_limit": int(sampling.get("page_limit") or page_limit()),
+                    "candidates": int(probe.get("candidates") or 0),
+                    "excluded_recent": int(probe.get("excluded_recent") or 0),
+                    "note": "实际抽样范围 = offset ∈ [sample_min, sample_max]（有界 offset 探测），"
+                            "不是全库均匀随机，也拿不到库总数。取证只覆盖一次具体请求："
+                            "带 fullcount=true&limit=1&offset=0 的那次请求没有返回 results_fullcount、"
+                            "且该次 results 为空（evidence/jamendo-fullcount-round4-20261014.txt）——"
+                            "不能据此推断「该凭据不支持 fullcount」或「fullcount 必然清空结果」；"
+                            "生产路径因此不再发送 fullcount，退化为「冷启动上界 40 + 真实分页观察驱动扩张」"
+                            "（满页 ×2 扩张 / 非 0 offset 短页只作当次查询末尾推断 / 空页收窄）。"
+                            "total_exact 是当次推断（含推断时刻），不是永久钉死的曲库总数："
+                            "后续满页越过它或空页与它矛盾时即作废（total_void_reason 留痕）。",
+                },
+            }
+        )
+        if not current:
+            _safe_unlink(wav)
+            return
+        _put(tts, _dto_file(sid, wav))
+        # 已交付：所有权移交给框架（delete_audio_file / sweep）——从「未交付临时文件」里摘掉，
+        # 免得 _supersede / 取消路径去删一个正在被 TTS 线程读取的 wav。
+        delivered = True
+        state["files"].discard(str(wav))
+        # 交付瞬间把待播文本清掉（曲名从不进队列）：留着它 = 实时音频包会补一个 FIRST，
+        # 于是同一句话在音乐起声那一刻第二次上屏（_clear_tts_text 里有完整链路）。
+        _clear_tts_text(tts, sid)
+        state["delivered_for"] = sid
+        _cancel_slow_notice(state)  # 已经交付，不再需要慢加载提示
+        _put_last_action(tts, sid)  # 音乐已交付，这里才收尾（见 _say 的说明）
+        state["played_ids"].append(track["id"])
+        logger.info("[aitoy music] delivered track={} sid={} offsets={} gain={} bytes={} ready_ms={}",
+                    track["id"], sid, sampling.get("offsets"), gain, download_bytes or 0,
+                    int((t_end - t_start) * 1000))
+        logger.info("[aitoy music] timings probe_ms={} download_ms={} transcode_ms={} ready_ms={}",
+                    int((t_probe - t_start) * 1000), int((t_dl1 - t_dl0) * 1000),
+                    int((t_end - t_dl1) * 1000), int((t_end - t_start) * 1000))
+    except asyncio.CancelledError:
+        # 取消（换歌/停止/新输入）：未交付的 wav 必须清掉（已交付的交给框架），
+        # ffmpeg 由 trim_to_wav 的取消分支 kill+wait 收干净，异常原样抛出。
+        if wav is not None and not delivered:
+            _safe_unlink(wav)
+            state["files"].discard(str(wav))
+        raise
+    except Exception as exc:
+        logger.warning("[aitoy music] play failed: {}: {}", type(exc).__name__, redact(exc))
+        if _current(conn, state, gen, sid, turn=turn):
+            await _fail_once(conn, state, gen, sid, FAIL_ZH, turn=turn)
+        elif wav is not None and not delivered:
+            _safe_unlink(wav)
+            state["files"].discard(str(wav))
+    finally:
+        # 原始 mp3 从不交付，立刻删；wav 交给框架 delete_audio_file / sweep() 处理
+        _safe_unlink(raw)
+        if raw is not None:
+            state["files"].discard(str(raw))
+        if wav is not None:
+            state["files"].discard(str(wav))
+        # 任务结束（交付/失败/取消/失效）都不再需要慢加载提示
+        _cancel_slow_notice(state)
+
+
+def _put_last_action(tts, sid: str) -> None:
+    """收尾包：等价于 play_music.py:223-230 的 LAST/ACTION。"""
+    from core.providers.tts.dto.dto import SentenceType, ContentType
+
+    _put(tts, _dto(SentenceType.LAST, ContentType.ACTION, sentence_id=sid))
+
+
+def max_seconds() -> float:
+    try:
+        value = float((os.environ.get(ENV_MAX_SECONDS) or "").strip() or DEFAULT_MAX_SECONDS)
+    except Exception:
+        value = DEFAULT_MAX_SECONDS
+    return max(1.0, min(value, HARD_MAX_SECONDS))
+
+
+def music_gain() -> float:
+    """**仅**作用于音乐音频文件（Jamendo 下载后转码出的那份 wav）的线性增益。
+
+    默认 0.25（约 -12.04 dB）。只允许衰减：0.0（静音）..1.0（原样）；
+    非法、NaN、inf 一律回落安全默认；任何 >1 的取值被夹到 1.0（不肯放大）。
+    这里**不动**设备音量、不动角色 TTS 音量，也不改任何已有素材 ——
+    对话/引导语走的是 TTS 队列 TEXT 分支，根本不经过本函数。
+    """
+    raw = (os.environ.get(ENV_GAIN) or "").strip()
+    if not raw:
+        return DEFAULT_MUSIC_GAIN
+    try:
+        value = float(raw)
+    except Exception:
+        return DEFAULT_MUSIC_GAIN
+    if value != value or value in (float("inf"), float("-inf")):  # NaN / +-inf
+        return DEFAULT_MUSIC_GAIN
+    return max(0.0, min(value, HARD_MUSIC_GAIN))
+
+
+def strict_download() -> bool:
+    """=1 时严格遵守 Jamendo 的 audiodownload_allowed（缺字段视为不准，宁可不播）。
+
+    默认关：模块用的是 audio 流地址（不是 audiodownload 下载地址），且该字段的条款
+    语义尚未与 Jamendo 文档核对（见 DESIGN_MUSIC.md §7）；先如实落账，需要收紧时一键打开。
+    """
+    raw = (os.environ.get(ENV_STRICT_DOWNLOAD) or "").strip().lower()
+    return raw in ("1", "true", "on", "yes")
+
+
+def _dto_file(sid: str, path: Path):
+    from core.providers.tts.dto.dto import SentenceType, ContentType
+
+    return _dto(SentenceType.MIDDLE, ContentType.FILE, sentence_id=sid, file=str(path))
+
+
+def _safe_unlink(path: Optional[Path]) -> None:
+    if path is None:
+        return
+    try:
+        if path.exists():
+            path.unlink()
+    except Exception:
+        pass
+
+
+async def _fail_once(conn, state: Dict[str, Any], gen: int, sid: str, text: str, *,
+                    turn: Optional[Dict[str, Any]] = None) -> None:
+    """失败/超时只说一句，且同一个 sentence_id 只说一次（state['failed_for']）。"""
+    if state.get("failed_for") == sid:
+        return
+    if not _current(conn, state, gen, sid, turn=turn):
+        return
+    state["failed_for"] = sid
+    _cancel_slow_notice(state)  # 已经如实报失败，不再补「我还在准备」
+    tts = getattr(conn, "tts", None)
+    state["playing"] = False
+    if tts is not None:
+        await _say(conn, tts, sid, text, final=True)
+
+
+async def _handle_next(conn, text: str, state: Dict[str, Any], agent: str, call: Dict[str, Any]) -> bool:
+    if not state.get("playing") and not state.get("played_ids") and not recent_track_ids():
+        # 从没放过（进程内也没记录、台账也空）=> 不抢答，交给角色 LLM
+        return False
+    # gen 自增 => 旧后台任务的结果一定被判为过期（不会串音）
+    return await _handle_play(conn, text, state, agent, state.get("mood"), call,
+                              genre=state.get("genre"))
+
+
+async def _handle_stop(conn, text: str, state: Dict[str, Any], agent: str, call: Dict[str, Any]) -> bool:
+    turn = (call or {}).get("turn")
+    if _turn_stale(conn, turn):
+        # 进函数前新输入就已经接管：一个字节都不动（尤其不许碰新任务的 stop_counter）
+        call["sent"] = True
+        logger.info("[aitoy music] stop skipped: turn already stale")
+        return True
+    if not state.get("playing"):
+        return False  # 没在放，交给角色 LLM 正常回答
+    state["stop_counter"] = int(state.get("stop_counter") or 0) + 1  # 待播放结果一律作废
+    await _supersede(conn, state)
+    if _turn_stale(conn, turn):
+        # 清理 await 期间新请求已接管：不 abort 整个连接、不重置新请求的播放状态
+        call["sent"] = True
+        logger.info("[aitoy music] stop dropped during cleanup turn={}", (turn or {}).get("id"))
+        return True
+    state["playing"] = False
+    try:
+        from core.handle.abortHandle import handleAbortMessage
+
+        await handleAbortMessage(conn)
+    except Exception as exc:
+        logger.warning("[aitoy music] abort reuse failed: {}", redact(exc))
+        conn.client_abort = True
+        try:
+            conn.clear_queues()
+        except Exception:
+            pass
+    tts, sid, ok = await _open_reply(conn, text, state, turn=turn)
+    if tts is None:
+        return True
+    call["sent"] = True
+    if not ok:
+        logger.info("[aitoy music] stop superseded before send sid={}", sid)
+        return True
+    await _say(conn, tts, sid, STOPPED_ZH, final=True)
+    logger.info("[aitoy music] stop agent={} sid={}", agent, sid)
+    return True
+
+
+def shutdown_cleanup() -> None:
+    """进程退出前调用（可选）：杀掉所有遗留 ffmpeg、清残留文件。"""
+    for state in list(_STATES):
+        for proc in list(state.get("procs") or ()):
+            try:
+                if proc.returncode is None:
+                    proc.kill()
+            except Exception:
+                pass
+    sweep(None, max_age=0.0)
+
+
+_STATES: List[Dict[str, Any]] = []
+
+
+# ---- 上线时在 core/handle/receiveAudioHandle.py 加的两行（默认不生效）------------
+#   from patches.aitoy_music_route import route_music_command as _aitoy_music_route
+#   ...
+#   if await _aitoy_music_route(conn, actual_text):
+#       return
+# 位置：服务器现役 receiveAudioHandle.py:148 之后、:152 handle_user_intent 之前。

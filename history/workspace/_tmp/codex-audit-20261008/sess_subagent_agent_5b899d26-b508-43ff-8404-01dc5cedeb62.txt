@@ -1,0 +1,51 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + cmd + PowerShell）。任务：**把全项目"写死 COM5"的地方统一改成"自动识别串口 + 可显式指定"**。用户新板子枚举在 **COM7**，所有写死 COM5 的入口现在都会失败。
+
+## 已实测的现状（直接用，别重复查）
+- 当前系统只有 **COM7**：`Win32_PnPEntity` 里 `DeviceID` 含 `VID_303A&PID_1001&MI_00` 且名字含 `(COM7)`；`C:\AITOY\list-ports.ps1` 也输出 `COM7`
+- 失败原文（第 15 项）：`esptool.py --chip esp32s3 -p COM5 …` → `A fatal error occurred: Could not open COM5, the port is busy or doesn't exist. (FileNotFoundError(2, '系统找不到指定的文件。'))`
+- 项目里已存在端口相关脚本：`C:\AITOY\list-ports.ps1`、`C:\AITOY\tools\check-com-port.ps1`、`C:\AITOY\tools\free-serial-port.ps1` —— **优先复用它们已有的探测逻辑，不要重造**
+
+## 第一步：先出清单（必须给用户看）
+全项目 grep（**忽略大小写**）`COM5`，覆盖 `*.bat`/`*.cmd`/`*.ps1`/`*.py`/`*.md`，输出一张表：`文件:行 | 这一行是干什么的（烧固件/烧资源包/抓串口/监视器/文档说明）| 是否需要改 | 处置（改默认值/改成传参/保留文档说明）`。
+**注意区分三类**：① 真正会去开串口的（必须改）② 默认参数值（要改成自动识别）③ 文档/注释里提到 COM5 的（改文案即可，别动逻辑）。
+
+## 第二步：做一个共享的端口探测（只做一处）
+在 `C:\AITOY\tools\` 下新增或扩展一个脚本（例如 `find-com-port.ps1`，UTF-8 BOM + LF 或与同目录其它脚本一致），逻辑：
+1. 优先：`Win32_PnPEntity` 中 `DeviceID` 匹配 `VID_303A` 且 `Name` 含 `(COM\d+)` → 取该端口（ESP32-S3 原生 USB）
+2. 退一步：若只存在 **1 个** `(COM\d+)` 设备 → 用它
+3. 都没有/多个且无法判断 → **不猜**，输出中文提示（"没找到板子：确认 USB 插好、不是纯充电线；用 `list-ports.ps1` 看端口；也可显式指定 `-Port COMx`"）+ 非零退出
+4. 输出格式要便于 `.bat` 用 `for /f` 抓取（例如**只打一行纯端口名**给机器读，提示信息走 stderr 或加前缀）
+
+## 第三步：改掉写死处（保持每处原有编码与换行）
+重点（按清单结果为准，至少要覆盖这些）：
+- `C:\AITOY\build-test.bat`：`build-test.bat`（只编）/ `build-test.bat flash [COMx]`（编+烧，**默认自动识别**）
+- `C:\AITOY\ESP-Spot测试菜单.bat`：所有会烧录/抓串口的项（第 1、2、5、15 项等），**把识别出的端口传给下游**（`flash-assets.bat <角色> <语言> <端口>` 本来就吃端口参数），说明页与失败提示里的 "COM5" 文案一并改
+- `C:\AITOY\flash-assets.bat`：端口参数缺省时**自动识别**（显式传入仍优先）
+- `C:\AITOY\tools\loadtest\prep-group.ps1`（`-Port` 默认值）、`C:\AITOY\doll-test-21.ps1`、`tools\serial-monitor.ps1`、`tools\free-serial-port.ps1`、`tools\check-alignment.ps1`、`tools\check-com-port.ps1`：默认端口改成自动识别，**显式 `-Port` 必须继续有效**
+- 行内硬编码的命令（若某处直接写 `-p COM5`）改成用变量
+**不许打乱**测试菜单现有编号与行为。
+
+## 第四步：验证（**绝对不要真烧任何东西**）
+1. **端口识别实测**：单独跑新脚本 → 应输出 `COM7`（贴命令与输出）
+2. **干跑**：至少对"测试菜单第 15 项"和"菜单第 1 项"做**副本干跑**（把真正执行烧录的 `call`/`idf.py -p` 临时替换成 `echo`，跑完删除副本），确认：能识别端口 → 把端口正确传给下游 → 无语法错误（贴输出）
+3. **找不到端口的路径**：显式传一个不存在的端口（如 `COM99`）或临时让识别返回空 → 应看到中文提示 + 非零退出，且**不执行任何写入**（贴输出）
+4. **显式端口优先**：`flash-assets.bat santa zh COM99` 之类应走显式路径（能看出它用了 COM99 而不是自动值）
+5. **编码/语法**：所有改过的 `.bat` → GBK 严格解码通过 + 无裸 LF + CRLF；所有改过的 `.ps1` → AST 解析 0 错误 + 保持原有 BOM/换行（现有检查器 `tools\ps1-bom-check.ps1` 跑一遍贴结果）
+6. **零副作用核对**：`doll-voice\`、`packs\`、四个生产 bin、`voices.json`、云端、`santa-zh-assets.bin` 的 mtime 未变（贴结论）
+
+## 汇报
+1. **写死 COM5 的完整清单**（文件:行 + 用途 + 处置）
+2. 新增/扩展的探测脚本内容要点 + 它的输出契约（机器怎么读、人怎么看）
+3. 每处改动的**改前/改后原文**（两个 .bat 与各 .ps1 分别列）
+4. 上面 6 项验证的原始输出
+5. 一句话结论 + **用户现在该怎么操作**（重跑菜单第 15 项？还是先跑一次探测确认端口？）
+
+## 硬约束
+- **不烧录、不写串口**（用户马上自己烧）；不 `erase-flash`
+- 不改固件源码/素材/资源包/云端/DB；不改 `doll-voice\` 下任何文件
+- `.bat` 必须 **GBK + CRLF**；`.ps1` 保持各自编码与换行
+- 不编造数据；找不到就写找不到
+
+assistant: I'll start by exploring the project structure and finding all hardcoded COM5 references.
+
+assistant: Now let me get a comprehensive listing of all relevant files and directories.

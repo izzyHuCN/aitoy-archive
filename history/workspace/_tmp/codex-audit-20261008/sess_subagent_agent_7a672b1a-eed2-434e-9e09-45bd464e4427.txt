@@ -1,0 +1,487 @@
+user: 在 Windows 上探索目录 C:\AITOY\doll-voice\（只读，不要修改任何文件）。这是 ESP32 AI 玩偶项目的"21 套语音/人设生产线"。背景与接下来要做的事：
+(a) 把云端 TTS 从 edge-tts 换成火山（豆包）TTS，并用同一个 TTS 重新生成 21 套本地语音包（要求两端同源）；
+(b) 之后给每个角色加 2~3 首背景音乐（BGM），作为"触摸响应的独立音频"随机播放，支持淡入淡出。
+
+请给我精确的"事实清单"，供我写执行计划。需要回答：
+
+1. 目录结构总览：顶层文件（脚本/文档/数据）清单（名字/大小/修改时间）；`voices.json` 的完整 schema（字段名 + 含义），以及 21 个条目的**字段清单**（可以列表格：role/lang → voice/rate/pitch/name/wake/wake_display/lang_code；不需要复述密钥，这里没有密钥）。注意哪些条目的 pitch ≠ 1.0（交接文档说共 10 个）。
+
+2. 单个角色/语言的目录布局：以 `pumpkin_monster\en\` 为例，列出子目录与文件（`lines.json`/`persona.txt`/`ogg\` 等）、`ogg\` 里 10 个文件的确切文件名、文件大小；再抽查 2~3 个其他角色的 ogg 目录，确认文件名一致（10 段：boot/wake/nose_1/nose_long/hat_1/belly_1..4/neck_1）。有没有任何角色已经有 `bgm\` 目录（全目录搜 `bgm` 关键字，报告命中）。
+
+3. `lines.json` 的结构（键名、是否分语言、每段文案怎么组织）；`persona.txt` 的作用与用法（谁读它）。
+
+4. **TTS 合成脚本**（关键）：找到实际调用 edge-tts 的脚本（可能叫 `make-pack-tts.ps1` 或类似），报告
+   - 参数（-Role/-Lang/-Engine/... 是否有 Engine 之类可扩展点）；
+   - 它怎么定位 Python 解释器（Resolve-TtsPython 的实现、`$env:AITOY_TTS_PYTHON` 的作用）；
+   - edge-tts 的调用命令行（完整参数：voice/rate/pitch/输出格式）；
+   - 之后接的 ffmpeg 链（过滤器顺序：变调/rubberband/aecho/loudnorm？采样率、声道、码率、Opus 帧长），以及最终输出规格（16 kHz / 24 kbps / 60 ms 帧 / −18 LUFS？）；
+   - pitch/echo 参数从哪读（voices.json？voice_fx.json？硬编码？）；
+   - 失败重试逻辑与"失败不报错"的隐患（交接文档说有静默失败过）；
+   - 结论：要新增一条"火山合成腿"（-Engine volc），最小改动是什么（新增文件 vs 加分支），以及哪些部分可以完全复用。
+
+5. `build-pack.ps1`（或等价脚本）：参数（尤其 `--extra_files` 之类）、它把哪些文件打进资源包、输出路径与命名、是否有 8 MB 大小检查、包内文件列表怎么审计（`show-pack.py`？在哪个目录）。
+
+6. `verify-packs.ps1`：检查项清单（存在性/时长/格式/采样率/响度？）、输出格式（"210/210 OK" 长什么样）、失败如何报告、退出码。要加 BGM 检查的话最小改动点在哪（行号）。
+
+7. `make-voice-audition.ps1`：现有几轮（-Round 参数取值）、候选音色表写在哪（行号）、输出目录命名规则（`C:\AITOY\音色试听N\`？）、每槽位产出什么（单条 mp3 + 连播？）、要新增第 4 轮（火山候选）需要改哪里。
+
+8. 其他工具：`make-checklist.ps1`（生成 `21套验收清单.md` 的内容结构）、`make-delivery-audio.ps1` / `make-delivery-all.bat`（交付包结构、参数 -Lang -Mp3 -Force）、`build-all-packs.bat` / `make-all-packs.bat` 之类批量脚本的顺序与失败处理。
+
+9. `README.md` 的章节结构（列出各节标题与行号，尤其是讲 voices.json / 音色链 / §6 的那一节），以及里面关于"改音色流程"的步骤。
+
+10. `packs\` 目录：21 个资源包文件名与大小（确认是否 < 8 MB，最大的是哪个），以及 assets 分区容量 8 MB 的余量估算依据（如果 README 里有写就引用）。
+
+输出按编号组织，中文，事实优先、少解释。引用写成 文件:行号。
+
+assistant: I'll start by exploring the directory structure systematically.
+
+assistant: Now let me read the key files in parallel.
+
+assistant: Now let me read the remaining scripts and explore the directory layouts.
+
+assistant: Now let me read README.md and the remaining tools.
+
+assistant: Now let me read the remaining scripts and check batch files.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Let me verify one important discrepancy about echo in the local ghost pack.
+
+assistant: The control test is inconclusive; let me profile the audio envelope directly to settle it.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: # doll-voice 事实清单
+
+> 只读探索完成。采样时间 2026-09-26。所有数字来自实测（`ls`/`stat`/`ffprobe` 解码），不是文档转述。
+
+---
+
+## 1. 目录结构总览
+
+### 1.1 顶层文件（`C:\AITOY\doll-voice\`）
+
+| 文件 | 字节 | 修改时间 |
+|---|---|---|
+| README.md | 22426 | 2026-09-26 16:04:54 |
+| build-pack.ps1 | 5255 | 2026-09-22 19:40:55 |
+| build-all-packs.bat | 1221 | 2026-09-26 15:07:42 |
+| make-all-packs.bat | 947 | 2026-09-22 19:09:59 |
+| make-checklist.ps1 | 8488 | 2026-09-26 12:45:47 |
+| make-delivery-audio.ps1 | 10633 | 2026-09-26 11:01:24 |
+| **make-pack-tts.ps1** | 6272 | 2026-09-26 11:42:40 |
+| make-voice-audition.ps1 | 25388 | 2026-09-26 12:06:10 |
+| show-pack.py | 3854 | 2026-09-22 19:42:38 |
+| verify-packs.ps1 | 4589 | 2026-09-22 21:06:49 |
+| **voices.json** | 4548 | 2026-09-26 12:17:02 |
+
+子目录：`.mimosa/`（工具产物，与生产无关）、`_archive/pumpkin_pillow_南瓜抱枕/`（旧南瓜抱枕文案）、`packs/`、7 个角色目录（`santa child bear reindeer duck pumpkin_pillow pumpkin_monster`）。
+注：`README.md:58-60` 说的旧 SAPI 链路已移到 `C:\AITOY\_archive\旧SAPI语音链路\`（实测存在，含 `make_christmas_sounds.py`、`ogg-sapi/`、`text/`）；另一份失效脚本在 `C:\AITOY\_archive\失效脚本\make-pack.ps1`（SAPI 版，含 `rubberband` 但无 `aecho`）。
+
+### 1.2 `voices.json` schema
+
+顶层：`"_comment"`（长字符串，`voices.json:2`）+ 7 个角色键。每角色 → `zh|en|es` → 对象，字段 7 个：
+
+| 字段 | 类型 | 含义 |
+|---|---|---|
+| `voice` | string | edge-tts 音色名（如 `en-US-GuyNeural`）。**只被 `make-pack-tts.ps1` 消费**；`build-pack.ps1` 不读它 |
+| `rate` | int | edge-tts 语速百分比（带符号）；脚本转成 `+6%` / `-6%`（`make-pack-tts.ps1:60`） |
+| `pitch` | float | ffmpeg rubberband 变调因子，1.0 = 不变（`make-pack-tts.ps1:61-62`） |
+| `name` | string | 该语言下的角色名（用于交付包文件名/清单） |
+| `wake` | string | **设备端 MultiNet 注册文本**（中文用拼音串，英文用英文文本）→ 写进资源包 `index.json` |
+| `wake_display` | string | 设备日志/界面显示名 |
+| `lang_code` | `cn`\|`en` | 选 MultiNet 模型：cn→mn7_cn，en→mn7_en（西语无模型，全部 `en`；`build-pack.ps1:49-51`） |
+
+`voices.json:2` 的注释明确写：**改这里必须同步改 `xiaozhi-server\patches\voice_fx.json`**（两者是一对）。
+
+### 1.3 21 条目的字段清单
+
+| role/lang | voice | rate | pitch | name | wake | wake_display | lang_code |
+|---|---|---|---|---|---|---|---|
+| santa/zh | zh-CN-YunjianNeural | −6 | 1.0 | 圣诞老人 | `sheng dan lao ren` | 圣诞老人 | cn |
+| santa/en | en-GB-RyanNeural | −6 | 1.0 | Santa Claus | `santa claus` | Santa Claus | en |
+| santa/es | es-ES-AlvaroNeural | −6 | 1.0 | Papá Noel | `santa claus` | Papá Noel | en |
+| child/zh | zh-CN-YunxiaNeural | 0 | 1.0 | 圣诞小孩 | `sheng dan xiao hai` | 圣诞小孩 | cn |
+| child/en | en-US-AnaNeural | 0 | **0.88** | Christmas Kid | `christmas kid` | Christmas Kid | en |
+| child/es | es-MX-DaliaNeural | 0 | **1.18** | Niño de Navidad | `christmas kid` | Niño de Navidad | en |
+| bear/zh | zh-CN-YunxiNeural | −8 | 1.0 | 圣诞小熊 | `sheng dan xiao xiong` | 圣诞小熊 | cn |
+| bear/en | en-US-BrianNeural | −6 | 1.0 | Christmas Bear | `christmas bear` | Christmas Bear | en |
+| bear/es | es-MX-JorgeNeural | −6 | 1.0 | Osito de Navidad | `christmas bear` | Osito de Navidad | en |
+| reindeer/zh | zh-CN-XiaoxiaoNeural | +2 | 1.0 | 圣诞麋鹿 | `sheng dan mi lu` | 圣诞麋鹿 | cn |
+| reindeer/en | en-US-AriaNeural | +6 | 1.0 | Christmas Reindeer | `christmas deer` | Christmas Reindeer | en |
+| reindeer/es | es-MX-DaliaNeural | +6 | 1.0 | Reno de Navidad | `christmas deer` | Reno de Navidad | en |
+| duck/zh | zh-CN-YunxiaNeural | +8 | 1.0 | 圣诞鸭子 | `sheng dan ya zi` | 圣诞鸭子 | cn |
+| duck/en | en-US-JennyNeural | +12 | **1.28** | Christmas Duck | `christmas duck` | Christmas Duck | en |
+| duck/es | es-MX-DaliaNeural | +12 | **1.28** | Patito de Navidad | `christmas duck` | Patito de Navidad | en |
+| pumpkin_pillow/zh | zh-CN-XiaoyiNeural | −24 | **0.82** | 万圣幽灵 | `wan sheng you ling` | 万圣幽灵 | cn |
+| pumpkin_pillow/en | en-US-AriaNeural | −20 | **0.9** | Halloween Ghost | `halloween ghost` | Halloween Ghost | en |
+| pumpkin_pillow/es | es-MX-DaliaNeural | −20 | **0.9** | Fantasma de Halloween | `halloween ghost` | Fantasma de Halloween | en |
+| pumpkin_monster/zh | zh-CN-YunjianNeural | −7 | **0.68** | 南瓜怪 | `nan gua guai` | 南瓜怪 | cn |
+| pumpkin_monster/en | en-US-GuyNeural | −7 | **0.68** | Pumpkin Monster | `pumpkin monster` | Pumpkin Monster | en |
+| pumpkin_monster/es | es-MX-JorgeNeural | −7 | **0.68** | Monstruo Calabaza | `pumpkin monster` | Monstruo Calabaza | en |
+
+**pitch ≠ 1.0 共 10 条**（实测计数一致）：child/en 0.88、child/es 1.18、duck/en 1.28、duck/es 1.28、pumpkin_pillow/zh 0.82、pumpkin_pillow/en 0.9、pumpkin_pillow/es 0.9、pumpkin_monster/{zh,en,es} 0.68。
+对应云端配方 `C:\AITOY\xiaozhi-server\patches\voice_fx.json` 也正好 10 条 `recipes`，另有 3 条 `fx` = `aecho=0.8:0.9:200|400|650:0.5|0.35|0.2`（pumpkin_pillow 三语）。
+
+---
+
+## 2. 单角色目录布局 + BGM 排查
+
+### 2.1 `pumpkin_monster\en\`（实测）
+
+```
+pumpkin_monster/en/lines.json          717 B   2026-09-22 19:38
+pumpkin_monster/en/persona-short.txt  2757 B   2026-09-22 19:09
+pumpkin_monster/en/persona.txt        4653 B   2026-09-22 19:08
+pumpkin_monster/en/ogg/  (10 个 .ogg，2026-09-26 12:27~12:28)
+```
+
+`ogg\` 内确切文件名 + 大小：
+
+| 文件 | 字节 |
+|---|---|
+| belly_1.ogg | 8518 |
+| belly_2.ogg | 8077 |
+| belly_3.ogg | 8144 |
+| belly_4.ogg | 7134 |
+| boot.ogg | 8119 |
+| hat_1.ogg | 6277 |
+| neck_1.ogg | 6374 |
+| nose_1.ogg | 10648 |
+| nose_long.ogg | 9213 |
+| wake.ogg | 9687 |
+
+注意：**没有 `tts\` 目录** —— `make-pack-tts.ps1:122` 默认 `Remove-Item $ttsDir -Recurse` 删掉了中间 mp3，除非加 `-KeepTts`。
+
+### 2.2 文件名一致性抽查
+
+`ls` 全量点名核对：**21 套全部恰好 10 个 .ogg，且文件名完全一致**（`boot wake nose_1 nose_long hat_1 belly_1 belly_2 belly_3 belly_4 neck_1`）。抽查明细：
+- `santa/en/ogg`：boot 10080、wake 7220、nose_1 11962、nose_long 8584、hat_1 6979、belly_1 8476、belly_2 8174、belly_3 9436、belly_4 7863、neck_1 8778
+- `duck/zh/ogg`：boot 8912、wake 7593、nose_1 7951、nose_long 8487、hat_1 10515、belly_1 8102、belly_2 7543、belly_3 8060、belly_4 8633、neck_1 7310
+- `pumpkin_pillow/es/ogg`：boot 9555、wake 9327、nose_1 8882、nose_long 9584、hat_1 9285、belly_1 10503、belly_2 11580、belly_3 10609、belly_4 13021、neck_1 10215
+
+每个 `<role>/<lang>/` 只有 4 类内容：`lines.json`、`persona.txt`、（仅 en/es 的）`persona-short.txt`、`ogg/`。zh 无 `persona-short.txt`（21 套 = 21×persona.txt + 14×persona-short.txt）。
+
+### 2.3 BGM 排查：**全目录零命中**
+
+- `find C:\AITOY\doll-voice -iname "*bgm*"` → 0 个结果。
+- `grep -ril "bgm"` → 只有 `README.md` 命中。
+- 无任何 `bgm\` 目录，无 `bgm_1.ogg` 等文件。
+- 唯一 BGM 相关文字是 `README.md:66-69`（待做条目）：新增 `<角色>\<语言>\bgm\bgm_1.ogg…`、`build-pack.ps1` 要把 bgm 一起打进包、`doll_voice.cc` 加"探测+随机播放"、**音乐不要用 16 kHz/24 kbps（会发闷，先试 48 kHz 实机验证）**，需求详述在 `C:\AITOY\ESP-Spot玩偶_交接文档_20260926.md §9`。
+- 固件侧现状：`main\doll_voice.cc:20-31` 的 `kClipNames[]` 是 10 条固定 .ogg，`LogPackStatus()`（`doll_voice.cc:117-126`）只统计这 10 条 —— **目前没有任何 BGM 探测代码**。可复用的现成机制是 `doll_voice::PlayRotating(prefix, index, count)`（`doll_voice.cc:82-90`，`snprintf("%s%d.ogg", prefix, slot+1)`），BGM 随机播可直接套这个形态。
+
+---
+
+## 3. `lines.json` 与 `persona.txt`
+
+### 3.1 `lines.json`
+
+- 结构：`{ "_comment": "...", "boot": "...", "wake": "...", "nose_1": ..., "nose_long": ..., "hat_1": ..., "belly_1..4": ..., "neck_1": ... }` —— **扁平 10 键，键名 = 固件查找的文件名**（不含 `.ogg`）。
+- **不分语言**：一个文件就是一个 `<role>/<lang>` 组合，语言由目录决定，文件内无语言字段/分支。
+- 编码：UTF-8 **无 BOM**（实测 `santa/zh/lines.json` 969 B，前 3 字节非 `EF BB BF`；中文直接是 UTF-8 字节）。脚本用 `[System.IO.File]::ReadAllText()` 读（`make-pack-tts.ps1:64`），所以不需要 BOM。
+- `_` 开头的键被跳过（`make-pack-tts.ps1:82`）；键名必须匹配 `^[a-z0-9_]{1,32}$`（第 84 行），否则 throw；**空值会被静默跳过**（第 86 行 `continue`）。
+- 每套示例（`pumpkin_monster/en/lines.json:2-11`）：`boot` = "He he he, I am the Pumpkin Monster!" 等 10 条，每条约 3~5 s。
+
+### 3.2 `persona.txt` / `persona-short.txt`
+
+- 内容：长篇人设 prompt 正文（第一/第二人称指导语 + 家庭占位符 `〔孩子名字〕〔年龄〕〔爱好〕〔礼物〕〔家人称呼〕〔家里规矩〕` + 安全底线）。无脚本生成，纯手工维护。
+- **谁读它**（实测 `grep -rn "persona.txt"`，排除 `_archive`）：
+  - `C:\AITOY\tools\loadtest\apply-voice-matrix.ps1:130` —— 唯一**程序化**读取者：为万圣幽灵写 `system_prompt`（该文件 `:13` 注释说明）。
+  - `C:\AITOY\ESP-Spot玩偶_自建侧完整版说明.md:16,49` —— 21 个智能体的人设来源 = 对应 `persona.txt`，改完重新灌一次。
+  - `C:\AITOY\21套验收_完整测试流程.md:101` 与 `C:\AITOY\christmas-assets\小智控制台_21智能体操作单.md:27-29,39,42,...` —— **人工粘贴**到控制台"角色介绍"；中文用 `persona.txt`，英/西优先 `persona-short.txt`。
+  - `README.md:53-54, 238-239` 定义用法：`persona.txt` → 自建服务器 `xiaozhi-server\data\.config.yaml` 的 `prompt: |` 块（无字数限制）；`persona-short.txt` → 有字数上限的控制台输入框。
+- 长度实测（README:238 声称）：zh 1248~1693 字，en 4218~5730，es 4495~6052；short 版 en/es 各 2424~2999。
+- **BGM 任务不触碰 persona**（BGM 是独立音频，不改文案）。
+
+---
+
+## 4. TTS 合成脚本（关键）
+
+文件：`C:\AITOY\doll-voice\make-pack-tts.ps1`（134 行，6272 B，2026-09-26 11:42:40）
+
+### 4.1 参数（`make-pack-tts.ps1:16-22`）
+
+```powershell
+[Parameter(Mandatory=$true)][string]$Role
+[Parameter(Mandatory=$true)][ValidateSet("zh","en","es")][string]$Lang
+[string]$FirmwarePackDir = "C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\doll_voice_pack"
+[switch]$Install
+[switch]$KeepTts
+```
+**没有任何 `-Engine` / provider 参数**，全仓库 grep `Engine|volc|火山|doubao` 只在 `README.md:229,349` 命中（纯文档）。所以扩展点**尚未存在**，需要新增。
+
+### 4.2 Python 解释器定位（`make-pack-tts.ps1:28-46`）
+
+- 动机注释（`:28-29`）：`edge_tts` 只装在 Python 3.7-32；系统 `python` 是 3.12（无 edge_tts），2026-09-26 起不能再直接写 `python -m edge_tts`。
+- `Resolve-TtsPython`（`:30-45`）候选顺序：
+  1. `$env:AITOY_TTS_PYTHON`（`:32`）——环境变量覆盖，最高优先级；
+  2. `Get-Command python` 的 `.Source`（`:33-34`）；
+  3. 硬编码 `C:\Users\26922\AppData\Local\Programs\Python\Python37-32\python.exe`（`:35`）。
+- 逐个用 `& $c -c "import edge_tts"` 试（`:39`），临时把 `$ErrorActionPreference` 降为 `Continue`（`:38,41`），`$LASTEXITCODE -eq 0` 即返回（`:42`）；全失败则 throw 并列出试过的路径（`:44`）。
+- `$py = Resolve-TtsPython`（`:46`）**在脚本一开头就无条件执行**（对火山腿是纯浪费，见 4.7）。
+
+### 4.3 edge-tts 调用命令行（`:98-105`）
+
+```powershell
+& $py -m edge_tts --voice $voice "--rate=$rateArg" --text $text --write-media $mp3 2>&1 | Out-Null
+```
+- `$voice` 来自 `voices.json.<role>.<lang>.voice`（`:59`）；`$rateArg` 由 `rate` 拼成 `+N%`/`-N%`（`:60`）。
+- 输出格式：**edge-tts 默认 mp3**（音频参数全靠后面的 ffmpeg 归一）。
+- `--rate=$rateArg` 用 `=` 粘住，注释 `:93` 解释否则 `-10%` 会被当成选项。
+- `2>&1 | Out-Null` 吞 stderr：注释 `:94-95` 说 edge-tts 会打代理告警，PS 会把它变成终止错误。
+
+### 4.4 ffmpeg 链与最终输出规格（`:62` + `:110`）
+
+滤镜串（`:62`，**只有两级**）：
+```
+rubberband=pitch=$pitch:formant=shifted,loudnorm=I=-18:TP=-1.5:LRA=11
+```
+编码（`:110`）：
+```
+ffmpeg -y -v error -i <name>.mp3 -af <pitchFilter> -c:a libopus -b:a 24k -ac 1 -ar 16000 -frame_duration 60 <name>.ogg
+```
+→ 输出规格：**Opus-in-OGG / 单声道 / 16 kHz / 24 kbps / 60 ms 帧 / loudnorm I=−18 LUFS, TP=−1.5, LRA=11**。与 `README.md:276-278` 一致。
+顺序是 **变调 → 响度归一**（无回声、无重采样前的其他处理；采样率由 `-ar 16000` 输出端决定）。
+
+### 4.5 pitch / echo 参数从哪读 —— **echo 根本没有读，这里有个真实缺陷**
+
+| 参数 | 来源（实测） |
+|---|---|
+| `pitch` | `voices.json.<role>.<lang>.pitch`（`:61`），直接嵌进 rubberband |
+| `rate` | `voices.json`（`:60`） |
+| `voice` | `voices.json`（`:59`） |
+| **`fx` / `aecho`** | **`make-pack-tts.ps1` 全文不含 `aecho`（grep 0 命中）**，也不读 `voice_fx.json`，`voices.json` 里没有 `fx` 字段 |
+
+**证据链 + 实测结论：本地三个幽灵包没有回声，云端有 —— "两端同源"当前在 pumpkin_pillow 三语上是断的。**
+
+1. `voice_fx.json` 给 pumpkin_pillow/zh,en,es 三条配方都带 `"fx": "aecho=0.8:0.9:200|400|650:0.5|0.35|0.2"`，`edge_tts_postprocess.py` 的 `build_filter()` 把 `fx` 放在链首（云端有回声）。
+2. `README.md:144-146` 的表格写"zh-CN-XiaoyiNeural **＋回声**"，`:199` 写"云端…同一条 ffmpeg 链"。
+3. 但幽灵 ogg 的 mtime 是 2026-09-26 **12:25~12:27**，而 `make-pack-tts.ps1` 最后修改是 **11:42:40**（更早）→ 这批 ogg 就是当前无 aecho 的脚本产出的。
+4. 我对解码 PCM 做自相关验证（`aecho` 在 200/400/650 ms 处必然产生窄峰）：
+   - 对照组：拿 `santa/zh/ogg/boot.ogg` 在内存里过一遍 `aecho+loudnorm` → **200ms=0.547, 400ms=0.278, 650ms=0.135**（峰清晰）。
+   - 幽灵三个包（boot.ogg）→ **200ms=0.005, 400ms=−0.008, 650ms=0.002**（en/es 同量级 ≈0）→ **确认无回声**。
+   - 方法已验证（对照组能检出），非测量误差。
+5. 只有 `make-voice-audition.ps1:215` 有硬编码 `$ECHO`（试听用），生产脚本没有。
+
+于是一旦按任务 (a) 换 TTS，必须同时决定：把 `fx` 从 `voice_fx.json` 引入本地链（`voices.json` 加 `fx` 字段 → `make-pack-tts.ps1:62` 拼在 rubberband 之前），否则幽灵的"同源"从换 TTS 之前就是假的。
+
+### 4.6 失败重试逻辑与"静默失败"隐患
+
+重试（`:97-108`）：
+- 每片段最多 **3 次**；成功判定 = `$LASTEXITCODE -eq 0` **且** mp3 存在 **且** `Length -gt 1024`（`:102`）；每次失败前 `Remove-Item $mp3`，`Start-Sleep -Seconds 2`（`:99,104`）。
+- 3 次仍不达标 → `throw "edge-tts failed on $name (exit $ttsCode)"`（`:107`）；ffmpeg 失败也 throw（`:111`）。
+- `:80` 把 `$ErrorActionPreference` 降为 `Continue`（原生工具 stderr 会被 PS 当致命错误），`:77-79` 注释解释了原因。
+
+残留隐患（写计划时要覆盖）：
+1. **空文案静默跳过**：`:86` `if ([string]::IsNullOrWhiteSpace($text)) { continue }` —— 无任何 warning，lines.json 里某条写成空串就少一个 ogg，直到打包/质检才暴露。
+2. **`-Install` 分支不核对数量**：`:126-133` 先 `Remove-Item` 清空目标目录（`:128`），再 `Copy-Item`，最后只打印目标目录 .ogg **计数**，**不判断是否等于 10**，且此处 `$ErrorActionPreference="Continue"` 仍生效 → Copy 部分失败也只打印较小数字，然后 `exit 0`。
+3. **ffprobe 结果未校验**：`:114` `[double](& ffprobe …)`，ffprobe 失败会得到 0 → "超 6 秒"检查静默放过。
+4. **批处理吞掉失败**：`make-all-packs.bat` / `build-all-packs.bat` 只在失败时 `echo FAILED: %%R / %%L`，循环继续，结尾 `exit /b 0` → **调用方拿不到非 0**。这是"静默失败过"最可能的机制。
+5. `make-voice-audition.ps1:298` 只判 `-not (Test-Path $raw)`，**不像生产脚本那样查 >1024**（`:295` 的重试循环里有查，但抛错判定没有）→ 可能留下截断 mp3 并继续拼。
+6. 脚本自己 `exit 0`（`:134`）恒为成功。
+
+### 4.7 结论：新增 `-Engine volc` 的最小改动
+
+**只需改 `make-pack-tts.ps1` 一个文件（新增 1 个参数 + 1 个合成函数 + 1 处调用点），其余 6 个工具零改动。**
+
+必须改（3 处）：
+1. `:16-22` param 块：加 `[ValidateSet("edge","volc")][string]$Engine = "edge"`。
+2. `:28-46` + `:46`：把 `Resolve-TtsPython` 变成**按需调用**（`if ($Engine -eq "edge") { $py = Resolve-TtsPython }`），否则火山腿会被 `import edge_tts` 检查挡住直接 throw。
+3. `:97-108` 的合成调用点：抽出 `Invoke-Tts($text, $outPath)`——edge 分支保留现有 `:100` 命令行（含 `:93-95` 的 `2>&1|Out-Null` 注意事项）；volc 分支走 `Invoke-RestMethod`（无需 Python）或火山 SDK，**契约一致：写 mp3/wav 到 `$outPath`、失败非 0、返回值带退出码**，以便完整复用 `:102` 的成功判定（exit 0 + 文件 >1024 B + 3 次重试）。
+
+必须改的配套（不在本文件但同源）：
+4. `voices.json`：`voice` 字段是 edge 音色名，**不能直接喂火山**。需要新增并列字段（如 `volc_voice` / `volc_speaker_id`），否则会污染 edge 腿。**注意 `voice_fx.json` 的键是 `(voice, rate)`** —— 换 engine 等于换键，`voice_fx.json` 及其云端替换品 `edge_tts_postprocess.py`（`C:\AITOY\xiaozhi-server\patches\`，另有 `C:\AITOY\deploy\out\patches\` 一份副本）必须同步重写，否则云端配方全部匹配不上（`build_filter()` 会退化成"只做 loudnorm"）。
+
+可 100% 复用、不用动的部分：
+- `:64` lines.json 读取、`:74-79` 计数器、`:81-90` 键名校验/空值跳过、`:113-119` 体积与时长打印（含 6 s mark）。
+- `:110` ffmpeg 编码链（**只要火山能出 wav/mp3，就能直接过同一条 rubberband+loudnorm → Opus 链**）；`:122` KeepTts 清理；`:126-133` Install。
+- `build-pack.ps1`（只读 `lang_code/wake/wake_display`）、`verify-packs.ps1`、`show-pack.py`、`make-delivery-audio.ps1`、`make-checklist.ps1`、两个 .bat —— 全部与 TTS 引擎无关。
+- 试听工具 `make-voice-audition.ps1` 需要单独改（见 §7），因为它自带一套 edge 调用（`:292`）。
+
+> 建议同时（顺手把 §4.5 的缺陷一起修）：把 `fx` 加入 `voices.json`，`:62` 改成 `[$fx + ","] rubberband…, loudnorm…`，这样"本地链"才真正等于 `voice_fx.json` 描述的云端链。
+
+---
+
+## 5. `build-pack.ps1`（资源包构建）
+
+文件：`C:\AITOY\doll-voice\build-pack.ps1`（108 行，5255 B，2026-09-22 19:40）
+
+- 参数（`:16-24`）：`-Role`（必填）、`-Lang`（必填，`zh|en|es`）、`-FirmwareProject`（默认 `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up`）、`-OutDir`（默认 `C:\AITOY\doll-voice\packs`）、`-Threshold`（默认 **30**）、`-PythonExe`（默认空 → 自动找 IDF py3.11，`:77-84`）、`-KeepSdkconfig`。
+- 输入校验（`:40-43`）：`voices.json`、`scripts\build_default_assets.py`、`managed_components\espressif__esp-sr\model` 必须存在；`<role>/<lang>/ogg` 必须存在，否则提示"先跑 make-pack-tts.ps1"。
+- 生成临时 sdkconfig（`:55-64`）：写 `CONFIG_USE_CUSTOM_WAKE_WORD=y` + 模型开关（`cn`→`CONFIG_SR_MN_CN_MULTINET7_QUANT=y`，否则 `CONFIG_SR_MN_EN_MULTINET7_QUANT=y`，`:51`）+ `CONFIG_CUSTOM_WAKE_WORD` + `CONFIG_CUSTOM_WAKE_WORD_DISPLAY` + `CONFIG_CUSTOM_WAKE_WORD_THRESHOLD`，UTF-8 无 BOM 写到 `%TEMP%\dollpack-<role>-<lang>.config`。
+- **`--extra_files` 只有一个目录参数**（`:88`）：`& "$PythonExe" "$assetsScript" --sdkconfig "$tmpConfig" --output "$outBin" --extra_files "$oggDir" --esp_sr_model_path "$srModelPath" @fontArgs`（`@fontArgs` = 可选的 `--xiaozhi_fonts_path`，`:72-73`）。上游 `build_default_assets.py:770` 的 argparse 只接受**一个** `--extra_files` 路径，`process_extra_files()`（`:245-272`）用 `os.walk` **递归**遍历、但 `extra_files_list.append(file)`（`:267`）只记**文件名（basename）**，最后写进 `index.json.extra_files`（`:290-291`）。
+  → 对 BGM 的含义：`--extra_files "$oggDir"` 目前只会扫 `ogg/`；把 BGM 放进 `<role>/<lang>/bgm/` 时**不会**进包（不在 ogg 下），放进 `ogg/bgm/` 虽会被 walk 到但文件名会被拍平（若与 10 条 ogg 重名会冲突）。要么给 assets 脚本加第二个路径/参数，要么在 PowerShell 里先合到一个 staging 目录，要么直接改 `build_default_assets.py`。
+- 输出（`:66-67`）：`<OutDir>\<role>-<lang>-assets.bin`，`OutDir` 不存在则创建。
+- **没有任何 8 MB 大小检查**（`grep "8 * 1024"` 0 命中）。唯一自检（`:94-105`）是把 .bin 当 UTF-8 文本 grep 5 个关键词：`index.json`、`boot.ogg`、`wake.ogg`、`multinet_model`、以及 `$cfg.wake` 唤醒词；缺失就 `throw "pack is missing: …"`（`:104`）。成功打印 `  OK    <bytes> bytes  ->  <path>`（`:106`）。
+  → BGM 若加进包，最省事的自检扩展点就是同一条 `$checks` 数组（`:96`）加 `bgm_1.ogg`。
+- 包内审计：`C:\AITOY\doll-voice\show-pack.py`（只读、无参数，`:HERE/packs`，`PACK_RE = ^[a-z_]{1,24}-(zh|en|es)-assets\.bin$`）。解析格式：`u32 count | u32 checksum | u32 body_len | table(name[32]|size u32|offset u32|w u16|h u16) | body(每文件前 '\x5a\x5a')`；打印 size / checksum / files / clips / language / threshold / wake word(+display) / srmodels；发现非 `OggS` 或 `index.json` 缺失/非法则 `problems++`，末尾 `all packs look usable` 或 `N problem(s) found` + 返回 1。**它也只数 `*.ogg`，不认 BGM 白名单。**
+
+---
+
+## 6. `verify-packs.ps1`
+
+文件：`C:\AITOY\doll-voice\verify-packs.ps1`（104 行，4589 B）
+
+参数：`-Root`（默认 `$PSScriptRoot`，`:13`）、`-MaxSeconds 6.0`（`:14`）、`-MaxBootSeconds 7.0`（`:15`）、`-SkipStructure`（`:16`）。
+
+检查项清单：
+1. **存在性（10 条白名单）**：`:21-22` 硬编码 `boot wake nose_1 nose_long hat_1 belly_1..4 neck_1`（`.ogg`）；`:38-42` 连 `ogg` 目录都不存在 → 记 `"<role>/<lang>: no ogg folder"` 并打 `MISSING PACK`；`:43-44` 逐条比对缺哪个；`:59` 有缺 → state = `MISSING <列表>`。
+2. **时长**：每文件 `ffprobe … format=duration`（`:51`）；`boot.ogg` 用 7.0 s、其余用 6.0 s 上限（`:54`）；超限累进 `$tooLong`（`:55`），末尾统一打印（`:67-70`）。
+3. **体积**：累加字节并换成 KB 打印（`:50,61`）。
+4. **格式/结构**（默认开，`:72-95`）：调外部 `C:\AITOY\christmas-assets\check_ogg_structure.py`（存在，3447 B，2026-09-21），把**所有 21×10 个 ogg 全路径**一次传进去（`:79-84`）；数 `structure: OK` 的行数（`:86`），打印 `  structure OK for N of M clips`（`:87`）；不相等则记 problem 并回显最后 20 行（`:88-91`）。校验内容（README:287）：OggS 分页 / OpusHead / 60 ms 帧 / rate=16000。validator 不存在则 `(validator not found, skipped)`（`:93`）。
+5. **没有独立响度（LUFS）检查**，采样率/帧长也**不由本脚本**直接查（全部委托给 python validator）。
+
+输出格式（实测代码即模板）：
+```
+pack                 clips   total     longest  state
+------------------------------------------------------------------
+{role}/{lang,-14}    {n,5}   {KB,7}K  {longest,6:N2}s  {state}
+```
+（`:32-33` 表头、`:40` MISSING PACK 行、`:61` 正常行），然后是空行 + `clips checked: {n}`（`:66`）；结构检查段 `structure check (16 kHz / 60 ms frames)...`（`:74`）+ `  structure OK for N of M clips`（`:87`）。README:305 记录的绿态长这样：`clips checked: 210        structure OK for 210 of 210 clips        all packs OK`。
+失败报告：`:98-102` 打印 `PROBLEMS:` 后逐条 `  - <problem>`，**`exit 1`**；全通过打印 `all packs OK`，**`exit 0`**（`:104`）。
+
+### 加 BGM 检查的最小改动点（行号）
+
+| 行号 | 现状 | 为什么挡路 | 最小改法 |
+|---|---|---|---|
+| `:21-22` | 10 条固定白名单 | BGM 数量可变（2~3）、且是"可选" | 新增独立变量 `$bgmClips`/动态枚举 `bgm/*.ogg`，不要塞进这条白名单 |
+| `:43` | `Get-ChildItem -Path $oggDir -Filter *.ogg` | 只看 `ogg/`，`bgm/` 下的文件**完全不被枚举** | 加一段 `$bgmDir = Join-Path $variantDir "bgm"` 的枚举（建议插在 `:43` 之后） |
+| `:54-55` | 除 `boot.ogg` 外一律 6.0 s 上限 | BGM 设计 15~60 s（README:66）→ 会被误报"超长" | 在 `:54` 之前加 BGM 分支/排除 |
+| `:79` | 结构检查聚合只 glob `ogg/*.ogg` | 好处：BGM **天然不会**被 16 kHz/60 ms 结构检查误伤（README:69 要求 BGM 可能是 48 kHz） | **不要**改这一行；若要校验 BGM，需另写宽松校验 |
+| 新增 | 无大小/预算检查 | 8 MB 分区余量（§10）无自动护栏 | 建议新增：每变体 `ogg + bgm` 总字节 < 8 MB 断言 |
+| `:82` | 依赖外部 python | BGM 若为 48 kHz，check_ogg_structure.py 会给非 OK | 明确把 BGM 排除在 `@all` 之外 |
+
+---
+
+## 7. `make-voice-audition.ps1`
+
+文件：`C:\AITOY\doll-voice\make-voice-audition.ps1`（376 行，25388 B，2026-09-26 12:06）
+
+- 现有轮次：**`-Round` 的 `ValidateSet(1, 2, 3)`**（`:17`），默认 1。
+- 输出目录命名规则（`:24-26`）：
+  ```powershell
+  $Out = switch ($Round) { 2 { "C:\AITOY\音色试听2" } 3 { "C:\AITOY\音色试听3" } default { "C:\AITOY\音色试听" } }
+  ```
+  即 Round1→`C:\AITOY\音色试听\`、Round2→`C:\AITOY\音色试听2\`、Round3→`C:\AITOY\音色试听3\`；也可 `-Out` 覆盖。**实测：这三个目录当前都不存在**（`os.path.isdir` 全 False，`glob` 返回 `[]`）—— README:124 引用的"用户逐条试听定稿"证据目录已不在。
+- 防手滑：目标目录已存在且无 `-Force` 就 throw；含 `voices.json` 的目录一律拒绝（`:31-35`）。
+- 候选表位置（**行号**）：
+  - **第 1 轮 `$slots`：`:62-212`**（21 个槽位 = 7 角色 × 3 语言），每槽位字段 `Role / Lang / Note / Text / Cand[]`，每个候选 `Label / Voice / Rate / Pitch / (可选 Fx) / Desc`。
+  - `$ECHO = "aecho=0.8:0.9:200|400|650:0.5|0.35|0.2"`：**`:215`**（跟随 round2 定义）。
+  - **第 2 轮 `$slotsRound2`：`:216-249`**（4 槽位：child/es + pumpkin_pillow 三语，含回声候选）。
+  - **第 3 轮 `$slotsRound3`：`:254-262`**（1 槽位：pumpkin_pillow/zh 女声+回声）。
+  - 轮次切换：**`:251`** `if ($Round -eq 2) { $slots = $slotsRound2 }`、**`:263`** `if ($Round -eq 3) { $slots = $slotsRound3 }`。
+- 每槽位产出（`:282-341`）：
+  - 逐候选：edge-tts 出 `%TEMP%\aitoy-audition\<slot>-<NN>-raw.mp3`（`:284`，`:288-298` 最多 3 次重试）；
+  - 滤镜 = `[Fx] + [rubberband（仅 Pitch≠1.0）] + loudnorm -18:TP=-1.5:LRA=11`（`:301-305`，与量产链同构）→ `<slot>-<NN>.mp3`（48 kbps / 16 kHz / 单声道，`:307`）；
+  - **最终输出目录里每槽位只有 1 个文件**：`<role>-<lang>.mp3` = 候选**依次连播**，候选之间 0.7 s 静音（`$GAP=0.7` `:29`；静音生成 `:266-268`；concat list `:317-318`；`ffmpeg -f concat -c copy` `:335-341`）。**候选单条 mp3 不留档**（`%TEMP%` 在 `:371` 删除）。
+  - 另附 `候选对照.csv`（`:344`，列：槽位/角色/语言/候选/音色/语速%/变调/时长(秒)/说明/试听台词）与 `README.md`（`:346-369`，含"怎么听"与"必须你拍板的两个冲突"）。
+- 新增第 4 轮（火山候选）需要改的 5 处：
+  1. `:17` `ValidateSet(1,2,3)` → `(1,2,3,4)`；
+  2. `:25` 的 switch 加 `4 { "C:\AITOY\音色试听4" }`；
+  3. 在 `:262` 之后新增 `$slotsRound4 = @(...)`（火山音色表，字段结构与现有一致，但 `Voice` 语义要换成火山 speaker/voice_type，需要新字段名以免和 edge 混）；
+  4. 在 `:263` 附近加 `if ($Round -eq 4) { $slots = $slotsRound4 }`；
+  5. **合成引擎分支**：`:292` 现在硬编码 `& $py -m edge_tts --voice $cand.Voice "--rate=$rateArg" --text $text --write-media $raw`，需要按候选（或按轮次）分流；`:307` 的 ffmpeg 归一链和 `:317-341` 的拼接可完全复用（火山输出 wav 时只需把 `-i $raw` 保持，`libmp3lame -b:a 48k -ar 16000 -ac 1` 不变）。
+  - 注意 `:295` 的成功判定含 `Length -gt 1024`，但 `:298` 的 throw 判定不含（见 §4.6 第 5 条），新增轮次建议一并收紧。
+
+---
+
+## 8. 其他工具
+
+### `make-checklist.ps1`（8488 B，2026-09-26 12:45）
+- 参数：`-Root`、`-OutFile`（默认 `C:\AITOY\21套验收清单.md`，`:13`）。
+- 数据源：`voices.json`（`:56`）+ 每变体 `lines.json`（`:116`）；角色中文名/家族硬编码表 `:18-26`（7 条，含 `family = christmas|halloween`）；片段标签表 `:29-40`；固定对话话术表 `:43-54`（按 family×lang，每语言 3 句）。
+- 产物结构（实测 37751 B）：`# 21 套角色/语言交付验收清单` → `## 怎么用` → `## 五项验收判据`（表格：语音包完整/唤醒词注册/唤醒应答/触摸语音/云端对话）→ 云侧音色现状引用块（`:83-94`，**明确写"自建线 21 个智能体全部用 EdgeTTS"，改 TTS 后这段要改**）→ `## 总表`（21 行，末列手填）→ 之后 21 个 `## N. <中文名> · <lang>（<name>）` 小节，每节含：唤醒词/显示名/模型，烧录命令 + 包名，自动核对日志串，**触摸语音核对表（10 行，取自该变体 lines.json 原文）**，云端对话话术 3 句，`**结果**：唤醒应答 ☐…` 三处勾选 + 备注行。末尾 `exit 0`。
+- 无 BGM 相关内容；`$_` 无关。
+
+### `make-delivery-audio.ps1`（10633 B，2026-09-26 11:01）
+- 参数（`:15-20`）：`-Lang en|zh|es`（默认 `en`）、`-Out`（默认 `C:\AITOY\交付素材_方案一_<中文语言名>音频`，`:24,42`）、`-Mp3`（额外生成各角色 `mp3\` 子目录，`:119-128`）、`-Force`（目标已存在时重写；含 `voices.json` 的目录一律拒绝，`:46-50`）。
+- 内容：白名单 `$CLIPS`（`:29-40`，10 条，带 `Cat` 与 `Trigger` 与引脚号）→ 每角色一文件夹（命名 `"<该语言 name>（<中文 name>）"`，`:79-84`），拷 10 个 .ogg 原件（改名会取不到，`:12`）；可选 `mp3\` 副本（规格钉死 16 kHz 单声道 48 kbps，`$MP3_ARGS :26`）；`音频清单.csv`（`:134-135`，含台词/时长/大小/唤醒词）；`README.md`（`:138-197`，含规格表、触摸点对应表、`## 关于「唤醒词」：它是文字，不是音频`）。
+- **不含任何 BGM 逻辑**；加 BGM 需要动 `$CLIPS` 白名单（`:29-40`）+ README 模板（`:138-196`）+ 合计行（`:189`）。
+- 实测三个交付目录都已存在：`C:\AITOY\交付素材_方案一_{中文,英文,西语}音频`。
+
+### `C:\AITOY\make-delivery-all.bat`（顶层，不在 doll-voice 内）
+- 顺序：`for %%L in (zh en es)` 调 `doll-voice\make-delivery-audio.ps1 -Lang %%L -Mp3 -Force`，失败仅 `echo [ERROR]`；然后一个 PowerShell 内联脚本把三个目录 `Compress-Archive` 成 `C:\AITOY\交付素材_方案一_<语言>音频.zip`（先删旧 zip）；结尾 `pause`。
+- 注释明确：**这是最后一步**（`edge-tts` 不可字节复现，之后任何重生成都会让交付包过期）。
+
+### 批量脚本顺序与失败处理
+- `make-all-packs.bat`（947 B）：7 角色 × `zh en es` 调 `make-pack-tts.ps1`；**不传 `-Install`**；失败 `echo FAILED: %%R / %%L` 后继续；结尾 `exit /b 0`。
+- `build-all-packs.bat`（1221 B）：同构，调 `build-pack.ps1`；注释强调"改过 voices.json / lines.json / ogg 之后跑这个"、需要 `C:\Espressif\python_env\idf5.5_py3.11_env` 的 python；结尾 `exit /b 0`。
+- 正确顺序（README:75-101 的编号 + 两个 bat 的注释）：`make-pack-tts`（或 `make-all-packs.bat`）→ `build-pack`（`build-all-packs.bat`）→ `verify-packs.ps1` → `show-pack.py` → `make-checklist.ps1`；**`make-delivery-all.bat` 必须最后**。
+- **三个 bat 都把失败吞成 exit 0**，只有人眼看得见的 `FAILED:`/`[ERROR]` 文本 —— 换 TTS 后如果要做自动化，这是第一个要修的地方。
+
+---
+
+## 9. `README.md` 章节结构（标题 + 行号）
+
+| 行号 | 标题 |
+|---|---|
+| 1 | `# 玩偶语音与人设生产线（doll-voice）` |
+| 3-4 | 引用块：交付时间 / 对应交接文档 §5 任务 2 |
+| 6 | `## 0. 一句话现状`（21 套备齐、210 片段、已实机验收仅 santa/zh） |
+| 15 | `## 1. 架构：一个 app + 每玩偶一份资源包`（含 `:26-31` 的数据流图） |
+| 35 | `## 2. 目录结构`（`:37-56` 目录树；`:58-60` 旧 SAPI 归档说明；`:62-64` 10 个片段键名；**`:66-69` 📌 待做 BGM**） |
+| 73 | `## 3. 常用命令`（7 条编号命令；`:115-117` 为什么用 edge-tts） |
+| 121 | `## 4. 21 套总表（音色 / 语速 / 变调 / 唤醒词）`（`:127-149` 21 行表；`:151-161` 加粗 pitch 的说明 + 阈值 30） |
+| 165 | `## 5. ⚠️ 西语唤醒词：结论与三条路线` |
+| **191** | **`## 6. 音色对照表`** |
+| **193** | **`### 6.1 本地语音包（现役，edge-tts）`** —— 讲的就是"音色链"：本地 `make-pack-tts.ps1` = edge-tts → ffmpeg `[回声] + rubberband + loudnorm -18` → ogg；云端 = `edge_tts_postprocess.py` + `voice_fx.json`，**同一条 ffmpeg 链，键是 `(voice, rate)`**；语速 = `ai_agent.tts_rate` = `voices.json.rate`（`:197-201`）；`:203-205` 为什么保留变调及代价（首字延迟 +0.5 s） |
+| 207 | `### 6.2 云端对话音色`（线路 A 小智控制台 55 音色表 `:213-221`；线路 B 自建 = EdgeTTS `:223-230`，含 `ai_tts_voice` 表 `TTS_EdgeTTS00xx/91xx`、242 音色/21 provider、**火山声音复刻 28~138 元/音色**、`:230` "换 provider 的代价：每条合成腿都要重新对齐本地包"） |
+| 234 | `## 7. 人设文案怎么用（21 套 × 2 种长度）` |
+| 266 | `## 8. 规格与质检`（`:268-274` **音色一致性约定**；`:276-278` 固件播放格式硬要求；`:280-287` 质检命令与判据；`:291-306` 21 套绿态输出；`:316-318` 尺寸与分区 8 MB；`:320-336` show-pack.py 输出） |
+| 343 | `## 9. 未完成 / 待你决定`（5 项：其余 20 套实机验收 / 西语唤醒词 / **火山角色音色采购** `:349` / 21 个云端智能体 / 量产烧录流程） |
+| 353-355 | 相关文档指引 |
+
+**README 里的"改音色流程"**（散在 3 处，需拼起来读）：
+1. `:199-201` 机制：本地音色 = `voices.json.voice`；云端音色 = 智控台智能体的 `tts_voice_id`；两边跑同一链。
+2. `:268-274` 硬约定："**改任一侧都必须同时改另一侧**"：改 `voices.json` → 用 `make-pack-tts.ps1` 重生成包 → 同步改智控台音色（或用 `tools\loadtest\sweep_variants.ps1` 跑一遍，**它会断言"云端音色 == 本地包音色"并报警**）；`:274` 记录 2026-09-23 核对 21 套全一致。
+3. `:48` + `:124`：改音色前先跑 `make-voice-audition.ps1 -Round 1|2|3` 让用户试听定稿。
+   补充：`:227` 给的是改**云端** 21 个智能体音色的具体脚本 `tools\loadtest\apply-voice-matrix.ps1`。
+   ⚠️ 换火山后 **`:115-117`（为什么用 edge-tts）、`:197-205`（§6.1 同链叙述）、`:229-230`（provider 代价）、`:84-88`（make-checklist 的云侧现状引用块）四处文字都会变成过时陈述**。
+
+---
+
+## 10. `packs\` 目录（21 个资源包）与 8 MB 余量
+
+全部 21 个包（实测字节）：
+
+| 包 | 字节 | MB |
+|---|---|---|
+| **pumpkin_pillow-es-assets.bin** | **2864843** | **2.732**（最大） |
+| pumpkin_monster-es-assets.bin | 2858287 | 2.726 |
+| child-en-assets.bin | 2857879 | 2.725 |
+| bear-es-assets.bin | 2853397 | 2.721 |
+| pumpkin_pillow-en-assets.bin | 2850781 | 2.719 |
+| child-es-assets.bin | 2850424 | 2.718 |
+| santa-en-assets.bin | 2849820 | 2.718 |
+| pumpkin_monster-en-assets.bin | 2846071 | 2.714 |
+| santa-es-assets.bin | 2845945 | 2.714 |
+| reindeer-es-assets.bin | 2838435 | 2.707 |
+| duck-es-assets.bin | 2835462 | 2.704 |
+| bear-en-assets.bin | 2835014 | 2.704 |
+| reindeer-en-assets.bin | 2834144 | 2.703 |
+| duck-en-assets.bin | 2830508 | 2.700 |
+| santa-zh-assets.bin | 2796152 | 2.667 |
+| pumpkin_pillow-zh-assets.bin | 2794425 | 2.665 |
+| pumpkin_monster-zh-assets.bin | 2777378 | 2.649 |
+| child-zh-assets.bin | 2770255 | 2.642 |
+| duck-zh-assets.bin | 2765637 | 2.637 |
+| reindeer-zh-assets.bin | 2759649 | 2.632 |
+| bear-zh-assets.bin | 2759428 | 2.632（最小） |
+
+- 21 个文件全部存在，**最大 2.732 MB（pumpkin_pillow-es），全部远小于 8 MB**；区间 2.632~2.732 MB，极差仅 20 KB。
+- 文件 mtime：santa/child 为 2026-09-26 12:40，其余 12:41。
+
+**8 MB 余量的依据**：
+- 分区表实测：`C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\partitions\v2\16m.csv:8` → `assets,   data, spiffs,  0x800000,  8M`（= 8 MiB = 8388608 B）。
+- `README.md:316-318` 是唯一书面依据："单套资源包约 **2.8 MB**（含 1 个 MultiNet 模型 + 10 条语音 + `index.json`）… **assets 分区 8 MB** → 余量充足（同语言模型在 21 套里是重复的，量产时也可以把两个语言的模型打进同一个包，一套包同时支持中英，约 4.5 MB，仍在 8 MB 内）"。
+- 估算口径（可直接用于 BGM 预算）：单包内 = 1 个 MultiNet 模型 + 10 条 Opus 语音（单套 67~117 KB，`README.md:308-309`）+ `index.json` 表项（`show-pack.py` 记录 `files: 12`，含 `index.json`/`srmodels` 等）→ 2.6~2.7 MB，其中**音频部分只占约 80~100 KB**。
+- 由此推 BGM 预算（我的计算，非文档数字）：当前 2.732 MB 最大包 → 余量 8 − 2.732 = **5.27 MB**。按 48 kHz 立体声 Opus 128 kbps 计，30 s ≈ 480 KB，3 首 ≈ 1.44 MB → 加完约 4.2 MB，仍 < 8 MB；换算上限约为 **每包可放 ~10 分钟** 的 128 kbps 立体声 BGM。**注意 `verify-packs.ps1` / `build-pack.ps1` 目前都不会替你守这条线（无大小检查，见 §5/§6），需要新加。**
+
+---
+
+## 交叉发现汇总（写计划时必须处理的 4 条硬事实）
+
+1. **幽灵无回声（两端不同源）**：`make-pack-tts.ps1:62` 无 `aecho`，实测 pumpkin_pillow 三语 ogg 自相关在 200/400/650 ms 无峰（对照组 0.547/0.278/0.135），而云端 `voice_fx.json` + `edge_tts_postprocess.py` 有 `aecho`。换 TTS 前必须先定这条链。
+2. **换 engine 会打断 `voice_fx.json` 的 `(voice, rate)` 键**：该文件 + `edge_tts_postprocess.py`（两份副本：`C:\AITOY\xiaozhi-server\patches\`、`C:\AITOY\deploy\out\patches\`）必须同步重写，否则云端静默退化为"只做 loudnorm"。
+3. **BGM 在代码层零基础**：无 `bgm\` 目录/文件，`--extra_files` 只接受单目录且 `os.walk` 拍平文件名，`doll_voice.cc:20-31` 的 10 条白名单 + `:117-126` 的日志都只认 10 条，`verify-packs.ps1:54` 的 6 s 上限会误伤 15~60 s 的 BGM，`build-pack.ps1` 无 8 MB 检查。
+4. **批处理静默失败**：`make-all-packs.bat` / `build-all-packs.bat` / `make-delivery-all.bat` 全部以 `exit /b 0` 收尾，失败只有文本；`make-pack-tts.ps1:86` 静默跳过空文案、`:126-133` 的 `-Install` 不核对 10 个文件。

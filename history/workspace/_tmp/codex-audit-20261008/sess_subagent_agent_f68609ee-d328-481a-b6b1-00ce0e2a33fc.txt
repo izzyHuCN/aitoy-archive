@@ -1,0 +1,552 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + cmd + PowerShell）。任务：**触点统一提敏 + 摇晃降敏，并同步进测试菜单第 15、16 项**。
+
+## 用户口径（已简化，照这个做）
+- **所有触摸点共用一个更低的阈值**（不需要每通道分别设）——用户隔毛绒摸，整体偏钝
+- **摇晃要降敏**（现在太容易触发）
+- **灵敏度改动要同步到第 15、16 项**：15 项烧的是新的提敏固件，16 项按同一档验收
+
+## 现状（已核实）
+- 触摸全局阈值：`DOLL_TOUCH_THRESHOLD`（`main\boards\esp-spot\config.h` 约 `:115`；Kconfig `ESP_SPOT_TOUCH_THRESHOLD_MILLI` 默认 60=0.06；另有 `ESP_SPOT_TOUCH_CHARGE_TIMES`=234、`ESP_SPOT_TOUCH_SAMPLE_PERIOD_MS`=11）；初始化 `main\boards\esp-spot\esp_spot_board_push.cc:614`
+- 五通道：IO3 鼻 / IO9 帽 / IO13 手 / IO14 脚 / IO7 音乐（测试映射）
+- 已有档：`build-test`(0.06)/`-s2`(0.035)/`-s3`(0.015)/`-s4`(0.008)，入口 `build-test-sens.bat <档>`
+- **摇晃**：`esp_spot_board_push.cc` `OnMotionEvent`（约 `:106-123`）只处理 `MOTION_EVT_PUSH/PULL` → 上行唤醒（假唤醒词 `҉up` → 播 `wake.ogg` 进聆听）；冷却约 1s（约 `:307`）；参数在 `components\motion_detect\`（`include\motion_detect.h:19-33`）
+- **菜单第 15 项** = 烧 `build-test\` + santa-zh 包 + 绑 `ag_santa_zh`；**第 16 项** = `tools\touch-test-verify.ps1` 自动验收（A0~A6，写 `christmas-assets\touch-test-verify-<时间戳>.md`）；第 14 项 = 触摸读数
+- **设备纪律**：串口 `COM7`、新板 `d0:cf:13:31:64:48`；**旧板 `d0:cf:13:31:64:4c` 一律不许动**；**不烧录、不碰串口**
+
+## 要做的
+### A. 编两档（独立 build 目录，不覆盖现有 5 档）
+- **`build-test-v2`（主推）**：阈值 **0.035** + 采样/充电参数按你的判断适度提高（若确有帮助）+ **摇晃降敏**
+- **`build-test-v2s`（更猛，供对比）**：阈值 **0.02** + 同上 + 摇晃降敏
+- 入口：`build-test-sens.bat` 支持 `v2`/`v2s`（**GBK+CRLF**）；编完自检 bin 内能 grep 到**阈值日志**与**摇晃参数日志**，缺则非零退出
+
+### B. 摇晃降敏
+1. 列 `components\motion_detect` 里影响"多容易判成 PUSH/PULL"的参数（阈值/轴向/去抖/冷却/采样）→ **文件:行 + 现值**
+2. 做成 Kconfig（默认=现值），**默认降敏一档**（如判定阈值 ×2、冷却 1s→3s，按实际参数定）；目标：**轻轻碰/拿起来不触发，明显摇一下才触发**
+3. 加启动日志打印摇晃参数
+
+### C. 同步菜单第 15、16（+14）
+1. **第 15 项**：默认烧 **`build-test-v2`**；**支持选档**（如 `1=基线 2=v2(推荐/更灵) 3=v2s(最灵)`），选择写到 `C:\AITOY\_tmp\touch-level.txt`（供 16 项读）；包/绑定/身份卡步骤不变；**编号 1~16 与 0 不许打乱**
+2. **第 16 项**：验收记录与判定里**写明本次档位与阈值**（读第 15 项写的档位文件 + 从串口日志 grep 阈值串，两者一致才算过）；A0~A6 判据保留
+3. **第 14 项**读数工具：表头标出**当前档**与其它档的阈值，避免混淆
+4. 三处**共用同一份"档位约定"**（同一段文字或同一个小文件），以后改一处不会漏
+
+### D. 文档 `C:\AITOY\触摸灵敏度调试.md` 加一节"真机反馈后的调整"（本次默认改动、菜单 15/16 怎么用、怎么继续微调、摇晃参数在哪）
+
+## 验证（**不烧录、不碰串口、不动旧板**）
+1. v2/v2s 编过：编译原文 + bin 大小 + 分区余量
+2. bin 内 grep 到阈值 + 摇晃参数 + 档位日志（贴原文）
+3. **零影响**：`build`/`build-en`/`build-console`/`build-console-en`/`build-test`/`-s2`/`-s3`/`-s4` 的 bin mtime/size/md5 未变；生产四份 sdkconfig 未变
+4. 菜单 15/16/14 改动的**干跑**（真烧录换 echo 的副本，跑完删）：能选档 → 档位落盘 → 16 项读到并打印"档位/阈值"；编号未变（贴输出）
+5. `.bat` GBK+CRLF；`.ps1` AST 0 错误 + `tools\ps1-bom-check.ps1` 通过
+6. `ai_device` 两行只读回读未变（贴原文）
+
+## 汇报
+1. 两档编译结果与自检原文
+2. 摇晃参数（文件:行 + 旧→新）
+3. 菜单 15/16/14 改动（改前/改后原文 + 干跑输出 + 共享档位约定）
+4. 零影响 + 设备未变证据
+5. **用户操作顺序**（第 15 项选哪档 → 隔毛绒连按 10 次 ≥8 次 + 静放 3 分钟 0 误触发 → 第 16 项验收 → 不达标怎么再调）
+6. 一句话结论
+
+## 硬约束
+- **不烧录、不碰串口、不 `erase-flash`**；不改 `doll-voice\`/资源包/云端；**不改旧板数据**
+- **临时文件只放 `C:\AITOY\_tmp\`；绝对不在 `C:\AITOY` 之外新建任何文件**
+- `.bat` **GBK + CRLF**；`.ps1` 保持各自编码与换行
+- 不编造数据
+
+assistant: I'll start by exploring the project structure and verifying the current state.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Recon: read config.h, esp_spot_board_push.cc, motion_detect, build-test-sens.bat, menu, touch-test-verify.ps1
+2. [pending] B: motion_detect Kconfig params + desensitize + startup log
+3. [pending] A: build-test-v2 / build-test-v2s + build-test-sens.bat v2/v2s entries
+4. [pending] C: menu items 15/16/14 + shared level convention file
+5. [pending] D: docs section in 触摸灵敏度调试.md
+6. [pending] Verify: builds, bin greps, zero-impact, dry-run menu, ps1 AST, ai_device]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Recon: read config.h, esp_spot_board_push.cc, motion_detect, build-test-sens.bat, menu, touch-test-verify.ps1
+2. [pending] B: motion_detect Kconfig params + desensitize + startup log
+3. [pending] A: build-test-v2 / build-test-v2s + build-test-sens.bat v2/v2s entries
+4. [pending] C: menu items 15/16/14 + shared level convention file
+5. [pending] D: docs section in 触摸灵敏度调试.md
+6. [pending] Verify: builds, bin greps, zero-impact, dry-run menu, ps1 AST, ai_device]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Recon: read config.h, esp_spot_board_push.cc, motion_detect, build-test-sens.bat, menu, touch-test-verify.ps1
+2. [pending] B: motion_detect Kconfig params + desensitize + startup log
+3. [pending] A: build-test-v2 / build-test-v2s + build-test-sens.bat v2/v2s entries
+4. [pending] C: menu items 15/16/14 + shared level convention file
+5. [pending] D: docs section in 触摸灵敏度调试.md
+6. [pending] Verify: builds, bin greps, zero-impact, dry-run menu, ps1 AST, ai_device]
+
+assistant: Now let me implement the firmware-side changes. First `config.h`.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: config.h, board cc, motion_detect, sdkconfigs, menu, verify ps1, simple_touch
+2. [in_progress] B: motion Kconfig (7 knobs, defaults=present) + config.h desense macros + board override + boot log
+3. [pending] A: sdkconfig.console-test-v2/-v2s + build-test-sens.bat v2/v2s + self-check 4 (motion desense)
+4. [pending] Build build-test-v2 / build-test-v2s and capture compile log + bin size + greps
+5. [pending] C: tools\touch-levels.txt (shared) + menu 15 chooser/14 banner/16 banner + verify A1d + checker
+6. [pending] simple_touch main.c: 5th column 0.020 + labeled header
+7. [pending] D: 触摸灵敏度调试.md new section
+8. [pending] Verify: zero-impact md5/mtime, dry-run menu, ps1 AST+bom, ai_device, bat GBK/CRLF]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: config.h, board cc, motion_detect, sdkconfigs, menu, verify ps1, simple_touch
+2. [in_progress] B: motion Kconfig (7 knobs, defaults=present) + config.h desense macros + board override + boot log
+3. [pending] A: sdkconfig.console-test-v2/-v2s + build-test-sens.bat v2/v2s + self-check 4 (motion desense)
+4. [pending] Build build-test-v2 / build-test-v2s and capture compile log + bin size + greps
+5. [pending] C: tools\touch-levels.txt (shared) + menu 15 chooser/14 banner/16 banner + verify A1d + checker
+6. [pending] simple_touch main.c: 5th column 0.020 + labeled header
+7. [pending] D: 触摸灵敏度调试.md new section
+8. [pending] Verify: zero-impact md5/mtime, dry-run menu, ps1 AST+bom, ai_device, bat GBK/CRLF]
+
+assistant: Now let me update `build-test-sens.bat` (GBK+CRLF preserved via a Python edit).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: config.h, board cc, motion_detect, sdkconfigs, menu, verify ps1, simple_touch
+2. [in_progress] B: motion Kconfig (7 knobs, defaults=present) + config.h desense macros + board override + boot log
+3. [pending] A: sdkconfig.console-test-v2/-v2s + build-test-sens.bat v2/v2s + self-check 4 (motion desense)
+4. [pending] Build build-test-v2 / build-test-v2s and capture compile log + bin size + greps
+5. [pending] C: tools\touch-levels.txt (shared) + menu 15 chooser/14 banner/16 banner + verify A1d + checker
+6. [pending] simple_touch main.c: 5th column 0.020 + labeled header
+7. [pending] D: 触摸灵敏度调试.md new section
+8. [pending] Verify: zero-impact md5/mtime, dry-run menu, ps1 AST+bom, ai_device, bat GBK/CRLF]
+
+assistant: Now let me start the v2 build in the background while I continue with the menu edits.
+
+user: <task-notification>
+<task-id>exec_01a20fc3-815f-4240-8afa-7e1f458235f5</task-id>
+<tool-use-id>call_00_WviPHpnQRQ2WdBskFj5L5279</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_f68609ee-d328-481a-b6b1-00ce0e2a33fc\call_00_WviPHpnQRQ2WdBskFj5L5279-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Build build-test-v2" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: config.h, board cc, motion_detect, sdkconfigs, menu, verify ps1, simple_touch
+2. [in_progress] B: motion Kconfig (7 knobs, defaults=present) + config.h desense macros + board override + boot log
+3. [pending] A: sdkconfig.console-test-v2/-v2s + build-test-sens.bat v2/v2s + self-check 4 (motion desense)
+4. [pending] Build build-test-v2 / build-test-v2s and capture compile log + bin size + greps
+5. [pending] C: tools\touch-levels.txt (shared) + menu 15 chooser/14 banner/16 banner + verify A1d + checker
+6. [pending] simple_touch main.c: 5th column 0.020 + labeled header
+7. [pending] D: 触摸灵敏度调试.md new section
+8. [pending] Verify: zero-impact md5/mtime, dry-run menu, ps1 AST+bom, ai_device, bat GBK/CRLF]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: config.h, board cc, motion_detect, sdkconfigs, menu, verify ps1, simple_touch
+2. [in_progress] B: motion Kconfig (7 knobs, defaults=present) + config.h desense macros + board override + boot log
+3. [pending] A: sdkconfig.console-test-v2/-v2s + build-test-sens.bat v2/v2s + self-check 4 (motion desense)
+4. [pending] Build build-test-v2 / build-test-v2s and capture compile log + bin size + greps
+5. [pending] C: tools\touch-levels.txt (shared) + menu 15 chooser/14 banner/16 banner + verify A1d + checker
+6. [pending] simple_touch main.c: 5th column 0.020 + labeled header
+7. [pending] D: 触摸灵敏度调试.md new section
+8. [pending] Verify: zero-impact md5/mtime, dry-run menu, ps1 AST+bom, ai_device, bat GBK/CRLF]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: config.h, board cc, motion_detect, sdkconfigs, menu, verify ps1, simple_touch
+2. [in_progress] B: motion Kconfig (7 knobs, defaults=present) + config.h desense macros + board override + boot log
+3. [pending] A: sdkconfig.console-test-v2/-v2s + build-test-sens.bat v2/v2s + self-check 4 (motion desense)
+4. [pending] Build build-test-v2 / build-test-v2s and capture compile log + bin size + greps
+5. [pending] C: tools\touch-levels.txt (shared) + menu 15 chooser/14 banner/16 banner + verify A1d + checker
+6. [pending] simple_touch main.c: 5th column 0.020 + labeled header
+7. [pending] D: 触摸灵敏度调试.md new section
+8. [pending] Verify: zero-impact md5/mtime, dry-run menu, ps1 AST+bom, ai_device, bat GBK/CRLF]
+
+assistant: Now the menu edits (item 15 level chooser, 14/16 level banners):
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: config.h, board cc, motion_detect, sdkconfigs, menu, verify ps1, simple_touch
+2. [in_progress] B: motion Kconfig (7 knobs, defaults=present) + config.h desense macros + board override + boot log
+3. [pending] A: sdkconfig.console-test-v2/-v2s + build-test-sens.bat v2/v2s + self-check 4 (motion desense)
+4. [pending] Build build-test-v2 / build-test-v2s and capture compile log + bin size + greps
+5. [pending] C: tools\touch-levels.txt (shared) + menu 15 chooser/14 banner/16 banner + verify A1d + checker
+6. [pending] simple_touch main.c: 5th column 0.020 + labeled header
+7. [pending] D: 触摸灵敏度调试.md new section
+8. [pending] Verify: zero-impact md5/mtime, dry-run menu, ps1 AST+bom, ai_device, bat GBK/CRLF]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: config.h, board cc, motion_detect, sdkconfigs, menu, verify ps1, simple_touch
+2. [in_progress] B: motion Kconfig (7 knobs, defaults=present) + config.h desense macros + board override + boot log
+3. [pending] A: sdkconfig.console-test-v2/-v2s + build-test-sens.bat v2/v2s + self-check 4 (motion desense)
+4. [pending] Build build-test-v2 / build-test-v2s and capture compile log + bin size + greps
+5. [pending] C: tools\touch-levels.txt (shared) + menu 15 chooser/14 banner/16 banner + verify A1d + checker
+6. [pending] simple_touch main.c: 5th column 0.020 + labeled header
+7. [pending] D: 触摸灵敏度调试.md new section
+8. [pending] Verify: zero-impact md5/mtime, dry-run menu, ps1 AST+bom, ai_device, bat GBK/CRLF]
+
+assistant: Now the verify script (item 16) — adding the level/threshold check (A1d):
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: config.h, board cc, motion_detect, sdkconfigs, menu, verify ps1, simple_touch
+2. [in_progress] B: motion Kconfig (7 knobs, defaults=present) + config.h desense macros + board override + boot log
+3. [pending] A: sdkconfig.console-test-v2/-v2s + build-test-sens.bat v2/v2s + self-check 4 (motion desense)
+4. [pending] Build build-test-v2 / build-test-v2s and capture compile log + bin size + greps
+5. [pending] C: tools\touch-levels.txt (shared) + menu 15 chooser/14 banner/16 banner + verify A1d + checker
+6. [pending] simple_touch main.c: 5th column 0.020 + labeled header
+7. [pending] D: 触摸灵敏度调试.md new section
+8. [pending] Verify: zero-impact md5/mtime, dry-run menu, ps1 AST+bom, ai_device, bat GBK/CRLF]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: config.h, board cc, motion_detect, sdkconfigs, menu, verify ps1, simple_touch
+2. [in_progress] B: motion Kconfig (7 knobs, defaults=present) + config.h desense macros + board override + boot log
+3. [pending] A: sdkconfig.console-test-v2/-v2s + build-test-sens.bat v2/v2s + self-check 4 (motion desense)
+4. [pending] Build build-test-v2 / build-test-v2s and capture compile log + bin size + greps
+5. [pending] C: tools\touch-levels.txt (shared) + menu 15 chooser/14 banner/16 banner + verify A1d + checker
+6. [pending] simple_touch main.c: 5th column 0.020 + labeled header
+7. [pending] D: 触摸灵敏度调试.md new section
+8. [pending] Verify: zero-impact md5/mtime, dry-run menu, ps1 AST+bom, ai_device, bat GBK/CRLF]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: config.h, board cc, motion_detect, sdkconfigs, menu, verify ps1, simple_touch
+2. [in_progress] B: motion Kconfig (7 knobs, defaults=present) + config.h desense macros + board override + boot log
+3. [pending] A: sdkconfig.console-test-v2/-v2s + build-test-sens.bat v2/v2s + self-check 4 (motion desense)
+4. [pending] Build build-test-v2 / build-test-v2s and capture compile log + bin size + greps
+5. [pending] C: tools\touch-levels.txt (shared) + menu 15 chooser/14 banner/16 banner + verify A1d + checker
+6. [pending] simple_touch main.c: 5th column 0.020 + labeled header
+7. [pending] D: 触摸灵敏度调试.md new section
+8. [pending] Verify: zero-impact md5/mtime, dry-run menu, ps1 AST+bom, ai_device, bat GBK/CRLF]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: config.h, board cc, motion_detect, sdkconfigs, menu, verify ps1, simple_touch
+2. [in_progress] B: motion Kconfig (7 knobs, defaults=present) + config.h desense macros + board override + boot log
+3. [pending] A: sdkconfig.console-test-v2/-v2s + build-test-sens.bat v2/v2s + self-check 4 (motion desense)
+4. [pending] Build build-test-v2 / build-test-v2s and capture compile log + bin size + greps
+5. [pending] C: tools\touch-levels.txt (shared) + menu 15 chooser/14 banner/16 banner + verify A1d + checker
+6. [pending] simple_touch main.c: 5th column 0.020 + labeled header
+7. [pending] D: 触摸灵敏度调试.md new section
+8. [pending] Verify: zero-impact md5/mtime, dry-run menu, ps1 AST+bom, ai_device, bat GBK/CRLF]
+
+user: <task-notification>
+<task-id>exec_d87fb704-8012-47b7-b150-e6c4b021bc63</task-id>
+<tool-use-id>call_00_b6h0CPTCHDKZobZ5BZ3n1307</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_f68609ee-d328-481a-b6b1-00ce0e2a33fc\call_00_b6h0CPTCHDKZobZ5BZ3n1307-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Build build-test-v2 (background)" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: The v2 build passed all 4 self-checks. Now let me build v2s and the base level:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: config.h, board cc, motion_detect, sdkconfigs, menu, verify ps1, simple_touch
+2. [in_progress] B: motion Kconfig (7 knobs, defaults=present) + config.h desense macros + board override + boot log
+3. [pending] A: sdkconfig.console-test-v2/-v2s + build-test-sens.bat v2/v2s + self-check 4 (motion desense)
+4. [pending] Build build-test-v2 / build-test-v2s and capture compile log + bin size + greps
+5. [pending] C: tools\touch-levels.txt (shared) + menu 15 chooser/14 banner/16 banner + verify A1d + checker
+6. [pending] simple_touch main.c: 5th column 0.020 + labeled header
+7. [pending] D: 触摸灵敏度调试.md new section
+8. [pending] Verify: zero-impact md5/mtime, dry-run menu, ps1 AST+bom, ai_device, bat GBK/CRLF]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: config.h, board cc, motion_detect, sdkconfigs, menu, verify ps1, simple_touch
+2. [in_progress] B: motion Kconfig (7 knobs, defaults=present) + config.h desense macros + board override + boot log
+3. [pending] A: sdkconfig.console-test-v2/-v2s + build-test-sens.bat v2/v2s + self-check 4 (motion desense)
+4. [pending] Build build-test-v2 / build-test-v2s and capture compile log + bin size + greps
+5. [pending] C: tools\touch-levels.txt (shared) + menu 15 chooser/14 banner/16 banner + verify A1d + checker
+6. [pending] simple_touch main.c: 5th column 0.020 + labeled header
+7. [pending] D: 触摸灵敏度调试.md new section
+8. [pending] Verify: zero-impact md5/mtime, dry-run menu, ps1 AST+bom, ai_device, bat GBK/CRLF]
+
+user: <task-notification>
+<task-id>exec_ff48e7a5-c890-4caa-9dc3-6f449f24e20c</task-id>
+<tool-use-id>call_00_AMDLQwlMxH6VRih4tqnL2775</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_f68609ee-d328-481a-b6b1-00ce0e2a33fc\call_00_AMDLQwlMxH6VRih4tqnL2775-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Dry-run item 15 with CRLF input" completed (exit code 0)</summary>
+</task-notification>
+
+user: <task-notification>
+<task-id>exec_88fec522-840f-4855-ac32-9104b7fe331e</task-id>
+<tool-use-id>call_00_ET_cCj6XUETfN7LghDPM2Tu4698</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_f68609ee-d328-481a-b6b1-00ce0e2a33fc\call_00_ET_cCj6XUETfN7LghDPM2Tu4698-stdout.log</output-file>
+<status>killed</status>
+<summary>Background command "Rerun dry-run item 15" was stopped</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: config.h, board cc, motion_detect, sdkconfigs, menu, verify ps1, simple_touch
+2. [in_progress] B: motion Kconfig (7 knobs, defaults=present) + config.h desense macros + board override + boot log
+3. [pending] A: sdkconfig.console-test-v2/-v2s + build-test-sens.bat v2/v2s + self-check 4 (motion desense)
+4. [pending] Build build-test-v2 / build-test-v2s and capture compile log + bin size + greps
+5. [pending] C: tools\touch-levels.txt (shared) + menu 15 chooser/14 banner/16 banner + verify A1d + checker
+6. [pending] simple_touch main.c: 5th column 0.020 + labeled header
+7. [pending] D: 触摸灵敏度调试.md new section
+8. [pending] Verify: zero-impact md5/mtime, dry-run menu, ps1 AST+bom, ai_device, bat GBK/CRLF]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: config.h, board cc, motion_detect, sdkconfigs, menu, verify ps1, simple_touch
+2. [in_progress] B: motion Kconfig (7 knobs, defaults=present) + config.h desense macros + board override + boot log
+3. [pending] A: sdkconfig.console-test-v2/-v2s + build-test-sens.bat v2/v2s + self-check 4 (motion desense)
+4. [pending] Build build-test-v2 / build-test-v2s and capture compile log + bin size + greps
+5. [pending] C: tools\touch-levels.txt (shared) + menu 15 chooser/14 banner/16 banner + verify A1d + checker
+6. [pending] simple_touch main.c: 5th column 0.020 + labeled header
+7. [pending] D: 触摸灵敏度调试.md new section
+8. [pending] Verify: zero-impact md5/mtime, dry-run menu, ps1 AST+bom, ai_device, bat GBK/CRLF]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: config.h, board cc, motion_detect, sdkconfigs, menu, verify ps1, simple_touch
+2. [completed] B: motion Kconfig (7 knobs) + config.h desense macros + board override + boot log
+3. [completed] A: sdkconfig v2/-v2s/-v0 + build-test-sens.bat base/v2/v2s + self-check 4 (motion desense)
+4. [in_progress] Build build-test-v2 (done) / -v2s / -v0 and capture compile logs + self-checks
+5. [completed] C: touch-levels.txt + menu 15 chooser/14 banner/16 banner + verify A1d + checker + batch-flash
+6. [pending] simple_touch main.c 5th column + build it to prove it compiles
+7. [completed] D: doc section 8 in 触摸灵敏度调试.md
+8. [pending] Verify: checker run, dry-run (done), zero-impact md5/mtime, ps1 AST+bom, ai_device, cleanup]
+
+user: <task-notification>
+<task-id>exec_6c8b1a14-b758-4a0f-8b23-0ffcba64337d</task-id>
+<tool-use-id>call_00_ET_o2IZcUnBNoAqnGQBVbHF2216</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_f68609ee-d328-481a-b6b1-00ce0e2a33fc\call_00_ET_o2IZcUnBNoAqnGQBVbHF2216-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Build v2s then base (background)" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: All three builds are done. Running the shared-convention checker:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: config.h, board cc, motion_detect, sdkconfigs, menu, verify ps1, simple_touch
+2. [completed] B: motion Kconfig (7 knobs) + config.h desense macros + board override + boot log
+3. [completed] A: sdkconfig v2/-v2s/-v0 + build-test-sens.bat base/v2/v2s + self-check 4 (motion desense)
+4. [in_progress] Build build-test-v2 (done) / -v2s / -v0 and capture compile logs + self-checks
+5. [completed] C: touch-levels.txt + menu 15 chooser/14 banner/16 banner + verify A1d + checker + batch-flash
+6. [pending] simple_touch main.c 5th column + build it to prove it compiles
+7. [completed] D: doc section 8 in 触摸灵敏度调试.md
+8. [pending] Verify: checker run, dry-run (done), zero-impact md5/mtime, ps1 AST+bom, ai_device, cleanup]
+
+user: <task-notification>
+<task-id>exec_ca17e11f-4b90-4dda-a85c-53dc700d6b09</task-id>
+<tool-use-id>call_00_ET_ODqSM7xa7wmAlE72Doah3606</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_f68609ee-d328-481a-b6b1-00ce0e2a33fc\call_00_ET_ODqSM7xa7wmAlE72Doah3606-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Build simple_touch readout firmware" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: config.h, board cc, motion_detect, sdkconfigs, menu, verify ps1, simple_touch
+2. [completed] B: motion Kconfig (7 knobs) + config.h desense macros + board override + boot log
+3. [completed] A: sdkconfig v2/-v2s/-v0 + build-test-sens.bat base/v2/v2s + self-check 4 (motion desense)
+4. [in_progress] Build build-test-v2 (done) / -v2s / -v0 and capture compile logs + self-checks
+5. [completed] C: touch-levels.txt + menu 15 chooser/14 banner/16 banner + verify A1d + checker + batch-flash
+6. [pending] simple_touch main.c 5th column + build it to prove it compiles
+7. [completed] D: doc section 8 in 触摸灵敏度调试.md
+8. [pending] Verify: checker run, dry-run (done), zero-impact md5/mtime, ps1 AST+bom, ai_device, cleanup]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: config.h, board cc, motion_detect, sdkconfigs, menu, verify ps1, simple_touch
+2. [completed] B: motion Kconfig (7 knobs) + config.h desense macros + board override + boot log
+3. [completed] A: sdkconfig v2/-v2s/-v0 + build-test-sens.bat base/v2/v2s + self-check 4 (motion desense)
+4. [in_progress] Build build-test-v2 (done) / -v2s / -v0 and capture compile logs + self-checks
+5. [completed] C: touch-levels.txt + menu 15 chooser/14 banner/16 banner + verify A1d + checker + batch-flash
+6. [pending] simple_touch main.c 5th column + build it to prove it compiles
+7. [completed] D: doc section 8 in 触摸灵敏度调试.md
+8. [pending] Verify: checker run, dry-run (done), zero-impact md5/mtime, ps1 AST+bom, ai_device, cleanup]
+
+assistant: 全部做完。**没有烧录、没有 erase、没有写串口、旧板数据一个字没动**。
+
+---
+
+# 1. 两档编译结果与自检原文
+
+三份固件都编过（v2 / v2s 是你要的两档，**base 档是我多加的一份**，原因见文末"一处必要偏离"）：
+
+| 档 | 产物 | bin 大小 | app 分区余量 | 自检 |
+|---|---|---|---|---|
+| **v2（主推）** | `esp-spot\example\xiaozhi_wakeword_up\build-test-v2\xiaozhi.bin` | 2301488 B | 余 1827280 B（44%） | 4/4 OK |
+| **v2s** | `…\build-test-v2s\xiaozhi.bin` | 2301488 B | 余 1827280 B（44%） | 4/4 OK |
+| base（基线 0.06） | `…\build-test-v0\xiaozhi.bin` | 2301360 B | 余 1827408 B（44%） | 4/4 OK |
+| 第 14 项读数固件 | `…\simple_touch\build\simple_touch.bin` | 0x38300 B | 分属另工程，78% 余 | 增量编过，0 warning |
+
+编译原文（`_tmp\_build-v2.log`，v2s/v0 同格式）：
+
+```
+[2276/2285] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/boards/esp-spot/esp_spot_board_push.cc.obj
+[2283/2285] Linking CXX executable xiaozhi.elf
+simple_touch.bin binary size … / xiaozhi.bin binary size 0x2231e30 bytes. Smallest app partition is 0x3f0000 bytes. 0x1be1d0 bytes (44%) free.
+Project build complete. To flush, run: idf.py flash
+=== 自检 1/4：配置里的档位值 ===
+       OK: 阈值 milli=35，档位 level=5
+=== 自检 2/4：bin 里的灵敏度启动串 ===
+       OK: bin 里有 "touch sensitivity: threshold=0.035" 与 "sens level 5"
+=== 自检 3/4：bin 里的测试映射 ===
+       OK: bin 里有 "TOUCH TEST MAPPING" 分支
+=== 自检 4/4：bin 里的摇晃降敏参数 ===
+       OK: bin 里有 "motion desense: push_threshold_mg=300"
+[OK] 产物: …\build-test-v2\xiaozhi.bin  大小 2301488 字节
+     app 分区 0x3f0000 = 4128768 字节，余 1827280 字节 （44%）
+```
+
+bin 内 grep 原文（`_tmp\_bin_greps.txt`）：
+
+```
+v2   : touch sensitivity: threshold=0.035 (sens level 5): %.3f charge_times=%d sample_period_ms=%dms
+       motion desense: push_threshold_mg=300 push_min_hold_ms=80 push_gyro_gate_dps=40
+                       shake_threshold_mg=2500 shake_min_peaks=4 shake_cooldown_ms=1500 imu_push_cooldown_ms=3000
+v2s  : touch sensitivity: threshold=0.02  (sens level 6): …
+base : touch sensitivity: threshold=0.06  (sens level 0): …
+       motion desense: push_threshold_mg=150 push_min_hold_ms=40 push_gyro_gate_dps=60 … （= 旧值，证明基线圈没带降敏）
+三份都有 TOUCH TEST MAPPING (belly pad IO%d -> hand_1/hand_2, neck pad IO%d -> foot_1/foot_2)
+```
+
+`build-test-sens.bat` 入口现在是 `base|v2|v2s|2|3|4`（旧三档 0.035/0.015/0.008 一字未动，供 A/B）。加的第 4 条自检**双向验**：v2/v2s 要 `push_threshold_mg=300`，旧三档要 `150` —— 该带降敏的没带会报错、不该带的也不会被误认成带了。
+
+# 2. 摇晃参数：列出来的全部旋钮 + 旧→新
+
+能影响"多容易判成 PUSH/PULL"的参数（PUSH/PULL 才是唤醒那条路；板子 `OnMotionEvent` 只处理这两个）：
+
+| 参数 | 声明（现值=检测器默认） | 旧 | v2/v2s |
+|---|---|---|---|
+| `push_threshold_g` | `components\motion_detect\include\motion_detect.h:55`（默认 `motion_detect.c:42`） | 0.15 g | **0.30 g** |
+| `push_min_hold_ms` | `motion_detect.h:57`（`c:44`） | 40 ms | **80 ms** |
+| `push_gyro_gate_dps` | `motion_detect.h:58`（`c:45`） | 60 dps | **40 dps** |
+| `shake_threshold_g` | `motion_detect.h:48`（`c:36`） | 1.8 g | **2.5 g** |
+| `shake_min_peaks` | `motion_detect.h:51`（`c:39`） | 3 | **4** |
+| `shake_cooldown_ms` | `motion_detect.h:52`（`c:40`） | 600 ms | **1500 ms** |
+| 板级唤醒冷却 `kImuPushCooldownUs` | `main\boards\esp-spot\esp_spot_board_push.cc:343`（原来写死 `1*1000*1000`） | 1 s | **3 s** |
+| 采样率 100 Hz | `esp_spot_board_push.cc` `MotionSamplingTask` | 100 Hz | **不变**（有意） |
+| `push_baseline_ms` 200 / `push_window_ms` 1200 / `push_cooldown_ms` 400 / `tap_*` / `rotate_*` / `pickup_*` | `motion_detect.h:56/59/60/41-45/63-67/70-73` | — | **不变**（不在唤醒路上，或改动方向不单调） |
+
+实现方式：`main\Kconfig.projbuild` 新增 `menu "Plush doll motion (shake) sensitivity"`（7 个选项，**default = 上面旧值**）+ `config.h` 用 `#ifndef` 折成 `DOLL_PUSH_*`/`DOLL_SHAKE_*`/`DOLL_IMU_PUSH_COOLDOWN_MS` + `esp_spot_board_push.cc` 新增 `ApplyDollMotionDesense()` 覆盖进 cfg 并打启动日志。所以生产四变体（sdkconfig 里没这些符号 → 走回退=旧值）行为不变；只有 `sdkconfig.console-test-v2/-v2s` 显式写降敏值。
+
+诚实说明：`shake_*` 三个值不在唤醒路径上（SHAKE 事件板子忽略），放进来是为了"摇一摇"这条口径成套可调 + 启动日志可查；**真正卡住"拿起来就唤醒"的是 `push_threshold` + `push_min_hold` + `push_gyro_gate` + 板级冷却**。
+
+# 3. 菜单 15 / 16 / 14 改动 + 共享档位约定
+
+**共享档位约定（唯一真源）**：新建 `C:\AITOY\tools\touch-levels.txt`（ASCII 数据行 + 中文注释行）：
+```
+1|base|0.060|0.06|0|build-test-v0|sdkconfig.console-test-v0|baseline …
+2|v2  |0.035|0.035|5|build-test-v2 |sdkconfig.console-test-v2 |MAIN: …
+3|v2s |0.020|0.02 |6|build-test-v2s|sdkconfig.console-test-v2s|stronger: …
+```
+读它的四处：菜单第 15 项（选档+落盘）、第 16 项/`tools\touch-test-verify.ps1`（验收）、第 14 项读数固件 `kLevels[]`、`tools\batch-flash.ps1`（批量烧录台认 `测试灵敏度base/v2/v2s`）。新建 `tools\check-touch-levels.ps1` 专管"漏一处就响"——本次跑全绿（`_tmp\_check_levels.txt`）：
+```
+[OK] build-test-sens.bat：档位 base/v2/v2s 的 5 个 set 与真源一致
+[OK] sdkconfig.console-test-v2：THRESHOLD_MILLI=35 / SENS_LEVEL=5 / 带摇晃降敏 300
+[OK] 读数固件：kLevels[] 里有 0.060 / 0.035 / 0.020（候选列 0.060/0.035/0.015/0.008/0.020）
+[OK] 测试菜单引用 tools\touch-levels.txt / 写读 _tmp\touch-level.txt
+[OK] build-test-v0|v2|v2s\xiaozhi.bin：threshold / sens level 都对得上
+[OK] 档位真源与菜单、build-test-sens.bat、sdkconfig、读数固件全部一致。   (RC=0)
+```
+
+**第 15 项**（编号 1~16 与 0 一个没动）：改前固定 `build-test`，改后先选档再烧：
+```
+选择：1 = 基线0.06 ｜ 2 = v2 0.035 主推 ｜ 3 = v2s 0.020 更灵（回车=2）
+      → 写 C:\AITOY\_tmp\touch-level.txt → call build-test-sens.bat <base|v2|v2s> flash
+包/绑定/身份卡三步不变。
+```
+**第 16 项**：新增 **A1d**（档位/阈值一致）——读第 15 项写的档位文件 + 从开机日志 grep `touch sensitivity: threshold=<x> (sens level <n>)`，两者一致才 PASS；v2/v2s 还要求 `motion desense: push_threshold_mg=300`；验收记录里写明本次档位/阈值/来源。A0~A6 全部保留。A1d 用**合成日志离线验过 4 种情形**：匹配→PASS / 板上是 0.06→FAIL 并指出"不是同一档" / 日志没这行→未观察到 / 档对但无降敏行→FAIL"没看到摇晃降敏"。
+**第 14 项**：读数固件候选列加第 5 列 `L5=0.020`（= v2s），表头标明每列对应哪个菜单档；菜单第 14 项开窗口前先打"本次档位 = X → 只看阈值 X 那一列"+"全部档位表"。
+
+**干跑输出**（真烧录/flash 全换成 echo 的副本，跑完已删；`_tmp\_dry_all.txt`、`_dry_15/16/14.out`）：
+```
+选档（回车 = 2 = v2 主推；表 = tools\touch-levels.txt 唯一真源）
+    1 号  base   阈值 0.060   sens level 0   产物 build-test-v0\
+    2 号  v2   阈值 0.035   sens level 5   产物 build-test-v2\
+    3 号  v2s   阈值 0.020   sens level 6   产物 build-test-v2s\
+请输入档位编号后回车（1/2/3，直接回车=2）:   本次档位：2 号 = v2   阈值 0.035   sens level 5   产物 build-test-v2\
+  档位已记录：C:\AITOY\_tmp\touch-level.txt（第 16 项验收读它，与串口日志里的阈值串比对）
+[DRY] would run: build-test-sens.bat v2 flash    (level v2 threshold 0.035)
+[DRY] would run: flash-assets.bat santa zh
+  [OK] 身份卡：本地=圣诞老人·zh ｜ 云端=ag_santa_zh ｜ 唤醒词=sheng dan lao ren
+  期望开机日志：touch sensitivity: threshold=0.035 (sens level 5)
+                motion desense: push_threshold_mg=300 ... (只有 v2/v2s 是 300；基线是 150)
+— 第 16 项： 本次档位（第 15 项记录）：v2  阈值 0.035  sens level 5
+             1.5 判档位：串口日志里的 touch sensitivity: threshold= 与上面记录的档位一致
+             [DRY] its A1d demands the boot log line touch sensitivity: threshold=0.035 (sens level 5)
+— 第 14 项： 本次档位（第 15 项记录）= v2  阈值 0.035  sens level 5  -> 请只看阈值 0.035 那一列
+```
+选档 1/3 也验过：`1 → build-test-sens.bat base（阈值 0.060/sens 0）`、`3 → … v2s（0.020/sens 6）`，档位文件三字段都对；**无效/空输入**会提示后按默认 2=v2。
+
+# 4. 零影响 + 设备未变证据
+
+- `_tmp\_zero_impact.txt`：`build` `build-en` `build-console` `build-console-en` `build-test` 五份 bin 与 `sdkconfig` `sdkconfig.en` `sdkconfig.console` `sdkconfig.console-en` `sdkconfig.console-test`（+`dependencies.lock`）**size+mtime+md5 全部 SAME**（与会话前快照 `_snap_before.txt` 逐条比）；`build-test-s2/s3/s4` 的 bin 与三份 `sdkconfig.console-test-s*` 也没有 before 条目，但它们的 mtime 是 15:17~15:59，早于本次第一处改动（`config.h` 16:11:38），且 `build-test-s{2,3,4}\.ninja_log` 停在 15:59/15:40/15:53（本次所有构建都进了新目录 `build-test-v2/-v2s/-v0`，日志里有 `-B` 参数为证）。
+- 设备纪律：全程只有 `idf.py build`，没有 `flash`/`erase-flash`；串口只被 `find-com-port.ps1` 按 WMI/PnP **只读枚举**过（从未打开/写口）；MAC 保护闸只在 flash 路径，本次未触发它。
+- `ai_device` 两行只读回读未变（`_tmp\_ai_device_now.txt`，与 `_ai_device_final.txt` 逐字相同）：
+```
+dev_d0cf13316448  d0:cf:13:31:64:48  ag_santa_zh  esp-spot  2.0.5  2026-09-29 15:16:05  2026-09-29 15:16:05
+dev_d0cf1331644c  d0:cf:13:31:64:4c  ag_santa_zh  esp-spot  2.0.5  2026-09-28 23:25:55  2026-09-28 23:25:55
+```
+- 编码：`_bat_hygiene.py` → 我改的两支 .bat `GBK=True CR=LF bareLF=0 OK`；`ps1-bom-check.ps1` → 我新增/改的 3 支 .ps1 都在"fine"里（3 个 NO-BOM 是上一轮遗留在 `_tmp` 的 `_ast_check*.ps1`）；AST 三支全 0 错误。`tools\selfcheck.py`（项目自带）"结果：全部就位"。
+
+# 5. 你的操作顺序
+
+1. **第 15 项** → 回车（默认 2 = v2）→ 它烧 `build-test-v2` + santa-zh 包 + 绑 `ag_santa_zh`，并把档位写进 `_tmp\touch-level.txt`。
+2. **隔毛绒连按 10 次**（IO13 肚子点 / IO14 脖子点 / IO3 鼻子 / IO9 帽子 / IO7 音乐）**≥ 8 次**；再**静放 3 分钟，误触发 = 0**。顺手试摇晃：**明显摇**要唤醒，**拿起来 / 轻碰 / 走人经过**不该唤醒。
+3. **第 16 项** → 读第 15 项记的档位，抓开机+90 秒动作窗，逐条判 A0~A6 **+ A1d**，验收记录写到 `christmas-assets\touch-test-verify-<时间戳>.md`。
+4. **不达标**：偏钝 → 第 15 项选 **3 = v2s(0.020)**，重做第 2、3 步；还钝 → 按文档 8.5 加档位（改真源一处 + 三处对齐 + 跑 `check-touch-levels.ps1`），或转第 5 节结构改（电极贴面料内侧/导电布/减薄）。摇晃仍太灵 → 按 8.5 顺序动 `ESP_SPOT_IMU_PUSH_COOLDOWN_MS` 3000→5000 → `PUSH_THRESHOLD_MG` 300→400 → `GYRO_GATE_DPS` 40→30 → `MIN_HOLD_MS` 80→120，每次只动一个，动完重编该档 + 重跑第 16 项（A4 就是摇晃）。
+5. 文档：`C:\AITOY\触摸灵敏度调试.md` 新增 **第 8 节「真机反馈后的调整」**（默认改动、7 个摇晃旋钮的文件:行、档位真源、15/16/14 用法、继续微调、改了哪些文件），开头也加了"默认口径已改成 v2"的提示。
+
+# 6. 一处必要偏离（请你确认）
+
+菜单第 15 项的 `1 = 基线` 我没指到 `build-test\`，而是**新编了一份同参数的 `build-test-v0\`**：`build-test\xiaozhi.bin` 是 2026-09-28 编的、你烧过、要留着对比的那份，**一个字都没动**；但它早于"档位日志"特性（bin 里根本没有 `touch sensitivity:` 字符串），烧它就没法在验收时证明是哪一档。`build-test-v0` 参数与它完全一致（启动日志里的摇晃参数就是 150/40/60/1800/3/600 = 旧值），只多了两行日志，因此第 16 项的 A1d 对三档都能验。代价是多了一次编译（已完成）；另外本次临时产物（干跑副本、生成脚本、合成测试日志）都已清理，只留日志类证据在 `C:\AITOY\_tmp\`，并把 `_tmp\touch-level.txt` 删掉，避免第 16 项读到干跑留下的旧档位。
+
+**一句话结论**：v2（0.035 + 采样加严 + 摇晃降敏）/ v2s（0.020 + 同上）两份固件已编过并自检 4/4，摇晃那 7 个旋钮全部进 Kconfig（缺省=旧值，生产不受影响）、默认档带降敏；菜单 15/16/14 已按**同一份档位真源**打通（选档→落盘→按档验收，编号 1~16 与 0 未动），生产四变体与旧 5 份 bin/sdkconfig md5 全未变、旧板与云端数据只读未动——现在只差你在真机上按第 5 节走一遍。

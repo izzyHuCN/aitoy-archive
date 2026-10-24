@@ -1,0 +1,90 @@
+NEW_DIFF_HUNKS=6 ADDED=135 REMOVED=50
+HUNK @@ -3459,18 +3459,24 @@
+
+HUNK @@ -3515,16 +3521,18 @@
+
+HUNK @@ -3546,18 +3554,73 @@
+
+HUNK @@ -3567,29 +3630,33 @@
+
+HUNK @@ -3607,15 +3674,25 @@
+
+HUNK @@ -3630,11 +3707,19 @@
+
+=== anchor '"_cmd(text, "es")"' hits=0
+=== anchor 'es 不' hits=7
+---- @798 ----
+数>
+"""
+import hashlib
+import py_compile
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+EV = ROOT / "evidence"
+SRC = EV / "b5_verify.py"
+OUT = EV / "b6_verify.py"
+NL = chr(10)
+
+PAIRS = [
+    ("\"\"\"music-batch/evidence/b5_verify.py — B5 候选独立核对。", "\"\"\"music-batch/evidence/b6_verify.py — B6 候选独立核对（口令层口径修订）。"),
+    ("与路由分派，并在独立样本上核对「命中即执行 / 不劫持 / 三语同质量」。", "与路由分派，并在独立样本上核对 B6 的两条修订：① 裸停 = 暂停（保留续播点）、\n显式停 = 彻底停止（丢弃续播点）；② 词表 / 填充词 / 否定词 / 引用词按语言隔离\n（es 不再复用 en 的形状：B5 实测 language=es 会接受英文 stop / go on / next）。"),
+    ("      D 判句矩阵（独立样本）   E 路由真跑（桩掉四个动作）   F diff 范围（纯增量 + 落点白名单）\n      G 派生文件与 20 行清单   H 无降级标记   I 六份证据", "      D 判句矩阵（独立样本）   E 路由真跑（桩掉四个动作）   F diff（独立重算 + 落点白名单）\n      G 派生文件与 21 行清单   H 无降级标记   I 五份证据   J 旧版对照"),
+    ("末行：B5_VERIFY_CHECKS=… FAILURES=… B5_VERIFY_RESULT=PASS|FAIL（有失败则 RC=1）", "末行：B6_VERIFY_CHECKS=… FAILURES=… B6_VERIFY_RESULT=PASS|FAIL（有失败则 RC=1）"),
+    ("B5 = ROOT / \"code\" / \"aitoy_music_route.B5-CMD.py\
+---- @18066 ----
+", \"es\"), (\"next\", False), \"D es siguiente cancion ⇒ 换曲\")\neq(_cmd(\"cambia la cancion\", \"es\"), (\"next\", False), \"D es cambia la cancion ⇒ 换曲\")\nfor text in (\"el tiempo es bonito\", \"para donde vas\", \"para ti\"):\n    eq(_cmd(text, \"es\"), (None, False), \"D es 闲聊/二义不整句匹配就不接管：\" + text)\n\nprint(\"[D2] 语言隔离：一种语言只认自己那张表（双向矩阵）\")\nfor text in (\"pause\", \"stop\", \"go on\", \"next\", \"stop the music\", \"continue\", \"silence\"):\n    eq(_cmd(text, \"es\"), (None, False), \"D2 es 不认英文口令：\" + text)\nfor text in (\"pausa\", \"para\", \"para la musica\", \"sigue\", \"siguiente\", \"cambia la cancion\"):\n    eq(_cmd(text, \"en\"), (None, False), \"D2 en 不认西语口令：\" + text)\nfor text in (\"暂停\", \"停止播放\", \"换一首\", \"继续放\"):\n    eq(_cmd(text, \"es\"), (None, False), \"D2 es 不认中文口令：\" + text)\n    eq(_cmd(text, \"en\"), (None, False), \"D2 en 不认中文口令：\" + text)\neq(_cmd(\"para\", \"zh\"), (None, False), \"D2 zh 不认西语口令 para\")\neq(_cmd(\"pausa\", \"zh\"), (None, False), \"D2 z
+---- @18360 ----
+：\" + text)\n\nprint(\"[D2] 语言隔离：一种语言只认自己那张表（双向矩阵）\")\nfor text in (\"pause\", \"stop\", \"go on\", \"next\", \"stop the music\", \"continue\", \"silence\"):\n    eq(_cmd(text, \"es\"), (None, False), \"D2 es 不认英文口令：\" + text)\nfor text in (\"pausa\", \"para\", \"para la musica\", \"sigue\", \"siguiente\", \"cambia la cancion\"):\n    eq(_cmd(text, \"en\"), (None, False), \"D2 en 不认西语口令：\" + text)\nfor text in (\"暂停\", \"停止播放\", \"换一首\", \"继续放\"):\n    eq(_cmd(text, \"es\"), (None, False), \"D2 es 不认中文口令：\" + text)\n    eq(_cmd(text, \"en\"), (None, False), \"D2 en 不认中文口令：\" + text)\neq(_cmd(\"para\", \"zh\"), (None, False), \"D2 zh 不认西语口令 para\")\neq(_cmd(\"pausa\", \"zh\"), (None, False), \"D2 zh 不认西语口令 pausa\")\neq(_cmd(\"stop\", \"zh\"), (None, False), \"D2 zh 不认英文口令 stop\")\neq(_cmd(\"go on\", \"zh\"), (None, False), \"D2 zh 不认英文口令 go on\")\n\nfor language in (\"ja\", \"fr\", \"de\", \"ru\"):\n    eq(_cmd(\"pause\", language), (None, False), \"D 语言闸：%s 一律不接\" % language)"),
+    ("
+---- @20328 ----
+ndle_pause（B6 改口径）\")\n    eq(_route(\"pausa\", \"es\"), (True, [\"_handle_pause\"]), \"E es pausa ⇒ 只走 _handle_pause\")\n    eq(_route(\"para la musica\", \"es\"), (True, [\"_handle_stop\"]), \"E es para la musica ⇒ 只走 _handle_stop\")\n    eq(_route(\"continua\", \"es\"), (True, [\"_handle_resume\"]), \"E es continua ⇒ 只走 _handle_resume\")\n    eq(_route(\"siguiente\", \"es\"), (True, [\"_handle_next\"]), \"E es siguiente ⇒ 只走 _handle_next\")\n    eq(_route(\"go on\", \"es\"), (False, []), \"E es 不认英文 go on ⇒ 不接管（语言隔离）\")"),
+    ("    eq(_route(\"pause\", \"en\", playing=False, last_music=False), (False, []),\n       \"E en 无音乐上下文：pause 也不接管\")", "    eq(_route(\"pause\", \"en\", playing=False, last_music=False), (False, []),\n       \"E en 无音乐上下文：pause 也不接管\")\n    eq(_route(\"para\", \"es\", playing=False, last_music=False), (False, []),\n       \"E es 无音乐上下文：裸 para 也不接管（非中文口令一律 fail-closed）\")"),
+    ("HUNKS = []\nADDED = []\nREMOVED = []\n_new = 0\nfor _line in hay(DIFF_B4).split(
+---- @30109 ----
+\ncheck(RUN_VERIFY.exists() and \"b5_verify.py\" in hay(RUN_VERIFY), \"G 核对 runner 指向 b5_verify.py\")", "for _name in (\"test_b6_offline.py\", \"test_b6_tags.py\", \"test_b6_close.py\",\n              \"test_b6_media.py\", \"test_b6_commands.py\"):\n    check(_name in _runner, \"G 套件 runner 覆盖 \" + _name)\ncheck(RUN_VERIFY.exists() and \"b6_verify.py\" in hay(RUN_VERIFY), \"G 核对 runner 指向 b6_verify.py\")"),
+    ("eq(M._command_tokens(\"bonito tiempo\", \"es\"), (\"bonito\", \"tiempo\"),\n   \"H es 不认识的词原样保留（宁可不命中，也不靠猜）\")\ncheck(M.COMMAND_ES_WORDS.get(\"bonito\") is None, \"H 未校准的西语词没有被硬塞进映射表\")", "eq(M._command_tokens(\"bonito tiempo\", \"es\"), (\"bonito\", \"tiempo\"),\n   \"H es 不认识的词原样保留（宁可不命中，也不靠猜）\")\ncheck(\"bonito\" not in M.COMMAND_ES_VERBS, \"H 未校准的西语词没有被硬塞进词形表\")\neq(M._command_tokens(\"para la musica\", \"es\"), (\"para\", \"musica\"),\n   \"H es 宾语（la musica）留在 token 里 —— 不折成英文、也不当填充词\")\neq(M._command_tokens(\"stop the music please\", \"es\"), (\"stop\", \"the\", \"music
+---- @30298 ----
+            \"test_b6_media.py\", \"test_b6_commands.py\"):\n    check(_name in _runner, \"G 套件 runner 覆盖 \" + _name)\ncheck(RUN_VERIFY.exists() and \"b6_verify.py\" in hay(RUN_VERIFY), \"G 核对 runner 指向 b6_verify.py\")"),
+    ("eq(M._command_tokens(\"bonito tiempo\", \"es\"), (\"bonito\", \"tiempo\"),\n   \"H es 不认识的词原样保留（宁可不命中，也不靠猜）\")\ncheck(M.COMMAND_ES_WORDS.get(\"bonito\") is None, \"H 未校准的西语词没有被硬塞进映射表\")", "eq(M._command_tokens(\"bonito tiempo\", \"es\"), (\"bonito\", \"tiempo\"),\n   \"H es 不认识的词原样保留（宁可不命中，也不靠猜）\")\ncheck(\"bonito\" not in M.COMMAND_ES_VERBS, \"H 未校准的西语词没有被硬塞进词形表\")\neq(M._command_tokens(\"para la musica\", \"es\"), (\"para\", \"musica\"),\n   \"H es 宾语（la musica）留在 token 里 —— 不折成英文、也不当填充词\")\neq(M._command_tokens(\"stop the music please\", \"es\"), (\"stop\", \"the\", \"music\", \"please\"),\n   \"H es 不套用 en 的填充词表（语言隔离在 token 层就成立）\")\neq(M._command_tokens(\"stop the music please\", \"en\"), (\"stop\", \"the\", \"music\"),\n   \"H en 的填充词表照旧只去礼貌词\")"),
+    ("W
+---- @30634 ----
+")\ncheck(M.COMMAND_ES_WORDS.get(\"bonito\") is None, \"H 未校准的西语词没有被硬塞进映射表\")", "eq(M._command_tokens(\"bonito tiempo\", \"es\"), (\"bonito\", \"tiempo\"),\n   \"H es 不认识的词原样保留（宁可不命中，也不靠猜）\")\ncheck(\"bonito\" not in M.COMMAND_ES_VERBS, \"H 未校准的西语词没有被硬塞进词形表\")\neq(M._command_tokens(\"para la musica\", \"es\"), (\"para\", \"musica\"),\n   \"H es 宾语（la musica）留在 token 里 —— 不折成英文、也不当填充词\")\neq(M._command_tokens(\"stop the music please\", \"es\"), (\"stop\", \"the\", \"music\", \"please\"),\n   \"H es 不套用 en 的填充词表（语言隔离在 token 层就成立）\")\neq(M._command_tokens(\"stop the music please\", \"en\"), (\"stop\", \"the\", \"music\"),\n   \"H en 的填充词表照旧只去礼貌词\")"),
+    ("WANT_EV = ((\"b5-offline-suite.txt\", (\"CHECKS=148 FAILURES=0\", \"RESULT=PASS\")),\n           (\"b5-tags-suite.txt\", (\"B5_TAG_CHECKS=541 FAILURES=0\", \"TAGS_RESULT=PASS\")),\n           (\"b5-close-suite.txt\", (\"B5_CLOSE_CHECKS=28 FAILURES=0\", \"CLOSE_RESULT=PASS\")),\n           (\"b5-media-suite.txt\", (\"B5_MEDIA_CHECKS=212
+=== anchor 'COMMAND_EN_COMPAT' hits=0
+=== anchor '_command_attempts' hits=0
+=== anchor 'BARE_ES' hits=4
+---- @9311 ----
+p\", \"playing\"),\n               (\"stop\", \"playing\", \"the\", \"music\"), (\"turn\", \"it\", \"off\"),\n               (\"turn\", \"off\", \"the\", \"music\"), (\"shut\", \"it\", \"off\"), (\"silence\",))\nfor _shape in BARE_EN:\n    check(_shape in EN_TABLE[\"pause\"], \"en 裸停形在 pause 族：%r\" % (_shape,))\n    check(_shape not in EN_TABLE[\"stop\"], \"en 裸停形不在 stop 族：%r\" % (_shape,))\nfor _shape in EXPLICIT_EN:\n    check(_shape in EN_TABLE[\"stop\"], \"en 显式停形在 stop 族：%r\" % (_shape,))\nBARE_ES = ((\"pausa\",), (\"espera\",), (\"para\",), (\"pausa\", \"momento\"), (\"espera\", \"momento\"),\n           (\"para\", \"momento\"), (\"para\", \"ahi\"), (\"para\", \"aqui\"))\nEXPLICIT_ES = ((\"para\", \"musica\"), (\"para\", \"cancion\"), (\"para\", \"tema\"), (\"para\", \"esto\"),\n               (\"apaga\", \"musica\"), (\"apaga\", \"cancion\"), (\"quita\", \"musica\"), (\"quita\", \"cancion\"))\nfor _shape in BARE_ES:\n    check(_shape in ES_TABLE[\"pause\"], \"es 裸停形在 pause 族：%r\
+---- @9739 ----
+heck(_shape in EN_TABLE[\"stop\"], \"en 显式停形在 stop 族：%r\" % (_shape,))\nBARE_ES = ((\"pausa\",), (\"espera\",), (\"para\",), (\"pausa\", \"momento\"), (\"espera\", \"momento\"),\n           (\"para\", \"momento\"), (\"para\", \"ahi\"), (\"para\", \"aqui\"))\nEXPLICIT_ES = ((\"para\", \"musica\"), (\"para\", \"cancion\"), (\"para\", \"tema\"), (\"para\", \"esto\"),\n               (\"apaga\", \"musica\"), (\"apaga\", \"cancion\"), (\"quita\", \"musica\"), (\"quita\", \"cancion\"))\nfor _shape in BARE_ES:\n    check(_shape in ES_TABLE[\"pause\"], \"es 裸停形在 pause 族：%r\" % (_shape,))\n    check(_shape not in ES_TABLE[\"stop\"], \"es 裸停形不在 stop 族：%r\" % (_shape,))\nfor _shape in EXPLICIT_ES:\n    check(_shape in ES_TABLE[\"stop\"], \"es 显式停形在 stop 族：%r\" % (_shape,))\ncheck(\"musica\" not in M.COMMAND_ES_FILLERS and \"cancion\" not in M.COMMAND_ES_FILLERS\n      and \"tema\" not in M.COMMAND_ES_FILLERS,\n      \"es 填充词不含宾语名词（musica/cancion/tema）—— 宾语说不说出口就是两族的分界\")\neq(sorted(set(M.COMMAND_
+---- @32877 ----
+y_music_route.B?-*.py\")),\n   [\"aitoy_music_route.B1-COPY.py\", \"aitoy_music_route.B2-CALIB.py\",\n    \"aitoy_music_route.B3-CLOSE.py\", \"aitoy_music_route.B4-MEDIA.py\",\n    \"aitoy_music_route.B5-CMD.py\", \"aitoy_music_route.B6-CMD.py\"],\n   \"J code/ 里 B1..B6 六版候选都在（可逐版对照）\")\n\nprint(\"\")\nprint(\"B6_VERIFY_CHECKS=%d FAILURES=%d\" % (CHECKS[0], len(FAILURES)))\nprint(\"B6_VERIFY_RESULT=%s\" % (\"FAIL\" if FAILURES else \"PASS\"))\nsys.exit(1 if FAILURES else 0)"),
+]
+
+POST = [
+    ("BARE_ES = ((\"pausa\",), (\"espera\",), (\"para\",), (\"pausa\", \"momento\"), (\"espera\", \"momento\"),\n           (\"para\", \"momento\"), (\"para\", \"ahi\"), (\"para\", \"aqui\"))", "BARE_ES = ((\"pausa\",), (\"espera\",), (\"para\",), (\"espera\", \"momento\"), (\"espera\", \"ahi\"),\n           (\"para\", \"momento\"), (\"para\", \"ahi\"), (\"para\", \"aqui\"))\nPAUSE_OBJ_ES = ((\"pausa\", \"musica\"), (\"pausa\", \"cancion\"), (\"pausa\", \"tema\"))\nfor _shape in PAUSE_OBJ_ES:\n    che
+---- @33066 ----
+music_route.B5-CMD.py\", \"aitoy_music_route.B6-CMD.py\"],\n   \"J code/ 里 B1..B6 六版候选都在（可逐版对照）\")\n\nprint(\"\")\nprint(\"B6_VERIFY_CHECKS=%d FAILURES=%d\" % (CHECKS[0], len(FAILURES)))\nprint(\"B6_VERIFY_RESULT=%s\" % (\"FAIL\" if FAILURES else \"PASS\"))\nsys.exit(1 if FAILURES else 0)"),
+]
+
+POST = [
+    ("BARE_ES = ((\"pausa\",), (\"espera\",), (\"para\",), (\"pausa\", \"momento\"), (\"espera\", \"momento\"),\n           (\"para\", \"momento\"), (\"para\", \"ahi\"), (\"para\", \"aqui\"))", "BARE_ES = ((\"pausa\",), (\"espera\",), (\"para\",), (\"espera\", \"momento\"), (\"espera\", \"ahi\"),\n           (\"para\", \"momento\"), (\"para\", \"ahi\"), (\"para\", \"aqui\"))\nPAUSE_OBJ_ES = ((\"pausa\", \"musica\"), (\"pausa\", \"cancion\"), (\"pausa\", \"tema\"))\nfor _shape in PAUSE_OBJ_ES:\n    check(_shape in ES_TABLE[\"pause\"] and _shape not in ES_TABLE[\"stop\"],\n          \"es 把宾语说出来的 pause 形仍属 pause 族：%r\" % (_shape,))"),
+    ("ES_NOUNS = {\"musica\", \"cancion\", \"tema\", \"
+=== anchor 'ES_NOUNS' hits=4
+---- @10868 ----
+    \"sigue\", \"siguiente\"], \"es 词形表的值域是西语规范动词（不折成英文）\")\ncheck(M.COMMAND_ES_VERBS.get(\"para\") == \"para\" and M.COMMAND_ES_VERBS.get(\"pausa\") == \"pausa\",\n      \"es 词形归一后仍是西语词形（para / pausa）\")\ncheck(M.COMMAND_ES_VERBS.get(\"continue\") is None and M.COMMAND_ES_VERBS.get(\"stop\") is None\n      and M.COMMAND_ES_VERBS.get(\"pause\") is None,\n      \"es 词形表里没有英文同形词（continue / stop / pause 不算西语）\")\ncheck(not hasattr(M, \"COMMAND_ES_WORDS\"), \"B5 的 COMMAND_ES_WORDS 已删除（不再折成英文词形）\")\nES_NOUNS = {\"musica\", \"cancion\", \"tema\", \"esto\", \"momento\", \"ahi\", \"aqui\", \"vez\", \"principio\"}\n_unknown = sorted(set(tok for shapes in ES_TABLE.values() for shape in shapes for tok in shape)\n                  - set(M.COMMAND_ES_VERBS.values()) - ES_NOUNS)\neq(_unknown, [], \"es 形状表里的词全部来自西语词形表或既有宾语/时间词（没有英文词混进来）\")\neq(tuple(M.COMMAND_NEGATION_ES), (\"no\", \"nunca\", \"tampoco\", \"sin\"), \"es 否定词表单列\")\neq(tuple(M.COMMAND_NEGATION_EN), (\"not\", \"no\", \"never\", \"dont\"
+---- @11134 ----
+MAND_ES_VERBS.get(\"stop\") is None\n      and M.COMMAND_ES_VERBS.get(\"pause\") is None,\n      \"es 词形表里没有英文同形词（continue / stop / pause 不算西语）\")\ncheck(not hasattr(M, \"COMMAND_ES_WORDS\"), \"B5 的 COMMAND_ES_WORDS 已删除（不再折成英文词形）\")\nES_NOUNS = {\"musica\", \"cancion\", \"tema\", \"esto\", \"momento\", \"ahi\", \"aqui\", \"vez\", \"principio\"}\n_unknown = sorted(set(tok for shapes in ES_TABLE.values() for shape in shapes for tok in shape)\n                  - set(M.COMMAND_ES_VERBS.values()) - ES_NOUNS)\neq(_unknown, [], \"es 形状表里的词全部来自西语词形表或既有宾语/时间词（没有英文词混进来）\")\neq(tuple(M.COMMAND_NEGATION_ES), (\"no\", \"nunca\", \"tampoco\", \"sin\"), \"es 否定词表单列\")\neq(tuple(M.COMMAND_NEGATION_EN), (\"not\", \"no\", \"never\", \"dont\"), \"en 否定词表逐字保留\")\ncheck(\"que significa\" in M.COMMAND_QUOTE_WORDS_ES, \"es 引用词表含 que significa\")\ncheck(\"how do you say\" in M.COMMAND_QUOTE_WORDS_EN and \"mean\" in M.COMMAND_QUOTE_WORDS_EN,\n      \"en 引用词表逐字保留且只归 en\")"),
+    ("check(\"TESTB5-COMMANDS\" not
+---- @33517 ----
+), (\"para\", \"ahi\"), (\"para\", \"aqui\"))", "BARE_ES = ((\"pausa\",), (\"espera\",), (\"para\",), (\"espera\", \"momento\"), (\"espera\", \"ahi\"),\n           (\"para\", \"momento\"), (\"para\", \"ahi\"), (\"para\", \"aqui\"))\nPAUSE_OBJ_ES = ((\"pausa\", \"musica\"), (\"pausa\", \"cancion\"), (\"pausa\", \"tema\"))\nfor _shape in PAUSE_OBJ_ES:\n    check(_shape in ES_TABLE[\"pause\"] and _shape not in ES_TABLE[\"stop\"],\n          \"es 把宾语说出来的 pause 形仍属 pause 族：%r\" % (_shape,))"),
+    ("ES_NOUNS = {\"musica\", \"cancion\", \"tema\", \"esto\", \"momento\", \"ahi\", \"aqui\", \"vez\", \"principio\"}", "ES_NOUNS = {\"musica\", \"cancion\", \"tema\", \"esto\", \"momento\", \"ahi\", \"aqui\", \"vez\",\n            \"principio\", \"desde\"}"),
+    ("for _needle in (\"PAUSE_PATTERNS\", \"STOP_PATTERNS\", \"NEXT_PATTERNS\", \"RESUME_PATTERNS\",\n                \"COMMAND_NEGATION_ZH\", \"COMMAND_ZH_STOP_NEGATED\", \"COMMAND_OFF_TOPIC_ZH\",\n                \"COMMAND_LATIN_FILLERS\", \"
+---- @33633 ----
+"momento\"), (\"espera\", \"ahi\"),\n           (\"para\", \"momento\"), (\"para\", \"ahi\"), (\"para\", \"aqui\"))\nPAUSE_OBJ_ES = ((\"pausa\", \"musica\"), (\"pausa\", \"cancion\"), (\"pausa\", \"tema\"))\nfor _shape in PAUSE_OBJ_ES:\n    check(_shape in ES_TABLE[\"pause\"] and _shape not in ES_TABLE[\"stop\"],\n          \"es 把宾语说出来的 pause 形仍属 pause 族：%r\" % (_shape,))"),
+    ("ES_NOUNS = {\"musica\", \"cancion\", \"tema\", \"esto\", \"momento\", \"ahi\", \"aqui\", \"vez\", \"principio\"}", "ES_NOUNS = {\"musica\", \"cancion\", \"tema\", \"esto\", \"momento\", \"ahi\", \"aqui\", \"vez\",\n            \"principio\", \"desde\"}"),
+    ("for _needle in (\"PAUSE_PATTERNS\", \"STOP_PATTERNS\", \"NEXT_PATTERNS\", \"RESUME_PATTERNS\",\n                \"COMMAND_NEGATION_ZH\", \"COMMAND_ZH_STOP_NEGATED\", \"COMMAND_OFF_TOPIC_ZH\",\n                \"COMMAND_LATIN_FILLERS\", \"COMMAND_NEGATION_EN\", \"COMMAND_QUOTE_WORDS_EN\",\n                \"COMMAND_ZH_EXACT\", \"COMMAND_ZH =\"):\n    eq
+=== anchor '("pause", "es")' hits=0

@@ -1,0 +1,37 @@
+# ---- B2：空页补偿探测（提命中率，不越界、不延长任何时限）--------------------
+# 依据：同一请求在真 key 下的上游**随机空页**（status=success、REDACTED、warnings 空）
+# 实测占比 33%–42%（round4g 21/60、round4h 9/27；round4c 曾记录 42/99），与请求间隔无关
+# （round4e：间隔 5.0s 与 0.15s 两臂空页率同型）=> 默认 3 次预算全是空页的概率约 4%–7%，用户
+# 会听到「这次没找到合适的」，而池子里其实有歌。补救：在**同一采样上界内**多探几次。
+ENV_EMPTY_RETRY = "AITOY_MUSIC_EMPTY_RETRY"
+DEFAULT_EMPTY_RETRY = 2        # 默认最多补 2 次（3 + 2 = 5 = HARD_MAX_PROBE）
+HARD_EMPTY_RETRY = 3           # 补偿额度硬上限
+
+
+def empty_retry() -> int:
+    """空页补偿额度（默认 2、硬上限 3；env 设 0 = 关闭，行为回到 R12-FINAL）。
+
+    补偿只在「全部已发成功请求都是空页」时授予，且总请求数仍受 HARD_MAX_PROBE(=5) 与
+    probe_total_budget()(=18s) 约束——不放宽任何时限、不改限流窗口、不改采样上界公式。
+    """
+    return _env_int(ENV_EMPTY_RETRY, DEFAULT_EMPTY_RETRY, 0, HARD_EMPTY_RETRY)
+
+
+def extra_offset(key: str, rng: random.Random, used_offsets: Sequence[int],
+                 now: Optional[float] = None) -> Optional[int]:
+    """空页补偿用的下一个 offset：只在**当前采样上界内**挑一个没试过的位置。
+
+    找不到（上界内都试过了）就返回 None —— 由调用方如实记 empty_retry_denied，
+    绝不越界、绝不重复同一 offset。
+    """
+    _, ceiling, _ = sampling_range(key, now)
+    ceiling = max(0, min(int(ceiling), max_offset_ceiling()))
+    used = {int(x) for x in (used_offsets or [])}
+    free = [o for o in range(ceiling + 1) if o not in used]
+    if not free:
+        return None
+    for _ in range(8):
+        pick = int(rng.randint(0, ceiling))
+        if pick not in used:
+            return pick
+    return int(free[0])

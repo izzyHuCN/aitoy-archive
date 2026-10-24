@@ -1,0 +1,103 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。用现成脚本重新生成下列 7 个槽位的语音音频。
+
+**绝对不要修改任何文件**（不改脚本、不改 voices.json / lines.json / 任何配置），只运行脚本。
+
+## 你负责的槽位（只跑这些）
+elf-en, elf-es, hat-zh, hat-en, hat-es, snowman-zh, snowman-en
+
+## 怎么跑（每个槽位一条命令，避免单次命令超时）
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only <槽位名> -OutCsv 'C:\AITOY\doll-voice\_regen-Q4.csv'
+```
+单个槽位约 2~6 分钟。7 个约 20~40 分钟，**必须一个槽位一条命令**。
+
+- 某槽位输出含 `FAIL`：等 60 秒对**那个槽位**再跑一次，最多 2 轮。
+- 每跑完一个用 `tail -3` 看输出行。
+
+## 汇报
+1. 7 个槽位各自的成果行原文
+2. 哪些 FAIL 过、重试后是否成功
+3. 每个槽位跑完后额外读一次它的逐段日志，把 10 行的「时长」列汇总成一行给我，命令示例：
+   `grep -a "bytes" "$LOCALAPPDATA/Temp/regen-elf-en.log" | sed 's/  */ /g'`
+
+不要跑 verify-packs、不要烧录、不要动 docker、不要改任何文件。
+
+assistant: I'll start by verifying the environment and the script's interface.
+
+assistant: The script exists and there are prior logs. Let me inspect the script to understand its interface and log format.
+
+assistant: Script understood. Logs are written to `$env:TEMP/regen-<slot>.log`, overwritten each run. Let me verify the TEMP path mapping and inspect an existing log's format.
+
+assistant: Logs are UTF-16LE (PowerShell `*>` default), so a plain `grep "bytes"` won't match. Let me verify a robust extraction pipeline and check the prior run outcomes.
+
+assistant: Pipeline works (iconv needed for UTF-16LE logs). Prior runs for all 7 slots show clips=10. Now I'll regenerate each slot, one command at a time, starting with elf-en.
+
+assistant: elf-en done: OK, 10 clips, 85.9 KB, no FAIL. Now let me read its per-segment log and start elf-es.
+
+assistant: elf-es OK. Now reading its log and starting hat-zh.
+
+assistant: hat-zh OK. Reading its log and starting hat-en.
+
+assistant: hat-en OK. Reading its log and starting hat-es.
+
+assistant: hat-es OK. Reading its log and starting snowman-zh.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: snowman-zh finished OK but flagged 1 clip over 6s. Reading its log and starting the final slot snowman-en.
+
+assistant: snowman-en OK. Let me read its log and run final verification checks.
+
+assistant: All 7 slots done. One read-only sanity check that the audio files were actually rewritten.
+
+assistant: Note: other CSV files (Q1/Q2/Q3/Q5/Q6) are being written by parallel sessions — mine is Q4 only. Let me confirm my 7 slots' audio landed within my run windows.
+
+assistant: Done. All 7 slots regenerated with the existing script, one command per slot, no files modified by me (only `%TEMP%\q4-*.out` stdout captures, outside the project).
+
+## 1. 成果行原文（stdout 逐字）
+
+```
+[1] elf-en ...  OK  10 段 85.9 KB 最长 3.97s 超6秒 0
+[1] elf-es ...  OK  10 段 89.0 KB 最长 3.37s 超6秒 0
+[1] hat-zh ...  OK  10 段 93.4 KB 最长 4.02s 超6秒 0
+[1] hat-en ...  OK  10 段 99.1 KB 最长 4.12s 超6秒 0
+[1] hat-es ...  OK  10 段 84.3 KB 最长 3.46s 超6秒 0
+[1] snowman-zh ...  OK  10 段 105.4 KB 最长 6.14s 超6秒 1
+[1] snowman-en ...  OK  10 段 109.1 KB 最长 4.24s 超6秒 0
+```
+
+`[1]` 是脚本的循环序号（本次只选 1 个槽位），非错误。每槽尾部都是`汇总：1 套，失败 0 套`，退出码全为 0。
+
+## 2. FAIL 与重试
+
+**没有任何槽位出现 FAIL，0 次重试。** 7 次运行的 stdout 与逐段日志里都搜不到 `FAIL / TTS failed / ffmpeg failed / Exception`；每条日志都以 `clips=10` 收尾。
+
+**唯一需要注意的是 snowman-zh 的 `boot`**：脚本判 OK 的依据只是「退出码 0 + clips=10」，所以它印 OK，但脚本自己在那一行后面标了警告：
+
+```
+ boot 18623 bytes 语音 6.14s + 尾垫 0.77s <-- too long (有效语音)
+```
+
+`超6秒=1`，即有效语音 6.14s（含尾垫合计 6.91s）已越过 6s 阀值，且 18623 字节远超同槽其他片段（第二大为 12233）。按你的规则（只有输出含 FAIL 才重跑）我没有重跑，**这一条请你决定是否单独再跑一次 snowman-zh**。
+
+## 3. 逐段「时长」列汇总（10 行压成一行，取 `语音 X.XXs`）
+
+| 槽位 | 时长（boot wake nose_1 nose_long hat_1 belly_1 belly_2 belly_3 belly_4 neck_1） | 总字节 |
+|---|---|---|
+| elf-en | 3.09 2.94 2.41 2.83 2.55 1.75 2.83 2.88 3.97 1.87 | 87994 |
+| elf-es | 2.78 2.41 3.00 2.87 2.64 2.42 2.67 2.86 3.37 2.79 | 91102 |
+| hat-zh | 4.02 3.29 2.72 3.54 2.37 2.64 2.72 3.12 3.27 3.29 | 95676 |
+| hat-en | 3.97 3.82 2.46 4.12 2.58 3.02 2.72 3.80 2.73 3.05 | 101480 |
+| hat-es | 3.46 1.88 2.37 2.69 2.13 2.12 2.52 2.95 3.19 2.13 | 86284 |
+| snowman-zh | **6.14** 2.93 2.92 3.11 3.33 3.43 3.96 3.08 3.73 2.74 | 107909 |
+| snowman-en | 3.86 3.79 2.81 4.24 2.81 4.01 4.06 3.28 3.48 4.10 | 111718 |
+
+单位秒；除 snowman-zh 的 boot 外全部 ≤4.24s，`超6秒` 仅 snowman-zh 为 1。逐段原始行（含尾垫）已核对，均在各自日志里。
+
+## 附带发现（不影响本次交付）
+
+- **`_regen-Q4.csv` 最终只剩 snowman-en 一行**——脚本每次调用都 `Export-Csv` 覆盖，不是追加。所以 7 个槽位的行无法同时留在该文件里；上表的总字节列是我在各槽运行结束当时逐个读到的原值。若你要一份 7 行的 Q4 汇总表，得另想办法（不能改脚本）。
+- 输出已确认真的重生成了：`elf/en|es`、`hat/zh|en|es`、`snowman/zh|en` 各 10 个 ogg，写入时间窗与我的运行窗一一对应（如 elf/en 17:23–17:27，运行 17:27:40 收尾；snowman/en 17:41–17:46，17:46:42 收尾），全程约 24 分钟串行，无并发。
+- 日志是 UTF-16LE（PowerShell `*>` 默认），你给的 `grep -a "bytes"` 直接跑匹配不到；我用 `iconv -f UTF-16LE -t UTF-8` 转过后再 grep。
+- 工程里 `_regen-Q1/Q2/Q3/Q5/Q6.csv` 在我运行期间被别的会话写入（17:40–17:46），说明其他槽位在并行跑；`volc_tts.py` 于 17:21（我首次运行之前）被改过一次，因此我这 7 次跑的是同一个版本，结果内部一致。我本人未改动任何文件。
+- 按要求未跑 verify-packs、未烧录、未动 docker，未改 voices.json / lines.json / 任何脚本或配置。

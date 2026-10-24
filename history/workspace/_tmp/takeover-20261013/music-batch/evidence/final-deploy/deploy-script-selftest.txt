@@ -1,0 +1,53 @@
+FINAL_DEPLOY_SELFTEST -- 统一部署脚本 _host_final_deploy.sh 本地演练（假 docker）
+脚本: music-batch/tasks/_host_final_deploy.sh sha=52d14a1d10baef1929927eeb90195965d742d70fffd999a740975c199f85f74a
+注入: FAKE_FAIL={sha|up|health} 模拟挂载未生效 / up 失败 / 健康不就绪；假 docker 每次 up 先用 image/ 重置镜像层再套用 compose 的 :ro 挂载行
+
+[A] plan rc=0 FINAL_PLAN_DONE=true
+SRC_SHA_OK
+COMPOSE_CONFIG_OK
+CURRENT_STATE_KNOWN host=9b9dba36e4f110017596f975503d893d1a134071bf953ce9021020b8d0436c6e,f0869f1f2f670d09522ba86611a155bbe2f5924573e9769dcc9e4de84adb3b40,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df cont=9b9dba36e4f110017596f975503d893d1a134071bf953ce9021020b8d0436c6e,f0869f1f2f670d09522ba86611a155bbe2f5924573e9769dcc9e4de84adb3b40,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df state=PRISTINE
+STAGED sendAudioHandle.py sha=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 bytes=14585
+STAGED audioRateController.py sha=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 bytes=8748
+STAGED aitoy_music_route.py sha=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef bytes=271171
+TARGET send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+FINAL_PLAN_DONE
+[A] apply rc=0 FINAL_DEPLOY_OK=true coreLines=2 note17=true host_target=true cont_target=true
+COMPOSE_EDIT mode=insert total_lines=19
+INSTALLED host send=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3 rate=338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68 route=a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+UP_DONE --no-deps service=xiaozhi-esp32-server
+GATE_HEALTH status=running health=healthy restarts=0
+GATE_SHA cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+GATE_SHA host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+GATE_IMPORT IMPORT_OK 0.05 True True True
+FINAL_DEPLOY_STATE host=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef cont=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef state=FINAL_DEPLOYED
+FINAL_DEPLOY_OK
+FINAL_DEPLOY_ROLLBACK sudo -n bash /tmp/final-deploy/_host_final_deploy.sh rollback
+[A] verify rc=0 FINAL_VERIFY_OK=true
+[A] re-apply（幂等）rc=0 OK=true coreLines=2 note17_occurrences=1
+[A] rollback -> 回到最近一次 apply 前的已部署态 rc=0 ROLLBACK_OK=true host_target=true cont_target=true coreLines=2
+
+[E] 单次 apply 后 rollback -> 回到 apply 前 rc=0 ROLLBACK_OK=true host_upstream=true cont_upstream=true compose_byte_identical=true
+
+[B] FAKE_FAIL=sha rc=9(want 9) AUTO_ROLLBACK_OK=true compose_byte_identical=true host_upstream=true cont_upstream=true
+GATE_FAIL container sha mismatch want=5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef
+AUTO_ROLLBACK_BEGIN reason=gate_failed
+RESTORED compose=/c/AITOY/_tmp/gate/final-deploy-test/run/B-fail-sha/opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-004534 hosts=/tmp/final-deploy/backup-20261016-004534
+AUTO_ROLLBACK_OK pre_state_restored reason=gate_failed
+
+[C] FAKE_FAIL=up rc=6(want 6) AUTO_ROLLBACK_OK=true compose_byte_identical=true host_upstream=true cont_upstream=true
+AUTO_ROLLBACK_BEGIN reason=compose_up_failed
+RESTORED compose=/c/AITOY/_tmp/gate/final-deploy-test/run/C-fail-up/opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-004541 hosts=/tmp/final-deploy/backup-20261016-004541
+AUTO_ROLLBACK_OK pre_state_restored reason=compose_up_failed
+
+[D] FAKE_FAIL=health rc=9(want 9) AUTO_ROLLBACK_OK=true compose_byte_identical=true host_upstream=true cont_upstream=true
+GATE_FAIL health=status=starting health=starting restarts=0
+AUTO_ROLLBACK_BEGIN reason=gate_failed
+RESTORED compose=/c/AITOY/_tmp/gate/final-deploy-test/run/D-fail-health/opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-004545 hosts=/tmp/final-deploy/backup-20261016-004545
+AUTO_ROLLBACK_OK pre_state_restored reason=gate_failed
+
+[F] 容器 rate 件被第三方改动（非上游亦非候选）plan rc=4 UNKNOWN_CURRENT_STATE=true BLOCKED=true
+
+[G] 暂存件缺失 plan rc=4 SRC_SHA_MISMATCH=true SRC_SHA_FAILED=true BLOCKED=true
+[G2] 暂存件缺失时 apply rc=4 BLOCKED=true host_untouched=true cont_untouched=true compose_untouched=true
+
+RESULT=PASS

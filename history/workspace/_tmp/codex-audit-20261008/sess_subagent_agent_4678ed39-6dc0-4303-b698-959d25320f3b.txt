@@ -1,0 +1,132 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。**用现成脚本重新生成下列 3 个槽位的语音音频**（它们上一轮因为脚本的"异常偏长"闸门被误杀而失败，闸门刚刚已放宽，现在应该能过）。
+
+**绝对不要修改任何文件**（不改脚本、不改 voices.json / lines.json / 任何配置），只运行脚本。
+
+## 你负责的槽位（只跑这些；**不要动任何 zh 槽位**）
+skeleton-en, tree-en, tree-es
+
+## 怎么跑（每个槽位一条命令）
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only <槽位名> -OutCsv 'C:\AITOY\doll-voice\_regen-T4.csv'
+```
+单个槽位约 2~6 分钟。某槽位含 `FAIL` 就等 60 秒对那个槽位再跑一次（最多 2 轮）。
+
+## 汇报（要给原始数据）
+1. 3 个槽位各自的成果行原文（含 `OK 10 段 ... 最长 X.XXs 超6秒 N`）
+2. 每个槽位的 `[拆段修复]` 行数（**目标 0** = 无拼接接缝）。日志是 UTF-16LE：
+   `iconv -f UTF-16LE -t UTF-8 "$LOCALAPPDATA/Temp/regen-tree-en.log" | grep -c "拆段修复"`
+   （若 >0，把那几行原文贴出来）
+3. **每个槽位的 ogg 文件数**（必须是 10），例如：
+   `ls -1 /c/AITOY/doll-voice/tree/en/ogg/*.ogg | wc -l`
+4. 每个槽位的 10 段时长（`iconv ... | grep -a "bytes"`）
+
+不要跑 verify-packs、不要烧录、不要动 docker、不要改任何文件。
+
+assistant: I'll start by exploring the project structure to understand the setup before running the regeneration script.
+
+assistant: Let me read the regeneration script and check the current state of the target slots.
+
+assistant: Let me check the gate in the TTS script (read-only) and the previous failure logs.
+
+assistant: Gate confirmed relaxed (line 189: `Max(8.0, 3.5 * ...)`). Now running the first slot.
+
+assistant: skeleton-en passed. Now tree-en.
+
+assistant: tree-en passed. Now tree-es.
+
+assistant: All three slots passed on the first round. Now collecting the raw evidence.
+
+assistant: Counts are 0, but let me confirm the decode actually works and pull the per-segment durations.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: All three slots regenerated successfully on the first attempt. No retries were needed for skeleton-en or tree-en; tree-es had one internal retry that succeeded. No files other than generated audio/logs were touched.
+
+## 1. 成果行原文 (stdout)
+
+```
+[1] skeleton-en ...  OK  10 段 157.0 KB 最长 6.57s 超6秒 3
+[1] tree-en ...  OK  10 段 146.3 KB 最长 5.85s 超6秒 0
+[1] tree-es ...  OK  10 段 128.8 KB 最长 5.46s 超6秒 0
+```
+
+汇总：3 套，失败 0 套
+
+## 2. `[拆段修复]` 行数
+
+| 槽位 | 拆段修复 |
+|---|---|
+| skeleton-en | **0** |
+| tree-en | **0** |
+| tree-es | **0** |
+
+全部为 0，无拼接接缝。三重确认：`grep -c "拆段修复"` = 0，且 `grep "拆段\|修复\|拼接"` 无任何命中，日志解码正常（各 11 行 `bytes` 行 = 10 段 + 1 汇总行）。
+
+唯一需要说明的一条非 `拆段修复` 日志，tree-es 的闸门重试（这是闸门正常工作，不是拼接）：
+
+```
+retry 1 on boot  (疑似异常偏长 9.56s > 上限 9.08s)
+```
+
+重试后 boot 合成 5.46s 正常通过。
+
+## 3. ogg 文件数（要求 10）
+
+| 槽位 | 路径 | ogg 数 |
+|---|---|---|
+| skeleton-en | `C:\AITOY\doll-voice\skeleton\en\ogg` | **10** |
+| tree-en | `C:\AITOY\doll-voice\tree\en\ogg` | **10** |
+| tree-es | `C:\AITOY\doll-voice\tree\es\ogg` | **10** |
+
+10 个文件名齐全且时间戳均为本次运行（21:14–21:24）：`boot wake nose_1 nose_long hat_1 belly_1 belly_2 belly_3 belly_4 neck_1`。
+
+## 4. 每个槽位的 10 段时长
+
+**skeleton-en** (clips=10 total=160733 bytes over_6s=3)
+```
+boot        18787 bytes  语音  6.36s + 尾垫 0.75s  <-- too long (有效语音)
+wake        17761 bytes  语音  5.87s + 尾垫 0.73s
+nose_1      16093 bytes  语音  5.29s + 尾垫 0.82s
+nose_long   18113 bytes  语音  5.96s + 尾垫 0.85s
+hat_1       19283 bytes  语音  6.40s + 尾垫 0.91s  <-- too long (有效语音)
+belly_1     19730 bytes  语音  6.57s + 尾垫 0.74s  <-- too long (有效语音)
+belly_2     14577 bytes  语音  4.78s + 尾垫 0.82s
+belly_3     11240 bytes  语音  3.58s + 尾垫 0.73s
+belly_4     13787 bytes  语音  4.61s + 尾垫 0.70s
+neck_1      11362 bytes  语音  3.55s + 尾垫 0.76s
+```
+
+**tree-en** (clips=10 total=149781 bytes over_6s=0)
+```
+boot        17701 bytes  语音  5.85s + 尾垫 0.85s
+wake        16405 bytes  语音  5.42s + 尾垫 0.89s
+nose_1      13629 bytes  语音  4.46s + 尾垫 0.84s
+nose_long   16534 bytes  语音  5.34s + 尾垫 0.87s
+hat_1       13791 bytes  语音  4.52s + 尾垫 0.78s
+belly_1     13245 bytes  语音  4.21s + 尾垫 0.80s
+belly_2     15019 bytes  语音  4.90s + 尾垫 0.91s
+belly_3     15082 bytes  语音  4.93s + 尾垫 0.88s
+belly_4     14731 bytes  语音  4.84s + 尾垫 0.87s
+neck_1      13644 bytes  语音  4.54s + 尾垫 0.77s
+```
+
+**tree-es** (clips=10 total=131881 bytes over_6s=0)
+```
+boot        16567 bytes  语音  5.46s + 尾垫 0.64s
+wake        15337 bytes  语音  5.06s + 尾垫 0.85s
+nose_1      10750 bytes  语音  3.73s + 尾垫 0.58s
+nose_long    9919 bytes  语音  3.24s + 尾垫 0.67s
+hat_1       14098 bytes  语音  4.54s + 尾垫 0.87s
+belly_1     10600 bytes  语音  3.26s + 尾垫 0.84s
+belly_2     13185 bytes  语音  4.34s + 尾垫 0.87s
+belly_3     15377 bytes  语音  4.94s + 尾垫 0.76s
+belly_4     13140 bytes  语音  4.39s + 尾垫 0.62s
+neck_1      12908 bytes  语音  4.28s + 尾垫 0.73s
+```
+
+## 关键发现与待办
+
+- **只有 skeleton-en 有 3 段超过 6 秒**（boot 6.36s / hat_1 6.40s / belly_1 6.57s），标记为 `<-- too long (有效语音)`。这是三段实测语音长度，非闸门问题（闸门已放宽到 8 秒地板生效了）。tree-en、tree-es 全部 ≤ 5.85s。若下游有 6 秒硬限制，skeleton-en 这 3 段需要调语速或改文案 —— 但那属于改配置，我按指令没动。
+- **`_regen-T4.csv` 每次运行都被覆盖**（脚本的 Export-Csv 行为），所以该文件目前只剩 tree-es 一行：`"tree-es","10","131881","5.46","0","OK",""`。三个槽位的完整数据在上面的 stdout 逐槽位结果里，per-slot 日志也仍保留在 `C:\Users\26922\AppData\Local\Temp\regen-{skeleton-en,tree-en,tree-es}.log`。
+- **未修改任何脚本或配置**：`make-pack-tts.ps1`、`regen-all-volc.ps1`、`voices.json`、`lines.json` 均未动。闸门放宽确认在 `make-pack-tts.ps1:189`：`$expectedMax = [math]::Max(8.0, 3.5 * $text.Length * $perChar / (1.0 + ($rateForLen / 100.0)))`。
+- 未跑 verify-packs、未烧录、未动 docker。

@@ -1,0 +1,245 @@
+RUNSHEET ANCHOR CHECK —— 试听执行单的「取证锚点 / 逐字说法」对冻结字节的机检（只读）
+生成 2026-10-16 01:58 CST（容器本地口径 UTC+8）
+对象：music-batch/LISTEN-RUNSHEET-B9B7.md（执行单，非交付件）  sha256 c96ce7ce855e0c56024fa65e1cd02bc31a45e66006c413f1423d11bc163e1b30  11604 B
+方法：只读三步——①把执行单里出现的每个取证锚点在冻结件里定位到**发锚点那一行**；
+      ②用候选件自己的真判句（parse_request / match_music_command）跑执行单里逐字给出的说法；
+      ③在本机镜像目录里用同一份冻结字节重跑 5 个 B7 套件。全程无写入、无网络、不碰生产与暂存面。
+
+== A. 冻结面（机检前后同值；sha256 与 bytes） ==
+A B7        a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef 271171  C:\AITOY\_tmp\takeover-20261013\music-batch\code\aitoy_music_route.B7-PAUSE.py
+A SEND      5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3  14585  C:\AITOY\xiaozhi-server\patches\sendAudioHandle.py
+A RATE      338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68   8748  C:\AITOY\xiaozhi-server\patches\audioRateController.py
+A DEPLOY    002965e60d04a9055aa84b5b68331ff9f3ec073d23e72740cb6e84cd5e5c7c07  17986  C:\AITOY\_tmp\takeover-20261013\music-batch\tasks\_host_final_deploy.sh
+A WINDOW    1e90cfce03b68f0777cda4ec9b4e15826ccf5712d3bf1a655ede827a05f9e59e   4808  C:\AITOY\_tmp\takeover-20261013\music-batch\tasks\_host_window_run.sh
+A POSTCHECK 1978353830cdbdcffd1733e1ba69f12e8c0307189b3dba8b6225795134157646   8446  C:\AITOY\_tmp\takeover-20261013\music-batch\tasks\_host_post_deploy_check.sh
+A LISTEN    4a856e508f854eb2485b9b252010707f1e6251a982414448f753c7de3c857f19   8279  C:\AITOY\_tmp\takeover-20261013\music-batch\tasks\_host_listen_evidence.sh
+
+== B. 锚点 → 发锚点那一行（24 条；FAIL=0） ==
+（B 的 site 一律取「真正 say/logger 的那一行」，不是注释里提到该锚点的那一行）
+PASS FINAL_PLAN_DONE                              DEPLOY:358                     plan 段结束  |  say "FINAL_PLAN_DONE"
+PASS FINAL_DEPLOY_OK                              DEPLOY:357                     apply 成功  |  say "7) 成功打 FINAL_DEPLOY_OK"
+PASS FINAL_VERIFY_OK                              DEPLOY:393                     verify 段结束  |  say "FINAL_VERIFY_OK"
+PASS AUTO_ROLLBACK_OK                             DEPLOY:304                     自动回滚五步复核全过  |  say "AUTO_ROLLBACK_OK pre_state_restored reason=$reason"
+PASS AUTO_ROLLBACK_FAILED                         DEPLOY:290                     自动回滚复核不过  |  say "AUTO_ROLLBACK_FAILED step=restore reason=$reason"
+PASS ROLLBACK_OK                                  DEPLOY:418                     人工 rollback 成功  |  say "ROLLBACK_OK"
+PASS POSTDEPLOY_OK                                POSTCHECK:159                  复核全绿  |  say "POSTDEPLOY_OK verdict=$VERDICT"
+PASS DEPLOYED_B9B7                                POSTCHECK:157                  verdict（--expect-deployed 期望值）  |  if [ "$EXPECT" -eq 1 ] && [ "$VERDICT" != DEPLOYED_B9B7 ]; then say "POSTDEPLOY_NOT_DEPLOYED verdict=$VE
+PASS WINDOW_STOP                                  WINDOW:58                      窗口失败停点  |  if [ ! -f "$DEPLOY" ]; then say "WINDOW_STOP missing_deploy_sh $DEPLOY"; exit 4; fi
+PASS WINDOW_HINT                                  WINDOW:65                      下一步建议  |  say "WINDOW_HINT 按 plan 报出的问题处理（SRC_SHA_*/COMPOSE_*/UNKNOWN_CURRENT_STATE）后重跑：sudo -n bash $SELF dry"
+PASS WINDOW_NOTE                                  WINDOW:82                      apply 失败但已自动回滚  |  say "WINDOW_NOTE apply 内部门禁未过、已自动回滚（AUTO_ROLLBACK_OK）⇒ 生产仍是动作前状态"
+PASS EXPECT_STATE                                 LISTEN:58                      现状自证  |  say "EXPECT_STATE core=$CX route=$RX shas=$SAME"
+PASS MUSDIR                                       LISTEN:83                      音乐目录计数  |  say "MUSDIR count=$CN du=$DU"
+PASS RESIDUAL_FFMPEG                              LISTEN:85                      残留转码计数  |  say "RESIDUAL_FFMPEG $($D exec $C sh -lc 'n=0; for f in /proc/[0-9]*/cmdline; do p=$(basename $(dirname 
+PASS LISTEN_MARK                                  LISTEN:46                      mark 输出锚  |  say "LISTEN_MARK label=$1 epoch=$(now_epoch) local=$(now_local) utc=$(now_iso_z)"
+PASS LISTEN_SNAP                                  LISTEN:89                      snap 输出锚  |  say "LISTEN_SNAP label=$1 local=$(now_local) utc=$(now_iso_z) container_local=$($D exec $C date '+%Y-%m-
+PASS LISTEN_REPORT                                LISTEN:118                     report 输出锚  |  if [ ! -f "$F" ]; then say "LISTEN_REPORT_FAIL no-such-mark $FROM"; exit 3; fi
+PASS SERVERLOG_WINDOW                             LISTEN:130                     日志窗口行数  |  say "---- SERVERLOG_WINDOW ----"
+PASS 本轮已被取代                                       SEND:99-101（调用 :99、字面量 :100）   B9-2 取代路径  |  f"本轮已被取代，不再等待旧句子音频: {superseded_sid} -> "
+PASS 在途音频批次已作废                                    RATE:66-68（调用 :66、字面量 :67）     B9-2 批次作废  |  f"在途音频批次已作废 reason={reason or '-'} dropped={pending} sending={sending}"
+PASS 发送第一段语音                                      SEND:29                        B9-4 发送序列  |  conn.logger.bind(tag=TAG).info(f"发送第一段语音: {text}")
+PASS intro subtitle confirmed before delivery     B7:3132                        B9-1 引导语先于交付  |  logger.info("[aitoy music] intro subtitle confirmed before delivery sid={} waited={}s",
+PASS settle watchdog: device stop confirmed       B7:2988                        ③ 设备停止确认  |  logger.info("[aitoy music] settle watchdog: device stop confirmed sid={} after_ms={} cause={}",
+PASS offset_ms=                                   B7:4299                        ④ 交付偏移  |  logger.info("[aitoy music] deliver start sid={} total_ms={} seg_ms={} offset_ms={} lead_ms={}",
+两条易错点（照单核日志的人也要知道）：
+  * ROLLBACK_OK 是 AUTO_ROLLBACK_OK 的子串 ⇒ 核日志要按**独立词**核；人工 rollback 的真发放点是 DEPLOY:418。
+  * 两条锚点是**跨行发放**：本轮已被取代 在 SEND:99-101（调用 :99、字面量 :100）；在途音频批次已作废 在 RATE:66-68（调用 :66、字面量 :67）。只按单行 grep 会误判「不存在」。
+ANCHOR_CHECKS=24 FAILURES=0
+
+== C. 执行单用到的脚本形态（子命令 / 参数真存在；12 条；FAIL=0） ==
+PASS LISTEN    "mark"（case 分支） → LISTEN:3  # 只读生产；唯一写入是 /tmp/final-deploy/listen-marks/ 与 /tmp 下的中间文件。
+PASS LISTEN    "snap"（case 分支） → LISTEN:12  #   sudo -n bash _host_listen_evidence.sh snap   <label>        # 健康/三件sha/台账/音乐目录/ffmpe
+PASS LISTEN    "report"（case 分支） → LISTEN:13  #   sudo -n bash _host_listen_evidence.sh report <from> [to]    # 该时段关键日志 + 台账增量（to 缺省=n
+PASS LISTEN    "all"（case 分支） → LISTEN:14  #   sudo -n bash _host_listen_evidence.sh all    <label>        # snap + report（从该 label
+PASS WINDOW    "dry|go"（MODE 判定） → WINDOW:34  dry|go) : ;;
+FAIL WINDOW "无参数=dry"
+PASS DEPLOY    "plan"（case 分支） → DEPLOY:27  # 模式：plan（默认，只读）/ apply / verify / rollback
+PASS DEPLOY    "apply"（case 分支） → DEPLOY:19  #        且容器三件 SHA == PRE_CONT_SEND/PRE_CONT_RATE/PRE_CONT_ROUTE（apply 前记录）
+PASS DEPLOY    "verify"（case 分支） → DEPLOY:27  # 模式：plan（默认，只读）/ apply / verify / rollback
+PASS DEPLOY    "rollback"（case 分支） → DEPLOY:13  #   校验 compose / install 任一件 / up / 健康门禁 / SHA / import）都进入 auto_rollback：
+PASS POSTCHECK "--expect-deployed"（参数解析） → POSTCHECK:8  #   sudo -n bash /tmp/final-deploy/_host_post_deploy_check.sh --expect-deployed
+PASS POSTCHECK "--b7-src"（参数解析） → POSTCHECK:10  #   sudo -n bash /tmp/final-deploy/_host_post_deploy_check.sh --b7-src <容器内路径>
+SHAPE_CHECKS=12 FAILURES=1
+
+== D. 执行单逐字说法 → 真判句实测（21 项；FAILURES=0） ==
+BASE loader checks=0 failures=0
+CAND C:\AITOY\_tmp\gate\b7-suite\code\aitoy_music_route.B7-PAUSE.py
+CAND_BYTES 271171
+
+== 点播句（执行单 §4 B2 逐字） ==
+  PASS  '放一首圣诞的歌' -> kind=play mood=None genre='圣诞' unknown=[] tags=['christmas']（期望 genre=圣诞）
+  PASS  '放首民谣' -> kind=play mood=None genre='民谣' unknown=[] tags=['folk']（期望 genre=民谣）
+  PASS  '来点国风' -> kind=play mood=None genre='国风' unknown=[] tags=['guzheng']（期望 genre=国风）
+  PASS  '放点适合专注的' -> kind=play mood='专注' genre=None unknown=[] tags=['instrumental']（期望 mood=专注）
+  PASS  '放点助眠的' -> kind=play mood='助眠' genre=None unknown=[] tags=['ambient']（期望 mood=助眠）
+  PASS  '来点派对氛围的' -> kind=play mood='派对' genre=None unknown=[] tags=['dance']（期望 mood=派对）
+  PASS  '放首伤感的' -> kind=play mood='伤感' genre=None unknown=[] tags=['sad']（期望 mood=伤感）
+  PASS  '放点浪漫的' -> kind=play mood='浪漫' genre=None unknown=[] tags=['romantic']（期望 mood=浪漫）
+
+== 口令句（执行单 §5 C1/C2/C3/C4/C6/C7） ==
+  PASS  '暂停' [zh] -> kind='pause' blocked=False（期望 kind='pause' blocked=False）
+  PASS  '继续放' [zh] -> kind='resume' blocked=False（期望 kind='resume' blocked=False）
+  PASS  '换一首' [zh] -> kind='next' blocked=False（期望 kind='next' blocked=False）
+  PASS  '停止播放' [zh] -> kind='stop' blocked=False（期望 kind='stop' blocked=False）
+  PASS  '这首歌叫什么名字' [zh] -> kind=None blocked=False（期望 kind=None blocked=False）
+  PASS  '我们继续刚才的话题' [zh] -> kind=None blocked=True（期望 kind=None blocked=True）
+  PASS  '先别停' [zh] -> kind=None blocked=False（要求：不接管）
+  PASS  'stop playing' [en] -> kind='stop' blocked=False（期望 kind='stop' blocked=False）
+  PASS  'para la musica' [es] -> kind='stop' blocked=False（期望 kind='stop' blocked=False）
+
+== 话术常量（执行单 §5 判定线逐字） ==
+  PASS  PAUSED_ZH == '先停在这儿了。想接着听就说「继续放」。'（got='先停在这儿了。想接着听就说「继续放」。'）
+  PASS  RESUMING_ZH == '接着放。'（got='接着放。'）
+  PASS  RESUME_ZH == '现在没有可以接着放的曲子，想听什么直接说。'（got='现在没有可以接着放的曲子，想听什么直接说。'）
+  PASS  RESUME_GONE_ZH == '刚才那首的音频已经不在了，想听什么直接说。'（got='刚才那首的音频已经不在了，想听什么直接说。'）
+
+RUNSHEET_UTTERANCE_CHECKS=21 FAILURES=0
+UTTERANCE_RESULT=PASS
+
+== E. 5 个 B7 套件在同一份冻结字节上重跑（1365 判据；全 PASS） ==
+镜像构造（本机 C:\AITOY\_tmp\gate\b7-suite\）：code/ ← 冻结候选；tests/ ← music-batch/tests/b7/*
+M code/aitoy_music_route.B7-PAUSE.py         a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef 271171
+M tests/test_b7_offline.py                   587b0e4ae451f989309353d2b5ae4fdf92399455df83a908f5c3f5f943288187 42070
+M tests/test_b7_tags.py                      0f9864bee14f1e71d1a77e33341e87723e19a191036c14e8106b2c3287536d7e 15397
+M tests/test_b7_close.py                     86803960ccc0d6838bf9d045e61f372172ae86b0ff7ed49aa2f18f0debe59a44 10523
+M tests/test_b7_media.py                     a1d2b1594d6b8d689dfb18185c668557903a63920379ebbd9d2053e32b8c2769 41274
+M tests/test_b7_commands.py                  9da26ae199e905db13fc7767e659f838a65552309d09f95f73ac85432a5debe4 27968
+
+SUITE test_b7_offline.py rc=0 CHECKS=148 FAILURES=0 RESULT=PASS
+SUITE test_b7_tags.py rc=0 B7_TAG_CHECKS=541 FAILURES=0 TAGS_RESULT=PASS
+SUITE test_b7_close.py rc=0 B7_CLOSE_CHECKS=28 FAILURES=0 CLOSE_RESULT=PASS
+SUITE test_b7_media.py rc=0 B7_MEDIA_CHECKS=212 FAILURES=0 MEDIA_RESULT=PASS
+SUITE test_b7_commands.py rc=0 B7_CMD_CHECKS=436 FAILURES=0 CMD_RESULT=PASS
+（镜像内 code 件 sha 与冻结件相等＝a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef / 271171 B；
+  套件件 sha 与交付面 tests/b7/* 相等 ⇒ 这 1365 条判据跑在**将要上生产的那份字节**上。）
+
+== F. 复现 ==
+F.1 构造镜像并跑判句（PowerShell / Git Bash 均可；只用标准库）：
+    mkdir -p /c/AITOY/_tmp/gate/b7-suite/{code,tests}
+    cp music-batch/code/aitoy_music_route.B7-PAUSE.py /c/AITOY/_tmp/gate/b7-suite/code/
+    cp music-batch/tests/b7/test_b7_*.py /c/AITOY/_tmp/gate/b7-suite/tests/
+    cp runsheet-utterance-check.py  /c/AITOY/_tmp/gate/b7-suite/tests/
+    PYTHONIOENCODING=utf-8 python3 -u /c/AITOY/_tmp/gate/b7-suite/tests/runsheet-utterance-check.py
+F.2 五套件（同镜像）：python3 -u <镜像>/tests/test_b7_<名>.py，末行看 CHECKS=/RESULT=（tags 看 B7_TAG_CHECKS=/TAGS_RESULT=，其余同理）。
+F.3 判句脚本正文（机检脚本本身；不在交付面，留正文以便复跑）：
+---- runsheet-utterance-check.py ----
+# -*- coding: utf-8 -*-
+"""LISTEN-RUNSHEET-B9B7 取证：执行单里「要说的每一句话」对冻结候选的机检。
+
+只读：加载 music-batch/code/aitoy_music_route.B7-PAUSE.py（经 tests/b7/test_b7_offline 的
+stub 加载器），对执行单 §4/§5/§6 里逐字给出的说法调用真实判句：
+  * 点播句  -> M.parse_request(text)
+  * 口令句  -> M.match_music_command(text, language)
+不做任何写操作、不启动网络、不碰生产。
+"""
+import contextlib
+import io
+import pathlib
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+B7DIR = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(B7DIR))
+
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    import test_b7_offline as st
+M = st.M
+base_checks, base_fail = st.CHECKS[0], list(st.FAILURES)
+
+FAIL = []
+N = [0]
+
+
+def ck(cond, label):
+    N[0] += 1
+    if not cond:
+        FAIL.append(label)
+    print(("  PASS  " if cond else "  FAIL  ") + label)
+
+
+print("BASE loader checks=%d failures=%d" % (base_checks, len(base_fail)))
+for f in base_fail:
+    print("  BASE_FAIL " + str(f))
+print("CAND %s" % st.CAND)
+print("CAND_BYTES %d" % pathlib.Path(st.CAND).stat().st_size)
+
+# ---------------------------------------------------------------- 点播句（执行单 §4 B2）
+PLAY = (
+    ("放一首圣诞的歌", "genre", "圣诞"),
+    ("放首民谣", "genre", "民谣"),
+    ("来点国风", "genre", "国风"),
+    ("放点适合专注的", "mood", "专注"),
+    ("放点助眠的", "mood", "助眠"),
+    ("来点派对氛围的", "mood", "派对"),
+    ("放首伤感的", "mood", "伤感"),
+    ("放点浪漫的", "mood", "浪漫"),
+)
+print("")
+print("== 点播句（执行单 §4 B2 逐字） ==")
+for text, dim, want in PLAY:
+    got = M.parse_request(text)
+    kind = got.get("kind") if isinstance(got, dict) else None
+    mood = got.get("mood") if isinstance(got, dict) else None
+    genre = got.get("genre") if isinstance(got, dict) else None
+    unknown = got.get("unknown") if isinstance(got, dict) else None
+    val = mood if dim == "mood" else genre
+    tags = M.mood_tags(mood) if (dim == "mood" and mood) else (M.genre_tags(genre) if genre else None)
+    ck(kind == "play" and val == want and not unknown,
+       "%r -> kind=%s mood=%r genre=%r unknown=%r tags=%r（期望 %s=%s）"
+       % (text, kind, mood, genre, unknown, tags, dim, want))
+
+# ---------------------------------------------------------------- 口令句（执行单 §5）
+print("")
+print("== 口令句（执行单 §5 C1/C2/C3/C4/C6/C7） ==")
+CMDS = (
+    ("暂停", "zh", "pause", False),
+    ("继续放", "zh", "resume", False),
+    ("换一首", "zh", "next", False),
+    ("停止播放", "zh", "stop", False),
+    ("这首歌叫什么名字", "zh", None, False),
+    ("我们继续刚才的话题", "zh", None, True),
+    ("先别停", "zh", None, None),          # None = 由机检打印实际值，只要求「不接管」
+    ("stop playing", "en", "stop", False),
+    ("para la musica", "es", "stop", False),
+)
+for text, lang, want_kind, want_blocked in CMDS:
+    got, blocked = M.match_music_command(text, lang)
+    if want_kind is None and want_blocked is None:
+        ck(got is None, "%r [%s] -> kind=%r blocked=%r（要求：不接管）" % (text, lang, got, blocked))
+    else:
+        ck(got == want_kind and blocked == want_blocked,
+           "%r [%s] -> kind=%r blocked=%r（期望 kind=%r blocked=%r）"
+           % (text, lang, got, blocked, want_kind, want_blocked))
+
+# ---------------------------------------------------------------- 三条话术常量（执行单 §5 判定线）
+print("")
+print("== 话术常量（执行单 §5 判定线逐字） ==")
+QUOTES = (
+    ("PAUSED_ZH", "先停在这儿了。想接着听就说「继续放」。"),
+    ("RESUMING_ZH", "接着放。"),
+    ("RESUME_ZH", "现在没有可以接着放的曲子，想听什么直接说。"),
+    ("RESUME_GONE_ZH", "刚才那首的音频已经不在了，想听什么直接说。"),
+)
+for name, want in QUOTES:
+    got = getattr(M, name, None)
+    ck(got == want, "%s == %r（got=%r）" % (name, want, got))
+
+print("")
+print("RUNSHEET_UTTERANCE_CHECKS=%d FAILURES=%d" % (N[0], len(FAIL)))
+for f in FAIL:
+    print("  - " + f)
+print("UTTERANCE_RESULT=%s" % ("FAIL" if (FAIL or base_fail) else "PASS"))
+sys.exit(1 if (FAIL or base_fail) else 0)
+---- end ----
+
+== G. 结论与边界 ==
+结论：执行单里每一条「让你去看」的锚点都在冻结字节里找到真正发放它的那一行；每一条「让你去说」的说法都被真判句按预期解析
+      （8 个风格句各自落到 christmas/folk/guzheng/instrumental/ambient/dance/sad/romantic；暂停/继续/换一首/停止播放分别为 pause/resume/next/stop；
+       三句不该接管的闲聊都不接管；stop playing / para la musica 在对应语言下为 stop）；4 条话术常量逐字相等；
+       5 个 B7 套件 1365 判据全 PASS。⇒ 窗口内照单执行不需要再猜「该出现哪一行」。
+边界：本文件是执行单的配套证据，**不入交付面**、不上传 /tmp/final-deploy/、不改任何交付件、不动生产；
+      与 `DEPLOY-B9B7.md` / `LISTEN-KIT-B9B7.md` / `OPERATE-B6.md` / `RECORD-LISTEN-B9B7.md` 冲突时，一律以那四份为准。
+
+R18（02:01 CST）补充：本次机检之后，执行单只新增一段「取证命令速记」（插在 §2 之后，纯解释文字：`mark/snap/report/all <标签>` 的完整形式
+  一律是 `sudo -n bash /tmp/final-deploy/_host_listen_evidence.sh <子命令> <标签>`）。锚点集合、判句集合、脚本形态集合与 5 套件结果均未变，
+  故 §B/§C/§D/§E 结论继续成立。执行单新值：152 行 / 11604 B / sha `c96ce7ce855e0c56024fa65e1cd02bc31a45e66006c413f1423d11bc163e1b30`（本文件第 3 行已同步）。

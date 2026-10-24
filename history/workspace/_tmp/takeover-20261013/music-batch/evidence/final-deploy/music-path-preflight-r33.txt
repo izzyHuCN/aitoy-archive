@@ -1,0 +1,112 @@
+# 音乐通路窗口前自证（R33，真机只读）—— 总开关 / Jamendo key / MAC 白名单 / 最近一次真实交付
+
+面外证据（**不入** `SHA256SUMS-B9B7.txt` 交付面）。宿主时间 2026-10-16 03:17:18 CST。**全程只读**：不写文件、不重建容器（前后对照见 §0.7）。
+
+## §0 结论（八条）
+
+1. **总开关是开的**：容器 env `AITOY_MUSIC=1`，且按路由自己的算法算出的真值也是真——`SWITCH raw='1' truthy=True`（`enabled()` `:313-315` 只认 `1/true/yes/on`，`TRUTHY` `:205`）。compose 里这一行是 `${AITOY_MUSIC:-0}`（`evidence/final-deploy/r21/compose-live-00102cfc.yml:67`，**默认关**）⇒ 现在这份 `.env` 把它打开了。
+2. **Jamendo client_id 有值**：`AITOY_JAMENDO_CLIENT_ID` **len=8**（`<set>`；值不回显）。若为空，`client_id_or_none()` `:475-485` 会打一行 warning「未配置：音乐点播不命中」并返回 None ⇒ 点播不可能命中。现在不空。
+3. **许可白名单与路径都对**：`AITOY_MUSIC_LICENSE_ALLOW=by,by-sa`、`AITOY_MUSIC_LEDGER=/opt/xiaozhi-esp32-server/data/aitoy_music_ledger.jsonl`、`AITOY_MUSIC_DIR=/opt/xiaozhi-esp32-server/data/aitoy_music`。
+4. **MAC 白名单三处同值**：现役件（宿主 `96ddf454…`，容器同文件）与暂存候选件（`a4d907e3…`）都是 `TARGET_MAC = "d0:cf:13:31:63:d4"`（现役件行号 169、候选件 `:202`）⇒ 上窗不会改 MAC 门槛，且现役件**已产出 9 条台账**，MAC 正确性有历史支撑。
+5. **最近一次真实交付 = 2026-10-15 01:24:23**（`delivered=True`，曲名 `Gnarly (feat. Devyn Rush)`）：`data/aitoy_music_ledger.jsonl` 共 **9 行**，末三次 `2026-10-14 22:47:57 Spasm` / `2026-10-14 23:10:55 Gnarly…` / `2026-10-15 01:24:23 Gnarly…`，全部 `delivered=True` ⇒ 这条**现役**栈上「搜曲 → 下载 → 交付」整链最近一次成功约在 26 小时前 ⇒ **凭据有效、外网通路在**（不是只有「配置看起来对」）。
+6. **自 00:34:28 容器启动以来零音乐活动**：`tmp/server.log` 只有 **1,556 B / 12 行**启动日志，`LOG_MUSIC_HITS 0`、首行 `2026-10-16 00:34:29`；日志里也没有设备会话行 ⇒ 设备此刻不在线（试听前需上电联网）。音乐目录 `data/aitoy_music` **0 件 / 4.0K**（无残留音频，脚本事后会清理，与 listen-kit 自检一致）。
+7. **零副作用**：compose `12,792 B / 00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58`（mtime 00:35:30）、`/tmp/final-deploy/last-apply.env` **absent**、`HEALTH status=running health=healthy restarts=0`。宿主临时脚本已删（`/tmp/r33*` 残留 0）。
+8. **`.env` 键位计数（只回显条数）**：`AITOY_MUSIC` 1 行、`AITOY_MUSIC_AGENT` 1 行、`AITOY_JAMENDO_CLIENT_ID` 1 行、`AITOY_MUSIC_MAX_SECONDS` **0 行** ⇒ 与第 31 轮结论一致：档位没有走 `.env`，上窗后按 B7 默认 **300 s**（除非上窗前用 `tier-apply.py set 180|240` 写 compose 行）。
+
+## §1 方法（宿主只读口令，逐字）
+
+```bash
+# 1) 容器 env：音乐相关键（开关/agent/白名单/路径显示值，凭据只给长度）
+sudo -n docker exec xiaozhi-esp32-server sh -c 'env' | grep -E '^(AITOY_MUSIC|AITOY_JAMENDO)'
+# 2) 按路由自己的算法算真值
+sudo -n docker exec xiaozhi-esp32-server python3 -c "import os;raw=os.environ.get('AITOY_MUSIC');v=(raw or '').strip().lower();print('SWITCH raw=%r truthy=%s'%(raw,v in ('1','true','yes','on')))..."
+# 3) 现役件/候选件/容器内 TARGET_MAC
+sudo -n grep -n 'TARGET_MAC = ' /opt/xiaozhi/patches/aitoy_music_route.py
+grep -n 'TARGET_MAC = ' /tmp/final-deploy/patches/aitoy_music_route.py
+sudo -n docker exec xiaozhi-esp32-server sh -c 'grep -n \"TARGET_MAC = \" /opt/xiaozhi-esp32-server/patches/aitoy_music_route.py'
+# 4) .env 键位（只数行，不回显值）
+for k in AITOY_MUSIC AITOY_MUSIC_AGENT AITOY_JAMENDO_CLIENT_ID AITOY_MUSIC_MAX_SECONDS; do sudo -n grep -c "^$k=" /opt/xiaozhi/.env; done
+# 5) 台账末尾三行（ts/name/delivered）
+sudo -n docker exec xiaozhi-esp32-server python3 -c "…json.loads 逐行…"
+```
+
+驱动脚本 `C:\AITOY\_tmp\gate\r33\r33-music-preflight.sh` **3,917 B / `1af62bfd6bab3a16ab2728ee9873acebeeae33d3f0d8f864af6ff25584dfbb1f` / 63 行**；跑法 `scp` → `ssh ecs-user@8.138.210.26 'bash /tmp/r33-preflight.sh'` → `rm -f`（残留 0）。
+
+## §2 宿主逐字输出（48 行；原始落盘是 PowerShell `Tee-Object` 的 UTF-16LE，已转 UTF-8：raw 4,334 B / `c69e61af2f2b3cb7d6ebba779a2ff396ea41764a7eb9f2e2507d3b104f585c81` → utf8 2,121 B / `0109ce92c1d327c173d06e0524b7f3023b39bd980587f05c059c000862748530`）
+
+```
+=== PREFLIGHT_AT 2026-10-16 03:17:18 CST ===
+--- 1. container env: music keys (switch shown; credentials masked) ---
+ENV AITOY_JAMENDO_CLIENT_ID len=8 <set>
+ENV AITOY_MUSIC value=1
+ENV AITOY_MUSIC_AGENT value=ag_rabbit_r26_zh
+ENV AITOY_MUSIC_DIR value=/opt/xiaozhi-esp32-server/data/aitoy_music
+ENV AITOY_MUSIC_LEDGER value=/opt/xiaozhi-esp32-server/data/aitoy_music_ledger.jsonl
+ENV AITOY_MUSIC_LICENSE_ALLOW value=by,by-sa
+--- 2. switch truthiness exactly as the route computes it ---
+SWITCH raw='1' truthy=True
+CLIENT_ID set=True len=8
+--- 3. deployed route file: sha + TARGET_MAC (host view) ---
+96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df  /opt/xiaozhi/patches/aitoy_music_route.py
+169:TARGET_MAC = "d0:cf:13:31:63:d4"
+--- 3b. staged candidate: sha + TARGET_MAC ---
+a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef  /tmp/final-deploy/patches/aitoy_music_route.py
+202:TARGET_MAC = "d0:cf:13:31:63:d4"
+--- 3c. container view: TARGET_MAC ---
+169:TARGET_MAC = "d0:cf:13:31:63:d4"
+--- 4. .env keys (counts only; values never echoed) ---
+ENVFILE_KEY AITOY_MUSIC lines=1
+ENVFILE_KEY AITOY_MUSIC_AGENT lines=1
+ENVFILE_KEY AITOY_JAMENDO_CLIENT_ID lines=1
+ENVFILE_KEY AITOY_MUSIC_MAX_SECONDS lines=0
+NA
+--- 5. container log state ---
+-rw-r--r-- 1 root root 1556 10月 16 00:34 /opt/xiaozhi-esp32-server/tmp/server.log
+LOG_LINES 12
+LOG_MUSIC_HITS 0
+0
+LOG_FIRST 2026-10-16 00:34:29
+LOG_LAST 
+--- 6. ledger (read-only; ts/name/delivered only) ---
+LEDGER_ROWS 9
+LEDGER_LAST local=2026-10-14 22:47:57 delivered=True name=Spasm
+LEDGER_LAST local=2026-10-14 23:10:55 delivered=True name=Gnarly (feat. Devyn Rush)
+LEDGER_LAST local=2026-10-15 01:24:23 delivered=True name=Gnarly (feat. Devyn Rush)
+--- 7. music dir + container start ---
+0
+4.0K	/opt/xiaozhi-esp32-server/data/aitoy_music
+CONTAINER_STARTED 2026-10-16T00:34:28
+--- 8. after-state spot check ---
+00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58  /opt/xiaozhi/docker-compose.cloud.yml
+COMPOSE 12792 2026-10-16 00:35:30.504781854 +0800
+STATE absent
+HEALTH status=running health=healthy restarts=0
+=== PREFLIGHT_DONE ===
+```
+
+## §3 代码依据（冻结候选 `code/aitoy_music_route.B7-PAUSE.py`，271171 B / `a4d907e3…`）
+
+* `ENV_SWITCH = "AITOY_MUSIC"` `:185`；`TRUTHY = ("1", "true", "yes", "on")` `:205`；`TARGET_MAC = "d0:cf:13:31:63:d4"` `:202`。
+* `enabled()` `:313-315`：`return (os.environ.get(ENV_SWITCH) or "").strip().lower() in TRUTHY`。
+* `route_music_command()` `:3770-3783`：第一道 `if not enabled(): return False`；第二道 `if (_mac(conn) or "") != TARGET_MAC: return False` —— **两道都静默**（不打日志）；第三道 `_agent_allowed()` 不通过才打 `[aitoy music] agent not authorized (source=…)`。
+* `_agent_allowed()` `:344-354`：conn 没有 agent 标识时，必须由 env `AITOY_MUSIC_AGENT` 声明且在白名单里（现为 `ag_rabbit_r26_zh`）。
+* `client_id_or_none()` `:475-485`：env 空 ⇒ 打一次 warning「未配置：音乐点播不命中」+ 返回 None。
+* `_mac(conn)` `:318-323` 依次读 `conn.device_id` / `conn.mac_address`；`device_id` 来自 WS 握手头 `device-id`（`C:\AITOY\xiaozhi-server\patches\connection.py:222`：`self.device_id = self.headers.get("device-id", None)`）。
+
+## §4 对执行单的影响（已落盘 3 处）
+
+1. §0 标题「只读五件事」→「只读六件事」，命令块新增第 6 项「音乐通路自证」（heredoc python，只读）。
+2. §0 新增一条 bullet：两道**静默**闸门 + 03:17 实测值 + 「值不对就先修这个、别怀疑 B7」+「改 env 必须 `--force-recreate`，而 `.env` 不在 `rollback` 还原范围」。
+3. §12 面外证据清单追加本文件。
+
+## §5 边界
+
+* `len=8` 只证明**有值**，不证明**今天**仍被 Jamendo 接受；「凭据有效」的依据是 §0.5 的台账末行（现役栈、10-15 01:24:23 真实交付），不是本轮新做的外网调用（本轮**没有**向 Jamendo 发任何请求）。
+* 设备此刻不在线（日志无会话行）；板端 MAC 与 `TARGET_MAC` 的**一致性**未现场核对（需在设备上读出 MAC），本轮只证明「三处文件里的 MAC 同值 + 历史 9 条交付由该门槛放行」。
+* 本轮驱动脚本里 `grep -c` 无匹配时会同时打出 `0` 与兜底的 `NA`（`|| echo` 造成），是**脚本自身的小瑕疵**，不影响判定（同一行前面已有真值）。
+* 生产零写入零重启；宿主 `/tmp/r33*` 已删（计数 0）。本文件与执行单都**不在**交付面清单里。
+## §6 校订（本轮内自查修掉的一处写法缺陷）
+
+* 第 6 项最初被插在**档位探针的 `PY` 收尾之前** ⇒ 两个 heredoc 嵌套：`bash` 会在第 39 行的 `PY` 结束档位探针，随后那行成为孤立的 `PY` 命令（`command not found`），而档位探针的收尾被后移。已把整块移到档位探针的 `PY` **之后**，并逐行核对：`18-28` 档位探针体 → `29 PY` → `30-39` 音乐探针体 → `40 PY` → `41 ` ``` `。同类教训：往已有 `<<'PY' … PY` 的代码块里加新 heredoc，**只能插在前一个 `PY` 终止行之后**。
+* 执行单最终字节：**32,870 B / `1aa3ae171fc299f890f1388054edccca3c9c7e35a3c4f625d7c98e969b110a47` / 232 行 / 纯 LF**（改前 30,691 / `d362a0a5…`；本轮共 4 处改动：标题「五件事→六件事」、命令块第 6 项、§0 静默闸门 bullet、§12 证据指针）。
+* 只做「字符串存在性」检查是不够的——本次结构错位正是靠**逐行打印代码块**才看出来的。

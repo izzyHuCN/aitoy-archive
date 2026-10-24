@@ -1,0 +1,46 @@
+Jamendo 校准轮 2（2026-10-14，主 agent 本机直连，凭据仅内存、URL 脱敏 client_id=***）
+====================================================================================
+授权：用户 m04777③ —— 最多 5 次免费 GET、每次 limit<=2；到上限即停。
+共用参数：format=json & limit=2 & include=licenses%2Bmusicinfo & audioformat=mp31 & order=popularity_total
+全部 HTTP 200、API headers.status=success、code=0、error_message 空。共 5 次（本轮上限已用满）。
+
+A. tags=funk,jazz  （1 017 ms，results_count=2）
+   - 73209  Honky Fonky / SaReGaMa           300 s  tags=funk,jazz,jazzfunk      CC BY-NC-ND 3.0  dl=true
+   - 710584 Funktional / Fortadelis          325 s  tags=funk,jazz,chillout      CC BY-NC-ND 3.0  dl=true
+   两条同时带 funk 与 jazz ⇒ tags 多词 = AND（全部命中）。
+
+B. fuzzytags=funk+jazz  （713 ms，results_count=2）
+   - 1230403 Possibilities / Jasmine Jordan  210 s  tags=funk,soul,rnb           CC BY-NC-SA 3.0  dl=true
+   - 1157361 So Hard / JekK                  218 s  tags=pop,electronic,funk     CC BY-NC-ND 3.0  dl=true
+   两条都不带 jazz ⇒ fuzzytags 多词 = OR（任一命中；AND 查询不可能返回这两条）。
+
+C. fuzzytags=angry  （438 ms，REDACTED）
+   ⇒ 库里没有可用的 angry 标签命中。不能据此宣称存在「愤怒专区」，也不能把愤怒直接等同摇滚。
+
+D. fuzzytags=aggressive  （501 ms，results_count=2）
+   - 1521942 The New Me / Rye                                264 s  tags=rap,hiphop              CC BY-SA 3.0       dl=true
+   - 9507    All Forgotten In The Dark Light / all:my:faults  279 s  tags=electronic,rock,gothic  CC BY-NC-SA 2.0/de dl=true
+   最接近「愤怒」的实测非空标签；是否作为 愤怒 的近似映射必须由候选设计显式记录（非官方专区）。
+
+E. tags=happy  （951 ms，results_count=2）
+   - 1204669 What Is Love / Melanie Ungar    212 s  tags=pop,country,rock        CC BY 3.0        dl=true
+   - 1157362 First / JekK                    204 s  tags=dance,edm               CC BY-NC-ND 3.0  dl=true
+   轻快（happy）单词标签实测非空；本轮拿到一首 CC BY 3.0（宽松许可）曲目。
+
+官方文档事实（https://developer.jamendo.com/v3.0/tracks ）
+- limit：默认 10，最大 200；offset：起始位置（integer）。
+- order enum：{relevance, buzzrate, downloads_week, downloads_month, downloads_total, listens_week, listens_month,
+  listens_total, popularity_week, popularity_month, popularity_total, name, album_name, artist_name, releasedate,
+  duration, id} —— 没有 random；rating 类排序强制 desc。
+- 文档示例：fuzzytags=groove+rock、speed=high+veryhigh ⇒ 多值用 + 连接（tags 用逗号）。
+- 返回头只有 results_count（= 本次返回条数，非总数），无 fullcount；唯一分页线索是 headers.next（含 offset 的 URL）。
+
+更正（覆盖 round-1 的错误主张）
+- round-1 证据文件与 README_MUSIC.md:113/:137/:156/:157、DESIGN_MUSIC.md:238③/:239 曾写「fuzzytags 多词是 AND 语义」，
+  依据只是 fuzzytags=instrumental+happy 返回 0 条。该推断错了：0 条只说明该组合无匹配；本轮 A/B 对照证明
+  tags=AND / fuzzytags=OR。上述文件已按本节更正。
+
+未做 / 缺口
+- 安静（chill/ambient）本轮未覆盖（5 次上限已用满）——留待下一轮校准。
+- 未下载整曲、未做并发/流量压测、未把凭据写入服务器或任何文件、未开付费方案。
+- 随机选曲只能靠 offset 探测（无总数接口）；不得声称「全库均匀随机」。

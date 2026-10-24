@@ -1,0 +1,121 @@
+user: 你是只读勘察代理（Windows + Git Bash）。在 C:\AITOY。任务：**摸清"做 App"能用的接入面**。只读、不改文件、不重启容器、不碰 COM5、不联网。**输出 ≤120 行**，短句 + 文件:行，禁止整篇贴代码。
+
+## A. 云端（`C:\AITOY\xiaozhi-server`、`deploy\`）
+1. 跑着哪些服务与端口（语音服务 / 智控台 / MySQL / Redis 的容器名与端口）
+2. **Python 服务对外接口**：`/xiaozhi/ota/`、`/xiaozhi/v1/` 等的作用与鉴权（文件:行）
+3. **智控台(8002) 是否有可被 App 调用的 API**：登录/用户、智能体列表、设备列表、**设备绑定/解绑**、**对话历史**——列路径 + 所在文件（Java controller 或 Python route）
+4. **对话历史**：服务端是否把 ASR/LLM/TTS 文本落库？表名字段（搜 `chat_history`/`message`/`dialogue`/`conversation`）→ 没有就明确写"目前不存"
+5. **设备识别与绑定**：`ai_device` 表关键字段、**绑定验证码**如何产生与校验（文件:行）
+6. 现有接口鉴权方式 → App 接入缺什么
+
+## B. 固件配网（`C:\AITOY\esp-spot\example\xiaozhi_wakeword_up`）
+7. 支持哪些配网：SoftAP 网页 / **BLE** / 二维码？在哪些文件，是否启用（sdkconfig）
+8. 有没有 **App 可识别设备的凭证**（BLE 广播名/UUID/MAC/验证码）；无屏设备怎么让 App 找到它？→ 没有就写"目前没有、需新增（参考 Blufi）"
+9. 配网后怎么连自建云（OTA 地址来源、校验码）——文件:行
+
+## C. 机器狗
+10. 读 `C:\Users\26922\.agents\skills\robot-dog-project\SKILL.md` 定位工程目录，报告：控制方式（遥控器/BLE/WiFi/MQTT）、**动作指令协议**位置与动作清单、有无 App/上位机、云端对话是否同一套自建栈
+
+## D. 汇总
+11. 两栏表：**"App 能直接用" vs "必须新增"**（各 5~10 条，注明云端补 or 固件补）
+
+## 硬约束
+只读；不编造：不存在的就写"没有"+搜过的关键词。
+
+assistant: I'll start by exploring the directory structure and key locations in parallel.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: 勘察完成。以下为结论（证据均为只读取自本机文件/容器常量池，未改任何文件）。
+
+## A. 云端
+
+**A1 跑着的服务与端口**（证据：`docker ps` + `container` 内配置）
+- `xiaozhi-esp32-server`（Python 语音）`8000->8000`（设备 WS）、`8003->8003`（单服务版 OTA/视觉）
+- `xiaozhi-esp32-server-web`（智控台）`8002->8002`；容器内 nginx：`/etc/nginx/nginx.conf:26` listen 8002，`:32` root `/usr/share/nginx/html`，`:38` `location /xiaozhi/` → 反代 `127.0.0.1:8003`（Java，`/start.sh` 里 `--server.port=8003`）
+- `xiaozhi-esp32-server-db`（mysql:8.0）、`xiaozhi-esp32-server-redis`（redis:7-alpine）：compose 里**无 ports 映射**，仅容器内网 3306/6379
+- 依据：`C:\AITOY\xiaozhi-server\docker-compose.full.yml:20-24,56-58`；`C:\AITOY\deploy\README.md:10`
+
+**A2 Python 服务对外接口**
+- 设备语音通道 `ws://host:8000/xiaozhi/v1/`，握手头 `device-id` + `client-id`，帧 `{"type":"hello"}` / `{"type":"listen","state":...}`，二进制为裸 Opus → `C:\AITOY\tools\loadtest\device_sim.py:8-14`
+- OTA：**完整版下 Python 侧不注册 OTA 路由**（`curl :8003/xiaozhi/ota/` 404，上游 `http_server.py` 只在非 `read_config_from_api` 时注册）→ `C:\AITOY\ESP-Spot玩偶_自建侧完整版说明.md:82`；设备的签到地址由智控台负责
+- 鉴权：`server.auth.enabled` 默认 **false**，`allowed_devices` 白名单直放行 → `C:\AITOY\xiaozhi-server\server-config-template.yaml:31-39`
+- 设备取地址：`sys_params` 106/107 = `server.websocket` / `server.ota`（智控台里配）→ `ESP-Spot玩偶_交接文档_20260926.md:108`
+
+**A3 智控台（8002）可被 App 调用的 API** —— 前缀固定 `http://<host>:8002/xiaozhi`（jar 内 `application.yml` context-path=`/xiaozhi`）；以下路径取自 jar 常量池
+- 登录/用户（`.../security/controller/LoginController.class`）：`/user/login`、`/user/register`、`/user/captcha`、`/user/pub-config`、`/user/info`、`/user/change-password`、`/user/retrieve-password`、`/user/smsVerification`
+- 设备（`.../device/controller/DeviceController.class`）：`/device/bind/{agentId}`、`/device/bind/{agentId}/{deviceCode}`、`/device/unbind`、`/device/manual-add`、`/device/update/{id}`、`/device/address-book/{macAddress}`、`/device/address-book/alias`、`/device/address-book/permission`、`/device/address-book/call`、`/device/tools/list/{deviceId}`、`/device/tools/call/{deviceId}`
+- 智能体（`.../agent/controller/AgentController.class`）：`/agent/list`、`/agent/all`、`/agent/{id}`、`/agent/{id}/sessions`、`/agent/{id}/chat-history/{sessionId}`、`/agent/{id}/chat-history/user`、`/agent/{id}/chat-history/audio`、`/agent/saveMemory/{macAddress}`、`/agent/play/{uuid}`
+- 对话历史（`AgentChatHistoryController.class`）：`/agent/chat-history`、`/agent/chat-history/report`、`/agent/chat-history/download/{uuid}/current|previous`
+- 设备 OTA（`OTAController.class`）：`/ota/`，头 `Device-Id`、`Client-Id`
+- 前端佐证（容器内 `/usr/share/nginx/html/js`）：出现 `/device/bind/${agentId}/${code}`、`/device/manual-add`
+
+**A4 对话历史落库？→ 目前不存**
+- 表存在但为空：`ai_agent_chat_history`/`ai_agent_chat_audio`/`ai_agent_chat_title`/`ai_ota` 全部 `COUNT(*)=0`（实查 MySQL）
+- `ai_agent.chat_history_conf = 0`、`mem_model_id = Memory_nomem`（查 `ag_santa_zh`、`ag_cookie_es`）
+- 容器日志全量 grep `chat-history/report` = **0 命中**（`/logs/xiaozhi-esp32-api*.log`）
+- Python 侧 `Memory: nomem` → `server-config-template.yaml:244`
+- 搜过关键词：`chat_history` / `message` / `dialogue` / `conversation` / `report`。结论：**有表和上报接口，开关关着，ASR/LLM/TTS 文本与音频都没落库**
+
+**A5 设备识别与绑定**
+- `ai_device` 字段（DESCRIBE）：`id, user_id, mac_address, last_connected_at, auto_update, board, alias, agent_id, app_version, sort, creator, create_date, updater, update_date`；现 **1 行**：`dev_d0cf1331644c` / `d0:cf:13:31:64:4c` / `board=esp-spot` / `agent_id=ag_gnome_r10_en` / **user_id=NULL（未绑定）**
+- 验证码产生：`DeviceServiceImpl.class` 用 `RandomUtil.randomInt/randomNumbers` + `HmacSHA256`，Redis 键 `sys:device:captcha:` / `ota:activation:code:` / `ota:activation:data:`（`common/redis/RedisKeys.class`）
+- 校验/绑定：设备 `GET /xiaozhi/ota/`（头 `Device-Id`=MAC）→ 响应带 `activation.{code,message,challenge,timeout_ms}`（`DeviceReportRespDTO$Activation.class`）→ 无屏设备用数字音 `OGG_0..OGG_9` 播报（`...\xiaozhi_wakeword_up\main\application.cc:196-244`）→ 智控台调 `/device/bind/{agentId}/{deviceCode}`；另有 `/device/manual-add`（DTO 字段 `macAddress,board,appVersion,agentId`）= 按 MAC 手工添加
+- **没有**"按 MAC 查验证码/查设备状态"的 App 友好接口（DeviceController 路径已全列，无此路由）
+
+**A6 现有鉴权 → App 接入缺什么**
+- 智控台：Shiro + `Oauth2Filter`，头 `Authorization: Bearer <token>`（`Oauth2Filter.class`）；匿名白名单 `ShiroConfig.class`：`/ota/**`、`/user/login|register|captcha|pub-config|retrieve-password|smsVerification`、`/config/**`、`/device/address-book/call`、`/agent/chat-history/report`、`/agent/chat-history/download/**`、`/agent/chat-summary/**`、`/agent/chat-title/**`、`/agent/play/**`、`/voiceClone/play/**`、`/otaMag/download/**`
+- Python 侧：默认不校验
+- App 缺口：① 无 HTTPS/反代，8000/8002/8003 明文直连（风险已记 `交接文档:281`）② `/config/**` 匿名暴露 ③ 无设备端 token / 无"用户↔设备授权码查询"API ④ 无 MQTT/推送（`server.mqtt_gateway: null`，见 config 模板:41）⑤ token 表 `sys_user_token` 存在但仅 1 行，无刷新/多端策略
+
+## B. 固件配网（`C:\AITOY\esp-spot\example\xiaozhi_wakeword_up`）
+
+**7. 支持哪些配网**
+- **SoftAP 网页：唯一实装**。入口 `main\boards\common\wifi_board.cc:34-46`（`SetSsidPrefix("Xiaozhi")` → `WifiConfigurationAp::Start()`）
+- SSID 格式 `Xiaozhi-XXXX`（MAC 后 2 字节）→ `managed_components\78__esp-wifi-connect\wifi_configuration_ap.cc:109-120`；网页 `http://192.168.4.1`（同文件 `:123-126`），页面 `managed_components\78__esp-wifi-connect\assets\wifi_configuration.html`
+- SoftAP 内 HTTP 路由（同文件字面量）：`/scan`、`/submit`、`/advanced/config`、`/advanced/submit`、`/saved/list`、`/saved/set_default`、`/saved/delete`、`/reboot`、`/fwlink/`
+- **声波配网（AFSK）**：代码在 `main\boards\common\afsk_demod.cc`，但 `sdkconfig:663`、`sdkconfig.console:663`、`sdkconfig.console-en:663`、`sdkconfig.en:663` 全是 `# CONFIG_USE_ACOUSTIC_WIFI_PROVISIONING is not set` → **未启用**
+- **BLE / BLE Mesh / Blufi：没有**。`sdkconfig:833 # CONFIG_BT_ENABLED is not set`；main/components 全库 grep `blufi|esp_ble|nimble|ble_` 无命中；`main\idf_component.yml` 无 BLE 组件
+- **二维码：没有**（ESP-Spot 无屏）
+
+**8. App 可识别设备的凭证 → 没有，需新增**
+- 设备对外身份：`Device-Id` = MAC（`main\ota.cc:58`）；`Client-Id` = **NVS 里首次开机随机生成的 UUIDv4**（`main\ota.cc:59` + `main\boards\common\board.cc:17-22`），App 无法预知
+- 唯一可被手机"扫到"的：配网模式下 SoftAP SSID 含 MAC 后 2 字节
+- 无 mDNS（main 全目录 grep `mdns` 无命中）、无 BLE 广播、无二维码
+- 结论：**目前没有，需新增**（参考 Blufi，或自定义 BLE adv 把 MAC/UUID 放 adv/manufacturer data；另一条路是 App 端扫描 `Xiaozhi-*` 热点反推 MAC）
+
+**9. 配网后连自建云**
+- `CONFIG_OTA_URL` 编译期写死：`sdkconfig.console:605` / `sdkconfig.console-en:605` = `http://192.168.0.104:8002/xiaozhi/ota/`（智控台）；`sdkconfig.defaults.selfhosted:11` = `:8003/xiaozhi/ota/`（Python 单服务）；`sdkconfig:605` / `.en:605` = `https://api.tenclass.net/xiaozhi/ota/`（官方演示线）
+- 请求头：`Activation-Version / Device-Id / Client-Id / Serial-Number / User-Agent / Accept-Language`（`main\ota.cc:57-65`），体 = `board.GetSystemInfoJson()`（`main\boards\common\board.cc:70+`）
+- **OTA 本身没有校验码、没有 TLS**（自建线是 http 明文）；激活码只用于"绑定"，不参与 OTA 鉴权
+
+## C. 机器狗
+
+**10.** SKILL 指向 `C:\AI-ROBOT-DOG` —— **本机不存在**（`ls` 失败）。本机 `C:\AITOY\esp-spot` 是 `master`（`39892fe`），**不是** robot-dog 分支；本机的 `example\adf\llm_touch_toy\main\main.c:47-50` 只有触摸 GPIO 3/9/13/14，**无 ESP-NOW、无 dog_commands.c、无 docs/ROBOT_DOG.md**（grep `dog_cmd|ROBOT_DOG|机器狗` 全库 0 命中）
+- 因此以下均为 SKILL.md 转述，非本机可核对：控制方式 = 触摸/离线命令词 → **ESP-NOW** → 身体主控（`SKILL.md:38-43`）；帧 `[命令码, 命令码^0xA5]`，对端 MAC `CONFIG_ESP_NOW_PEER_MAC` 默认广播；**动作清单**：0x00 STOP / 0x01 前进 / 0x02 后退 / 0x03 左转 / 0x04 右转 / 0x05 坐 / 0x06 趴下 / 0x07 站起来 / 0x08 翻滚 / 0x09 握手 / 0x0A 摇尾巴 / 0x0B 转圈；MultiNet 12 词表 `SKILL.md:51-55`
+- 协议权威文件 = `C:\AI-ROBOT-DOG\esp-spot\example\adf\llm_touch_toy\docs\ROBOT_DOG.md`（本机缺失）
+- App/上位机：**无**；云端对话按 SKILL 是 `esp_coze_lib`（Coze），**与玩偶的自建栈（火山/豆包/DeepSeek）不是同一套**，且 esp_coze_lib 无文本回调（`SKILL.md:34-36`）
+- 遥控器/BLE/WiFi/MQTT 控制：无（未搜到任何相关证据，关键词 `espnow|dog_cmd|mqtt|ble`）
+
+## D. 汇总两栏表
+
+| App 能直接用（现状即可调） | 必须新增（注明云端补 / 固件补） |
+|---|---|
+| 1. 账号登录 `POST /xiaozhi/user/login` 拿 Bearer token | 1. HTTPS 域名 + 反代（现在 8000/8002/8003 明文直连）— **云端补** |
+| 2. 图形验证码 `GET /xiaozhi/user/captcha`（登录用） | 2. App 专用设备接口：按 MAC/UUID 查询设备+绑定状态 — **云端补** |
+| 3. 智能体列表 `GET /xiaozhi/agent/list`、`/agent/all` | 3. 让 App 拿到"绑定验证码"的接口（现仅设备语音播报 + 网页输入）— **云端补** |
+| 4. 设备工具 `POST /xiaozhi/device/tools/call/{deviceId}`（MCP 转发） | 4. 对话历史开关打开 + 查询给 App（现在 0 行、`chat_history_conf=0`）— **云端补** |
+| 5. 设备解绑 `POST /xiaozhi/device/unbind`、按 MAC 手工加设备 `/device/manual-add` | 5. 设备端 BLE 广播/Blufi（App 才能发现无屏设备）— **固件补** |
+| 6. 设备 OTA 签到 `GET/POST /xiaozhi/ota/`（匿名，头 Device-Id） | 6. 二维码/串号标签方案（产线贴码替代 BLE）— **固件+云端补** |
+| 7. 通讯录/呼叫 `/device/address-book/call`（匿名） | 7. OTA 加 TLS 或签名校验（现 http 明文无校验码）— **云端补** |
+| 8. SoftAP 配网页可被 App 用 WebView 复用（`http://192.168.4.1`） | 8. mDNS 或局域网发现（App 找不到已配网设备）— **固件补** |
+| 9. 绑定 `/device/bind/{agentId}/{deviceCode}`（App 可代填码） | 9. 设备令牌/客户端证书，替代仅 MAC 声明身份 — **固件+云端补** |
+| 10. 智能体会话/历史读取接口（`/agent/{id}/chat-history/*`，可读但当前无数据） | 10. 机器狗工程接入面（工程在 `C:\AI-ROBOT-DOG` 本机缺失；需先落地再谈 App/上位机）— **待补工程** |
+
+未找到即写"没有"的关键项：BLE/Blufi/BLE 广播 - 没有；mDNS - 没有；二维码 - 没有；声波配网 - 有代码但未启用；对话历史数据 - 没有；机器狗工程与协议文档 - 本机没有。

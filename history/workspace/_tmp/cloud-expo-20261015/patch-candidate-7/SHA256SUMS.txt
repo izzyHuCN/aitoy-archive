@@ -1,0 +1,11 @@
+# 候选 7（B1 天气凭据注入）制品校验 —— 大写十六进制，遵循 /opt/xiaozhi/patches/SHA256SUMS.v2.txt 的写法
+1893891C3D239CDCE4A94CB737D78A0CDC4043A13E1D1797EE1EFCE4D3C450D8  sitecustomize.v10.py                       # 待部署文件（部署到 /opt/xiaozhi/patches/sitecustomize.py）
+4AF80682575F858F75F7F73134CDDEA8AE31BD4A5A63CB7FC3A9E86F7FD9EF2A  sitecustomize.v9.py                        # 现网基线（与宿主现役文件逐字节相同）
+9E3CDC7B8DE8B528A401F3D09285A18D5011BF05DF020B11DFD8CCE535E97EE1  0001-weather-credential-injection.diff     # 待批 diff（v9 → v10）
+AFCAE30C3F8094BEAF3B01D2EE1659B67E4613BB56491BD50C37133BB5AACBDF  README.md                                  # 本包说明（含部署后实测补注，2026-10-13）
+7E44B520573F33F4940A6B632FB9C0E71713F4200445F5FC406EBD18DD79D168  aitoy_weather.json.example                 # 凭证格式示例（占位，无真实 key）
+D186FA7855E662BAB81D6EF08BD2C8631B3A795DE014C44B8EA4C5EC4B26FADC  _offline_test/offline_verify_weather.py    # 离线验证器
+0664ABA447D87C71D4256B5B7A5271074F4280E09A0C8AEDB8E7B0B52BABA5E5  _offline_test/verify.log                   # 27/27 全绿日志
+6A2227285B45D554CF25DA05D6D62AE6129AC5A050F34C2EF725F8EE179F4BF0  deploy/_b7_deploy.sh                       # 部署脚本（含 4 项收口；已执行）
+DF7384169079CB3DC7B73D9FEC7828A8A79ACAB1756CE4046020E85D79777DC8  deploy/_b7_verify.sh                       # 生效验证脚本（只读可重复）
+F30B19AB5C625A583D1765094D296EEFF02EBE210BF46D09E51275CD0DC8B63B  deploy/_b7_rollback.sh                     # 回滚脚本（默认摘凭证 / full 回 v9）

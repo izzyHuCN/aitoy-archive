@@ -1,0 +1,178 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。用现成脚本重新生成下列 5 个槽位的语音（合成腿刚换成**单向流式**，速度快很多）。
+
+**绝对不要修改任何文件**（不改脚本、不改 voices.json / lines.json / 任何配置），只运行脚本。
+
+## 你负责的槽位（只跑这些；**不要动任何 zh 槽位**）
+bear-es, reindeer-en, reindeer-es, duck-en, duck-es
+
+## 怎么跑（每槽位一条命令）
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only <槽位名> -OutCsv 'C:\AITOY\doll-voice\_regen-U2.csv'
+```
+每个槽位预计 1~3 分钟。`FAIL` 就等 30 秒对那槽位再跑一次（最多 2 轮）。
+
+## 汇报（原始数据）
+1. 5 个槽位各自的成果行原文
+2. 每个槽位的 **ogg 文件数**（必须 10）
+3. 每个槽位的 `[拆段修复]` 行数（应为 0）：`iconv -f UTF-16LE -t UTF-8 "$LOCALAPPDATA/Temp/regen-<槽位>.log" | grep -c "拆段修复"`
+4. 每个槽位 10 段时长（同一条 iconv 管道换成 `grep -a "bytes"`）
+
+不要跑 verify-packs、不要烧录、不要动 docker、不要改任何文件。
+
+assistant: I'll start by exploring the environment to understand the script and verify the slots before running.
+
+assistant: Let me examine the regen script and the target slots.
+
+assistant: All 5 slots exist with volc config and currently have 10 ogg files each. Let me verify the prerequisites (python/ffmpeg/docker db for key).
+
+assistant: All prerequisites are ready. Let me set up tracking and verify the volc key is retrievable.
+
+assistant: Confirmed: `volc_tts.py` line 34-35 defaults to the unidirectional streaming endpoint (`UNI_URL`), matching the reported engine change. Prerequisites verified: Python 3.12, ffmpeg/ffprobe present, the DB container is up for key retrieval.
+
+Now running slot 1 (bear-es).
+
+assistant: bear-es OK. Capturing its CSV row before the next run overwrites it, plus its evidence.
+
+assistant: bear-es complete: 10 ogg, 0 拆段修复. Now slot 2 (reindeer-en).
+
+assistant: reindeer-en OK. Capturing its row and evidence.
+
+assistant: reindeer-en complete: 10 ogg, 0 拆段修复. Now slot 3 (reindeer-es).
+
+assistant: reindeer-es complete: 10 ogg, 0 拆段修复. Now slot 4 (duck-en).
+
+assistant: duck-en complete: 10 ogg, 0 拆段修复. Now the final slot (duck-es).
+
+assistant: All 5 slots ran OK. Now the final evidence collection for duck-es plus verification.
+
+assistant: All 5 slots finished. Final verification of file freshness and that no zh slot was touched.
+
+assistant: 5 槽位全部一次通过，无 FAIL，无重跑。没有修改任何文件（只运行脚本）。
+
+## 1. 5 个槽位的成果行原文
+
+**重要说明**：脚本结尾用 `Export-Csv` **覆盖**写 `_regen-U2.csv`，而 5 条命令共用同一个 `-OutCsv`，所以逐槽位跑完后该 CSV 里只剩最后一个槽位（duck-es）的行。我在每次运行结束后立刻读取并记录了当时的行，5 行原文如下（CSV 原文格式）：
+
+```
+"槽位","片段","总字节","最长秒","超6秒","状态","备注"
+"bear-es","10","97155","4.12","0","OK",""
+"reindeer-en","10","86045","3.11","0","OK",""
+"reindeer-es","10","75428","3.67","0","OK",""
+"duck-en","10","126918","4.72","0","OK",""
+"duck-es","10","72983","2.43","0","OK",""
+```
+
+控制台对照行（`regen-all-volc.ps1` stdout）：
+
+```
+[1] bear-es ...  OK  10 段 94.9 KB 最长 4.12s 超6秒 0
+[1] reindeer-en ...  OK  10 段 84.0 KB 最长 3.11s 超6秒 0
+[1] reindeer-es ...  OK  10 段 73.7 KB 最长 3.67s 超6秒 0
+[1] duck-en ...  OK  10 段 123.9 KB 最长 4.72s 超6秒 0
+[1] duck-es ...  OK  10 段 71.3 KB 最长 2.43s 超6秒 0
+```
+
+## 2. 每个槽位 ogg 文件数（全部 10）✅
+
+| 槽位 | ogg 目录 | 数量 | 最新 mtime |
+|---|---|---|---|
+| bear-es | `C:\AITOY\doll-voice\bear\es\ogg` | 10 | 2026-09-27 22:11 |
+| reindeer-en | `C:\AITOY\doll-voice\reindeer\en\ogg` | 10 | 2026-09-27 22:12 |
+| reindeer-es | `C:\AITOY\doll-voice\reindeer\es\ogg` | 10 | 2026-09-27 22:13 |
+| duck-en | `C:\AITOY\doll-voice\duck\en\ogg` | 10 | 2026-09-27 22:13 |
+| duck-es | `C:\AITOY\doll-voice\duck\es\ogg` | 10 | 2026-09-27 22:14 |
+
+全部 10 个片段名一致：`boot, wake, nose_1, nose_long, hat_1, belly_1..belly_4, neck_1`。无残留 `tts/` 目录（脚本已清理）。
+
+## 3. `[拆段修复]` 行数（全部 0）✅
+
+```
+bear-es      0
+reindeer-en  0
+reindeer-es  0
+duck-en      0
+duck-es      0
+```
+
+全程无拆段拼接，说明单向流式腿没有再出现"长/多子句只合成一部分"的老问题。
+
+## 4. 每槽位 10 段时长（`grep -a "bytes"` 原文）
+
+**bear-es**（total=97155 bytes）
+```
+  boot        12078 bytes  语音  3.84s + 尾垫 0.87s
+  wake         7821 bytes  语音  2.33s + 尾垫 0.77s
+  nose_1      11357 bytes  语音  3.71s + 尾垫 0.69s
+  nose_long   12841 bytes  语音  4.12s + 尾垫 0.69s
+  hat_1        8422 bytes  语音  2.56s + 尾垫 0.78s
+  belly_1      9033 bytes  语音  2.86s + 尾垫 0.65s
+  belly_2     10992 bytes  语音  3.48s + 尾垫 0.73s
+  belly_3      7599 bytes  语音  2.36s + 尾垫 0.74s
+  belly_4      7229 bytes  语音  2.12s + 尾垫 0.78s
+  neck_1       9783 bytes  语音  2.94s + 尾垫 0.87s
+```
+
+**reindeer-en**（total=86045 bytes）
+```
+  boot         9538 bytes  语音  2.96s + 尾垫 0.85s
+  wake         8102 bytes  语音  2.60s + 尾垫 0.78s
+  nose_1       9237 bytes  语音  2.85s + 尾垫 0.75s
+  nose_long    8120 bytes  语音  2.43s + 尾垫 0.98s
+  hat_1        6653 bytes  语音  2.09s + 尾垫 0.73s
+  belly_1      8565 bytes  语音  2.43s + 尾垫 0.95s
+  belly_2      8480 bytes  语音  2.67s + 尾垫 0.75s
+  belly_3      9365 bytes  语音  3.11s + 尾垫 0.90s
+  belly_4     10182 bytes  语音  2.97s + 尾垫 0.84s
+  neck_1       7803 bytes  语音  2.39s + 尾垫 0.78s
+```
+
+**reindeer-es**（total=75428 bytes）
+```
+  boot         5944 bytes  语音  1.61s + 尾垫 1.04s
+  wake         5654 bytes  语音  1.89s + 尾垫 0.75s
+  nose_1       7173 bytes  语音  2.35s + 尾垫 0.68s
+  nose_long   10487 bytes  语音  3.66s + 尾垫 0.75s
+  hat_1        7755 bytes  语音  2.53s + 尾垫 0.66s
+  belly_1      5837 bytes  语音  1.79s + 尾垫 0.85s
+  belly_2     11308 bytes  语音  3.67s + 尾垫 0.74s
+  belly_3      7628 bytes  语音  2.40s + 尾垫 0.79s
+  belly_4      7028 bytes  语音  2.27s + 尾垫 0.73s
+  neck_1       6614 bytes  语音  1.83s + 尾垫 0.98s
+```
+
+**duck-en**（total=126918 bytes）
+```
+  boot        15225 bytes  语音  4.72s + 尾垫 0.68s
+  wake        11751 bytes  语音  3.74s + 尾垫 0.76s
+  nose_1      12898 bytes  语音  4.02s + 尾垫 0.68s
+  nose_long    9273 bytes  语音  2.71s + 尾垫 0.70s
+  hat_1       14033 bytes  语音  4.30s + 尾垫 0.80s
+  belly_1     10740 bytes  语音  3.26s + 尾垫 0.74s
+  belly_2     12963 bytes  语音  4.18s + 尾垫 0.53s
+  belly_3     14506 bytes  语音  4.16s + 尾垫 0.75s
+  belly_4     13691 bytes  语音  4.28s + 尾垫 0.63s
+  neck_1      11838 bytes  语音  3.70s + 尾垫 0.70s
+```
+
+**duck-es**（total=72983 bytes）
+```
+  boot         7519 bytes  语音  2.42s + 尾垫 0.83s
+  wake         7286 bytes  语音  2.35s + 尾垫 0.90s
+  nose_1       8314 bytes  语音  2.21s + 尾垫 0.84s
+  nose_long    4979 bytes  语音  1.47s + 尾垫 0.86s
+  hat_1        7794 bytes  语音  2.34s + 尾垫 0.91s
+  belly_1      6568 bytes  语音  1.97s + 尾垫 0.92s
+  belly_2      9054 bytes  语音  2.43s + 尾垫 0.98s
+  belly_3      7159 bytes  语音  2.23s + 尾垫 0.82s
+  belly_4      7672 bytes  语音  1.80s + 尾垫 1.25s
+  neck_1       6638 bytes  语音  1.95s + 尾垫 0.94s
+```
+
+## 附加校验
+
+- **zh 槽位未被触碰**：`bear/zh` 最新 ogg mtime 17:49、`reindeer/zh` 17:32、`duck/zh` 17:42，均早于本次运行窗口（22:11–22:14）。
+- **无源文件被改**：`voices.json` 15:16、`regen-all-volc.ps1` 13:01、`make-pack-tts.ps1` 21:13、5 个 `lines.json` 全为 2026-09-22 19:37。（`volc_tts.py` 22:10 是你运行前换单向流式腿时改的，早于我 22:11 的第一条命令。）
+- 无 `over_6s`（5 槽位全部 0），无 `tail too short`，尾垫均在 0.53–1.25s。
+- 未跑 verify-packs、未烧录、未动 docker 容器、未做任何文件修改。
+
+**一个需要你注意的点**：`_regen-U2.csv` 当前只剩 `duck-es` 一行（脚本的 `Export-Csv` 会覆盖，5 次运行共用同一路径）。若你要一份含全 5 行的汇总表，需要换成 5 个不同的 `-OutCsv` 路径，或一次跑 `-Only bear-es,reindeer-en,reindeer-es,duck-en,duck-es`。我没有擅自改路径或生成额外文件。

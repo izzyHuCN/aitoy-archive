@@ -1,0 +1,185 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）做一个**判定性实验**，目标是查清"服务端为什么不发最后一段音频"。
+
+## 已知事实（别重复论证）
+- 用 `doll-voice\volc_tts.py`（火山双向流式 TTS，resource_id `REDACTED`）合成英文句子 `"Careful, my nose jingles when you poke it!"`（音色 `en_female_allison_uranus_bigtts`、`--speech-rate 12`）：**服务端只发 6 个音频帧共约 2.0 秒就不再发任何数据**（等满 45~60 秒也一样）。
+- 人耳实测：音频**最后一个词被截断**（"…when you poke it!" 的 poke / it 读到一半就没了）；拆句重合成也只能把断点往后挪一个词。
+- 客户端现状：读到"空闲超阈值"就跳出循环，**然后才**在 `finally` 里发 `EVENT_FinishSession`，并且**不再读响应**。
+
+## 你的假设（要验证的）
+服务端在双向流式模式下**要等到收到"文本结束/flush"信号才会把最后一段合出来**；我们现在是"先停止读、再发结束帧"，于是那一段永远收不到。
+
+## 实验步骤
+1. **不要改动任何生产文件**。把 `doll-voice\volc_tts.py` 复制成临时文件 `C:\AITOY\_tmp-flushtest.py`（实验结束必须删掉它），在副本上加一个开关 `--flush-early`：
+   - 收到**第一个带音频的响应帧**（EVENT_TTSResponse 且有 payload）之后，**立刻**发送"文本结束"信号，然后**继续读**直到 `EVENT_SessionFinished` 或 30 秒超时，把此期间收到的音频**也追加**进 audio。
+   - 试三种"结束信号"，分别看哪种能拿到更多音频（可以加 `--flush-mode A|B|C`）：
+     - A：就是脚本里原本在 finally 发的那个 `EVENT_FinishSession`（复用现成的构造代码）；
+     - B：发一个 **text 为空字符串** 的 `EVENT_TaskRequest`（即再发一次任务请求、文本为空）；
+     - C：先发空的 `EVENT_TaskRequest`，再发 `EVENT_FinishSession`。
+   - 同时打印**事件序列与每帧字节数**（事件号、payload 长度、累计字节），并在 RESULT 里加一个字段 `frames` 报告音频帧数。
+2. **对照组**：不加 `--flush-early`（现有行为）。
+3. **测试句**（都用 allison、rate 12、resource-id REDACTED、`--timeout 40`）：
+   - `"Careful, my nose jingles when you poke it!"`（问题句）
+   - `"That nose sniffs out every single present!"`（问题句）
+   - `"Careful, my nose jingles."`（正常对照）
+   - Key 的取法照抄 `make-pack-tts.ps1` 里 `$env:AITOY_VOLC_KEY` 或 `docker exec xiaozhi-esp32-server-db mysql ...` 那段；**绝不打印 key**。
+
+## 汇报（必须给原始数据，不要只给结论）
+1. 表格：每句 × 每种模式（对照 / A / B / C）的：**总字节、时长（ffprobe）、音频帧数、服务端事件序列**。
+2. 明确回答：**哪种模式（若有）能拿到更长的音频**？增长多少秒？是否够到"最后一个词也念完"的程度（请用"相对对照组多出的秒数"表述，不要替我下"念全了"的结论）。
+3. 如果三种都拿不到更多音频：如实说"服务端就是不发"，并把你观察到的事件序列原文贴出来（含 SessionFinished 是否出现、出现在第几帧之后、其 payload 内容）。
+4. 记得删除所有临时文件（`_tmp-flushtest.py` 及你建的任何临时脚本/目录），并 `ls` 确认。
+
+## 硬约束
+- 不改 `doll-voice\volc_tts.py`、`make-pack-tts.ps1`、voices.json、lines.json 等任何生产文件
+- 不跑全量重跑、不打包、不烧录、不动 docker（只允许只读 SELECT）
+- 不编造数据；测不出来就说测不出来
+
+assistant: I'll start by reading the production script to understand its structure, then create the experimental copy.
+
+assistant: Now I'll create the experimental copy with the `--flush-early` / `--flush-mode` additions.
+
+assistant: Now a smoke test before the full matrix.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Smoke test passes. Baseline confirmed: 8 audio frames, 16593 bytes, no `SessionFinished`. Now running the full 12-run matrix in the background.
+
+assistant: Major early finding already. Let me continue monitoring.
+
+assistant: Noting a key detail: I must not touch `_tmp-flushtest.py` while the matrix runs. Let me wait for completion.
+
+user: <task-notification>
+<task-id>exec_c23272d5-6906-4ad1-8236-226e4f0696c2</task-id>
+<tool-use-id>call_00_eE6lKXCHvejY9KqTcq6j1671</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_7b6dde89-dfd8-4381-8f56-9333108a4d12\call_00_eE6lKXCHvejY9KqTcq6j1671-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Run full 12-combo test matrix" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: The matrix completed. Let me run the analysis with the tag-parsing fix.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Full matrix done. Now let me add one high-value supplementary test: flush at production's exact moment (idle) but keep reading — that isolates "先停止读" from "发结束帧".
+
+user: <task-notification>
+<task-id>exec_dbb20d29-ed8d-4db9-a6ae-75905f3d4b56</task-id>
+<tool-use-id>call_00_ET_w4hb1y4dcVvVcTAfhIGx2256</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_7b6dde89-dfd8-4381-8f56-9333108a4d12\call_00_ET_w4hb1y4dcVvVcTAfhIGx2256-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Run mode D and variance re-tests" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: All runs complete. Now the full analysis, including a decoded-PCM prefix test to see whether the extra audio is genuinely a continuation.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Two important findings emerged. Mode D as coded actually sent nothing (I'll report it as "keep reading without any flush signal"). Let me now get repetitions to separate signal from run-to-run variance.
+
+assistant: While that runs, let me nail down whether the extra audio is a genuine continuation (raw-byte prefix test on the mp3).
+
+user: <task-notification>
+<task-id>exec_a433f962-3621-402c-bd4d-d9d4f314c7ed</task-id>
+<tool-use-id>call_00_ET_6PdwSqh2e0gm9FIQKzHg9055</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_7b6dde89-dfd8-4381-8f56-9333108a4d12\call_00_ET_6PdwSqh2e0gm9FIQKzHg9055-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Run repetition experiment ctrl vs A" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Now the decisive follow-up: does the flush *moment* matter? Let me add a flush-at-frame option and fix mode E (flush at production's idle moment, then keep reading).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: <task-notification>
+<task-id>exec_14828b97-972d-4dc1-a82a-f49fd74de174</task-id>
+<tool-use-id>call_00_ET_oepx6FRpFW1wdo5bicRo8335</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_7b6dde89-dfd8-4381-8f56-9333108a4d12\call_00_ET_oepx6FRpFW1wdo5bicRo8335-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Run flush-timing experiment" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Now the picture is clear and strong. Let me complete s2 (the other problem sentence) with repetitions.
+
+user: <task-notification>
+<task-id>exec_98df565c-163b-4626-ab82-48ea91dc3509</task-id>
+<tool-use-id>call_00_ET_mOAfZzpZcRzO1RIPdLQM9763</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_7b6dde89-dfd8-4381-8f56-9333108a4d12\call_00_ET_mOAfZzpZcRzO1RIPdLQM9763-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Run s2 control vs E repetitions" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now let me clean up all temp files and verify production files are untouched.
+
+assistant: All temp files removed, production files untouched (`volc_tts.py` mtime 15:40, `make-pack-tts.ps1` 16:53 — both before this session). Key was read read-only from the docker DB into an env var, never printed.
+
+## 实验设置
+
+临时脚本 `C:\AITOY\_tmp-flushtest.py`（`volc_tts.py` 的副本，已删）。公共参数：`en_female_allison_uranus_bigtts` / `--speech-rate 12` / `--sample-rate 24000` / `--resource-id REDACTED` / `--timeout 40`，min-speech 与 idle-stop 取脚本默认（0 / 8.0）。分组：**对照**=原行为；**A**=第一个 352 帧后发 `EVENT_FinishSession`；**B**=第一个 352 帧后发 `text=""` 的 `EVENT_TaskRequest`；**C**=先空 TaskRequest 再 FinishSession。三者都在冲刷后继续读到 `SessionFinished` 或 30 秒超时，期间音频全部追加。
+
+因为首轮里 A 在 s3 上反而变短，我补了两组（明确标注为额外）：**E** = 在控制组跳出的那一刻（idle 8s）发 FinishSession 然后继续读——这是与生产脚本**唯一**的差别；**Af6** = 把 A 的冲刷点推迟到第 6 个音频帧。另外 run2 里的 D 分支实际没发出任何信号，等价于「什么都不发、一直读 30 秒」，我也作为证据列出。
+
+## 1. 原始数据表（每格首跑；均值/范围来自重复跑，n 标在括号里）
+
+**s1 `"Careful, my nose jingles when you poke it!"`**
+
+| 模式 | 总字节 | ffprobe 时长 | 音频帧数 | 重复跑均值(n) | 服务端事件序列 |
+|---|---|---|---|---|---|
+| 对照 | 16785 | 2.088 | 8 | 2.030 (7) 1.872–2.184 | `150/2 350/36 352/1965 352/2688 352/2880 352/2880 352/2688 352/2880 352/768` |
+| A | 19359 | 2.410 | 9 | 2.478 (6) 2.194–2.746 | `150/2 350/36 352/1965 352/2688 352/2880 352/2880 352/2880 352/2496 352/3456 351/78 152/2` |
+| B | 17361 | 2.160 | 8 | 2.160 (1) | `150/2 350/36 352/1773 352/2880 352/2880 352/2688 352/2880 352/3072 352/1152` |
+| C | 19359 | 2.410 | 10 | 2.410 (1) | `150/2 350/36 352/1773 352/2880 352/2880 352/3072 352/2880 352/2688 352/384 352/2688 351/78 152/2` |
+| **E**（额外） | 22239 | 2.770 | 10 | 2.570 (3) 2.386–2.770 | `…352/2304 352/3648 351/78 152/2` |
+
+**s2 `"That nose sniffs out every single present!"`**
+
+| 模式 | 总字节 | 时长 | 帧数 | 均值(n) | 事件序列（尾部） |
+|---|---|---|---|---|---|
+| 对照 | 21969 | 2.736 | 10 | 2.538 (4) 2.376–2.736 | `…352/2688 352/192`（止于 352） |
+| A | 22047 | 2.746 | 11 | 3.042 (3) 2.746–3.466 | `…352/2688 351/78 152/2` |
+| B | 22353 | 2.784 | 10 | 2.784 (1) | `…352/3072 352/768`（止于 352） |
+| C | 22047 | 2.746 | 11 | 2.746 (1) | `…352/2496 351/78 152/2` |
+| **E**（额外） | 23391 | 2.914 | 11 | 2.858 (3) 2.746–2.914 | `…352/2112 351/78 152/2` |
+
+**s3 `"Careful, my nose jingles."`**
+
+| 模式 | 总字节 | 时长 | 帧数 | 均值(n) | 事件序列（尾部） |
+|---|---|---|---|---|---|
+| 对照 | 23121 | 2.880 | 8 | 2.733 (7) 2.424–3.024 | `…352/7296 352/1152`（止于 352） |
+| A | 20686 | 2.576 | 10 | 2.425 (7) 2.216–2.720 | `…352/2496 351/61 152/2` |
+| B | 21009 | 2.616 | 10 | 2.616 (1) | `…352/3072 352/576`（止于 352） |
+| C | 19150 | 2.384 | 9 | 2.384 (1) | `…352/2496 351/61 152/2` |
+| **E**（额外） | 24910 | 3.104 | 10 | 3.216 (3) 3.104–3.272 | `…352/3264 351/61 152/2` |
+
+## 2. 哪种模式拿到更长音频
+
+**按原题 A/B/C：没有一个能稳定变长。**
+
+| Δ均值（对同句对照） | A | B | C | E（额外） |
+|---|---|---|---|---|
+| s1 | **+0.448s** | +0.130s | +0.380s | **+0.540s** |
+| s2 | **+0.504s** | +0.246s | +0.208s | **+0.320s** |
+| s3 | **−0.308s** | −0.117s | −0.349s | **+0.483s** |
+
+- A/C 在 s1/s2 上确实多出 **+0.2～+0.5 秒**，但在 s3（正常短句）上**反而少 0.3～0.35 秒**——冲刷点在第 2 个音频帧（约 0.8 秒处）时，`FinishSession` 等于叫服务端「现在就停」，把还没合完的部分砍了。
+- B 拿不到 `SessionFinished`，增益≈噪声（s2 +0.246s 但 s3 −0.117s），三种里最没用。
+- **唯一在所有三句上都变长的是额外测的 E**：在 idle 触发的**同一时刻**才发 FinishSession、然后继续读——相对对照 avg **+0.540s / +0.320s / +0.483s**。这与生产脚本的区别**只有一条：发完继续读**。
+- 冲刷释放的尾巴是固定量级：E 各跑的 `post_flush_bytes` = 2382～4110 字节 = **0.318～0.548 秒**。A 推迟到第 6 帧（Af6）也得正收益：s1 +0.560s、s3 +0.335s，说明「越晚冲刷越安全」。
+- 是否够到「最后一个词也念完」：我只能给相对量——**相对对照组多 0.32～0.55 秒**，恢复出来的尾巴就是那 0.32～0.55 秒。不做听感结论。
+
+## 3. 服务端事件序列的硬事实（这些是原文）
+
+1. **`SessionFinished`(152) 只在客户端发过 `EVENT_FinishSession` 之后才出现**，对照组 7 次、B 模式 3 次全部 `SessionFinished=False`。它的 payload 是 **2 字节 `{}`**，出现在最后一个 352 帧的**紧下一帧**。
+2. **`TTSSentenceEnd`(351) 在对照组里从来不出现**（对照事件集合恒为 `{150,350,352}`）。A/C/E 每次都有 `351/61` 或 `351/78`——即最后 61~78 字节音频挂在句尾帧上。**对照组缺的不只是音频，是整个句尾帧。**
+3. **不发任何信号、一直读 31.6~35.5 秒 → 什么都不来**（run2 的 D 分支）：
+   - `s1_D 16785 B / 2.088s / 8 帧 / sf=False / total_ms=31702`（与对照 16785 完全相同）
+   - `s2_D 19665 B / 2.448s / 9 帧 / sf=False / total_ms=31592`
+   - `s3_D 20817 B / 2.592s / 10 帧 / sf=False / total_ms=35453`
+   所以「服务端就是不发」**成立——但前提是没发 FinishSession**。一旦发了（并且继续读），它会立刻补发最后 **0.3~0.55 秒音频 + 351 句尾帧 + 152 会话结束**。
+4. **顺序才是病因**：生产脚本 = 停读 → 再发 FinishSession → 不再读，所以那份 0.3~0.55 秒的尾巴和 351/152 被永久丢在 socket 里。E 组证明只要「发完继续读」就能拿到。
+5. 副作用警告（同一批数据得出）：`FinishSession` 同时起「停止生成」作用，**不能提前发**。A@第2帧 在 s3 上 −0.308s，A@第6帧 在 s3 上 +0.335s——同一信号，只是时机不同，符号就反过来。
+
+## 4. 清理确认
+
+`C:\AITOY\_tmp-flushtest.py`、`C:\AITOY\_tmp-flushtest2.py`、`C:\AITOY\_tmp-flushtest\`（含 run1-5.sh、analyze*.py、run*.log、*.evt、18 个 mp3、pcm/）**全部已删**，`ls` 确认三个路径均 `No such file or directory`。生产文件 mtime：`doll-voice\volc_tts.py` 15:40、`make-pack-tts.ps1` 16:53、`voices.json` 15:16，均早于本次会话，未改动；docker 只做了只读 SELECT。注：`C:\AITOY\_tmptts\`、`C:\AITOY\doll-voice\_tmptest\` 是会话开始前就存在的目录，不是本次实验产生的，我没有动它们。

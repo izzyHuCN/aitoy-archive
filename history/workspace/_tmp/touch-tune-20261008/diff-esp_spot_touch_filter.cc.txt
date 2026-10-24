@@ -1,0 +1,17 @@
+diff --git "a/C:\\AITOY\\_tmp\\touch-tune-20261008\\esp_spot_touch_filter.cc.before" "b/C:\\AITOY\\esp-spot\\example\\xiaozhi_wakeword_up\\main\\boards\\esp-spot\\esp_spot_touch_filter.cc"
+index 915d814..608f97d 100644
+--- "a/C:\\AITOY\\_tmp\\touch-tune-20261008\\esp_spot_touch_filter.cc.before"
++++ "b/C:\\AITOY\\esp-spot\\example\\xiaozhi_wakeword_up\\main\\boards\\esp-spot\\esp_spot_touch_filter.cc"
+@@ -63,9 +63,11 @@ bool DollTouchFilterAllow(int pad, const char* name) {
+     /* 层 4：本地 clip 正在响 —— 一律不接听（"讲完再听"）。
+      * 检查放在最前面：播放期间的事件不碰层 3 的任何状态（耦合噪声不许给突发
+      * 检测器喂样本），也保证"只要在播就拒"不依赖后面几层的时序。只到 DEBUG 级，
+      * 播放期不会有刷屏日志（默认 INFO 级下这条根本不打）。 */
+-    if (doll_voice::IsLocalAudioPlaying()) {
++    if (doll_voice::IsLocalAudioPlaying() &&
++        (doll_voice::CurrentSource() == doll_voice::kSrcTouch ||
++         (pad == DOLL_PAD_NUM && doll_voice::CurrentSource() != doll_voice::kSrcBgm))) {
+         ESP_LOGD(TAG, "touch pad %s ignored (local clip is playing)", name);
+         return false;
+     }
+ 

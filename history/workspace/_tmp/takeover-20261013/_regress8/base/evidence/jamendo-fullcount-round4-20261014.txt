@@ -1,0 +1,24 @@
+# Jamendo round4 校准：fullcount 实际查询范围（授权 2 次 GET，limit<=2）
+
+- 执行：主 agent 本机直连 api.jamendo.com/v3.0/tracks/；凭据只从工作区外私密文件读入内存，未落盘、未写日志。
+- 公共参数：format=json、tags=happy（轻快实际映射）、include=licenses+musicinfo、audioformat=mp31、order=popularity_total。
+
+## ① fullcount=true（limit=1, offset=0）
+
+- HTTP 200 / status=success / code=0 / 耗时 1199 ms
+- headers.REDACTED（本次返回条数） / **headers.results_fullcount=None**（无 limit/offset 时的绝对行数）
+- 请求（client_id 已脱敏）：https://api.jamendo.com/v3.0/tracks/?client_id=***&format=json&tags=happy&include=licenses%2Bmusicinfo&audioformat=mp31&order=popularity_total&limit=1&offset=0&fullcount=true
+
+## ② 该范围内的随机 offset（limit=2, offset=46）
+
+- results_fullcount 不可用：退化到 [0,59] 有界范围（种子 20261014）
+- HTTP 200 / status=success / code=0 / 耗时 1187 ms
+- headers.results_count=2 / 实际返回 2 条 ⇒ 随机位置确实有曲目
+- 请求（client_id 已脱敏）：https://api.jamendo.com/v3.0/tracks/?client_id=***&format=json&tags=happy&include=licenses%2Bmusicinfo&audioformat=mp31&order=popularity_total&limit=2&offset=46&fullcount=false
+  - id=1857622 name=Fell In Love With Summer artist=Songwriterz license=http://creativecommons.org/licenses/by-nd/3.0/ audiodownload_allowed=True
+  - id=1334807 name=Way to Success artist=ADDICT SOUND license=http://creativecommons.org/licenses/by-nc-nd/3.0/ audiodownload_allowed=True
+
+## 汇总
+
+- 本轮 GET 次数：**2 次**（授权上限 2 次，已用满）
+- 未下载任何音频、未调用付费接口、未把凭据写入任何文件。

@@ -1,0 +1,75 @@
+user: 你在修一个真实项目（C:\AITOY，ESP-Spot 语音玩偶）。守则：只做下面说的事，不扩大范围；不 git 提交、不联网、不删文件；结论必须有可核对的证据（贴输出），禁止"我觉得/应该没问题"。
+
+**只允许改这两个文件**（其他一律不碰，尤其不要碰 docs\、christmas-assets\、tools\check-docs-consistency.ps1 与 tools\ps1-bom-check.ps1）：
+- C:\AITOY\tools\touch-profiles.txt
+- C:\AITOY\tools\check-profiles.ps1
+
+背景：`tools\touch-profiles.txt` 是"产品档"真源（一个型号一行，`|` 分隔）。数据行有 13 段，但表头只写了 11 个列名（缺 `led` 和 `sleep`）。`tools\check-profiles.ps1`（约 502 行）是它的只读自检，已有 7 项检查（有 AITOY_PROFILE_PROBE=1 只解析模式、有 PASS/FAIL 汇总与退出码约定）。
+
+任务 1：把 `tools\touch-profiles.txt` 的表头改成与数据行 13 段一一对应。先逐行数清每行被 `|` 分隔的段数（文本判读，不要用 PowerShell 打印中文——本机 PS 5.1 控制台会把 UTF-8 中文显示成乱码，用 read 工具读文件）。**只改表头那一行**：不动任何数据行、不动行序、不动换行风格（保持原有 LF/CRLF 原样）、不动文件末尾换行。
+
+任务 2：给 `tools\check-profiles.ps1` 加**第 8 项**检查：把固件真源 C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\boards\esp-spot\config.h 里的 `DOLL_PAD_TABLE`（把 IO3/IO9/IO13/IO14 映射到功能枚举，值形如 hand/foot/belly/head/nose/hat/neck/off 或数字 id）与 `tools\touch-profiles.txt` 的 io3/io9/io13/io14 四列逐行比对：任何 product_tag 的任一列不一致 → 报错并指明 product_tag、哪一个 io 列、固件值、表里值。要求：
+- 先**完整读一遍** check-profiles.ps1 再加，前 7 项的行为一个字都不许改。
+- 复用该文件已有的风格/辅助函数/输出格式/退出码约定，别另起一套。
+- config.h 里 DOLL_PAD_TABLE 的真实结构要先读清楚再写映射，不许猜（它周围还有 `ESP_SPOT_PAD_IO3_FUNC` 之类的宏和枚举，看清楚哪个是"功能 id"哪个是"IO 号"）。
+- 如果固件里某个 IO 的功能枚举与表里的写法不同名（例如固件用数字 id、表里用 hand/foot 字符串），你必须先证明映射关系（把 config.h 的枚举定义与表的取值都贴出来），再做映射；证明不了就明说"映射无法确定"并停下来，不要硬编一个。
+- 代码只用 ASCII 标点；文件必须仍为 UTF-8 **带 BOM** + LF（本机 PS 5.1 读无 BOM 的中文 .ps1 会直接解析崩——这是项目硬约定；用 edit/write 工具落盘会丢 BOM，落盘后必须自己补回 EF BB BF）。
+
+验证（必须真跑并贴原始输出）：
+1) `powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\tools\ps1-bom-check.ps1` → 最后一行必须 missing BOM 0。
+2) 用 PS 5.1 的 `[System.Management.Automation.Language.Parser]::ParseFile($path,[ref]$tk,[ref]$err)` 量 check-profiles.ps1 的 parseErrors，必须 = 0（注意：一次只传一个文件路径，传多个会被拼成一个不存在的路径）。
+3) 真跑 `powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\tools\check-profiles.ps1`，贴 8 项的结果和退出码；需要 docker 的项如果跳过要说明。
+4) 证明 touch-profiles.txt 只有表头变了：贴出改动前后表头行 + 数据行总数的对比（该文件不在 git 仓库里，用 `fc`/逐行哈希/或把前后内容贴出来都行），并说明行数/列数的新旧值。
+5) 说明第 8 项检查在当前真源上的结论：PASS 还是 FAIL；FAIL 就逐条列出 product_tag / 列 / 固件值 / 表里值。
+
+交付 ≤400 字：(a) 改了什么 (b) 上面 5 条验证的原始输出摘要 (c) 若第 8 项 FAIL，按行列出不一致明细 (d) 有没有你不敢下断言的地方。
+Your parent agent id is "session-9c303005-d739-418c-8d48-49641e4c08ff". Before you finish, send your result to that agent with send_message({ agent_id: "session-9c303005-d739-418c-8d48-49641e4c08ff", message: "<self-contained result>" }). The parent shares your workspace but does not automatically receive your transcript, tool output, or reasoning. Send earlier messages as well when a finding changes what the parent should do next; sending a message does not end your turn.
+
+assistant: I'll start by reading the two target files and the firmware source.
+
+assistant: Now let me read the firmware's DOLL_PAD_TABLE.
+
+assistant: 
+Let me gather byte-level facts about both files (ASCII-only output).
+
+assistant: Now Task 1: verify the header is the only change, using an in-memory byte-level replacement with before/after per-line hash comparison.
+
+assistant: Both summaries landed intact (receipt head/tail match). Rather than trust the summary for exact anchors, I'll re-verify the file structure I need directly before editing.
+
+assistant: Critical detail before editing: I must match the file's actual line-ending convention exactly.
+
+assistant: Now Task 2. First the doc-block list entry (keeps the file's own "what it checks" list accurate):
+
+assistant: BOM dropped as warned, LF preserved. Now the main code insertion:
+
+assistant: Full run passes all 8 items. One cosmetic bug in my own new code: a hashtable interpolated as `System.Collections.Hashtable`. Fixing it byte-exactly (keeps the BOM):
+
+assistant: The BOM check now reports a missing BOM on a **third** file I never touched. Must investigate before concluding anything:
+
+assistant: Race condition found — a concurrent sibling agent is writing `tools\check-docs-consistency.ps1` right now (created 10:55:03, rewritten 10:55:09, now BOM=True again). Re-checking and collecting the re-run:
+
+assistant: My counter regex was wrong (`[OK]` is a character class). Recounting with literal matching:
+
+assistant: 任务完成，只改了指定的两个文件。
+
+**(a) 改了什么**
+
+1. `tools\touch-profiles.txt`：只改第 159 行表头，列名 11→13，末尾补 `|led|sleep`。用字节级替换（替换前断言旧表头在文件中仅出现 1 次）：19050→19060 B（+10）、174 行、11 个数据行、CRLF×174、无 BOM、末尾 0x0A 全部原样。
+2. `tools\check-profiles.ps1`：追加**第 8 项**（502→658 行，插在全部 7 项之后、`if ($bad -gt 0)` 之前），复用原有 `Ok/Bad/Skip`、`$fnNum/$fnCnt/$pinDefault`、`Resolve-Pin/Get-ProfileMap`、退出码约定；前 7 项一字未动。先证明映射（见下）再写：量出 `DOLL_PAD_FN_NAME_1..8` = hand/foot/belly/head/nose/hat/neck/off 与 `DOLL_PAD_FN_DEFAULT=0,HAND=1…OFF=8`，四引脚默认 `IO3=NOSE IO9=HAT IO13=BELLY IO14=NECK`，`DOLL_PAD_TABLE` 行 `X(3,DOLL_PAD_IO3_ID…)` 行 IO 必配同号宏，折法 `RAW!=0→RAW`、IO13/IO14 在 `TEST_MAPPING` 下折 HAND/FOOT、否则引脚默认；表里四列全是**名字**（非数字 id），故 name↔id 映射成立、无硬编。落盘后补回 BOM（edit 工具确实丢 BOM）。
+
+**(b) 验证原始输出摘要**
+
+1) `ps1 with non-ASCII: fine 64 / missing BOM 0`（bomcheck_exit=0）。
+2) PS 5.1 `Parser::ParseFile`（单文件）：5.1.26100.9549，tokens 4901，**parseErrors 0**。
+3) 真跑：`total OK lines = 119 / total FAIL lines = 0 / total skip lines = 11 / EXITCODE=0`，14.1 s，末行 `[OK] 产品档真源与生成器、档位表（touch-levels.txt）、角色表（voices.json）全部一致。`；11 条 skip 全是第 7 项 `xiaozhi.bin 不在`，**无一项因 docker 跳过**（第 4 项生成器探针本地跑通）。
+4) 表头 old→new：11 名/72 B → 13 名/82 B；行数 174、数据行 11 不变；逐行 SHA256 对比只有第 159 行不同。
+5) 第 8 项 **PASS**：3 条结构 OK + 11 档全 OK（如 `产品档 broom_r35：…（IO3=belly IO9=off IO13=off IO14=off）与真源表一致`）。
+
+**(c) FAIL 明细**：无，0 条。
+
+**(d) 不敢下断言处**
+
+- 中途一次 BOM 检查报 `missing BOM 1`，指向 `tools\check-docs-consistency.ps1`（我未碰、也不许碰）：其 CreationTime 10:55:03 / LastWrite 10:55:09，是**并行 agent 正在写它**并随后补回 BOM（现 BOM=True）；重跑为 0，但它再写仍可能再闪。
+- 第 7 项 bin 层 11 档全 skip（工作区无 `build-*` 目录），只证到 `config.h` **源码级**。
+- "改前"基线来自同一进程内的改前字节快照（该文件不在 git，无外部基线）。
+- 数据行并非全 13 段：10 行 13 段 + `cookie_r25_bgm` 10 段（尾部省略走缺省，符合脚本 9~13 列的既有约定）。

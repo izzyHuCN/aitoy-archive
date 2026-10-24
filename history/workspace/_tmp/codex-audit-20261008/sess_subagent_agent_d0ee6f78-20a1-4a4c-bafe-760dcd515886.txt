@@ -1,0 +1,69 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + cmd + PowerShell）。任务：**改触摸/摇晃灵敏度，并把新固件与验收"同步进测试菜单第 15、16 项"**。
+
+## 用户的原话与要求
+1. "除了 hat，其他的触摸按键都要同步提高灵敏度" ——**所有**触摸点都要提敏；**hat 触发最少，要额外更低**
+2. "摇晃的灵敏度倒是太高了" ——**摇晃降敏**（轻轻碰/拿起来不该触发，明显摇一下才触发）
+3. "灵敏度的修改，我希望是同步到 15、16 项的" ——**第 15 项要烧带新灵敏度的固件**；**第 16 项的验收要与新固件/新阈值对齐**
+
+## 现状（已核实，直接用）
+- 触摸：**全局单阈值** `DOLL_TOUCH_THRESHOLD`（`main\boards\esp-spot\config.h` 约 `:115`；Kconfig `ESP_SPOT_TOUCH_THRESHOLD_MILLI`=60；另有 `ESP_SPOT_TOUCH_CHARGE_TIMES`=234、`ESP_SPOT_TOUCH_SAMPLE_PERIOD_MS`=11 等）；初始化 `main\boards\esp-spot\esp_spot_board_push.cc:614` `.channel_threshold = DOLL_TOUCH_THRESHOLD`
+- 五通道：**IO3 鼻 / IO9 帽 / IO13 手 / IO14 脚 / IO7 音乐**
+- 已有档：`build-test`(0.06)/`-s2`(0.035)/`-s3`(0.015)/`-s4`(0.008)，入口 `build-test-sens.bat <档>`
+- **摇晃**：`esp_spot_board_push.cc` `OnMotionEvent`（约 `:106-123`）只处理 `MOTION_EVT_PUSH`(X+)/`PULL`(X-) → 上行唤醒（假唤醒词 `҉up` → 播 `wake.ogg` 进聆听）；冷却约 1s（约 `:307`）；参数在自定义组件 `components\motion_detect\`（`include\motion_detect.h:19-33`）
+- **菜单第 15 项** = 玩偶触摸测试（现烧 `build-test\` + santa-zh 包 + 绑 `ag_santa_zh`）；**第 16 项** = 自动验收 `tools\touch-test-verify.ps1`（抓串口 + 判 A0~A6 并写 `christmas-assets\touch-test-verify-<时间戳>.md`）
+- **设备纪律**：串口 `COM7`、新板 `d0:cf:13:31:64:48`；**旧板 `d0:cf:13:31:64:4c` 一律不许动**；**本任务不烧录、不碰串口**
+
+## 要做的
+### A. 触摸：所有通道提敏 + hat 更低
+1. 查触摸组件是否支持**每通道阈值**：支持 → 5 个通道各一个 Kconfig（`..._MILLI_NOSE/HAT/HAND/FOOT/BGM`，默认=现值）；不支持但暴露每通道 raw/smooth/benchmark → **在板级做二级判定**（每通道独立阈值+去抖后交给现有回调），并报告 CPU/内存代价
+2. **新档默认值写进 Kconfig 默认**：
+   - `v2`（主推）：**鼻/手/脚/音乐 = 0.035**，**hat = 0.02**
+   - `v2s`（更猛，供对比）：**其余 = 0.02**，**hat = 0.012**
+   - 两档都要**摇晃降敏**
+3. 读数工具（第 14 项）表头显示**每通道自己的阈值**
+
+### B. 摇晃降敏
+1. 列 `components\motion_detect` 里所有相关参数（阈值/轴向/去抖/冷却/采样）→ **文件:行 + 现值**
+2. 各配 Kconfig（默认=现值），**默认降敏一档**（如判定阈值 ×2、冷却 1s→3s，按实际参数定）
+3. 加启动日志打印摇晃参数
+
+### C. 编两档（独立 build 目录，不覆盖现有 5 档）
+`build-test-v2\`、`build-test-v2s\`；`build-test-sens.bat` 支持 `v2`/`v2s`（**GBK+CRLF**）；编完自检 bin 内能 grep 到各通道阈值与摇晃参数日志，缺则非零退出
+
+### D. **同步菜单第 15、16 项**（这是本次重点）
+1. **第 15 项**：默认烧 **`build-test-v2`**（新的提敏档），并**支持选档**——例如进入后可选 `1=基线 2=v2(推荐) 3=v2s(更猛)`，选择结果**记住**（写 `C:\AITOY\_tmp\touch-level.txt` 之类，供第 16 项读）；其余步骤（santa-zh 包、绑 `ag_santa_zh`、身份卡）不变；**不得打乱现有编号**
+2. **第 16 项**：与本档对齐
+   - 判据里新增/更新一条：**读到并显示"当前固件的灵敏度档位与各通道阈值"**（例如 grep 新的启动日志串），与用户在第 15 项选的档一致才算通过
+   - 验收记录文件里写明"本次验收的灵敏度档位 + 各通道阈值"
+   - 旧的 A0~A6 判据保持
+   - 若第 14 项的读数工具也牵涉档位（它现在同时判四档），**表头改成"当前档 vs 其它档"**避免混淆
+3. 三处（15/16/14）都要**指向同一份"档位约定"**（一个共享的小文件或同一段文字），避免以后改一处忘一处
+
+### E. 文档 `C:\AITOY\触摸灵敏度调试.md` 加一节"真机反馈后的调整"（默认改动、每通道怎么继续微调、摇晃参数、菜单 15/16 怎么用）
+
+## 验证（**不烧录、不碰串口、不动旧板**）
+1. v2/v2s 编过：编译原文 + bin 大小 + 分区余量
+2. bin 内 grep 到各通道阈值 + 摇晃参数 + 档位启动日志（贴原文）
+3. **零影响**：`build`/`build-en`/`build-console`/`build-console-en`/`build-test`/`-s2`/`-s3`/`-s4` 的 bin mtime/size/md5 未变；生产四份 sdkconfig 未变（贴对比）
+4. 菜单 15/16 改动的**干跑**（把真烧录换成 echo 的副本，跑完删）：能选档 → 档位写入 → 16 项读到并打印"档位/阈值"，编号 1~16 与 0 未变（贴输出）
+5. `.bat` GBK+CRLF；`.ps1` AST 0 错误；`tools\ps1-bom-check.ps1` 通过
+6. `ai_device` 两行只读回读未变
+
+## 汇报
+1. 每通道阈值实现路径 + 两档默认值
+2. 摇晃参数（文件:行 + 旧→新）
+3. 编译与自检原文
+4. 菜单 15/16/14 的改动（改前/改后原文 + 共享的档位约定）+ 干跑输出
+5. 零影响 + 设备未变证据
+6. **用户操作顺序**（第 15 项选哪档 → 第 16 项验收 → 不达标怎么再调）
+7. 一句话结论
+
+## 硬约束
+- **不烧录、不碰串口、不 `erase-flash`**；不改 `doll-voice\`/资源包/云端；**不改旧板任何数据**
+- **临时文件只放 `C:\AITOY\_tmp\`；绝对不在 `C:\AITOY` 之外新建任何文件**
+- `.bat` **GBK + CRLF**；`.ps1` 保持各自编码与换行
+- 不编造数据
+
+assistant: I'll start by exploring the project structure and verifying the current state of all the files mentioned.
+
+assistant: Let me examine the key files in parallel.

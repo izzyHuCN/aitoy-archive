@@ -1,0 +1,115 @@
+第 43 轮 · 冻结候选（近期过滤 6c9f7b51）隔离实证 —— 只读
+时间：2026-10-16 04:2x CST（宿主探针输出时间戳 2026-10-15T20:27:00Z；本机侧复核同轮）
+范围：本地工作区 + 生产宿主 8.138.210.26（iZ7xv11mdnfom15jxy272gZ）只读查询；未部署、未改任何生产文件、未改交付面。
+一句话结论：本批全部候选（含待部署的 B7-PAUSE）与那件独立冻结候选互不包含；生产两面（现役 /opt/xiaozhi、暂存 /tmp/final-deploy）都不含它的字节与独有标记，因此窗口内 go 只可能装 a4d907e3…（新文案），不可能装上冻结版；同时「全近期」那句话成为用户可听的部署生效判别器。
+
+§0 结论（六条）
+
+C1 冻结候选身份唯一且可判：本地 6c9f7b51302857b3cf579fe5d8ef509651a4f4516a9bd9b19074ab1f6131e6e1（136,680 B / 2,675 行），在本地共 3 份同 sha 副本（_music-r11c/、_music-r11c/_regress11/base/patches/、_music-r11c/_regress11/intent7/patches/）。
+C2 交付面与该冻结件零交集：本批 8 个代码候选（B1-COPY…B7-PAUSE）+ 同批 prev + music-merge-final/code|prev|ref + r12-entry-review 两个 PREV，对它的三处独有标记（R1 注释「先做近期排除，再决定要不要停」、R2 文案字面量、R3 常量名 ALL_RECENT_EXHAUSTED_ZH）命中数全为 0；反向，B7 的标记（_handle_pause / RESUME_GONE_ZH）从 B4-MEDIA 起才出现，冻结件与 R12-FINAL 系全无 ⇒ 双向隔离成立，不是「单向没找到」。
+C3 生产宿主两棵树都不含该候选：FROZEN_SHA_HITS /opt/xiaozhi = 0（扫 810 个文件）、/tmp/final-deploy = 0（扫 46 个文件）；标记文本命中 MARK1_HITS = 0、MARK3_HITS = 0（两面）；容器内（CID aa716998e409）同样是 0。
+C4 三处并存的「全近期」文案（同一 ALL_RECENT_ZH 字面量，三种文字）：现役 R12-FINAL @L255 旧句「最近都放过这些了，等会儿再换个新的给你。」（也在 PREV-R12-FROZEN / ENTRY-CAND）；待部署 B1-COPY…B7-PAUSE @L297 新句「这些最近都放过了，想听别的再跟我说。」；冻结件 @L205 第三句「这次抽到的曲目都是最近放过的，先不重复放了。」
+C5 由此得到用户可听的部署生效判别器（无需看日志）：上窗前设备若说旧句属正常；go 之后仍说旧句 ⇒ 部署未生效（应先看 §2 的 EXPECT_STATE route 是否变 B7，再看档位探针）。宿主只读实测：暂存件 STAGING_NEWZH=1 / STAGING_OLDZH=0；现役件 PROD_NEWZH=0 / PROD_OLDZH=1 —— 与「上窗前基线」逐字相符。
+C6 合并风险（写给未来，不是本窗口动作）：日后若把 6c9f7b51 整体并入已部署的 B7 线，会把已上线的第 4 条新文案覆盖回第三句，并带进 R1 语义差异（先排除近期再决定停与否）⇒ 必须另交组合版本 + 回归，不能就地叠加。
+
+§1 只读方法
+
+M1 本地矩阵：对每个候选文件读全文，逐文件统计三个冻结标记的命中数、并反向统计 B7 的两个标记命中数；同时记录 sha256 与字节数。所读文件均在 C:\AITOY\_tmp\takeover-20261013\ 下，未写任何被读文件。
+M2 宿主探针：把只读脚本 freeze-probe.sh（本地 2,357 字符 / sha256 见 M4）scp 到宿主 /tmp/r43/freeze-probe.sh，以 sudo -n bash 执行，rc=0；脚本只做 sha256sum / grep / find / docker inspect / docker exec（读字节），不写任何文件、不碰 compose、不重建容器。
+M3 容器侧只读：docker exec 读取容器内 /opt/xiaozhi-esp32-server/patches/aitoy_music_route.py 的 sha 与字节数，并对同一标记做 grep -c；未在容器内创建/修改文件。
+M4 探针与脚本身份：本地脚本 C:\AITOY\_tmp\gate\r43\freeze-probe.sh（运行时 2,357 字符），宿主副本 /tmp/r43/freeze-probe.sh —— 收尾时随 /tmp/r43* 一并删除（残留 0）。
+M5 交付面复核：按 music-batch/SHA256SUMS-B9B7.txt 逐行重算 37 件，并同时统计三个冻结标记在交付面各文件中的命中数。
+
+§2 原始输出（逐字节摘录）
+
+§2.1 冻结件身份（本地 sha256sum）
+6c9f7b51302857b3cf579fe5d8ef509651a4f4516a9bd9b19074ab1f6131e6e1  136680  _music-r11c/aitoy_music_route.py
+6c9f7b51302857b3cf579fe5d8ef509651a4f4516a9bd9b19074ab1f6131e6e1  136680  _music-r11c/_regress11/base/patches/aitoy_music_route.py
+6c9f7b51302857b3cf579fe5d8ef509651a4f4516a9bd9b19074ab1f6131e6e1  136680  _music-r11c/_regress11/intent7/patches/aitoy_music_route.py
+= 同 sha 三份，全部在 _music-r11c 之下（回归工作区），与本批 music-batch / music-merge-final / r12-entry-review 三个面都不交叉。
+
+§2.2 本地隔离矩阵（命中数；0 = 三个冻结标记全无）
+music-batch/code/aitoy_music_route.B1-COPY.py        冻结标记 0   B7标记 0
+music-batch/code/aitoy_music_route.B2-CALIB.py       冻结标记 0   B7标记 0
+music-batch/code/aitoy_music_route.B3-CLOSE.py       冻结标记 0   B7标记 0
+music-batch/code/aitoy_music_route.B4-MEDIA.py       冻结标记 0   B7标记 命中（_handle_pause / RESUME_GONE_ZH 起此件）
+music-batch/code/aitoy_music_route.B5-CMD.py         冻结标记 0   B7标记 命中
+music-batch/code/aitoy_music_route.B6-CMD.py         冻结标记 0   B7标记 命中
+music-batch/code/aitoy_music_route.B7-PAUSE.py       冻结标记 0   B7标记 命中（= 即将部署的 a4d907e3…）
+music-batch/prev/B1-PREV-R12FINAL.py 起的同批 prev      冻结标记 0
+music-merge-final/code/aitoy_music_route.R12-FINAL.py  冻结标记 0   B7标记 0（= 现役 96ddf454…）
+music-merge-final/prev/aitoy_music_route.PREV-R11.py   冻结标记 0
+music-merge-final/ref/*                                冻结标记 0
+r12-entry-review/aitoy_music_route.ENTRY-CAND.py       冻结标记 0
+r12-entry-review/PREV-R12-FROZEN.py                    冻结标记 0
+
+§2.3 关键文件身份（本地）
+271171  a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef  music-batch/code/aitoy_music_route.B7-PAUSE.py        （待部署）
+192341  96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df  music-merge-final/code/aitoy_music_route.R12-FINAL.py （现役）
+134595  f05d730097e31e471b52d2bef91f9df8af88d6be85a62f5c210726384ee749e0  music-merge-final/prev/aitoy_music_route.PREV-R11.py
+190714  8c9cd4102bb1e978078ed758c0edc77d3545436933add67ce2a04815f147071e  r12-entry-review/PREV-R12-FROZEN.py
+
+§2.4 宿主只读探针（2026-10-15T20:27:00Z，sudo -n bash /tmp/r43/freeze-probe.sh，rc=0）
+STAGING_ROUTE_SHA a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef 271171 2026-10-16 00:46:07 +0800
+HOST_ROUTE_SHA    96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df 192341 2026-10-15 18:05:47 +0800
+FROZEN_SHA_HITS /opt/xiaozhi = 0   (scanned_files=810)
+FROZEN_SHA_HITS /tmp/final-deploy = 0   (scanned_files=46)
+MARK1_HITS /opt/xiaozhi = 0   MARK1_HITS /tmp/final-deploy = 0      （「先做近期排除，再决定要不要停」）
+MARK3_HITS /opt/xiaozhi = 0   MARK3_HITS /tmp/final-deploy = 0      （ALL_RECENT_EXHAUSTED_ZH）
+STAGING_NEWZH=1  STAGING_OLDZH=0
+PROD_NEWZH=0     PROD_OLDZH=1
+CID=aa716998e409
+CONTAINER_ROUTE_SHA 96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df 192341
+CONTAINER_MARK1_HITS=0
+STAGING_TOP_COUNT=19
+PROBE_DONE
+⇒ 两棵生产树都不含冻结候选的一个字节；宿主件与容器件逐字节同 sha（现役 = 96ddf454…）；暂存面顶层项数仍是 19（与基线一致，未被本轮任何动作改动）。
+
+§2.5 交付面 37 件复核
+SURFACE_ROWS=37 OK=37 BAD=0 FROZEN_MARKER_HITS=0
+（路径根：35 行在 C:\AITOY\_tmp\takeover-20261013\ 下、2 行在 C:\AITOY\ 下 —— xiaozhi-server\patches\sendAudioHandle.py 5bb3f075… 14,585 B、xiaozhi-server\patches\audioRateController.py 338cca5f… 8,748 B）
+清单 music-batch/SHA256SUMS-B9B7.txt 9,828 B / e92d08edf43cde4b2b9b3a65576418cd8cd7ce7ed9a524113d2dce8a077354cd（未改）。
+
+§3 行号代码依据（冻结件与其生成脚本）
+
+_music-r11c/aitoy_music_route.py（冻结件 6c9f7b51…）
+  :205  ALL_RECENT_ZH = "这次抽到的曲目都是最近放过的，先不重复放了。"         ← 独有文案（第 3 种）
+  :209  ALL_RECENT_EXHAUSTED_ZH = …                                          ← 独有常量名
+  :1436 # 先做近期排除，再决定要不要停                                        ← 独有注释（R1）
+  :1441 if any(str(t.get("id") or "") not in {str(x) for x in exclude} for t in pool):   ← R1 判据行（先排除近期再判停）
+_music-r11c/fix4_recent_before_break.py（3,818 B / 676eecd7f7be1039c8fa0009e2603f78822c468b75fef149ceca1fdb8cbfe621）
+  :12/:13/:14  PAIRS 三条（R1/R2/R3 的 find+repl 文本）
+  :22          for name, find, repl in PAIRS:                                ← 幂等 apply（含 already-applied 分支）
+music-batch/code/aitoy_music_route.B7-PAUSE.py（待部署 a4d907e3…）
+  :297  ALL_RECENT_ZH = "这些最近都放过了，想听别的再跟我说。"               ← 即将上线的新文案（第 2 种）
+music-merge-final/code/aitoy_music_route.R12-FINAL.py（现役 96ddf454…）
+  :255  ALL_RECENT_ZH = "最近都放过这些了，等会儿再换个新的给你。"             ← 上窗前的旧文案（第 1 种）
+⇒ 同一个变量名、三种不同文字 ⇒ 三件并存但没有第四种；上窗后应只剩第 2 种（现役件被 a4d907e3… 覆盖）。
+
+§4 对执行单的影响（本轮落盘 4 处编辑）
+
+E1 标题：§0「窗口前只读七件事」→「八件事」（新增第 8 条）。
+E2 §0 围栏内新增第 8 条（只读；三条判据各期望 0）——冻结候选 sha 在全树不可命中、冻结独有标记文本不可命中、两处文案判别（暂存=新句 1/旧句 0、现役=旧句 1/新句 0）。
+E3 §0 围栏后新增一条 bullet：记录本轮实测值（FROZEN_SHA_HITS 0/0、MARK 0/0、STAGING_NEWZH=1、PROD_OLDZH=1）与「全近期」文案的听感判别器；并按本机 pwsh/ssh 惯例注明「写进临时脚本再 scp（外层单引号内不能再嵌单引号）」。
+E4 §12 每轮指针新增第 43 轮一条（本文件）。
+⇒ 执行单仍为面外件（不入 SHA256SUMS-B9B7.txt、不上传 /tmp/final-deploy/）；宿主无该文件副本（暂存面 19 项逐列已确认），故编辑只落本地。
+
+§5 边界
+
+B1 本轮零写入：生产未部署、未改 compose/.env/路由件/核心两件，未重建容器，未进第 38–42 轮式的 namespace 排练；探针只读。
+B2 证据强度止于「字节与标记不在两面」：这足以否掉「窗口内 go 会顺带装上冻结候选」，但不等于对冻结候选本身的功能回归（那是它自己的 _regress11 面，本轮未跑、也未纳入本批交付）。
+B3 C6 的合并风险是**前瞻提示**，不是本窗口待办；本窗口动作仍是「给档位 + 窗口时间段 → go」。
+B4 冻结件 sha 命中扫描以 600 KB 上限的文件为单位（find -size -600k），三件生产路由件（192 KB / 271 KB）与全部补丁都在范围内；镜像/大文件本就不可能被当成补丁装进来，故不扩大扫描面。
+§6 收尾校订（同轮实测；本节写完后本文件另计 sha）
+
+V1 暂存面闸门复跑：`sudo -n bash /tmp/stage-verify.sh` ⇒ `gate_rc=0`、`STAGE_VERIFY_FILES total=46`、末行 `STAGE_VERIFY_OK`（EXTRA 段仍是 tier-apply.py + 四个 window-* 日志，与本轮之前一致）⇒ 交付/暂存面未被本轮任何动作改动。
+V2 第 8 条**照单实跑**（把 §0 新增的四条命令逐字节在真机执行，rc 一并记下）：
+    ITEM8_1_FROZEN_SHA_HITS=0 rc=1     （0 = 冻结候选字节在两面都不可命中；rc=1 是 `grep -c` 计数为 0 的正常返回，不是失败——单上已注明）
+    ITEM8_2_MARK_HITS=0
+    ITEM8_3_STAGING_NEWZH=1 rc=0       （暂存件 = 新句）
+    ITEM8_4_PROD_OLDZH=1 rc=0          （现役件 = 旧句；go 之后应从 1 变 0）
+    ⇒ 与单上写死的期望 0 / 0 / 1 / 1 逐项相符；新增的第 8 条不是「从未跑过」的命令。
+V3 生产指纹（本轮前后逐字相等 ⇒ 零写入）：compose `/opt/xiaozhi/docker-compose.cloud.yml` 12,792 B / `00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58` / mtime 1792082130 / `ROUTE_ROWS 2`；宿主三件 `5bb3f075…`(sendAudioHandle)/`338cca5f…`(audioRateController)/`96ddf454…`(route)；容器 `running healthy restarts=0 started=2026-10-15T16:34:28.072462193Z`、`CID aa716998e409558b2c29f23fdab857035ac9934cd7ddb35d2ea392a76304a3e0`；`.env` 587 B / mtime 1791956195；`BAKS 3` / `BACKUPDIRS 0` / `LAST_APPLY absent` / `STAGING_TOP 19` / `MARKS 5`。
+V4 抓到的操作陷阱（唯一一处，写给之后的脚本）——**容器里那两个核心件不在 `patches/` 下**：本轮的临时收尾脚本按 `$APP/patches/sendAudioHandle.py`、`$APP/patches/audioRateController.py` 取 sha，`docker exec` 打 `sha256sum: … No such file or directory`（循环里被 rc 掩盖、没中断）；查 compose `:106-:108` 与 `/tmp/final-deploy/_host_listen_evidence.sh:28-33` 得到规范路径：宿主 `patches/sendAudioHandle.py` → 容器 `core/handle/sendAudioHandle.py`；宿主 `patches/audioRateController.py` → 容器 `core/utils/audioRateController.py`；只有路由件是 `patches/aitoy_music_route.py` ↔ `patches/aitoy_music_route.py`。按规范路径复跑：容器三件 = 宿主三件 = `5bb3f075…` / `338cca5f…` / `96ddf454…` 逐字节相等；容器内 `C_OLDZH=1` / `C_NEWZH=0` / `C_MARK1=0`（与本轮 §2.4 的宿主结论同向）。**结论**：本轮证据不受影响（§1 M3/§2.4 只对路由件取容器 sha），但「容器相对路径 = 宿主相对路径」这个假设对三件里的两件不成立。
+V5 附注（与判据无关，仅记录）：容器 `/tmp` 下存在多个早期排练残留 `b9-shared*` 目录（≥10 个，非挂载、不入任何判据）；容器重建（`--force-recreate`）即消失，`_host_post_deploy_check.sh` 用的是它自建的 `/tmp/postdeploy-check`。
+V6 清理与面外状态：宿主 `/tmp/r43*` 已删、残留 `0`（本轮共 4 个临时脚本：`/tmp/r43/freeze-probe.sh`、`/tmp/r43/paths.sh`、`/tmp/r43/core.sh`、`/tmp/r43-close.sh`）；本地脚手架留在 `C:\AITOY\_tmp\gate\r43\`（`freeze-probe.sh` / `r43-close.sh` / `r43-paths.sh` / `r43-core.sh`）。执行单 `music-batch\LISTEN-RUNSHEET-B9B7.md` 本轮落 4 处编辑（标题「八件事」、§0 第 8 条、§0 后第 8 条 bullet、「这七条」→「前七条」、§12 第 43 轮指针），仍为**面外件**（不入 `SHA256SUMS-B9B7.txt`、宿主无副本，不必上传）。 执行单改前 50,348 B / `ef550ef2…` / 282 行 → 改后 **53,615 B / `04e5c4be5aa2d5ed5d94d9b5b91c1a2c62a86ff77ecf19e89c7a0e953ca2f8eb` / 291 行**（纯 LF、末尾有换行；宿主 `/tmp/final-deploy` 顶层 19 项里没有它，编辑只落本地）。

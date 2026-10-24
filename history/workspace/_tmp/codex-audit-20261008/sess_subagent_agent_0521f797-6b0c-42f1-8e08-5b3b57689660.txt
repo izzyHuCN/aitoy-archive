@@ -1,0 +1,139 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。**用现成脚本重新生成下列 3 个槽位的语音音频**（它们上一轮因为脚本的"异常偏长"闸门被误杀而失败，闸门刚刚已放宽，现在应该能过）。
+
+**绝对不要修改任何文件**（不改脚本、不改 voices.json / lines.json / 任何配置），只运行脚本。
+
+## 你负责的槽位（只跑这些；**不要动任何 zh 槽位**）
+santa-en, child-en, child-es
+
+## 怎么跑（每个槽位一条命令）
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only <槽位名> -OutCsv 'C:\AITOY\doll-voice\_regen-T1.csv'
+```
+单个槽位约 2~6 分钟。某槽位含 `FAIL` 就等 60 秒对那个槽位再跑一次（最多 2 轮）。
+
+## 汇报（要给原始数据）
+1. 3 个槽位各自的成果行原文（含 `OK 10 段 ... 最长 X.XXs 超6秒 N`）
+2. 每个槽位的 `[拆段修复]` 行数（**目标 0** = 无拼接接缝）。日志是 UTF-16LE：
+   `iconv -f UTF-16LE -t UTF-8 "$LOCALAPPDATA/Temp/regen-santa-en.log" | grep -c "拆段修复"`
+   （若 >0，把那几行原文贴出来）
+3. **每个槽位的 ogg 文件数**（必须是 10），例如：
+   `ls -1 /c/AITOY/doll-voice/santa/en/ogg/*.ogg | wc -l`
+4. 每个槽位的 10 段时长（`iconv ... | grep -a "bytes"`）
+
+不要跑 verify-packs、不要烧录、不要动 docker、不要改任何文件。
+
+assistant: I'll start by exploring the environment to understand the script and directory structure.
+
+assistant: Now I understand the setup. Let me check the gate code and the log paths, then start the runs.
+
+assistant: Gate is confirmed relaxed (3.5x / 8s floor). Starting the three runs sequentially in the background to avoid tool timeouts.
+
+assistant: santa-en is progressing (5/10 segments). Waiting for completion.
+
+user: <task-notification>
+<task-id>exec_bc2aefef-22e7-46f3-82d0-6148c06b1438</task-id>
+<tool-use-id>call_00_AE5dgPQyjLyMxkNSYX649214</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_0521f797-6b0c-42f1-8e08-5b3b57689660\call_00_AE5dgPQyjLyMxkNSYX649214-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Regenerate santa-en voice pack" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: santa-en is done (OK 10 segments). The log needs a double conversion to read Chinese. Let me verify santa-en's results and start child-en.
+
+assistant: santa-en verified: 10 ogg files, 0 repair lines. Getting the raw CSV row and durations.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: The GBK round-trip failed with iconv. Let me decode the log properly with Python to reliably count repair lines.
+
+assistant: Interesting — Python decodes the log as clean UTF-16LE Chinese while iconv showed mojibake. Let me investigate that discrepancy and check child-en progress.
+
+assistant: iconv now shows clean UTF-16LE (the earlier mojibake was a mid-write artifact). santa-en is confirmed: 0 repair lines. child-en is running (boot done). Waiting.
+
+user: <task-notification>
+<task-id>exec_f8fb8a9b-c5e3-40bb-9edb-d8e77002079c</task-id>
+<tool-use-id>call_00_AQOR1WfUlFuN0b3VCVbv1557</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_0521f797-6b0c-42f1-8e08-5b3b57689660\call_00_AQOR1WfUlFuN0b3VCVbv1557-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Regenerate child-en voice pack" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: child-en done (OK 10 segments). Starting child-es and verifying child-en in parallel.
+
+assistant: child-en verified (10 ogg, 0 repair lines). The earlier garbled Chinese was just the display path of my shell output — the log bytes are correct. Waiting on child-es.
+
+assistant: child-es is progressing — the relaxed gate caught one real anomaly on belly_2 (10.62s → retried to 5.75s). Waiting for completion.
+
+user: <task-notification>
+<task-id>exec_691980da-55e2-4072-8425-6df90766694f</task-id>
+<tool-use-id>call_00_QxmlkhAMWhcLzxIGCQp56295</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_0521f797-6b0c-42f1-8e08-5b3b57689660\call_00_QxmlkhAMWhcLzxIGCQp56295-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Regenerate child-es voice pack" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: All three completed with OK. Now the final verification pass on child-es and all three slots.
+
+assistant: All 3 slots completed successfully. Report:
+
+## 1. 三个槽位的成果行原文
+
+| 槽位 | 控制台成果行 | CSV 原始行 |
+|---|---|---|
+| santa-en | `[1] santa-en ...  OK  10 段 121.7 KB 最长 5.85s 超6秒 0` | `"santa-en","10","124633","5.85","0","OK",""` |
+| child-en | `[1] child-en ...  OK  10 段 118.8 KB 最长 4.89s 超6秒 0` | `"child-en","10","121611","4.89","0","OK",""` |
+| child-es | `[1] child-es ...  OK  10 段 112.0 KB 最长 8.16s 超6秒 1` | `"child-es","10","114637","8.16","1","OK",""` |
+
+每轮结尾均为 `汇总：1 套，失败 0 套`，退出码 0。**无 FAIL，未触发 60 秒重跑**（每槽位各只跑 1 轮）。
+
+## 2. `[拆段修复]` 行数（目标 0）
+
+- santa-en: **0**
+- child-en: **0**
+- child-es: **0**
+
+三个槽位均为 0 行，无拼接接缝。（我另外用 Python 直读 UTF-16LE 复核了一遍，与 `iconv` 结果一致；中途看到的乱码只是我这边 shell 显示路径的问题，日志字节本身正常。）
+
+## 3. ogg 文件数（必须 10）
+
+```
+santa/en  10
+child/en  10
+child/es  10
+```
+目录：`C:\AITOY\doll-voice\santa\en\ogg`、`C:\AITOY\doll-voice\child\en\ogg`、`C:\AITOY\doll-voice\child\es\ogg`。child/es 的 10 个文件名齐全（belly_1~4 都在）。
+
+## 4. 每个槽位 10 段时长（`bytes` 行原文）
+
+**santa-en**（`clips=10 total=124633 bytes over_6s=0`）
+```
+boot 17443 5.85s +0.66 | wake 6584 1.88s +0.81 | nose_1 14750 4.97s +0.53
+nose_long 11559 3.65s +0.76 | hat_1 11200 3.51s +0.70 | belly_1 11743 3.74s +0.67
+belly_2 13472 4.46s +0.64 | belly_3 12438 3.94s +0.77 | belly_4 13188 4.43s +0.57
+neck_1 12256 3.94s +0.77
+```
+
+**child-en**（`clips=10 total=121611 bytes over_6s=0`）
+```
+boot 11772 3.83s +0.78 | wake 7221 2.19s +1.00 | nose_1 14435 4.89s +0.81
+nose_long 15654 3.67s +2.13 | hat_1 8421 2.35s +0.99 | belly_1 13801 4.68s +0.92
+belly_2 13293 4.25s +0.96 | belly_3 13695 4.66s +0.95 | belly_4 10400 3.27s +0.94
+neck_1 12919 4.27s +0.94
+```
+
+**child-es**（`clips=10 total=114637 bytes over_6s=1`）
+```
+boot 24959 8.16s +0.84  <-- too long (有效语音) | wake 5721 1.76s +0.79 | nose_1 11028 3.76s +0.65
+nose_long 9502 3.07s +0.74 | hat_1 8386 2.58s +0.76 | belly_1 8935 2.98s +0.83
+belly_2 16225 5.75s +0.75 | belly_3 11650 4.02s +0.78 | belly_4 7252 2.20s +0.75
+neck_1 10979 3.81s +0.79
+```
+
+## 值得注意的两点
+
+1. **child-es 的 `belly_2` 触发过一次闸门并自愈**：`retry 1 on belly_2 (疑似异常偏长 10.62s > 上限 8.00s)`，重合成后降到 5.75s。说明放宽后的 3.5 倍/8 秒闸门仍在抓真正的服务端翻倍异常，同时不再误杀慢速长句（这正是上一轮 13 个槽位被误杀的原因）。上一轮 child-es 就是死在 `belly_2`，现已通过。
+2. **child-es 的 `boot` 是 8.16s，`超6秒=1`** —— 这是 3 个槽位里唯一超过 6 秒产品上限的片段（闸门按文本长度算出的上限对其放行，故状态仍是 OK，但日志标了 `too long (有效语音)`）。santa-en / child-en 均为 `超6秒 0`。如果 6 秒是硬性交付约束，这一条需要单独处理（加/改文案重合成），按你的指示我没有自行重跑。
+
+未改动任何文件：`regen-all-volc.ps1`(13:01)、`make-pack-tts.ps1`(21:13，即闸门放宽那次，早于我开工)、`voices.json`(15:16) 的 mtime 均未变；`santa/zh/ogg`(17:24) 与 `child/zh/ogg`(17:32) 未被触碰。脚本按设计写出的只有 `C:\AITOY\doll-voice\_regen-T1.csv`（每次调用只导出本次槽位的行，因此该文件当前只含 child-es 一行，前两个槽位的原始数据见我上面贴的控制台/log 原文）和三个槽位自己的 `ogg/`、`tts/` 输出。
+
+日志路径：`C:\Users\26922\AppData\Local\Temp\regen-santa-en.log`（child-en / child-es 同目录同规则）。未跑 verify-packs、未烧录、未动 docker。

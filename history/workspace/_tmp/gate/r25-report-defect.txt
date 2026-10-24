@@ -1,0 +1,58 @@
+--- marks present ---
+boot.stamp
+t0.stamp
+t1.stamp
+t2.stamp
+--- 反例 A：report t0 now（把 now 当标签） ---
+LISTEN_REPORT_FAIL no-such-mark now
+A_RC=3
+--- 正例 B：report t0（不带 <止>，默认到现在） ---
+LISTEN_REPORT from=t0 local= to=now local=2026-10-16 02:39:10 span_s=5846 log_lines=12
+---- SERVERLOG_WINDOW ----
+LOG_FILES /opt/xiaozhi-esp32-server/tmp/server.log 
+SERVERLOG_WINDOW lines=12
+---- SERVERLOG_MARK_COUNTS ----
+MARK[aitoy music]=0
+MARK[本轮已被取代]=0
+MARK[在途音频批次已作废]=0
+MARK[发送第一段语音]=0
+MARK[发送音频消息:]=0
+MARK[已取消音频发送任务_DEBUG级不落盘]=0
+---- SERVERLOG_TAIL5 ----
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - Websocket地址是	ws://172.19.0.5:8000/xiaozhi/v1/
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - =======上面的地址是websocket协议地址，请勿用浏览器访问=======
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - 如想测试websocket请启动digital-human模块，打开浏览器交互测试
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - =============================================================
+
+---- LEDGER_WINDOW ----
+LEDGER_WINDOW n=0 of 9
+---- MUSDIR_NOW ----
+MUSDIR count=0 du=4.0K
+total 0
+RESIDUAL_FFMPEG 0
+LISTEN_REPORT_DONE from=t0 to=now
+B_RC=0
+--- 正例 C：report t0 t2（两个都是真标签） ---
+LISTEN_REPORT from=t0 local= to=t2 local=2026-10-16 01:05:06 span_s=202 log_lines=12
+---- SERVERLOG_WINDOW ----
+LOG_FILES /opt/xiaozhi-esp32-server/tmp/server.log 
+SERVERLOG_WINDOW lines=12
+---- SERVERLOG_MARK_COUNTS ----
+MARK[aitoy music]=0
+MARK[本轮已被取代]=0
+MARK[在途音频批次已作废]=0
+MARK[发送第一段语音]=0
+MARK[发送音频消息:]=0
+MARK[已取消音频发送任务_DEBUG级不落盘]=0
+---- SERVERLOG_TAIL5 ----
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - Websocket地址是	ws://172.19.0.5:8000/xiaozhi/v1/
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - =======上面的地址是websocket协议地址，请勿用浏览器访问=======
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - 如想测试websocket请启动digital-human模块，打开浏览器交互测试
+2026-10-16 00:34:33 - 0.9.6_00000000000000 - __main__ - INFO - __main__ - =============================================================
+
+---- LEDGER_WINDOW ----
+LEDGER_WINDOW n=0 of 9
+---- MUSDIR_NOW ----
+C_RC=141
+--- 副作用核对：/tmp/.b9-srvlog.* 残留 ---
+2

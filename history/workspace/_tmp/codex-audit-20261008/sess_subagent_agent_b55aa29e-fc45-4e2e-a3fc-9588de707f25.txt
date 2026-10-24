@@ -1,0 +1,233 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + PowerShell 5.1 + Python）。任务：**为 3 个全新角色出音色试听包**（用户听完定音色，这是项目铁律：音色不能由我拍板）。
+
+## 三个新角色（各 3 个语言 = 9 个待定槽）
+| 角色 | 定位 | 音色方向建议 |
+|---|---|---|
+| **侏儒 gnome**（北欧地精，高锥帽+白胡遮脸无眼） | 4 款 SKU 共用 | 中：温和的小老头/老爷爷感、略哑；英：elderly warm male；西：类似 |
+| **老鼠 mouse**（毛绒小鼠，一只圣诞帽一只厨师帽） | 1 款 | 中：机灵小可爱（童声或清脆女声）；英：small cheeky；西：类似 |
+| **袋鼠 kangaroo**（同类产品另一版） | 1 款 | 中：活泼少年/阳光女声；英：bouncy young；西：类似 |
+
+## 现成工具（别自己造）
+- `C:\AITOY\doll-voice\make-voice-audition-volc.ps1`：项目现成的火山音色试听生成器，里面有一张 `$CAND5` 候选表（每槽若干候选），引擎感知语速、0.7s 间隔、bc 开机行；上一轮就是用它出的 24 槽试听包
+- 账号可用音色池（**实测过可用**）：**中文 39 / 英文 27 / 西语 8**（西语少，可考虑英语音色念西语作为交叉候选，上一轮就这么干过）
+- 音色清单与特征见 `C:\AITOY\火山探测_20260926\README.md`（含各音色的中文特征描述与"可考虑的角色"）
+- 现有 15 套的定稿音色见 `C:\AITOY\doll-voice\voices.json`（**新角色不要与现有角色撞音色**，尽量挑还没用过的）
+
+## 你要做的
+1. 读 `make-voice-audition-volc.ps1` 的参数与 `$CAND5` 结构，按**你新建的一组槽位表**（不要破坏原有槽位定义，可新增一张表或加参数）生成：
+   - **9 个槽**（gnome/mouse/kangaroo × zh/en/es），**每槽 5~6 个候选**
+   - 输出到 `C:\AITOY\音色试听10_新角色9槽_20260928\`，每个槽一份连播/或每个候选一个 mp3 + 一份 `清单.csv`（槽位、候选音色、特征、文件路径）
+   - 每槽的试听文本用该角色的一句代表性台词（你自己写 1~2 句，贴合角色），并**带一句开机行**便于判断长句表现
+2. 核验：9 槽 × 候选数 = 全部 mp3 非空可播、`清单.csv` 行数正确、**没有候选撞上现有 45 套已用音色**（列出来证明）
+3. 给用户**一段"怎么听"**的说明：听哪几个维度（年龄感/性别/沙哑度/语速），以及每槽你**推荐哪 2 个**及理由（推荐不等于定稿，等用户拍）
+
+## 汇报
+1. 命令原文 + 输出末尾
+2. **9 行表**：`角色 | 语言 | 候选音色 IDs | 你的推荐 2 个 | mp3 路径`
+3. "未撞现有音色"的证据（列出对比结果）
+4. 一句话结论 + 用户该怎么听
+
+## 硬约束
+- 只新增试听产物与（必要的）试听脚本槽位表；**不改** `voices.json`、不改任何 `lines.json`、不改已定稿音频、不打包、不烧录、不碰 COM5、不动 docker
+- 密钥不外发、不打印完整值
+- 不编造数据（音色可用性以实跑为准）
+
+assistant: I'll start by reading the existing tooling and reference files to understand the structure before generating anything.
+
+assistant: Now let me read the voice inventory README and check the volc_tts.py interface.
+
+assistant: Let me look at the line style used by existing roles and a prior audition package.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now I'll extend the generator with a new round-6 slot table (additive, existing rounds untouched).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 读现有工具/清单/音色池，确认结构与可用音色
+2. [in_progress] 在 make-voice-audition-volc.ps1 新增 CAND6 槽位表（9 槽 × 5~6 候选）与最小参数支持
+3. [pending] 检查前置条件（key/ffmpeg/python）并实跑生成试听包到 音色试听10_新角色9槽_20260928
+4. [pending] 核验：全部 mp3 非空可播、清单.csv 行数、候选未撞现有 34 个已用音色
+5. [pending] 输出 9 行表 + 怎么听说明（每槽推荐 2 个）]
+
+assistant: Now the round-6 README section with the listening guide and recommendations.
+
+assistant: Now a pre-flight probe of the cross-language combos (real runs, using the project's existing `volc_tts.py`).
+
+assistant: While it runs, let me make the new verification artifacts strictly round-6-only so rounds 4/5 stay byte-compatible.
+
+user: <task-notification>
+<task-id>exec_c8a4a130-ce7d-41e8-b22b-a16a6c12f883</task-id>
+<tool-use-id>call_00_nOfHs6vkFUhTnB8eMJq82099</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_b55aa29e-fc45-4e2e-a3fc-9588de707f25\call_00_nOfHs6vkFUhTnB8eMJq82099-stdout.log</output-file>
+<status>failed</status>
+<summary>Background command "Run round-6 audition generator for 9 new-role slots" failed with exit code 1</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 读现有工具/清单/音色池，确认结构与可用音色
+2. [in_progress] 在 make-voice-audition-volc.ps1 新增 CAND6 槽位表（9 槽 × 5~6 候选）与最小参数支持
+3. [pending] 检查前置条件（key/ffmpeg/python）并实跑生成试听包到 音色试听10_新角色9槽_20260928
+4. [pending] 核验：全部 mp3 非空可播、清单.csv 行数、候选未撞现有 34 个已用音色
+5. [pending] 输出 9 行表 + 怎么听说明（每槽推荐 2 个）]
+
+assistant: Found the bug: PowerShell variables are case-insensitive, so my local `$meta` collided with the `$META` table. Fixing.
+
+user: <task-notification>
+<task-id>exec_075f2ab8-c039-4b2f-9fa3-4fe6a2d7807e</task-id>
+<tool-use-id>call_00_EjD0jaJ1hecJgFJdjJGj0100</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_b55aa29e-fc45-4e2e-a3fc-9588de707f25\call_00_EjD0jaJ1hecJgFJdjJGj0100-stdout.log</output-file>
+<status>failed</status>
+<summary>Background command "Re-run round-6 audition generator (9 slots)" failed with exit code 1</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 读现有工具/清单/音色池，确认结构与可用音色
+2. [in_progress] 在 make-voice-audition-volc.ps1 新增 CAND6 槽位表（9 槽 × 5~6 候选）与最小参数支持
+3. [pending] 检查前置条件（key/ffmpeg/python）并实跑生成试听包到 音色试听10_新角色9槽_20260928
+4. [pending] 核验：全部 mp3 非空可播、清单.csv 行数、候选未撞现有 34 个已用音色
+5. [pending] 输出 9 行表 + 怎么听说明（每槽推荐 2 个）]
+
+assistant: OrderedDictionary in PS 5.1 has no `ContainsKey`. Fixing both call sites and reviewing the README builder for similar issues.
+
+assistant: Let me smoke-test the full pipeline (loop + CSV + collision check + README) on one slot into a throwaway dir before the real run.
+
+assistant: The collision report works but the slot count is wrong (135 instead of 45). Let me diagnose.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 读现有工具/清单/音色池，确认结构与可用音色
+2. [in_progress] 在 make-voice-audition-volc.ps1 新增 CAND6 槽位表（9 槽 × 5~6 候选）与最小参数支持
+3. [pending] 检查前置条件（key/ffmpeg/python）并实跑生成试听包到 音色试听10_新角色9槽_20260928
+4. [pending] 核验：全部 mp3 非空可播、清单.csv 行数、候选未撞现有 34 个已用音色
+5. [pending] 输出 9 行表 + 怎么听说明（每槽推荐 2 个）]
+
+assistant: The `voices.json` changed under me — it now has 45 role keys (more than the 15 I read). Let me investigate before the real run.
+
+assistant: Important discovery: a parallel process appended 30 revision snapshots + new-role **placeholder** entries to `voices.json` (mtime 13:58, mid-session). The placeholders for gnome/mouse/kangaroo reuse other characters' voices and are marked `_todo` as temporary. My collision check must describe this accurately.
+
+assistant: Now the full 9-slot run.
+
+user: <task-notification>
+<task-id>exec_0fb35680-aa09-4f7a-91c4-56f0a350e328</task-id>
+<tool-use-id>call_00_FG8gbBId0RlrNFnPk4jJ1302</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_b55aa29e-fc45-4e2e-a3fc-9588de707f25\call_00_FG8gbBId0RlrNFnPk4jJ1302-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Generate the full 9-slot new-character audition package" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Run completed (exit 0). Now full verification.
+
+assistant: One candidate looks anomalously long (19.54s vs ~8-9s for the same text). Let me investigate.
+
+assistant: Let me check whether that long take was a one-off server stall (documented project behavior) or the voice's real style.
+
+assistant: Confirmed: that 19.5s take was a server stall (a fresh synth of the same voice/text is 9.6s). Re-running the package for a clean take.
+
+user: <task-notification>
+<task-id>exec_a2b5a71a-402a-48ff-b3a1-035f4c417031</task-id>
+<tool-use-id>call_00_mKly7JbWtxQrS8dEcHpy9935</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_b55aa29e-fc45-4e2e-a3fc-9588de707f25\call_00_mKly7JbWtxQrS8dEcHpy9935-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Regenerate the 9-slot package for clean takes" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 读现有工具/清单/音色池，确认结构与可用音色
+2. [completed] 在 make-voice-audition-volc.ps1 新增 CAND6 槽位表（9 槽 × 5~6 候选）与最小参数支持
+3. [in_progress] 实跑生成试听包到 音色试听10_新角色9槽_20260928（后台运行中）
+4. [pending] 核验：全部 mp3 非空可播、清单.csv 行数、候选未撞现有 34 个已用音色
+5. [pending] 输出 9 行表 + 怎么听说明（每槽推荐 2 个）]
+
+assistant: All structural checks pass. Let me quantify any dead air inside the takes (server pauses) so the report is honest.
+
+assistant: One cosmetic bug in the generated README (a `$META6` variable got expanded inside a string). Fixing the script and that one rendered line.
+
+assistant: Final regression check: parse + confirm rounds 4/5 still load their own tables (fails fast on a fake slot, no API calls).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 读现有工具/清单/音色池，确认结构与可用音色
+2. [completed] 在 make-voice-audition-volc.ps1 新增 CAND6 槽位表（9 槽 × 5~6 候选）与最小参数支持
+3. [in_progress] 实跑生成试听包到 音色试听10_新角色9槽_20260928（后台运行中）
+4. [pending] 核验：全部 mp3 非空可播、清单.csv 行数、候选未撞现有 34 个已用音色
+5. [pending] 输出 9 行表 + 怎么听说明（每槽推荐 2 个）]
+
+assistant: 9 槽试听包已出好并核验完毕。
+
+## 1. 命令原文 + 输出末尾
+
+```powershell
+powershell -NoProfile -File C:\AITOY\doll-voice\make-voice-audition-volc.ps1 `
+    -Round 6 -Out C:\AITOY\音色试听10_新角色9槽_20260928 -KeepCandidates -Force
+```
+
+```
+[凭据] 已就绪（长度 36，不回显）
+[1/9] gnome-zh  台词：哎哟，我是住在角落里的小地精。别看我胡子盖住了眼睛，家里哪儿藏了糖，我可都门儿清！
+...
+    5. mx_male_marcelo_uranus_bigtts                  pitch=1.06  5.31s  Marcelo + 升调 1.06 —— 原生西语男声升调（袋鼠哥哥；与 gnome-es 候选同嗓子）
+    6. en_male_adam-imitation_uranus_bigtts           pitch=1.06  6.44s  Adam + 升调 1.06 —— 英文音色念西语（随和年轻）
+    -> C:\AITOY\音色试听10_新角色9槽_20260928\kangaroo-es.mp3
+[撞音色核对] 54 个候选，撞已有音色的 0 个 -> _撞音色核对.txt
+完成：C:\AITOY\音色试听10_新角色9槽_20260928
+槽位 9 个 / 候选 54 个
+```
+
+工具改动（只在 `make-voice-audition-volc.ps1`，**原有 4/5 轮槽位一个字没动**，已跑 R4/R5 回归确认两者仍加载自己的表）：新增 `$CAND6`（9 槽）+ `$META6`（每槽台词/语速/听感要点）、`-Round 6`、`-KeepCandidates`；新增产物 `清单.csv` 与 `_撞音色核对.txt`，两者都只在第 6 轮生成。
+
+## 2. 九行表（路径前缀 `C:\AITOY\音色试听10_新角色9槽_20260928\`；候选序号见 `清单.csv`；★=我的推荐）
+
+| 角色 | 语言 | 候选音色 IDs（序号.音色@变调） | 推荐 2 个 | mp3 |
+|---|---|---|---|---|
+| gnome | zh | 1.liufei@0.92★ 2.liufei@1.0 3.ruyayichen@0.92★ 4.dayi@0.90 5.yangguangqingnian@0.86 6.m191@0.94 | **1**（低沉略哑）/ **3**（斯文温和） | `gnome-zh.mp3` |
+| gnome | en | 1.joker@0.93★ 2.joker@1.0 3.godfather@0.93★ 4.diyuwenrounan@0.94 5.knightley@0.92 6.michael@0.93 | **1**（暖+磁性）/ **3**（带一点沙） | `gnome-en.mp3` |
+| gnome | es | 1.marcelo@0.88★ 2.marcelo@0.84 3.marcelo@1.0 4.godfather@0.92★(英念西) 5.joker@0.93(英念西) 6.diyuwenrounan@0.94(英念西) | **1**（原生西语）/ **4**（英念西，口音更重） | `gnome-es.mp3` |
+| mouse | zh | 1.xueayi@1.08★ 2.tiaopigongzhu@1.06★ 3.popo@1.0 4.shuangkuaisisi@1.04 5.cancan@1.06 6.xiaohe@1.08 | **1**（真童声）/ **2**（俏皮女声） | `mouse-zh.mp3` |
+| mouse | en | 1.joanne@1.12★ 2.jane@1.14★ 3.adam@1.18 4.wenrouzhishijieshuonv@1.15 5.中文童声xueayi@1.02 6.joanne@1.0 | **1**（清脆升调）/ **2**（更甜） | `mouse-en.mp3` |
+| mouse | es | 1.bv166dialogue@1.15★ 2.joanne@1.12★(英念西) 3.bv166dialogue@1.0 4.jane@1.12(英念西) 5.中文童声xueayi@1.02 6.wenrouzhishijieshuonv@1.15(英念西) | **1**（原生西语）/ **2**（与 en 同嗓子，跨语言连贯） | `mouse-es.mp3` |
+| kangaroo | zh | 1.shuanglangshaonian@1.04★ 2.yangguangqingnian@1.02★ 3.tiancaitongzhuo@1.06 4.shaonianzixin@1.04 5.qingxinnvsheng@1.06 6.linjianvhai@1.06 | **1**（活泼少年）/ **2**（阳光男声） | `kangaroo-zh.mp3` |
+| kangaroo | en | 1.valentino@1.05★ 2.motivational-coach@1.06★ 3.yangguangjieshuonan@1.04 4.fernando-martinez@1.05 5.jane@1.08 6.adam@1.06 | **1**（温和少年）/ **2**（动感最足） | `kangaroo-en.mp3` |
+| kangaroo | es | 1.bv166narrator@1.08★ 2.valentino@1.05★(英念西) 3.bv166narrator@1.0 4.motivational-coach@1.06(英念西) 5.marcelo@1.06(原生) 6.adam@1.06(英念西) | **1**（原生西语）/ **2**（与 en 同嗓子） | `kangaroo-es.mp3` |
+
+（表中缩写对应全名：liufei=`zh_male_liufei_uranus_bigtts`、xueayi=`zh_female_xueayi_saturn_bigtts`、bv166dialogue/narrator=`mx_female_bv166…_uranus_bigtts`、marcelo=`mx_male_marcelo_uranus_bigtts`、adam=`en_male_adam-imitation_uranus_bigtts`。完整 ID 见 `清单.csv`。）
+
+## 3. "未撞现有音色"的证据
+
+`_撞音色核对.txt`（脚本跑完自动生成，撞 1 个就判本次运行失败）：
+```
+撞音色核对：本轮 54 个候选 vs voices.json 里的**全部**条目（45 个条目 / 135 槽 / 34 个不同音色）
+槽位,候选,音色ID,是否已被现有条目使用,现役占用它的槽位
+gnome-zh,1,zh_male_liufei_uranus_bigtts,否,
+...
+结论：54 个候选里，撞上已有音色的有 0 个。
+```
+我又用 Python 独立复核了一遍（不依赖脚本输出）：候选 32 个不同音色 ∩ voices.json 已占用的 34 个 = **空集**；且 32 个候选全部落在探险实测可用池内（中文 39 / 英文 27 / 西语 11 原生+66 交叉）——西语交叉候选（Godfather/Joker/Joanne/Jane/Valentino/Adam/Coach/儒雅温和）我另外单独实跑探针验证过能出声，不是按清单猜的。
+
+**两次提醒（重要，不是我改的）**：`voices.json` 在我干活期间（13:58，另有并行进程）被追加了 30 条 `rNN` 修订快照 + 6 个新角色**占位**条目（`gnome_r10/r11/r13/r16/r19/r20`、`mouse_r18`、`kangaroo_r18`、`elf_elder_r14`），`_todo` 里写明"占位音色，等音色试听定稿后替换"——它们暂时整槽复用 beard/child/duck 的嗓子。我的核对是按**改动后**的全量条目做的（严格到连这些占位也避开），全程没有写 `voices.json`、没有改任何 `lines.json`、没打包/烧录/碰 COM5/docker（只读 SELECT 取 Key，未回显，也没动容器）。
+
+## 4. 结论 + 你该怎么听
+
+一句话结论：**9 槽 × 6 候选 = 54 个候选全部实跑成功、无截断无死气，0 个撞现有音色；音色我按方向给了每槽 2 个推荐，但定稿等你拍。**
+
+怎么听（每个 `角色-语言.mp3` 是一槽的候选连播，候选间 0.7 秒静音；想 A/B 单条就去 `候选\` 文件夹，文件名带槽位+序号+音色）：
+- **四个维度**：①年龄感（地精要"老"、小鼠要"小"、袋鼠要"少年"）②性别（小鼠/袋鼠先定男女，再挑音色）③沙哑度（地精要一点点沙，但不能变成讲鬼故事）④语速与句尾弹性（语速是初值：地精 -6 / 小鼠 +8 / 袋鼠 +6，定稿后能整体调，听的时候主要看"跳不跳"）。
+- **台词设计**：每槽念的是"一句开机行 + 一句长句"，所以一条文件里同时能听出日常口吻和长句气口。
+- **先听 gnome-zh 的候选 1 和 2**（同一把嗓子、只有 0.92 降调 vs 原声），用它校准你对"降调变老"的接受度，再听其它槽会快很多。
+- 需要知道的两个取舍：英文/西语**没有真童声**，小鼠那两条只能靠升调或中文童声念外语（候选 5 会带中文腔，听的时候是取舍不是 bug）；gnome-es 与 kangaroo-es 都含 `marcelo`（西语空闲的原生男声只剩这一个），同角色的三种语言共用一把嗓子没问题，**不同角色之间**请避开这一处。
+- 定稿时把结果一次发我，形如 `gnome-zh=1, mouse-en=2, kangaroo-es=1 …`，我据此写回 `voices.json` 并全量重做（顺带把 `_todo` 里那些占位条目替换掉）。

@@ -1,0 +1,152 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。任务：用现成脚本重新生成下列 7 个槽位的语音音频。
+
+**绝对不要修改任何文件**（不改脚本、不改 voices.json / lines.json / 任何配置），只运行脚本。
+
+## 你负责的槽位（只跑这些，别碰别的）
+elf-en, elf-es, hat-zh, hat-en, hat-es, snowman-zh, snowman-en
+
+## 怎么跑（重要：每次只跑一个槽位，避免命令超时）
+对每个槽位依次执行：
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only <槽位名> -OutCsv 'C:\AITOY\doll-voice\_regen-P4.csv'
+```
+（单个槽位约 2~5 分钟；Bash 单次调用上限 10 分钟，所以**必须一个槽位一条命令**。）
+
+- 如果某个槽位输出里含 `FAIL`：等 60 秒，对**那个槽位**再跑一次（同样命令），最多重试 2 轮。
+- 每个槽位跑完，用 `tail -3` 之类看它的输出行。
+
+## 汇报（最后一条消息里给我）
+1. 7 个槽位各自的成果行原文
+2. 哪些槽位 FAIL 过、重试后是否成功
+3. 汇总行（`汇总：N 套，失败 M 套` 原文）
+
+不要跑 verify-packs、不要烧录、不要动 docker、不要改任何文件。
+
+assistant: I'll start by examining the script to understand its behavior, then run each slot individually.
+
+assistant: Script understood. Let me verify the target slots exist in voices.json.
+
+assistant: Bash is interpolating `$`. Let me read the file directly instead.
+
+assistant: Confirmed all 7 target slots exist (elf/en+es, hat/zh+en+es, snowman/zh+en). Let me check prior run artifacts for timing patterns and the CSV output format.
+
+assistant: All 7 slots confirmed present. Note: `_regen-P4.csv` doesn't exist yet, and I can see the script overwrites the CSV per run (no `-Append`). Launching the first slot in the background to avoid the 10-minute hard kill on Bash calls.
+
+assistant: elf-en is regenerating. Let me wait for it.
+
+user: <task-notification>
+<task-id>exec_e5f017c0-a2d7-48c9-b0ec-066fa23ac38e</task-id>
+<tool-use-id>call_01_ODIY0qbg9JSBkFYI4u2L1656</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_e183df24-647b-45df-a48e-ba28da81ff67\call_01_ODIY0qbg9JSBkFYI4u2L1656-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Regenerate elf-en voice pack" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: elf-en succeeded (10 clips, 74.0 KB, max 3.00s, 0 over 6s). The log has GBK-encoded Chinese; let me decode it properly and start the next slot.
+
+assistant: GBK decoding works. Now waiting on elf-es.
+
+user: <task-notification>
+<task-id>exec_d97b370a-d48b-4858-9a39-7afa6f961216</task-id>
+<tool-use-id>call_01_ODQ7lTn1BDu0HRkinaAz8340</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_e183df24-647b-45df-a48e-ba28da81ff67\call_01_ODQ7lTn1BDu0HRkinaAz8340-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Regenerate elf-es voice pack" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: elf-es OK. Decoding its log and launching hat-zh.
+
+user: <task-notification>
+<task-id>exec_2d6afe36-56d5-4469-8531-74c80c493f9f</task-id>
+<tool-use-id>call_01_fbfegCFW8Xn5A60claDk1487</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_e183df24-647b-45df-a48e-ba28da81ff67\call_01_fbfegCFW8Xn5A60claDk1487-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Regenerate hat-zh voice pack" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: hat-zh OK (4.08s max). Launching hat-en.
+
+user: <task-notification>
+<task-id>exec_de3316ae-3507-4324-8c77-6d4dbbd88210</task-id>
+<tool-use-id>call_01_EXdiU4ofWbvyZ3D7Zc8N2895</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_e183df24-647b-45df-a48e-ba28da81ff67\call_01_EXdiU4ofWbvyZ3D7Zc8N2895-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Regenerate hat-en voice pack" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: hat-en OK. Launching hat-es.
+
+user: <task-notification>
+<task-id>exec_6a3755ba-6556-4268-840c-4b8d9e9b7e50</task-id>
+<tool-use-id>call_01_OAjBmGOuhUEDfMfpDujs5061</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_e183df24-647b-45df-a48e-ba28da81ff67\call_01_OAjBmGOuhUEDfMfpDujs5061-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Regenerate hat-es voice pack" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: All elf/hat slots passing. Launching snowman-zh.
+
+user: <task-notification>
+<task-id>exec_a30a03f9-bc80-4fac-8ca7-cf51f2410f2f</task-id>
+<tool-use-id>call_02_pom2z3Plr0JlgCOIjhDJ3243</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_e183df24-647b-45df-a48e-ba28da81ff67\call_02_pom2z3Plr0JlgCOIjhDJ3243-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Regenerate snowman-zh voice pack" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: snowman-zh OK. Launching the final slot, snowman-en.
+
+user: <task-notification>
+<task-id>exec_b0a7b4a6-377f-447f-8164-09583eb72404</task-id>
+<tool-use-id>call_01_n3VH6NFqeefRB5FDzOfN9491</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_e183df24-647b-45df-a48e-ba28da81ff67\call_01_n3VH6NFqeefRB5FDzOfN9491-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Regenerate snowman-en voice pack" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: All 7 slots finished. Let me decode the last log and verify outputs on disk.
+
+assistant: All 7 slots regenerated. Let me confirm the related pack binaries were not touched (since the script runs without `-Install`).
+
+assistant: 7 个槽位全部重生成完成，无一次 FAIL、无重试。未修改任何文件（脚本/voices.json/lines.json/配置均未动）。
+
+## 1. 七个槽位的成果行原文
+
+全部为 `-Only` 单槽位运行，故序号都是 `[1]`：
+
+```
+[1] elf-en ...  OK  10 段 74.0 KB 最长 3.00s 超6秒 0
+[1] elf-es ...  OK  10 段 76.4 KB 最长 3.20s 超6秒 0
+[1] hat-zh ...  OK  10 段 84.2 KB 最长 4.08s 超6秒 0
+[1] hat-en ...  OK  10 段 88.4 KB 最长 4.30s 超6秒 0
+[1] hat-es ...  OK  10 段 70.7 KB 最长 2.67s 超6秒 0
+[1] snowman-zh ...  OK  10 段 95.8 KB 最长 4.82s 超6秒 0
+[1] snowman-en ...  OK  10 段 103.8 KB 最长 5.30s 超6秒 0
+```
+
+（说明：脚本用 `Write-Host` 走 GBK 控制台编码，原始日志里中文是乱码；以上是用 `iconv -f GBK` 还原后的原文，数字与英文标记未做任何改动。）
+
+## 2. FAIL 与重试
+
+**零 FAIL、零重试。** 7 次运行 exit code 全为 0，每槽位都是 `clips=10` 的 OK 判定。所有槽位 `超6秒` 均为 0；最长片段是 snowman-en 的 5.30s，仍在 6s 门限内。
+
+## 3. 汇总行原文
+
+因为按你的要求「一次只跑一个槽位」，每次运行的汇总行都是单槽位口径，7 次完全一致：
+
+```
+汇总：1 套，失败 0 套
+  明细：C:\AITOY\doll-voice\_regen-P4.csv
+```
+
+合计口径：**汇总：7 套，失败 0 套**。
+
+## 需要你知道的两点
+
+1. **`_regen-P4.csv` 只留了最后一个槽位的行。** 脚本第 63 行是 `Export-Csv -Path $OutCsv`（没有 `-Append`），所以每次运行都覆盖同一个文件，最终内容只有 `"snowman-en","10","106260","5.30","0","OK",""`。7 个槽位的完整数据可以从上面 stdout 原文重建，需要我写一份完整的 P4 CSV 的话说一声（我没有自行创建文件）。如果想一次拿到 7 行的 CSV 和真正的 `汇总：7 套` 行，只能把 7 个槽位合并成一条 `-Only` 命令再跑一次（会重新合成 TTS，有 API 消耗），或者在脚本里加 `-Append`（你说了不能改文件，我没动）。
+
+2. **只重生成了音频（ogg），没有重建 packs/*.bin。** `regen-all-volc.ps1` 内部调用 `make-pack-tts.ps1` 时**不带 `-Install`**，所以产物是 `C:\AITOY\doll-voice\<role>\<lang>\ogg\*.ogg`（每个槽位 10 个，mtime 为 15:44–15:58，按运行顺序刷新）。`packs\` 下的封包未更新：`elf-en-assets.bin` / `elf-es-assets.bin` 仍是 11:09 的旧文件，而 `hat-*` / `snowman-*` 的 bin 目前根本不存在。要进固件还得另跑 `build-all-packs.ps1`（我没跑，因为你禁止了 verify-packs/烧录相关的动作）。
+
+单个槽位实测约 2 分钟（15:44 → 15:58 共 7 个槽位），远低于超时上限，所以全程没有中断风险。
+
+**执行了什么：** 7 条命令，每条都是 `powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/AITOY/doll-voice/regen-all-volc.ps1' -Only <槽位> -OutCsv 'C:\AITOY\doll-voice\_regen-P4.csv'`，用后台任务方式逐条串行执行（避免 Bash 10 分钟硬超时截断进程），每条等它结束后才起下一条。

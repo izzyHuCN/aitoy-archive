@@ -1,0 +1,22 @@
+空闲期内存漂移采样（免费只读）
+权威时间：宿主与本地一致，2026-10-11 00:59:05 CST（Asia/Shanghai）；容器 StartedAt 2026-10-10T16:51:42Z = 00:51:42 CST
+命令：docker exec xiaozhi-esp32-server grep -E '^VmSize|^VmRSS|^Threads' /proc/1/status
+       docker exec ... grep -E '^Rss|^Anonymous|^Pss_File' /proc/1/smaps_rollup
+
+ts        VmSize_kB  VmRSS_kB  Threads  conn8000
+00:57:59  4785632    1526084   12       0
+00:58:29  4785632    1526084   12       0
+00:58:56  4785632    1526084   12       0        <- 三次采样数值完全一致
+
+smaps_rollup: Rss=1526400 kB, Anonymous=1289124 kB, Pss_File=235990 kB, SwapPss=0
+docker stats: mem=1.251GiB / 7.346GiB, cpu=1.19%；容器 Up 7 minutes (healthy)
+宿主：uptime 11 min, load 0.24/0.20/0.12；Mem total 7522MB, available 4864MB
+容器启动（00:51:42）后日志只有启动横幅（00:51:47），无 ERROR/异常。
+
+结论：整机重启（00:47:11）→ 语音服务恢复后约 7 分钟空闲期内，VmRSS/VmSize/Anonymous/Threads 四项逐字节不变
+      -> 空闲零漂移，内存增长严格绑定「连接建立 + 对话回合」，不是后台定时任务或空闲泄漏。
+（对照：负载期 30 分钟 +496MiB、2 小时 +1529MiB（≈765MiB/h），连接归零后不回落。）
+
+说明：同一脚本首版 55-idle-mem-sample.sh 在第 2 行后卡住（嵌套 sudo docker exec 循环），已 pkill 清理；
+      本文件数值取自该脚本写出的前两行 + 手工第三次采样（56-idle-mem-check.sh）。
+注意：文档早期写的 01:05/01:16/01:20 是本执行方对墙钟的估计值，实际当时为 00:5x；已按 date 权威时间更正。

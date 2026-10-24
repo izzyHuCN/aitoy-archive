@@ -1,0 +1,27 @@
+# 部署前远端 staging 复核（只读，ssh）
+# 时间：2026-10-15 晚（第 8 轮）｜命令：ssh ecs-user@8.138.210.26 <只读 sha256sum/ls/docker inspect/df>
+===DRIVERS===
+cae69720299a197a9ead912dab3bbe0cfd4b7da7f81cbfc223b3497334b3e1f3  /tmp/b7-deploy/_host_deploy_b7.sh
+a4d907e3f1aa1de90027295bda83455f1c9a5b525882b1395dc9dcb735d22fef  /tmp/b8-gate/code/aitoy_music_route.B7-PAUSE.py
+===LS-B7===
+total 40
+-rw-rw-r-- 1 ecs-user ecs-user  4567 Oct 15 23:42 b7-deploy-check.log
+-rw-rw-r-- 1 ecs-user ecs-user  4436 Oct 15 23:38 check.log
+-rw-rw-r-- 1 ecs-user ecs-user 11040 Oct 15 23:42 _host_deploy_b7.sh
+-rw-rw-r-- 1 ecs-user ecs-user  4971 Oct 15 23:41 _host_listen_recon.sh
+-rw-rw-r-- 1 ecs-user ecs-user  3706 Oct 15 23:41 listen-recon-baseline.log
+===LS-GATE===
+total 20
+drwxrwxr-x 2 ecs-user ecs-user 4096 Oct 15 22:58 code
+-rw-rw-r-- 1 ecs-user ecs-user 6587 Oct 15 22:58 gate8.sh
+drwxrwxr-x 2 ecs-user ecs-user 4096 Oct 15 22:58 probes
+drwxrwxr-x 2 ecs-user ecs-user 4096 Oct 15 22:58 tests
+===PROD===
+96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df  /opt/xiaozhi/patches/aitoy_music_route.py
+96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df  /opt/xiaozhi-esp32-server/patches/aitoy_music_route.py
+===HEALTH===
+running-healthy
+===DF===
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p3   79G   21G   55G  28% /
+

@@ -1,0 +1,64 @@
+== R26b CAP CONSTANTS PROBE  2026-10-16 02:44:48 CST
+-- [1] live file size/sha/mtime
+FILE SIZE=192341 MTIME=2026-10-15 18:05:47.281086525 +0800
+FILE 96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df  /opt/xiaozhi-esp32-server/patches/aitoy_music_route.py
+-- [2] cap constants in live file
+CONST 174:DEFAULT_MAX_SECONDS = 30
+CONST 175:HARD_MAX_SECONDS = 30  # 需求硬上限：任何配置都不能超过 30 秒
+CONST 1646:        "-t", str(int(max(1, min(seconds, HARD_MAX_SECONDS)))),
+CONST 3590:        value = float((os.environ.get(ENV_MAX_SECONDS) or "").strip() or DEFAULT_MAX_SECONDS)
+CONST 3592:        value = DEFAULT_MAX_SECONDS
+CONST 3593:    return max(1.0, min(value, HARD_MAX_SECONDS))
+-- [3] trim_to_wav signature + ffmpeg -t line in live file
+TRIM 1625:async def trim_to_wav(
+TRIM 1626-    state: Optional[Dict[str, Any]],
+TRIM 1627-    src: Path,
+TRIM 1628-    dst: Path,
+TRIM 1629-    *,
+TRIM 1630-    seconds: float,
+TRIM 1631-    sample_rate: int,
+TRIM 1632-    gain: Optional[float] = None,
+TRIM 1633-) -> None:
+TRIM 1634-    """ffmpeg 截到 <=30s、单声道、目标采样率。子进程登记后 kill+wait，绝不泄漏。
+TRIM 1635-
+TRIM 1636-    gain：**只有音乐这一路**会传（线性衰减，0.0..1.0）。None = 滤镜一个都不加，
+TRIM 1637-    命令与加增益之前逐字节相同 —— 这也让「只有音乐处理路径受影响」可被机械验证：
+TRIM 1638-    对话/引导语/失败提示走 TTS 队列的 TEXT 分支，根本不经过这个函数。
+TRIM 1639-    """
+-- [4] execute the live file's own max_seconds() with the live constants
+LIVE_CONSTS DEFAULT=30.0 HARD=30.0 fn_bytes=239
+LIVE_EFFECTIVE set=None -> 30.0
+LIVE_EFFECTIVE set='30' -> 30.0
+LIVE_EFFECTIVE set='180' -> 30.0
+LIVE_EFFECTIVE set='240' -> 30.0
+LIVE_EFFECTIVE set='300' -> 30.0
+LIVE_EFFECTIVE set='600' -> 30.0
+LIVE_EFFECTIVE set='0' -> 1.0
+LIVE_EFFECTIVE set='abc' -> 30.0
+-- [5] other 30s-ish caps in live file
+CAP 157:ENV_MAX_SECONDS = "AITOY_MUSIC_MAX_SECONDS"
+CAP 174:DEFAULT_MAX_SECONDS = 30
+CAP 175:HARD_MAX_SECONDS = 30  # 需求硬上限：任何配置都不能超过 30 秒
+CAP 240:SLOW_NOTICE_SECONDS = 25.0  # 预估上界之后仍没 ready 才补一句；<= 0 表示关闭这个提示
+CAP 2018:ENV_RELEASE_BOUND = "AITOY_MUSIC_RELEASE_BOUND"
+CAP 2019:ENV_CANCEL_BOUND = "AITOY_MUSIC_CANCEL_BOUND"
+CAP 2020:ENV_STOP_BOUND = "AITOY_MUSIC_STOP_BOUND"
+CAP 2021:ENV_ANNOUNCE_BOUND = "AITOY_MUSIC_ANNOUNCE_BOUND"
+CAP 2022:ENV_SUBTITLE_BOUND = "AITOY_MUSIC_SUBTITLE_BOUND"
+CAP 2023:DEFAULT_RELEASE_BOUND = 20.0     # 交付后等「首帧真的上 WS」的上限（秒）
+CAP 2024:HARD_RELEASE_BOUND = 120.0
+CAP 2025:DEFAULT_CANCEL_BOUND = 5.0       # 有界 cancel_session：只证明取消请求发出
+CAP 2026:HARD_CANCEL_BOUND = 30.0
+CAP 2027:DEFAULT_STOP_BOUND = 5.0         # 有界 stop：send_tts_message 内部会等播放排空，可能长阻塞
+CAP 2028:HARD_STOP_BOUND = 30.0
+CAP 2029:DEFAULT_ANNOUNCE_BOUND = 8.0     # 有界等「失败口播是否真的送达」
+CAP 2030:HARD_ANNOUNCE_BOUND = 60.0
+CAP 2031:DEFAULT_SUBTITLE_BOUND = 30.0    # 字幕 pending 的失效窗口（超时即撤销，绝不跨回合）
+CAP 2032:HARD_SUBTITLE_BOUND = 120.0
+CAP 2033:ENV_INTRO_BOUND = "AITOY_MUSIC_INTRO_BOUND"
+CAP 2034:DEFAULT_INTRO_BOUND = 8.0        # 等「本回合引导字幕真的上屏」的上限；超时**不交付音乐**（见 _await_intro_subtitle）
+CAP 2035:HARD_INTRO_BOUND = 60.0
+CAP 2036:ENV_SETTLE_BOUND = "AITOY_MUSIC_SETTLE_BOUND"
+CAP 2037:DEFAULT_SETTLE_BOUND = 12.0      # 非交付收尾（失败句/停止句）等「设备侧 stop 真的下发」的上限
+CAP 2038:HARD_SETTLE_BOUND = 60.0
+== PROBE DONE

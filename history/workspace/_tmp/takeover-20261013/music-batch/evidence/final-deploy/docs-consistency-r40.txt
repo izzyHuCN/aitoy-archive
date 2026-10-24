@@ -1,0 +1,166 @@
+# R40：交付面三文档 × 现行执行单 × 线上实际 —— 一致性再审计（含两处「只退路由」方向写反的改正 + 三件覆盖上传）
+
+时间：2026-10-16 03:54 → 04:02 CST（宿主本地时间；宿主 `date` 03:55:58 与本机一致）。主机 `ecs-user@8.138.210.26`（hostname `iZ7xv11mdnfom15jxy272gZ`），容器 `xiaozhi-esp32-server`。
+性质：**生产只读**——不改 `/opt/xiaozhi/**`、不动容器、不重启；本轮唯一写入 = 暂存面 `/tmp/final-deploy/` 里 3 件交付面文档 + 清单覆盖上传（本机编辑 + 宿主 `/tmp/r40` 中转后 `install`）。
+面外证据：**不入** `SHA256SUMS-B9B7.txt`、**不上传** `/tmp/final-deploy/`。
+
+## §0 结论（六条）
+
+1. **审计范围**：R30 那次一致性审计（`record-consistency-r30.txt`）之后，执行单又改了约 15 处（R31–R39），而**交给操作者的三份交付面文档**（`DEPLOY-B9B7.md` / `LISTEN-KIT-B9B7.md` / `RECORD-LISTEN-B9B7.md`）从未再复核 ⇒ 本轮逐条比对「三文档 × 现行执行单 × 冻结载荷 × 线上实际」。
+2. **修掉两处方向写反（实质缺陷，会让操作者退错东西）**：`DEPLOY-B9B7.md` §5 回滚口径与 `RECORD-LISTEN-B9B7.md` §4 第二条都写「若只想退路由、保留 B9 核心 ⇒ 删 compose 里那两条 **core** mount 行」——那是**退 B9 核心**、不是退路由，方向相反。正确三档：①只退路由 = 直接 `rollback`（本批 `apply` 只换路由件）；②只退 B9 核心两件 = 删两条 core mount 行 + `--force-recreate` 重建；③让路由完全不加载 = 删 route mount 行（compose `# [15]` 注记）。事实依据（本机只读实测，§3 D 段）：宿主三件 == 容器三件 == `[5bb3f075…, 338cca5f…, 96ddf454…]`，前两个与候选 sha 逐字相同 ⇒ `apply` 实际只换 route（`96ddf454…` → `a4d907e3…`）。
+3. **修掉一处口径不符**：`LISTEN-KIT-B9B7.md` §2 原标题「只读前置（30 秒，先在窗口前跑一遍）」，但该节第 3 条是 `_host_post_deploy_check.sh --expect-deployed`——**部署后**才跑、且**非只读**（只在**容器内** `/tmp` 下重建 `postdeploy-check` 目录并 `docker cp` 套件进去跑，宿主与 compose 不动；`tasks/_host_post_deploy_check.sh:90-97`、`:116-139`，第 36 轮发现）。标题已改为「前置（30 秒；第 1–2 条只读、窗口前跑一遍，第 3 条**部署后**跑且**非只读**）」并在命令块内加两行注。
+4. `OPERATE-B6.md` 全文核对**一致、无需改**（`:4` 生产仍是 R12-FINAL `96ddf454…`；`:9` `gain 0.25` 不动；`:20` 整曲播完不再 30 秒截止；`:30-33` 暂停/停止与语言口径；`:56` 半双工未获批）。`RECORD-LISTEN-B9B7.md` 其余行、`LISTEN-KIT-B9B7.md` §1 表（`_host_listen_evidence.sh` 8279/181/`4a856e50…`）与清单行 15 逐字一致。
+5. **覆盖上传 + 闸门复跑通过**：三件 31,218→**32,119** / 4,343→**5,041** / 11,215→**11,490** B，清单 9,031→**9,828** B；本机 37 行逐行复核 **37/37**（33 载荷 + 4 参照），宿主 `sudo -n install` 覆盖后闸门 `STAGE_VERIFY_SUMMARY rows=37 payload_ok=33 bad=0 refs_not_staged=4` + `STAGE_VERIFY_OK`、`GATE_RC=0`，暂存四件 sha 与本机逐字相等（§2 表）。
+6. **生产零写入**：闸门跑完的只读指纹与 `go` 前基线逐字相等——compose `12792 B / 00102cfc…`（mtime 仍是 00:35:30）、宿主三件 `[5bb3f075…, 338cca5f…, 96ddf454…]`、容器 `running health=healthy restarts=0 started=2026-10-15T16:34:28.072462193Z`、`LAST_APPLY absent`、`COMPOSE_BAKS 3`、`.env 587 B / 12bfa0fc…`、暂存面顶层 **19** 项。
+
+## §1 方法（本机编辑 + 只读实测 + 覆盖上传）
+
+- 本机：`C:\AITOY\_tmp\takeover-20261013\music-batch\` 下三件文档按「现行执行单 §9 四行 + compose `# [15]`/`# [16]` 注记 + 线上三件 sha」改写；编码体检：四件均 **无 BOM / 纯 LF / 末尾有换行**（写入用 `Buffer.from(text,'utf8')`，逐字节可控）。
+- 辅助脚本（本机 `C:\AITOY\_tmp\gate\r40\`，不入交付面；上传宿主 `/tmp/r40/` 执行）：
+  - `install.sh` 322 B / `59eb98302079aef4f779e9f4533491eacb5f774c77fd399ac58e974e98734004`（`install -m 0644 -o root -g root` 覆盖暂存四件——其中 `DEPLOY-B9B7.md` 与清单原先是 `root:root 644`，`ecs-user` 直接 `scp` 覆盖会 Permission denied，故走 `/tmp/r40` 中转 + `sudo install`）
+  - `r40-verify.sh` 2,035 B / `7425f2b90a642a034637e6722a21a6d03e2f7ed75962cc5c6f53549049d8aea4`（只读：暂存四件 sha/字节/mode + 跑闸门 `/tmp/stage-verify.sh` + 生产指纹 + 容器三件 + `last-apply.env` + 暂存面顶层计数）
+- 传输：`scp -i C:/Users/26922/.ssh/aitoy-expo-key.pem -o StrictHostKeyChecking=no <4 件文档> install.sh r40-verify.sh ecs-user@8.138.210.26:/tmp/r40/`（pwsh 命令行里不出现 `$` 与双引号；带引号/`{{…}}` 的一律写成文件再上传执行）。
+- 闸门本体复用第 24 轮被审查版：宿主 `/tmp/stage-verify.sh` 3,438 B / `28a89e0468bf13e25ef0b0eb98f83cfb655dd02cd8ac77ec2d102655186b6c8c`（第 39 轮已自证）。
+
+## §2 三件交付面文档变更前后（sha256 / 字节）
+
+| 件 | 改前 | 改后 | 改了什么 |
+| --- | --- | --- | --- |
+| `music-batch/DEPLOY-B9B7.md` | `bb06c385…` 31218 | **`2462682bbfda5b434267438955cadef8469befeb82d83be04caf63a6a2d7b34d` 32119** | §5 `:123` 方向写反 →「直接 `rollback`」+ 三档关系 + 头部增补行 + §1 表三行字节/sha（RECORD、LISTEN-KIT、自身） |
+| `music-batch/RECORD-LISTEN-B9B7.md` | `e013267a…` 4343 | **`3a3bcde6885c93b55e9823949bb023a1b235192da609c1a6b71c67f513571068` 5041** | §4 `:65` 拆成两条（只退路由= `rollback`；只退 B9 核心=删两条 core mount 行 + `--force-recreate`）+ 头部校订行 |
+| `music-batch/LISTEN-KIT-B9B7.md` | `62620094…` 11215 | **`b4b1f06d1cbf2869ea45800b440187d6e3503125179cd6c9941184e6bcb2b032` 11490** | §2 `:26` 标题改「前置（…第 3 条部署后跑且非只读）」+ `:33` 命令块两行注 |
+| `music-batch/SHA256SUMS-B9B7.txt` | `9c080f6f…` 9031 | **`e92d08edf43cde4b2b9b3a65576418cd8cd7ce7ed9a524113d2dce8a077354cd` 9828** | 行 23/24/25 三行 sha+字节、头部 03:57 增补行、注释块 LISTEN-KIT 11490 / DEPLOY 32119 / RECORD 5041、尾部覆盖上传记录 |
+
+宿主暂存面实测（闸门逐行，§3 C 段截录）：`ROW 15 OK LISTEN-KIT-B9B7.md 11490` / `ROW 16 OK DEPLOY-B9B7.md 32119` / `ROW 17 OK RECORD-LISTEN-B9B7.md 5041`、`STAGE_VERIFY_MAN e92d08edf43cde4b2b9b3a65576418cd8cd7ce7ed9a524113d2dce8a077354cd 9828`。
+
+## §3 宿主原始输出全份（只读；`sudo -n bash /tmp/r40/r40-verify.sh`，宿主本地 03:55:58 → 03:55:59）
+
+```text
+HOST iZ7xv11mdnfom15jxy272gZ WHO root T 2026-10-16 03:55:58 +0800
+=== A. 暂存面四件（上传目标）===
+STAGED /tmp/final-deploy/DEPLOY-B9B7.md bytes=32119 mode=644 owner=root:root mtime=2026-10-16 03:55:57.691724410 +0800
+2462682bbfda5b434267438955cadef8469befeb82d83be04caf63a6a2d7b34d  /tmp/final-deploy/DEPLOY-B9B7.md
+STAGED /tmp/final-deploy/RECORD-LISTEN-B9B7.md bytes=5041 mode=644 owner=root:root mtime=2026-10-16 03:55:57.691724410 +0800
+3a3bcde6885c93b55e9823949bb023a1b235192da609c1a6b71c67f513571068  /tmp/final-deploy/RECORD-LISTEN-B9B7.md
+STAGED /tmp/final-deploy/LISTEN-KIT-B9B7.md bytes=11490 mode=644 owner=root:root mtime=2026-10-16 03:55:57.695724527 +0800
+b4b1f06d1cbf2869ea45800b440187d6e3503125179cd6c9941184e6bcb2b032  /tmp/final-deploy/LISTEN-KIT-B9B7.md
+STAGED /tmp/final-deploy/SHA256SUMS-B9B7.txt bytes=9828 mode=644 owner=root:root mtime=2026-10-16 03:55:57.695724527 +0800
+e92d08edf43cde4b2b9b3a65576418cd8cd7ce7ed9a524113d2dce8a077354cd  /tmp/final-deploy/SHA256SUMS-B9B7.txt
+=== B. 上传中转目录 ===
+total 72
+-rw-rw-r-- 1 ecs-user ecs-user 32119 Oct 16 03:55 DEPLOY-B9B7.md
+-rw-rw-r-- 1 ecs-user ecs-user   322 Oct 16 03:55 install.sh
+-rw-rw-r-- 1 ecs-user ecs-user 11490 Oct 16 03:55 LISTEN-KIT-B9B7.md
+-rw-rw-r-- 1 ecs-user ecs-user  2035 Oct 16 03:55 r40-verify.sh
+-rw-rw-r-- 1 ecs-user ecs-user  5041 Oct 16 03:55 RECORD-LISTEN-B9B7.md
+-rw-rw-r-- 1 ecs-user ecs-user  9828 Oct 16 03:55 SHA256SUMS-B9B7.txt
+=== C. 字节闸门（只读，核心断言）===
+STAGE_VERIFY_TS 2026-10-16 03:55:58 CST
+STAGE_VERIFY_MAN e92d08edf43cde4b2b9b3a65576418cd8cd7ce7ed9a524113d2dce8a077354cd 9828
+ROW 1 OK patches/sendAudioHandle.py 14585 mtime=2026-10-16 00:46:05
+ROW 2 OK patches/audioRateController.py 8748 mtime=2026-10-16 00:46:06
+ROW 3 OK patches/aitoy_music_route.py 271171 mtime=2026-10-16 00:46:07
+ROW 4 OK _host_final_deploy.sh 17986 mtime=2026-10-16 01:42:50
+ROW 5 OK _host_post_deploy_check.sh 8446 mtime=2026-10-16 01:13:24
+ROW 6 OK _host_window_run.sh 4808 mtime=2026-10-16 01:24:55
+ROW 7 OK _host_listen_evidence.sh 8279 mtime=2026-10-16 01:08:06
+ROW 8 OK tests/test_b9_shared.py 17303 mtime=2026-10-16 00:47:28
+ROW 9 OK tests/test_b9_cancel.py 10167 mtime=2026-10-16 00:53:10
+ROW 10 OK tests/b7/test_b7_offline.py 42070 mtime=2026-10-16 01:11:58
+ROW 11 OK tests/b7/test_b7_tags.py 15397 mtime=2026-10-16 01:11:58
+ROW 12 OK tests/b7/test_b7_close.py 10523 mtime=2026-10-16 01:11:58
+ROW 13 OK tests/b7/test_b7_media.py 41274 mtime=2026-10-16 01:11:58
+ROW 14 OK tests/b7/test_b7_commands.py 27968 mtime=2026-10-16 01:11:58
+ROW 15 OK LISTEN-KIT-B9B7.md 11490 mtime=2026-10-16 03:55:57
+ROW 16 OK DEPLOY-B9B7.md 32119 mtime=2026-10-16 03:55:57
+ROW 17 OK RECORD-LISTEN-B9B7.md 5041 mtime=2026-10-16 03:55:57
+ROW 18 OK evidence/final-deploy/deploy-script-selftest.txt 5077 mtime=2026-10-16 01:16:05
+ROW 19 OK evidence/final-deploy/shared-suite-container.txt 4220 mtime=2026-10-16 01:16:05
+ROW 20 OK evidence/final-deploy/final-plan-server.txt 2868 mtime=2026-10-16 01:16:05
+ROW 21 OK evidence/final-deploy/compose-dryrun-real.txt 2898 mtime=2026-10-16 01:16:05
+ROW 22 OK evidence/final-deploy/postdeploy-before.txt 1001 mtime=2026-10-16 01:16:05
+ROW 23 OK evidence/final-deploy/postdeploy-expect-notdeployed.txt 1011 mtime=2026-10-16 01:16:05
+ROW 24 OK evidence/final-deploy/postdeploy-b7-rehearsal.txt 5382 mtime=2026-10-16 01:16:05
+ROW 25 OK evidence/final-deploy/window-runner-selftest.txt 6229 mtime=2026-10-16 01:42:50
+ROW 26 OK evidence/final-deploy/window-runner-dry-server.txt 4409 mtime=2026-10-16 01:25:53
+ROW 27 OK evidence/final-deploy/deploy-rollback-hardening.txt 40830 mtime=2026-10-16 01:42:50
+ROW 28 OK evidence/final-deploy/listen-kit-selftest.txt 2883 mtime=2026-10-16 01:16:05
+ROW 29 OK evidence/final-deploy/staged-view-server.txt 2330 mtime=2026-10-16 01:16:05
+ROW 30 OK evidence/final-deploy/staged-view-server-0105.txt 3739 mtime=2026-10-16 01:16:05
+ROW 31 OK evidence/final-deploy/staged-view-server-0116.txt 5758 mtime=2026-10-16 01:17:14
+ROW 32 OK evidence/final-deploy/production-b9-live-log.txt 2280 mtime=2026-10-16 01:18:30
+ROW 33 OK evidence/final-deploy/staged-manifest-sweep-0143.txt 8591 mtime=2026-10-16 01:45:08
+ROW 34 REF-not-staged music-batch/CHANGES-B9.md
+ROW 35 REF-not-staged music-batch/CHANGES-B7.md
+ROW 36 REF-not-staged music-batch/DESIGN-S5-INTRO-LATENCY.md
+ROW 37 REF-not-staged music-batch/OPERATE-B6.md
+STAGE_VERIFY_SUMMARY rows=37 payload_ok=33 bad=0 refs_not_staged=4
+STAGE_VERIFY_STATE absent（尚未在真机上 apply 过，go 才是第一次）
+--- extra files（清单未列的暂存面文件：清单自身、运行产物等）---
+EXTRA SHA256SUMS-B9B7.txt 9828 B mtime=2026-10-16 03:55:57
+EXTRA listen-marks/before.stamp 31 B mtime=2026-10-16 03:44:38
+EXTRA listen-marks/boot.stamp 31 B mtime=2026-10-16 01:05:06
+EXTRA listen-marks/t0.stamp 11 B mtime=2026-10-16 01:01:44
+EXTRA listen-marks/t1.stamp 11 B mtime=2026-10-16 01:02:23
+EXTRA listen-marks/t2.stamp 31 B mtime=2026-10-16 01:05:06
+EXTRA production-b9-live-log.txt 2280 B mtime=2026-10-16 01:18:30
+EXTRA tier-apply.py 11902 B mtime=2026-10-16 03:12:02
+EXTRA window-20261016-012527.log 2960 B mtime=2026-10-16 01:25:28
+EXTRA window-20261016-034328.log 3216 B mtime=2026-10-16 03:43:28
+EXTRA window-20261016-034438.log 3216 B mtime=2026-10-16 03:44:38
+EXTRA window-20261016-034835.log 3216 B mtime=2026-10-16 03:48:36
+EXTRA window-steps/plan.out 2719 B mtime=2026-10-16 03:48:36
+STAGE_VERIFY_FILES total=46
+STAGE_VERIFY_OK
+GATE_RC=0
+=== D. 生产指纹（只读）===
+COMPOSE bytes=12792 mode=644 mtime=2026-10-16 00:35:30.504781854 +0800
+00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58  /opt/xiaozhi/docker-compose.cloud.yml
+ENV bytes=587 mtime=2026-10-14 13:36:35.078700788 +0800
+12bfa0fc78588568ebd8bdfb3e44191be8c3f7161504d61df3661ca38722dd4b  /opt/xiaozhi/.env
+COMPOSE_BAKS 3
+--- 宿主三件 ---
+5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3  /opt/xiaozhi/patches/sendAudioHandle.py
+338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68  /opt/xiaozhi/patches/audioRateController.py
+96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df  /opt/xiaozhi/patches/aitoy_music_route.py
+--- 容器三件 ---
+96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df  /opt/xiaozhi-esp32-server/patches/aitoy_music_route.py
+--- 容器状态 ---
+running health=healthy restarts=0 started=2026-10-15T16:34:28.072462193Z
+LAST_APPLY absent
+--- 暂存面顶层 ---
+19
+DEPLOY-B9B7.md evidence _host_final_deploy.sh _host_listen_evidence.sh _host_post_deploy_check.sh _host_window_run.sh LISTEN-KIT-B9B7.md listen-marks patches production-b9-live-log.txt RECORD-LISTEN-B9B7.md SHA256SUMS-B9B7.txt tests tier-apply.py window-20261016-012527.log window-20261016-034328.log window-20261016-034438.log window-20261016-034835.log window-steps 
+R40_VERIFY_DONE
+sha256sum: /opt/xiaozhi-esp32-server/patches/sendAudioHandle.py: No such file or directory
+sha256sum: /opt/xiaozhi-esp32-server/patches/audioRateController.py: No such file or directory
+
+=== 容器三件（正确路径）===
+5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3  /opt/xiaozhi-esp32-server/core/handle/sendAudioHandle.py
+338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68  /opt/xiaozhi-esp32-server/core/utils/audioRateController.py
+96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df  /opt/xiaozhi-esp32-server/patches/aitoy_music_route.py
+
+=== compose core mount 行 ===
+38:#      patches/sendAudioHandle.py 覆盖 core/handle/sendAudioHandle.py（上游 9b9dba36… ⇒ 5bb3f075…），
+107:      - ./patches/sendAudioHandle.py:/opt/xiaozhi-esp32-server/core/handle/sendAudioHandle.py:ro
+
+ROUTE_LINES 2
+```
+
+## §4 本轮自造缺陷（自己修的）
+
+1. **探针把容器核心两件的路径写错**：`r40-verify.sh` 里写 `/opt/xiaozhi-esp32-server/patches/sendAudioHandle.py` 与 `…/patches/audioRateController.py` ⇒ 两行 `sha256sum: … No such file or directory`（见 §3 D 段末两行）。正确路径由 compose `:107/:108` 给出：`./patches/sendAudioHandle.py:/opt/xiaozhi-esp32-server/core/handle/sendAudioHandle.py` 与 `./patches/audioRateController.py:/opt/xiaozhi-esp32-server/core/utils/audioRateController.py`。按正确路径重跑（§3 追加段）得 `5bb3f075… / 338cca5f… / 96ddf454…` = 宿主同值 ⇒ `host_eq_cont` 成立，本轮结论不受影响。**教训：容器内路径必须从 compose 的挂载目标行抄，不能按宿主 `patches/` 目录名想当然。**
+2. 清单头部增补行首次插在 01:41 行**之前**（时间序错位），已移到 01:41 之后重写；因该处改动，清单最终字节以 §2 表为准。
+
+## §5 边界
+
+- 只读生产：`/opt/xiaozhi/**` 无写入、容器未重启、无 `go`。（覆盖上传只动 `/tmp/final-deploy/` 下 4 件。）
+- 不改交付载荷：`patches/`（3 件）、`tasks/`（4 件）、`tests/`（7 件）、`evidence/final-deploy/`（16 件）本轮一字未动，闸门逐行 sha 与 01:45 那次相同（ROW 1–14、18–33 全 `OK`）。
+- 本文件**不入** `SHA256SUMS-B9B7.txt`、**不上传** `/tmp/final-deploy/`（面外证据惯例）。
+- 执行单 `music-batch/LISTEN-RUNSHEET-B9B7.md` 同步改三处（§9 `:241` 例外行改「第 40 轮已修」、§12 新增第 40 轮指针、§12 末行「唯一已确认的例外」改「第 40 轮起无例外」），46,083 → **47,268 B / `95c5919bfa8120c50003317179e532563d334fe9581b4c1f8cfc1d399a54b813` / 279 行**；执行单本身也不入交付面。
+
+## §6 收尾
+
+- 时间锚：本轮编辑 2026-10-16 03:55 CST；宿主闸门 03:55:58 CST；宿主 `/tmp/r40` 中转目录在核对后删除（保留 `/tmp/stage-verify.sh` 与 `/tmp/final-deploy/` 不动）。
+- 交付面复核：改后按 `SHA256SUMS-B9B7.txt` 逐行核对本机 37 行 ⇒ **37/37 相符、异常 0**。
+- 仍未解的唯一阻塞：负责人给出的「空闲窗口时间段 + 上限档位（默认 300 s / 180 / 240 s）」；本批复核完毕后 `go` 只等这一条。

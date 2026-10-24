@@ -1,0 +1,213 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。任务：**用声学数据找出"本地触摸音频"与"云端合成参数"到底哪里不一致**（用户听出 tree 的云端音色和触摸音色不匹配）。
+
+## 已确认的前提（别再重复查）
+- 名字/语速/变调三层配置**已逐槽核对一致**（45/45：`voices.json` 的 volc_voice/speech_rate/pitch ↔ 智控台 `ai_agent` 的 tts_voice/tts_rate/tts_pitch，pitch 是 `round(100*log2(系数))`）
+- 所以差异只可能在**实现方式**：本地 = `ffmpeg rubberband=pitch=X:formant=shifted`（保共振峰）；云端 = 火山**原生 pitch 百分比**（不保共振峰）
+- 合成腿现在是**单向流式**默认：`C:\AITOY\doll-voice\volc_tts.py`（参数 `--speaker --text --out --format mp3 --sample-rate 24000 --speech-rate N --pitch N`，`--pitch` 就是火山原生百分比；RESULT 里含 ok/bytes/first_audio_ms/audio_frames/transport）
+
+## 你要测什么（每条给出数字，不要只给结论）
+对下列槽位，**用"本地同款参数的两条链"各合一次同一句话，再和本地成品对比**：
+- 采样槽位（重点是 tree 三语，外加所有 pitch≠1 和"音色复用"的）：
+  `tree-zh`(zh_male_tangseng, rate -8, pitch 0.88→原生 -18) / `tree-es`(es_male_guillem, rate -14, pitch 0.85→原生 -23) / `tree-en`(en_male_ronald, rate -15, pitch 1.0)
+  `skeleton-es`(es_male_dani, rate -20, pitch 0.78→-36) / `skeleton-zh`(zh_male_baqiqingshu, rate -20, pitch 0.94→-9)
+  `elf-en`(en_female_allison, rate 12, pitch 1.05→+7) / `snowman-es`(es_male_guillem, rate -12, pitch 0.96→-6) / `beard-es`(es_male_dani, rate -14, pitch 0.88→-18)
+- 每槽取**同一句话**：用该槽 `lines.json` 的 `neck_1`（较短）或 `belly_1`（记下你用了哪个键）。
+- 三条产物：
+  1. `本地成品`：直接读 `C:\AITOY\doll-voice\<角色>\<语言>\ogg\<键>.ogg`
+  2. `本地链复现`：用 volc_tts.py 以**同 voice/rate、pitch=0** 合成 → 再 ffmpeg `-af "rubberband=pitch=<系数>:formant=shifted,loudnorm=I=-18:TP=-1.5:LRA=11"`（与 make-pack-tts 的链一致）
+  3. `云端链复现`：用 volc_tts.py 以**同 voice/rate、`--pitch <原生百分比>`** 合成 → 再 ffmpeg `-af "loudnorm=I=-18:TP=-1.5:LRA=11"`
+- **测量四项**（每项都要数字）：
+  a) 总时长（ffprobe）
+  b) **有效语音时长**（`ffmpeg -v info -af silencedetect=n=-45dB:d=0.03 -f null -` 取最后一段静音起点；注意 silencedetect 输出是 INFO 级）
+  c) **F0 中位数（基频）**：请自己实现，不要把 PCM 文件写到仓库外之外——用 **heredoc 方式运行 python**（`python - <<'PYEOF' ... PYEOF`），因为本仓库的 Mimosa 安全钩子会拦截"仓库内写 .py 文件"（路径拼接会被判高危）。用 `ffmpeg -i <file> -f s16le -ac 1 -ar 16000 -` 拿 PCM，对 40ms 帧做自相关（lag 对应 60~500 Hz），只统计能量高于阈值的帧，取中位数。
+  d) 频谱重心中位数（可选，若能跑：`ffmpeg -af aspectralstats=measure=centroid,ametadata=print`；跑不了就跳过并说明）
+
+## 判据与汇报
+1. 大表格：槽位 / 键 / 本地成品 / 本地链复现 / 云端链复现 三者的 **时长 / 有效语音 / F0 中位数**
+2. 明确回答三个问题（每个都要给支撑数字）：
+   - **语速**：云端链与本地链的有效语音时长差多少毫秒/百分比？（>3% 就算不一致）
+   - **音高**：两者 F0 中位数差多少 Hz/百分比？（>3% 就算不一致）
+   - **音质**：F0 一致但频谱重心明显不同吗？（这能佐证"formant 保不保"的差异）
+3. 结论：tree 的"不匹配"到底是**语速**、**音高**、还是**音质（formant）**造成的？给出你**据实**的判断（不确定就说不确定）
+4. 若发现某个槽位的数值明显异常（例如本地成品与"本地链复现"差很多 → 说明成品不是按现参数生成的），**单独点名**
+
+## 硬约束
+- **不改任何生产文件**（不改 voices.json / lines.json / 脚本 / 音频）
+- 临时产物放 `C:\AITOY\_tmptts\`（该目录已存在），最后报告里列出你留了哪些文件
+- 不烧录、不动 docker（只允许只读 SELECT 取 Key：`docker exec xiaozhi-esp32-server-db mysql ...`；**绝不打印 key**）
+- 不编造数据；测不出来就说测不出来
+
+assistant: I'll start by examining the project structure and the key files to understand the setup.
+
+assistant: Key finding already: the production script **does not pass `--pitch`** to volc_tts.py. Let me verify the cloud side and tools.
+
+user: <task-notification>
+<task-id>exec_163d768e-135f-458c-99dc-0c21f7da8992</task-id>
+<tool-use-id>call_00_JCKK1WAm6srA2BxVydCJ5950</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_10c74358-b63d-4494-870e-cceb9e62befb\call_00_JCKK1WAm6srA2BxVydCJ5950-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Find all --pitch usages in repo" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Confirmed two critical facts. Let me set up the task list and run the experiment.
+
+assistant: Now the measurement pass.
+
+assistant: The `.wav` outputs failed (bad extension). Let me fix that and check a suspicious byte-identical pair.
+
+assistant: Important: the synthesis is **not run-to-run deterministic** (tree-en, identical params, different md5). I need a control run to establish the jitter floor.
+
+assistant: Run-to-run jitter is large (tree-zh: 38637 vs 34989 bytes, identical params). Now the full measurement.
+
+assistant: The F0 estimator is producing octave errors. Let me build and validate a robust one.
+
+assistant: Both estimators validate. Now the vectorized version on the real files.
+
+assistant: The per-frame estimators disagree too much. Let me diagnose directly with pooled long-term spectra.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read voices.json, volc_tts.py, make-pack-tts.ps1, cloud patch chain
+2. [in_progress] Synthesize 8 slots x 2 chains (local pitch=0, cloud native pitch) + apply ffmpeg chains
+3. [pending] Measure duration / effective speech / F0 median / spectral centroid for all 3 artifacts per slot
+4. [pending] Verify rubberband formant=shifted vs preserved semantics empirically
+5. [pending] Build table + answer rate/pitch/timbre questions with numbers]
+
+assistant: The cepstrum shows a suspicious strong ~34 Hz periodicity in the cloud-chain renders. Let me look at the fine-grained spectrum.
+
+assistant: Decisive finding forming. Let me run a controlled native-pitch sweep to determine the parameter's true semantics.
+
+assistant: Rubberband's factor is exact; the native pitch shows a much bigger shift. Let me validate a ratio-estimator on known shifts.
+
+assistant: The pair-ratio method needs identical takes, so let me validate a per-take estimator on real speech with known shifts.
+
+assistant: Estimator validated on real speech. Now the second control take plus final measurements.
+
+assistant: Key insight: take-to-take variance is huge. Let me run repeated takes per pitch value to get statistical error bars.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read voices.json, volc_tts.py, make-pack-tts.ps1, cloud patch chain
+2. [in_progress] Synthesize 8 slots x 2 chains (local pitch=0, cloud native pitch) + apply ffmpeg chains
+3. [pending] Measure duration / effective speech / F0 median / spectral centroid for all 3 artifacts per slot
+4. [pending] Verify rubberband formant=shifted vs preserved semantics empirically
+5. [pending] Build table + answer rate/pitch/timbre questions with numbers]
+
+assistant: Decisive: `pitch` is interpreted as **semitones** (factor 2^(pct/12)), clamped at ±12. Now the formant question and production-chain consistency.
+
+assistant: My envelope metric was picking harmonics. Let me use adaptive-smoothing (pitch-independent) envelopes plus the production consistency check.
+
+assistant: Two things left: the production tail-pad check (my earlier print had a bug) and the sub-60 Hz artifact.
+
+assistant: One last verification: the cloud's actual `tts_pitch` values in the DB for tree.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: read voices.json, volc_tts.py, make-pack-tts.ps1, cloud patch chain
+2. [in_progress] Synthesize 8 slots x 2 chains (local pitch=0, cloud native pitch) + apply ffmpeg chains
+3. [pending] Measure duration / effective speech / F0 median / spectral centroid for all 3 artifacts per slot
+4. [pending] Verify rubberband formant=shifted vs preserved semantics empirically
+5. [pending] Build table + answer rate/pitch/timbre questions with numbers]
+
+assistant: # 声学对比结论：根因是**音高**，是"单位语义"错，不是语速也不是 formant
+
+## 0. 先说最重要的一条（这不是前提里假设的那样）
+
+`make-pack-tts.ps1` **从来不传 `--pitch`** 给合成腿。全仓库 grep 只有 `volc_tts.py` 自己的参数定义（`C:\AITOY\doll-voice\volc_tts.py:472`），调用处（`make-pack-tts.ps1:221-223` 与拆段处 279-282）只传 `--speaker/--text-file/--out/--format/--sample-rate/--speech-rate/--min-speech`。
+
+所以两条链的真实差别是：
+
+| | 本地包 | 云端 |
+|---|---|---|
+| 火山原生 pitch | **0（没传）** | `round(100*log2(系数))`，如 tree-zh `-18` |
+| 变调实现 | ffmpeg `rubberband=pitch=0.88:formant=shifted` | 火山 `post_process.pitch` 服务端变调 |
+
+我实测了火山这个参数的**真实语义**（同一音色同一句、每个值 4 次取均值，voice=es_male_guillem rate=-14）：
+
+| 传入 pct | 实测 F0 (Hz, sd) | 实测系数 | 若按"%点数(100·log2)"应是 | 若按"半音(2^(p/12))"应是 |
+|---|---|---|---|---|
+| 0 | 129.9 (1.7) | 1.000 | 1.000 | 1.000 |
+| -6 | 92.7 (8.8) | **0.713** | 0.959 | **0.707（+0.9%）** |
+| -9 | 78.4 (4.6) | **0.603** | 0.940 | **0.595（+1.4%）** |
+| -18 | 66.2 (2.0) | **0.509** | 0.883 | 0.354 → **被钳位到 0.5** |
+| -23 | 64.0 (2.7) | **0.492** | 0.853 | 0.265 → **钳位 0.5** |
+| +7 | 177.2 (8.7) | **1.363** | 1.050 | 1.498（-9%） |
+| +12 / +50 / +100 | — | ~1.80 / 1.85 / 2.01 | — | 钳位在 2.0 |
+
+**火山把 `pitch` 当半音用：`系数 = 2^(pct/12)`，且钳位在 ±12 半音（±1 个八度）。仓库假设的"±100 百分比 ↔ ±12 半音"（`xiaozhi-server\patches\aitoy_tts_fx.py:23-36`）差了 8.33 倍。**
+
+## 1. 大表格（键统一用 `neck_1`；F0 = 自相关 YIN 中位数，40→60ms 帧，已做已知答案验证）
+
+格式：`总时长s / 有效语音s( silencedetect 最后静音起点) / F0中位数Hz`
+
+| 槽位 | coef | 云端pct | 本地成品 PROD | 本地链 L | 本地链 L2(同参对照) | 云端链 C | 云端链 C2(对照) |
+|---|---|---|---|---|---|---|---|
+| tree-zh | 0.88 | -18 | 4.91/4.37/**105.6** | 4.82/4.76/**106.0** | 4.37/4.21/97.9 | 4.61/4.26/**60.4** | 4.20/4.06/65.4 |
+| tree-es | 0.85 | -23 | 3.12/2.37/87.1 | 3.10/3.03/**107.2** | 3.00/2.81/102.0 | 2.83/2.77/**56.4** | 2.81/2.66/67.7 |
+| tree-en | 1.0 | 0 | 4.61/3.97/98.6 | 3.79/3.76/87.4 | 4.06/3.98/87.7 | 3.79/3.63/91.2 | 3.79/3.59/103.4 |
+| skeleton-es | 0.78 | -36 | 3.61/3.01/83.3 | 3.02/2.94/84.2 | 3.02/2.83/89.4 | 3.31/3.20/**74.2** | 3.31/3.10/64.1 |
+| skeleton-zh | 0.94 | -9 | 4.61/4.00/125.4 | 4.32/4.14/**125.5** | 3.82/3.71/127.3 | 4.30/4.16/**82.6** | 4.32/4.19/80.1 |
+| elf-en | 1.05 | +7 | 3.05/2.48/279.2 | 2.54/2.39/346.9 | 2.90/2.85/343.1 | 2.90/2.79/464.6 | 2.18/2.07/357.0 |
+| snowman-es | 0.96 | -6 | 5.11/4.50/159.4 | 4.58/4.49/175.2 | 4.56/4.53/169.5 | 4.13/4.04/117.3 | 3.67/3.58/116.7 |
+| beard-es | 0.88 | -18 | 3.12/2.44/86.2 | 2.62/2.51/112.6 | 2.35/2.12/110.2 | 2.62/2.54/**61.8** | 2.35/2.19/70.9 |
+
+侧证（3 轮独立验证过测量方法，不是估的）：
+- **rubberband 侧**：对同一段真实录音施加已知系数，估出 0.5→0.502、0.7071→0.707、0.85→0.848、1.2→1.200、1.4142→1.415、2.0→1.995（误差 <0.5%）。**本地链的系数是精确的。**
+- **云端 pct 侧**：按 `2^(pct/12)`、钳位 ±12 预测的 C/L 比值 vs 实测：tree-zh 0.568/0.617、tree-es 0.588/0.593、skeleton-zh 0.633/0.644、beard-es 0.568/0.596、snowman-es 0.737/0.679 —— 吻合。tree-en（pct=0，两条链本该完全一样）实测 1.111，**这就是取值抖动地板（±11%）**。
+- 生产库里的实际值已只读核对（`ai_agent` ∪ `ai_tts_voice`，未打印 Key）：tangseng -8/**-18**、guillem -14/**-23**、dani -20/**-36**、dani -14/**-18**、baqiqingshu -20/**-9**、guillem -12/**-6**、allison 12/**+7**、ronald -15/**0**。45 槽里 19 个非零 pitch，**其中 14 个 |pct|>12 = 已被钳到整一个八度**。
+
+## 2. 三个问题的数字回答
+
+**a) 语速：测不出不一致。** 云端链 vs 本地链的有效语音差：8 槽均值 **-3.28%**（sd 8.29%，SE 2.93%，单槽范围 -15.5%…+9.1%）；而**同参数重跑的噪声地板 `|L-L2|` 均值 9.47%（单槽最大 17.55%）**。差值被噪声吃掉（|3.28%| < 9.47%）。另外原生 pitch 扫描里时长基本不随 pitch 变（pct 0/-6/-9/-18/-23/+7 平均 3.19/3.08/3.11/3.08/2.95/3.01 s），说明**火山原生变调是保时长的真变调**，不夹带语速变化。→ 语速不是原因。
+
+**b) 音高：严重不一致，这就是根因。** 按 `2^(pct/12)` 计算，云端实际系数 vs 本地系数：
+
+| 槽位 | 本地系数 | 云端实际系数 | 偏差 |
+|---|---|---|---|
+| tree-zh / beard-es | 0.88 | 0.500（钳位） | **-43%** |
+| tree-es | 0.85 | 0.500（钳位） | **-41%** |
+| skeleton-es | 0.78 | 0.500（钳位） | **-36%** |
+| skeleton-zh | 0.94 | 0.595 | **-37%** |
+| snowman-es | 0.96 | 0.707 | **-26%** |
+| elf-en | 1.05 | 1.498 | **+43%** |
+
+判据是 >3%，实测 26%~43%（tree 三语里 tree-zh/tree-es 最惨，**整整低了一个八度**）。
+
+**c) 音质：有差异，但是次要的，且不是仓库注释说的那个方向。**
+- `ffmpeg -h filter=rubberband` 明确：`formant=shifted`(0) = **共振峰跟着音高一起搬**，`preserved`(1) = 保共振峰。`voices.json` 和 `make-pack-tts.ps1:13` 的注释"`formant=shifted`（保共振峰）"**是写反的**。
+- 但同一个 take 上实测（coef 0.85 / 0.78，把 rubberband 直接作用在同一段录音上）：`shifted` vs `preserved` 的 F1 = 359 vs 359 / 359 vs 375 Hz，包络重心 1225 vs 1213 / 1177 vs 1188 Hz —— **差别 <2%，在这么小的系数上这个开关基本是空操作**。所以 formant 不是元凶。
+- 真正测到的音质差：云端频谱包络重心随音高压缩得更多（cloud ×0.69~0.82，local ×0.90~0.93），另有**次 60 Hz 能量在 pct -18/-23 时比 pct=0 高 2.3~3.7 dB（sd≈1 dB）**（5~60 Hz / 60~400 Hz 能量比，在未过 loudnorm 的原始 mp3 上测的）——量级只有几 dB，远小于 40% 的 F0 差。
+
+## 3. 结论
+
+**tree 的"云端音色和触摸音色不匹配" = 音高，且是可精确定位的单位 bug**：云端把 `round(100*log2(0.88)) = -18` 当成半音送进火山，火山就往下变了一个八度（钳位），而本地包用的是 rubberband 准确 0.88。用户听到的是"云端的树比触摸的树低一个八度"。语速无差异；formant 差异存在但次要（且 ffmpeg 那个选项在 0.78~1.05 这种小系数下几乎无感）。
+
+修法方向（未改动任何文件）：云端应送 `round(12*log2(系数))`（tree-zh → -2、tree-es → -3、skeleton-es → -4、skeleton-zh → -1、snowman-es → -1、elf-en → +1），即把 `aitoy_tts_fx.py` 的 `factor_to_percent` 改成半音标度；现役 45 槽的系数全在 ±12 半音内（最极端的 pumpkin_monster 0.68 = -6.7 半音），可表达。
+
+不确定的地方我明说：
+- "半音 + ±12 钳位"是我用 6 个取值 ×4 次重复拟合出来的**经验模型**，不是读文档/源码得出的 —— 上游 provider 源码（`core/providers/tts/huoshan_double_stream.py`、`core/utils/tts.py`）不在本地仓库里（在 docker 镜像内），我没读到。
+- 火山 uni 腿**每次合成都不是同一个 take**：同参数重跑，时长抖动 ±10%（tree-zh 38637 vs 34989 bytes），F0 中位数抖动可达 ±30%（同一音色同一句 129.9 vs 107.2 Hz）。所以**单槽 1v1 的时长/F0 对比都不可信**，我上面的结论靠的是多 take 均值 + 已知答案验证。
+
+## 4. 点名：成品与"本地链复现"对不上的槽位
+
+`本地成品` 与 `本地链复现` 在这些槽差得超过 L-vs-L2 抖动：tree-es F0 87.1 vs 104.6（-17%）、beard-es 86.2 vs 111.4（-23%）、elf-en 279.2 vs 345.0（-19%）、tree-en 98.6 vs 87.6（+13%）。**但因为 take 抖动本身就有 ±30%，这不足以断定成品用了别的参数。** 有一条硬证据说明成品链是和现脚本一致的：成品的尾垫 0.64~1.06 s（脚本 `apad=pad_dur=0.5` + 自然尾静音），而我的复现（未加 apad）只有 0.12~0.62 s；成品 LUFS 8 槽里 7 个在 -17.4~-19.6（目标 -18）。
+
+**唯一真正的异常是 `beard-es`**：成品 LUFS = **-24.3**（比 -18 目标低 6.3 dB，比它的复现 -19.4 低 4.9 dB），同时成品 F0 比复现低 23%、有效语音短 3%。这个槽建议单独重合成再听。
+
+## 5. 我留下的临时文件（全部在 `C:\AITOY\_tmptts\acoustic\`，共 14 MB / 101 文件，未改任何生产文件）
+
+- `C:\AITOY\_tmptts\acoustic\`（根下 101 文件）：`<槽>_L/_L2/_C/_C2.mp3`（原始合成）、`.wav`（过完各自滤镜链，24k/PCM）、`_16.ogg`（Opus 16k/24kbps，与成品同格式）；`<槽>.txt` 文本；`meta.json`(合成参数+RESULT)、`meas.json`/`meas2.json`/`meas3.json`(三轮测量)、`ratio.json`
+- `acoustic\sweep\`（19 文件）：单向腿原生 pitch 单点扫描 p0/p-6/p-12/.../p100 及 `sweep.json`
+- `acoustic\repeat\`（50 文件）：复现性对照组，pitch∈{0,-6,-9,-18,-23,7} ×4 take（`p<p>_<i>.mp3/.wav`）+ `repeat.json`
+- `acoustic\valid\`（12 文件）：已知答案验证（对真实录音施加已知 rubberband 系数）
+- `acoustic\formant\`（10 文件）：合成元音 + 同 take 的 `formant=shifted/preserved` 对照
+
+生产文件（`voices.json`、`lines.json`、`make-pack-tts.ps1`、`ogg/*.ogg`）全部未改动；未烧录、未重启 docker，只做了只读 SELECT（Key 未打印）。

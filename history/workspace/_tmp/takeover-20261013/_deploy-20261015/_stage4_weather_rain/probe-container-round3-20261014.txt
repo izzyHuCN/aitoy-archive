@@ -1,0 +1,99 @@
+# 容器内真实模块探针证据（天气修复③ 部署后）
+generated: 2026-10-14T03:38:01.316Z
+container: xiaozhi-esp32-server (Up, healthy)  |  method: scp probe -> sudo -n bash /tmp/_w4_probe.sh
+probe file: _deploy-20261015/_stage4_weather_rain/probe_weather_rain_real.py  19050 B  sha256 1b0bd741b1be7a1a3766299ed27720a4f768a8b684b9305b3ebd6cfbe0613521
+probe characteristics: real module @/opt/xiaozhi-esp32-server/patches/aitoy_city_weather.py (locked sha d29a05b5...) + real core send chain, fake weather fetch, no network, no LLM/TTS, no files written
+idle gate before run: established on :8000 = 0
+
+== RAW OUTPUT ==
+=== [1] 远端探针副本 sha（应为 bd066a16...）===
+1b0bd741b1be7a1a3766299ed27720a4f768a8b684b9305b3ebd6cfbe0613521  /tmp/probe_weather_rain_real.py
+448 /tmp/probe_weather_rain_real.py
+=== [2] 空闲门：:8000 established 计数 ===
+0
+=== [3] 运行探针（unbuffered）===
+从API读取配置
+=== [A] 模块身份 ===
+  ..    pre-import (before event loop): core.handle.sendAudioHandle=ok
+  ..    pre-import (before event loop): core.providers.tts.dto.dto=ok
+  ..    pre-import (before event loop): core.utils.dialogue=ok
+  ..    pre-import (before event loop): patches.aitoy_reply_limit=ok
+  PASS  all real core send-path modules imported before the loop
+  PASS  container module sha == locked d29a05b5e6ff650b (got d29a05b5e6ff650b)
+  PASS  enabled() True (AITOY_CITY_WEATHER=1)
+  PASS  TARGET_MAC binding = d0:cf:13:31:63:d4
+  PASS  agent whitelist contains ag_rabbit_r26_zh
+=== [B] 纯 parse：明确单日/别名/多日窗口优先于雨词（修复③-a/b）===
+  PASS  parse '广州明天会下雨吗？' -> city='广州' period='tomorrow' days=None rain=True
+  PASS  parse '广州明天会下雨吗？' -> single day, no 3-day default (defaulted=False)
+  PASS  parse '广州明天会下雨吗' -> city='广州' period='tomorrow' days=None rain=True
+  PASS  parse '广州明天会下雨吗' -> single day, no 3-day default (defaulted=False)
+  PASS  parse '广州明日会下雨吗' -> city='广州' period='tomorrow' days=None rain=True
+  PASS  parse '广州明日会下雨吗' -> single day, no 3-day default (defaulted=False)
+  PASS  parse '广州后天会下雨吗' -> city='广州' period='day2' days=None rain=True
+  PASS  parse '广州后天会下雨吗' -> single day, no 3-day default (defaulted=False)
+  PASS  parse '广州后日会下雨吗' -> city='广州' period='day2' days=None rain=True
+  PASS  parse '广州后日会下雨吗' -> single day, no 3-day default (defaulted=False)
+  PASS  parse '广州今日会下雨吗' -> city='广州' period='today' days=None rain=True
+  PASS  parse '广州今日会下雨吗' -> single day, no 3-day default (defaulted=False)
+  PASS  parse '广州今天会不会下雨' -> city='广州' period='today' days=None rain=True
+  PASS  parse '广州今天会不会下雨' -> single day, no 3-day default (defaulted=False)
+  PASS  parse '明天会下雨吗' -> city=None period='tomorrow' days=None rain=True
+  PASS  parse '明天会下雨吗' -> single day, no 3-day default (defaulted=False)
+  PASS  parse '会下雨吗' -> city=None period='days' days=3 rain=True
+  PASS  parse '会下雨吗？' -> city=None period='days' days=3 rain=True
+  PASS  parse '广州未来三天会下雨吗' -> city='广州' period='days' days=3 rain=True
+  PASS  泛雨问默认三天 (defaulted=True)
+=== [B2] 反例：下雨天听歌/假设/升级词 不接 ===
+  PASS  parse '下雨天听什么歌' -> None (guard kept)
+  PASS  parse '如果下雨我就不去了' -> None (guard kept)
+  PASS  parse '放首歌吧' -> None (guard kept)
+  PASS  parse '不要查天气' -> None (guard kept)
+  PASS  parse '别播天气' -> None (guard kept)
+=== [C] 格式化（假报告，无网络）===
+  PASS  _parse_report ok (rainy=True dry=True)
+  PASS  单日雨问 -> '广州市明天（10月15日）阵雨，气温 23~31℃（来源：和风天气）'
+  PASS  单日雨问不再回三天窗口
+  PASS  单日晴天没雨 -> '广州市明天（10月15日）多云，没有雨，气温 23~32℃（来源：和风天气）'
+  PASS  今日+雨问（当日无雨）-> '广州市今天（10月14日）晴，没有雨，气温 23~32℃（来源：和风天气）'
+  PASS  后日别名 -> '广州市后天（10月16日）多云，气温 24~33℃（来源：和风天气）'
+=== [D] 全链：真发送链 + 假取数（不联网）===
+  PASS  D1 hit -> True (got True)
+  PASS  D1 fetch called once with location=['广州'] lang=['zh_CN']
+  PASS  D1 stt frame = '广州明天会下雨吗？'
+  PASS  D1 tts sentence types = ['FIRST', 'MIDDLE', 'LAST']
+  PASS  D1 spoken = '广州市明天（10月15日）阵雨，气温 23~31℃（来源：和风天气）'
+  PASS  D1 single-day answer, <=150 chars (len=34)
+  PASS  D1 ctx = {'city': '广州', 'period': 'tomorrow', 'days': None, 'rain': True, 'ts': 1791943200.0}
+  PASS  D1 shared generation untouched (0 -> 0)
+  PASS  D1 log sent=True discarded=null: '[aitoy weather] city=广州 period=tomorrow days=None rain=True cached=False ok=True reason=None answer=广州市明天（10月15日）阵雨，气温 2'
+  PASS  D2 dry tomorrow -> '广州市明天（10月15日）多云，没有雨，气温 23~32℃（来源：和风天气）'
+  PASS  D2 不回三天窗口
+  PASS  D3 后天别名全链 -> '广州市后天（10月16日）多云，气温 24~33℃（来源：和风天气）'
+  PASS  D4 今日别名全链 -> '广州市今天（10月14日）晴，气温 23~32℃（来源：和风天气）'
+  PASS  D5 local query passes location=None (got [None])
+  PASS  D5 泛雨问三天窗口 -> '江门市未来三天（10月14日–10月16日）晴、多云、多云，没有雨（来源：和风天气）'
+=== [E] 未认领 => False（主链继续）与零副作用 ===
+  PASS  E1 错 MAC -> False 且未取数 (got False fetch=0)
+  PASS  E1 错 MAC 零副作用（无 STT/TTS/对话/上下文）
+  PASS  E2 非白名单 agent -> False 零副作用
+  PASS  E3 关闭态（AITOY_CITY_WEATHER=0）-> False 且未取数 (got False fetch=0)
+  PASS  E3 关闭态零副作用
+  PASS  E4 开关恢复（模块内部状态，不改真容器 env）
+  PASS  E5 下雨天听歌 -> False 零副作用
+=== [F] 台账观察（不计入 PASS/FAIL，本轮不混改）===
+  ..    ledger '广州昨天天气如何？' -> {'city': None, 'period': 'current', 'days': None, 'rain': False, 'unsupported': True, 'unknown_city': '广州昨天'}
+  ..    ledger '广州前天天气怎么样？' -> {'city': None, 'period': 'current', 'days': None, 'rain': False, 'unsupported': True, 'unknown_city': '广州前天'}
+  ..    ledger '那你知道那里的天气怎么样吗？' -> {'city': None, 'period': 'current', 'days': None, 'rain': False, 'unsupported': True, 'unknown_city': '那你知道那里'}
+  ..    ledger '阳江今天天气怎么样？' -> {'city': None, 'period': 'today', 'days': None, 'rain': False, 'unsupported': True, 'unknown_city': '阳江'}
+  ..    ledger '他说广州下雨了吗' -> {'city': '广州', 'period': 'days', 'days': 3, 'rain': True, 'unsupported': False, 'unknown_city': None}
+
+PROBE RESULT: pass=58 fail=0
+PROBE_EXIT=0
+=== [4] 探针后容器健康 ===
+xiaozhi-esp32-server Up 5 minutes (healthy)
+xiaozhi-esp32-server-web Up 17 hours (healthy)
+xiaozhi-esp32-server-redis Up 3 days (healthy)
+xiaozhi-esp32-server-db Up 3 days (healthy)
+
+---STDERR---

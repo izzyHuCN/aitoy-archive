@@ -1,0 +1,33 @@
+BASE loader checks=0 failures=0
+CAND C:\AITOY\_tmp\gate\b7-suite\code\aitoy_music_route.B7-PAUSE.py
+CAND_BYTES 271171
+
+== 点播句（执行单 §4 B2 逐字） ==
+  PASS  '放一首圣诞的歌' -> kind=play mood=None genre='圣诞' unknown=[] tags=['christmas']（期望 genre=圣诞）
+  PASS  '放首民谣' -> kind=play mood=None genre='民谣' unknown=[] tags=['folk']（期望 genre=民谣）
+  PASS  '来点国风' -> kind=play mood=None genre='国风' unknown=[] tags=['guzheng']（期望 genre=国风）
+  PASS  '放点适合专注的' -> kind=play mood='专注' genre=None unknown=[] tags=['instrumental']（期望 mood=专注）
+  PASS  '放点助眠的' -> kind=play mood='助眠' genre=None unknown=[] tags=['ambient']（期望 mood=助眠）
+  PASS  '来点派对氛围的' -> kind=play mood='派对' genre=None unknown=[] tags=['dance']（期望 mood=派对）
+  PASS  '放首伤感的' -> kind=play mood='伤感' genre=None unknown=[] tags=['sad']（期望 mood=伤感）
+  PASS  '放点浪漫的' -> kind=play mood='浪漫' genre=None unknown=[] tags=['romantic']（期望 mood=浪漫）
+
+== 口令句（执行单 §5 C1/C2/C3/C4/C6/C7） ==
+  PASS  '暂停' [zh] -> kind='pause' blocked=False（期望 kind='pause' blocked=False）
+  PASS  '继续放' [zh] -> kind='resume' blocked=False（期望 kind='resume' blocked=False）
+  PASS  '换一首' [zh] -> kind='next' blocked=False（期望 kind='next' blocked=False）
+  PASS  '停止播放' [zh] -> kind='stop' blocked=False（期望 kind='stop' blocked=False）
+  PASS  '这首歌叫什么名字' [zh] -> kind=None blocked=False（期望 kind=None blocked=False）
+  PASS  '我们继续刚才的话题' [zh] -> kind=None blocked=True（期望 kind=None blocked=True）
+  PASS  '先别停' [zh] -> kind=None blocked=False（要求：不接管）
+  PASS  'stop playing' [en] -> kind='stop' blocked=False（期望 kind='stop' blocked=False）
+  PASS  'para la musica' [es] -> kind='stop' blocked=False（期望 kind='stop' blocked=False）
+
+== 话术常量（执行单 §5 判定线逐字） ==
+  PASS  PAUSED_ZH == '先停在这儿了。想接着听就说「继续放」。'（got='先停在这儿了。想接着听就说「继续放」。'）
+  PASS  RESUMING_ZH == '接着放。'（got='接着放。'）
+  PASS  RESUME_ZH == '现在没有可以接着放的曲子，想听什么直接说。'（got='现在没有可以接着放的曲子，想听什么直接说。'）
+  PASS  RESUME_GONE_ZH == '刚才那首的音频已经不在了，想听什么直接说。'（got='刚才那首的音频已经不在了，想听什么直接说。'）
+
+RUNSHEET_UTTERANCE_CHECKS=21 FAILURES=0
+UTTERANCE_RESULT=PASS

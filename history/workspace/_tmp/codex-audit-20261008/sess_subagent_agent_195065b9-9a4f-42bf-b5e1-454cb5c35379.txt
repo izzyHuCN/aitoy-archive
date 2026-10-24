@@ -1,0 +1,31 @@
+user: 你是只读勘察代理（Windows + Git Bash）。在 C:\AITOY。任务：**摸清"做 App"能用的接入面**。只读、不改文件、不重启容器、不碰 COM5、不联网。**输出必须 ≤150 行**，短句 + 文件:行，禁止整篇贴代码。
+
+## A. 云端（`C:\AITOY\xiaozhi-server`、`deploy\`）
+1. 跑着哪些服务与端口（语音服务、智控台、MySQL、Redis 的容器名与端口）
+2. **Python 服务对外 HTTP/WS 接口**：`/xiaozhi/ota/`、`/xiaozhi/v1/` 等各自作用与鉴权（在哪个文件实现）
+3. **智控台（8002）有没有可被 App 调用的 API**：登录/用户、智能体列表、设备列表、**设备绑定/解绑**、**对话历史**、音色配置——列路径 + 所在文件
+4. **对话历史**：服务端是否把 ASR/LLM/TTS 文本落库？表名字段是什么（搜 `chat_history`/`message`/`dialogue`/`conversation`）？**没有就明确写"目前不存"**，并指出最接近的日志/数据来源
+5. **设备识别与绑定**：设备用什么标识（MAC/device_id）、`ai_device` 表关键字段、**绑定验证码**怎么产生与校验（文件:行）
+6. 现有接口的鉴权方式（token/JWT/无）→ App 接入缺什么
+
+## B. 固件配网（`C:\AITOY\esp-spot\example\xiaozhi_wakeword_up`）
+7. 支持哪些配网：**SoftAP 网页配置**？**BLE 配网**？**二维码**？在哪些文件/组件、是否启用（sdkconfig）
+8. 设备上有没有 **App 可识别它的凭证**（BLE 广播名/UUID/MAC/验证码）；无屏设备怎么让 App 找到它？（具体到"BLE 服务 UUID / 广播字段"或"目前没有、需新增"）
+9. 配网后怎么连自建云（OTA 地址来源、校验码/序列号校验）——文件:行
+
+## C. 机器狗
+10. 读 `C:\Users\26922\.agents\skills\robot-dog-project\SKILL.md`，**定位机器狗工程目录**，报告：控制方式（遥控器/BLE/WiFi/MQTT）、**动作指令协议**（命令表位置与动作清单）、是否已有 App/上位机、云端对话是否接的同一套自建栈
+
+## D. 汇总
+11. 两栏对照表：**"App 能直接用" vs "必须新增"**（各 5~10 条，注明由云端补还是固件补）
+
+## 硬约束
+- 只读；不编造：不存在的接口/表就写"没有"，并说明搜了哪些关键词
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.

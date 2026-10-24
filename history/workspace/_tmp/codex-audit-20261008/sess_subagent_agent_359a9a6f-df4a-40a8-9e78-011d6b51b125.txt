@@ -1,0 +1,179 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + PowerShell 5.1）。任务：**给 21 套"复用型"SKU 的西语语言包合成 14 条新触摸词音频**（`boot`/`wake` 从基线**逐字节复制**，不重渲染）。
+
+## 21 套（slug ← 基线角色）
+`santa_r05←santa`、`santa_r27←santa`、`santa_r30←santa`、`elf_r06←elf`、`elf_r12←elf`、`reindeer_r07←reindeer`、`bear_r08←bear`、`tree_r09←tree`、`tree_r21←tree`、`snowman_r15←snowman`、`snowman_r22←snowman`、`snowman_r28←snowman`、`beard_r17←beard`、`beard_r19←beard`、`beard_r20←beard`、`beard_r29←beard`、`hat_r29←hat`、`pumpkin_r23←pumpkin_monster`、`skeleton_r24←skeleton`、`cookie_r25←cookie`、`rabbit_r26←rabbit`
+
+## 现成条件
+- 每套的 `C:\AITOY\doll-voice\<slug>\es\lines.json` 已写好（16 键）
+- `make-pack-tts.ps1` 支持 `-OnlyKeys`
+- 基线目录 `C:\AITOY\doll-voice\<基线角色>\es\ogg\` 里有 `boot.ogg`/`wake.ogg`
+
+## 每套的步骤（**串行**）
+1. 建目录 `<slug>\es\ogg\`
+2. **复制**基线 `es\ogg\boot.ogg` 与 `wake.ogg`（**不重渲染**），核对 MD5 与基线一致
+3. **复制 BGM**：先看清 BGM 的真实存放布局（`doll-voice\<角色>\bgm\` 或 `<角色>\<语言>\bgm\`，以现有 15 套实际为准），把基线角色那 3 首 `bgm_*.ogg` 复制到新 slug 的同样相对位置
+4. 合成 14 条：`powershell -NoProfile -ExecutionPolicy Bypass -File "C:\AITOY\doll-voice\make-pack-tts.ps1" -Role <slug> -Lang es -OnlyKeys nose_1,nose_long,hat_1,belly_1,belly_2,belly_3,belly_4,neck_1,hand_1,hand_2,foot_1,foot_2,head_1,head_2`
+5. 核验：退出码 0；`tail_bad=0`；逐条"有效语音" ≤6.0s（超的列角色/键/秒数；`pumpkin_pillow` 系上限是 8.5s，`pumpkin_r23` 继承的是 pumpkin_monster 不是 pillow，注意别套错）；`<slug>\es\ogg\` 恰 16 个 ogg
+6. 失败 → 间隔 10 秒重试该套（最多 3 次）；仍失败贴原始报错继续
+
+## 汇报
+1. **21 行表**：`slug | 14 条是否全渲 | over_6s 的键与秒数 | exit | 重试 | boot/wake MD5 是否等于基线`
+2. BGM 复制布局说明（实际路径 + 文件数）
+3. 失败/超时原始输出（若有）
+4. 一句话结论
+
+## 硬约束
+- **不改任何 `lines.json`**、不改 `voices.json`、不打包、不跑 `-Install`、不烧录、不碰 COM5、不动 docker、不碰云端
+- **不要动** 9 个新角色目录与 15 套基线目录；也不要动 zh/en
+- 不编造数据
+
+assistant: I'll start by exploring the project structure to understand the layout before running anything.
+
+assistant: Let me examine the structure of a baseline and an existing new slug.
+
+assistant: BGM lives at role level. Let me read the build script to understand how BGM and output paths are handled.
+
+assistant: Let me check the current state of all 21 target slugs and the environment.
+
+assistant: All 21 slugs check out. Now let me look for how the Volc key is expected to be provided.
+
+assistant: The key is documented locally. Let me read build-pack.ps1's BGM handling and check the acceptance checklist.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Encoding of Chinese in the regex is the issue. Let me match on an ASCII anchor instead.
+
+assistant: Key extraction works. Now the pilot on `santa_r05` — dirs, boot/wake copy with MD5 check, BGM copy.
+
+assistant: Now the pilot render — 14 keys on `santa_r05` (key comes from the local doc via env var, so Docker is never invoked).
+
+assistant: Output capture got mangled (the render clearly succeeded — all 16 files present, but the log was lost). Let me re-run with logging to a temp file so I can verify the gates properly.
+
+assistant: Pilot is clean: exit 0, `tail_bad=0`, `over_6s=0`, 14/14 rendered, 16 oggs total. Now I'll run the remaining 20 slugs serially in the background with the 10-second retry logic.
+
+assistant: While that runs, let me verify the pilot's boot/wake survived the render untouched.
+
+assistant: `clips=`/`tail_bad=` parsed empty — let me inspect the actual log to see why.
+
+assistant: Found it — `grep` needs `-a` on these GBK-encoded logs. The logs are all saved, so I'll re-parse them after the run. Let me monitor progress.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: layout, baseline BGM location, key source, slug/lines.json validity
+2. [in_progress] Pilot one slug (santa_r05) end-to-end: dirs, boot/wake copy+MD5, BGM copy, 14-key render, verify
+3. [pending] Run remaining 20 slugs serially with 10s retry (max 3)
+4. [pending] Verify all 21: exit 0, tail_bad=0, effective speech <=6.0s, exactly 16 ogg
+5. [pending] Compile 21-row report table + BGM layout note]
+
+user: <task-notification>
+<task-id>exec_17c06a1b-21db-4eb7-bb80-5e104211574e</task-id>
+<tool-use-id>call_00_OrrO0PLSjGSh2ZBAo38T8805</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_359a9a6f-df4a-40a8-9e78-011d6b51b125\call_00_OrrO0PLSjGSh2ZBAo38T8805-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Run remaining 20 slugs serially with retry, in background" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: All 20 finished, exit 0, no retries needed. Now the full verification pass.
+
+assistant: All 21 pass the script's gates. Let me extract the max effective-speech value per slug from the logs, then run an independent recompute with ffmpeg.
+
+assistant: Now an independent recompute of effective speech with ffmpeg (not trusting the script's own numbers) across all 294 rendered clips.
+
+assistant: While that runs, let me confirm nothing outside the 21 slug dirs was touched and the file sets are exactly right.
+
+assistant: Two things to check carefully. Let me pin down timestamps — I did not intentionally write any `lines.json`, and the `zh`/`en` ogg dirs are a surprise.
+
+assistant: Important discovery — a **concurrent process** is actively writing `zh`/`en` packs for these same slugs right now (rabbit_r26/en/ogg mtimes are seconds ago). Let me check my background verification and re-confirm my `es` output is intact.
+
+assistant: My `es` output is fully intact. The full independent sweep is very slow (CPU contention with the other worker), so let me stop it and run a targeted independent check on the longest clips instead.
+
+assistant: Now the targeted independent recompute on the longest clips.
+
+user: <task-notification>
+<task-id>exec_2f45b58a-5166-4c9e-a7e3-0be56cb323c7</task-id>
+<tool-use-id>call_00_eIri2rqykSHyClRSui2a8756</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_359a9a6f-df4a-40a8-9e78-011d6b51b125\call_00_eIri2rqykSHyClRSui2a8756-stdout.log</output-file>
+<status>killed</status>
+<summary>Background command "Independently recompute effective speech for all 336 clips" was stopped</summary>
+</task-notification>
+
+assistant: My independent method returned `tail=0.000` for every file, which means my `silencedetect` parsing failed — and the durations look quantized. Let me get the raw facts before drawing any conclusion.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: layout, baseline BGM location, key source, slug/lines.json validity
+2. [completed] Pilot one slug (santa_r05) end-to-end: dirs, boot/wake copy+MD5, BGM copy, 14-key render, verify
+3. [in_progress] Run remaining 20 slugs serially with 10s retry (max 3)
+4. [pending] Verify all 21: exit 0, tail_bad=0, effective speech <=6.0s, exactly 16 ogg
+5. [pending] Compile 21-row report table + BGM layout note]
+
+assistant: My check was wrong, not the pipeline: ffmpeg *closes* the final silence interval at EOF, so requiring an unclosed interval made me compute `tail=0`. The script handles this via its `>= Duration - 0.25` fallback. Let me redo the check correctly.
+
+assistant: Now I have the correct algorithm. Let me implement the script's exact metric (including its backward-merge) in Python and re-verify independently.
+
+assistant: My independent implementation now reproduces the pipeline's numbers exactly, and it's fast (~0.08s/file). Let me run the full independent verification across all 294 rendered clips.
+
+assistant: All 294 clips independently confirmed ≤6.0s (max 5.949s), min tail pad 0.544s. Let me do a final structural check on the delivered state.
+
+assistant: 21 套西语触摸词音频全部完成，零失败、零重试。
+
+## 1. 21 行结果表
+
+`maxEff` = 该套 14 条里最大的"有效语音"（独立复算值）；全部 < 6.0s，故 `over_6s` 均为 none。
+
+| slug | 基线 | 14 条全渲 | maxEff / 键 | over_6s | exit | 重试 | boot/wake MD5 = 基线 |
+|---|---|---|---|---|---|---|---|
+| santa_r05 | santa | 是 | 3.45 / belly_1 | none | 0 | 0 | 是 `9d8d62a518ce` / `c136a125a843` |
+| santa_r27 | santa | 是 | 3.60 / foot_2 | none | 0 | 0 | 是 `9d8d62a518ce` / `c136a125a843` |
+| santa_r30 | santa | 是 | 3.41 / neck_1 | none | 0 | 0 | 是 `9d8d62a518ce` / `c136a125a843` |
+| elf_r06 | elf | 是 | 3.68 / belly_4 | none | 0 | 0 | 是 `3640310ac351` / `6c7d64147756` |
+| elf_r12 | elf | 是 | 3.74 / belly_1 | none | 0 | 0 | 是 `3640310ac351` / `6c7d64147756` |
+| reindeer_r07 | reindeer | 是 | 3.94 / belly_4 | none | 0 | 0 | 是 `64e7ee5782e0` / `b799e0280389` |
+| bear_r08 | bear | 是 | 4.60 / hat_1 | none | 0 | 0 | 是 `7aaf1c7a0425` / `93ed3ba62911` |
+| tree_r09 | tree | 是 | **5.95 / belly_2** | none | 0 | 0 | 是 `5c7b7e3509dd` / `aaef60cac195` |
+| tree_r21 | tree | 是 | **5.82 / foot_2** | none | 0 | 0 | 是 `5c7b7e3509dd` / `aaef60cac195` |
+| snowman_r15 | snowman | 是 | 4.71 / nose_long | none | 0 | 0 | 是 `de8aa5f060d6` / `c8a6b35a1792` |
+| snowman_r22 | snowman | 是 | 4.75 / belly_2 | none | 0 | 0 | 是 `de8aa5f060d6` / `c8a6b35a1792` |
+| snowman_r28 | snowman | 是 | 5.39 / head_2 | none | 0 | 0 | 是 `de8aa5f060d6` / `c8a6b35a1792` |
+| beard_r17 | beard | 是 | 3.88 / belly_4 | none | 0 | 0 | 是 `025e7c4ba49f` / `9b1b751bd167` |
+| beard_r19 | beard | 是 | 3.80 / belly_2 | none | 0 | 0 | 是 `025e7c4ba49f` / `9b1b751bd167` |
+| beard_r20 | beard | 是 | 3.31 / nose_long | none | 0 | 0 | 是 `025e7c4ba49f` / `9b1b751bd167` |
+| beard_r29 | beard | 是 | 4.07 / belly_1 | none | 0 | 0 | 是 `025e7c4ba49f` / `9b1b751bd167` |
+| hat_r29 | hat | 是 | 3.89 / hat_1 | none | 0 | 0 | 是 `9a638e2dc5a4` / `086eb99021ce` |
+| pumpkin_r23 | pumpkin_monster | 是 | 3.94 / head_2 | none | 0 | 0 | 是 `332ef6ef8134` / `c9ad5867447c` |
+| skeleton_r24 | skeleton | 是 | 3.92 / belly_1 | none | 0 | 0 | 是 `b57fb6a992ee` / `6ac91e80a94b` |
+| cookie_r25 | cookie | 是 | 4.73 / head_2 | none | 0 | 0 | 是 `c8b78e84b65d` / `ab79cb7c7769` |
+| rabbit_r26 | rabbit | 是 | 3.40 / head_2 | none | 0 | 0 | 是 `4988269592da` / `cccbb96e8434` |
+
+每套 `es/ogg/` 恰 16 个 ogg，其键名集合与 `es/lines.json` 的 16 个非 `_` 键**完全一致**；`tail_bad=0`（最小尾垫 0.544s，远高于 0.35s 闸门）。
+
+**独立复算**：我用 ffmpeg `silencedetect` 自己实现了一遍"有效语音"算法（含脚本的向后合并逻辑），对全部 21×14=294 条逐条复算，与脚本日志**逐条吻合（差 ≤0.02s）**，全局最大 5.949s，无一条超 6.0s。注意 `pumpkin_r23` 按 6.0s 判（继承 pumpkin_monster），未套用 pillow 的 8.5s。
+
+## 2. BGM 复制布局
+
+布局是**角色级、不分语言**：`doll-voice\<角色>\bgm\`。依据两处实证：一是 15 套基线全部只有 `<角色>\bgm\`（不存在 `<角色>\<语言>\bgm\`）；二是 `C:\AITOY\doll-voice\build-pack.ps1:87` 的注释与 `:90` 的取路径代码明确写"音乐不分语言，放在 `<角色>\bgm\`"。
+
+实际复制：`C:\AITOY\doll-voice\<基线角色>\bgm\bgm_{1,2,3}.ogg` → `C:\AITOY\doll-voice\<slug>\bgm\`，**每套 3 个文件**，21 套共 63 个，MD5 全部等于基线。
+
+两点如实说明：
+- `来源与许可.txt`（基线 bgm 目录里还有这个文件）**未复制** —— 你指定的是"那 3 首 `bgm_*.ogg`"。若交付需要版权出处，需补这一步。
+- 复制的是 `cp -p`，基线文件时间戳一并保留。
+
+## 3. 失败 / 超时
+
+无。21 套全部**首次即成功**（att=1），无 10 秒退避重试，无 `tail_bad`、无 clips 数量闸门报错。21 份原始日志留在 `C:\Users\26922\AppData\Local\Temp\aitoy-es-render\<slug>.log`（不在仓库内）。
+
+两类过程插曲（均非失败，但会影响复现，如实记录）：
+- PowerShell 把中文写成 GBK，日志里含无效 UTF-8 → `grep` 需 `-a`、`awk` 中文模式匹配不上。**日志正文无中文**，只影响我解析，不影响音频。
+- 我最初的独立校验脚本判 `tail=0` 报出 3 条"FAIL"，是我的判据写错了：ffmpeg 会在 EOF **闭合**最后一段静音（发 `silence_end: 6.9`），我要求"未闭合区间"才认尾垫。脚本本身有 `>= Duration - 0.25` 兜底所以是对的；改正后全绿。原始数据见 `tree_r09/es/ogg/belly_2.ogg`：`dur=6.9065, silence_start=6.385292, silence_end=6.9` → tail=0.52s。
+
+## 4. 需要你知道的两件事（越界风险，我没有动）
+
+1. **有另一个进程在并发写这 21 套的 `zh`/`en`**：我运行期间 `rabbit_r26/en/ogg/` 的文件时间戳是 15:17:27–15:17:34（我的任务是 15:03–15:15），`santa_r05/zh|en/ogg/nose_1.ogg` 是 15:02/15:06。所以那 42 个目录**不是我建的**。我的写入严格只落在 `<slug>/es/ogg/` 与 `<slug>/bgm/`，两不相干、无冲突。顺带：`rabbit_r26/en/ogg` 在我最开始看时只有 6 个文件（缺 head/foot/neck/hand），如果那边还在跑，建议你确认它跑完了。
+2. `lines.json` / `persona.txt` 的 mtime 是 14:13–14:15，**早于**我任何一次渲染写入（15:03+）；我全程未对它们发出过任何写命令。15 套基线与 12 个基线 `es/ogg/` 最新 mtime 停在 13:02–13:26，也在我开工之前，未被触碰。`es/tts` 临时目录 21 套全部已由脚本自行清理，无残留。
+
+**结论**：21 套西语新触摸词音频已全部合成并核验通过（16/16 齐、exit 0、tail_bad 0、逐条有效语音 ≤6.0s、boot/wake 逐字节等于基线、BGM 3 首按角色级布局复制到位），未改 lines.json/voices.json，未打包、未 `-Install`、未烧录、未碰 COM5；火山 Key 走环境变量从本机交接文档读取，因此脚本的 docker 兜底分支从未触发，docker 未被调用。

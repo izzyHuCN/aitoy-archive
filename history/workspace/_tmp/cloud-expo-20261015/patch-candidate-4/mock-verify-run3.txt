@@ -1,0 +1,83 @@
+POST /config/server-base 异步请求失败，将在 0.0 秒后进行第 1 次重试
+POST /config/server-base 异步请求失败，将在 0.0 秒后进行第 2 次重试
+POST /config/server-base 异步请求失败，将在 0.0 秒后进行第 1 次重试
+POST /config/server-base 异步请求失败，将在 0.0 秒后进行第 2 次重试
+POST /config/server-base 异步请求失败，将在 0.0 秒后进行第 1 次重试
+POST /config/server-base 异步请求失败，将在 0.0 秒后进行第 2 次重试
+POST /config/server-base 异步请求失败，将在 0.0 秒后进行第 1 次重试
+POST /config/server-base 异步请求失败，将在 0.0 秒后进行第 2 次重试
+---- A1_orig(补丁前, 循环被回收) ----
+  cycles(守护线程)              : 12
+  create_default_context 调用    : 2 次
+  存活 SSLContext               : 2 个  (折算原生 ≈1.9 MiB)
+  类级字典条目 / 弱引用账本      : 2 / 0
+  创建过的客户端 / 仍存活        : 2 / 2
+  存活客户端上下文去重数 / 复用共享: 2 / 0
+  被 aclose 的客户端数           : 0
+  RSS 增量                      : 3832 KiB
+  [FAIL] ABA：ABA 检查异常: AttributeError("type object 'ManageApiClient' has no attribute '_async_client_loops'")
+   [PASS] 正常请求返回 data
+   [PASS] code=10041 → DeviceNotFoundException
+   [PASS] code=10042 → DeviceBindException
+   [PASS] 其他业务码 → 抛 Exception
+   [PASS] 连接错误重试 2 次后成功
+   [PASS] safe_close 清空类级字典
+   [PASS] 关闭后再调用抛明确异常
+---- A2_orig(补丁前, 循环已关闭但仍被引用) ----
+  cycles(守护线程)              : 12
+  create_default_context 调用    : 13 次
+  存活 SSLContext               : 13 个  (折算原生 ≈12.2 MiB)
+  类级字典条目 / 弱引用账本      : 13 / 0
+  创建过的客户端 / 仍存活        : 13 / 13
+  存活客户端上下文去重数 / 复用共享: 13 / 0
+  被 aclose 的客户端数           : 0
+  RSS 增量                      : 8868 KiB
+  [FAIL] ABA：ABA 检查异常: AttributeError("type object 'ManageApiClient' has no attribute '_async_client_loops'")
+   [PASS] 正常请求返回 data
+   [PASS] code=10041 → DeviceNotFoundException
+   [PASS] code=10042 → DeviceBindException
+   [PASS] 其他业务码 → 抛 Exception
+   [PASS] 连接错误重试 2 次后成功
+   [PASS] safe_close 清空类级字典
+   [PASS] 关闭后再调用抛明确异常
+---- B_patched(补丁后, 循环被回收) ----
+  cycles(守护线程)              : 12
+  create_default_context 调用    : 1 次
+  存活 SSLContext               : 1 个  (折算原生 ≈0.9 MiB)
+  类级字典条目 / 弱引用账本      : 1 / 1
+  创建过的客户端 / 仍存活        : 13 / 1
+  存活客户端上下文去重数 / 复用共享: 1 / 1
+  被 aclose 的客户端数           : 0
+  RSS 增量                      : 660 KiB
+  [PASS] ABA：迟到钩子保留新条目=True / 正常钩子摘除条目=True
+   [PASS] 正常请求返回 data
+   [PASS] code=10041 → DeviceNotFoundException
+   [PASS] code=10042 → DeviceBindException
+   [PASS] 其他业务码 → 抛 Exception
+   [PASS] 连接错误重试 2 次后成功
+   [PASS] safe_close 清空类级字典
+   [PASS] 关闭后再调用抛明确异常
+---- C_patched(补丁后, 循环已关闭但仍被引用) ----
+  cycles(守护线程)              : 12
+  create_default_context 调用    : 1 次
+  存活 SSLContext               : 1 个  (折算原生 ≈0.9 MiB)
+  类级字典条目 / 弱引用账本      : 2 / 2
+  创建过的客户端 / 仍存活        : 13 / 2
+  存活客户端上下文去重数 / 复用共享: 1 / 2
+  被 aclose 的客户端数           : 0
+  RSS 增量                      : 248 KiB
+  [PASS] ABA：迟到钩子保留新条目=True / 正常钩子摘除条目=True
+   [PASS] 正常请求返回 data
+   [PASS] code=10041 → DeviceNotFoundException
+   [PASS] code=10042 → DeviceBindException
+   [PASS] 其他业务码 → 抛 Exception
+   [PASS] 连接错误重试 2 次后成功
+   [PASS] safe_close 清空类级字典
+   [PASS] 关闭后再调用抛明确异常
+
+生产指纹对照（云端 10 路 6 cycle 实测）：create_default_context 46 次 / 存活上下文 40 个(87%) / 类级字典 32 条不回落；
+本机 mock 折算：A2 组 13 条循环 → 13 个独立上下文 ≈ 12.2 MiB 原生字节（每条 ≈964 KiB）
+
+断言失败 2 项：
+  - A1_orig(补丁前, 循环被回收) ABA 检查未通过：ABA 检查异常: AttributeError("type object 'ManageApiClient' has no attribute '_async_client_loops'")
+  - A2_orig(补丁前, 循环已关闭但仍被引用) ABA 检查未通过：ABA 检查异常: AttributeError("type object 'ManageApiClient' has no attribute '_async_client_loops'")

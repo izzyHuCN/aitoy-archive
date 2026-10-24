@@ -1,0 +1,70 @@
+diff --git "a/C:\\AITOY\\_tmp\\touch-tune-20261008\\audio_service.cc.before" "b/C:\\AITOY\\esp-spot\\example\\xiaozhi_wakeword_up\\main\\audio\\audio_service.cc"
+index 930212e..04f58ea 100644
+--- "a/C:\\AITOY\\_tmp\\touch-tune-20261008\\audio_service.cc.before"
++++ "b/C:\\AITOY\\esp-spot\\example\\xiaozhi_wakeword_up\\main\\audio\\audio_service.cc"
+@@ -258,9 +258,10 @@ void AudioService::AudioInputTask() {
+                      * 触摸音 / BGM）时，不把麦克风数据喂给唤醒检测 —— 否则它自己念到自己的名字就把
+                      * 自己唤醒（自激），表现成"云端叫不动 / 它突然自说自话"。云端 TTS 播放期间唤醒
+                      * 检测本来就关（application.cc 在 kDeviceStateSpeaking 只对 AFE 唤醒词开着），
+                      * 这里补的是"本地 clip"这一路；数据照读，只是不喂，保持 I2S 读取节奏不变。 */
+-                    if (!doll_voice::IsLocalAudioPlaying()) {
++                    if (!doll_voice::IsLocalAudioPlaying() ||
++                        doll_voice::CurrentSource() == doll_voice::kSrcBgm) {
+                         wake_word_->Feed(data);
+                     }
+                     continue;
+                 }
+@@ -554,21 +555,37 @@ void AudioService::SetCallbacks(AudioServiceCallbacks& callbacks) {
+ void AudioService::CancelLocalAudio() {
+     // 让正在逐包入队的 PlaySound 立刻收手，并把已排队的音频丢掉。
+     // 用它实现"换播新音频时打断上一条"——否则两条音频的包会在解码队列里交错
+     // （听感就是"两条一起放"）。
+-    local_audio_gen_++;
++    local_audio_gen_.fetch_add(1, std::memory_order_acq_rel);
+     ResetDecoder();
+ }
+ 
+ void AudioService::PlaySound(const std::string_view& ogg) {
++    PlaySound(ogg, LocalAudioGeneration());
++}
++
++bool AudioService::PushLocalPacketToDecodeQueue(std::unique_ptr<AudioStreamPacket> packet, uint32_t generation) {
++    std::unique_lock<std::mutex> lock(audio_queue_mutex_);
++    audio_queue_cv_.wait(lock, [this, generation]() {
++        return LocalAudioGeneration() != generation || audio_decode_queue_.size() < MAX_DECODE_PACKETS_IN_QUEUE;
++    });
++    if (LocalAudioGeneration() != generation) return false;
++    audio_decode_queue_.push_back(std::move(packet));
++    audio_queue_cv_.notify_all();
++    return true;
++}
++
++void AudioService::PlaySound(const std::string_view& ogg, uint32_t generation) {
++    if (LocalAudioGeneration() != generation) return;
+     if (!codec_->output_enabled()) {
+         esp_timer_stop(audio_power_timer_);
+         esp_timer_start_periodic(audio_power_timer_, AUDIO_POWER_CHECK_INTERVAL_MS * 1000);
+         AS_MARK_TOUCH_POWER_CHANGE();  /* 层 1：功放上电 */
+         codec_->EnableOutput(true);
+     }
+ 
+-    const uint32_t my_gen = local_audio_gen_;  // 本次入队的代次：被取消就作废
++    const uint32_t my_gen = generation;  // 本次入队的代次：被取消就作废
+     const uint8_t* buf = reinterpret_cast<const uint8_t*>(ogg.data());
+     size_t size = ogg.size();
+     size_t offset = 0;
+ 
+@@ -658,9 +675,12 @@ void AudioService::PlaySound(const std::string_view& ogg) {
+             packet->sample_rate = sample_rate;
+             packet->frame_duration = 60;
+             packet->payload.resize(pkt_len);
+             std::memcpy(packet->payload.data(), pkt_ptr, pkt_len);
+-            PushPacketToDecodeQueue(std::move(packet), true);
++            if (!PushLocalPacketToDecodeQueue(std::move(packet), my_gen)) {
++                ESP_LOGI(TAG, "local audio cancelled while waiting for decode queue");
++                return;
++            }
+         }
+ 
+         offset = body_off + body_size;
+     }

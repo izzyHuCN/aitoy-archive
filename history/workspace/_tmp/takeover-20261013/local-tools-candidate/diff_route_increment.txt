@@ -1,0 +1,61 @@
+--- patches/aitoy_local_route.py (部署版 f936a594)
++++ patches/aitoy_local_route.py.INCREMENT
+@@ -17,6 +17,11 @@
+     计算与单位换算 / 当前日期时间 / 倒计时。
+ """
+ import asyncio
++# ── 2026-10-14 增量候选 v2.1（未部署）─────────────────────────────────────
++# 只改三处，其余与部署版 f936a594b1d096f90d390c6d8f81dcea8460fd7d124abf43b0484f690524f28d 完全一致：
++#   1) _strip_polite：剥掉礼貌前缀后，再吃掉紧跟的逗号/顿号/空格（实测「请问一下，23乘17等于多少」漏命中）
++#   2) _zh_parse：**先**剥礼貌前缀，**再**跑引述/否定/疑问 guard（实测「请问一下23乘17等于多少」被「问」误杀）
++#   3) _zh_calc：支持数字千位逗号（实测「3,798×29等于多少」漏命中，被普通 LLM 抢答）
+ import os
+ import re
+ import uuid
+@@ -119,10 +124,16 @@
+ 
+ 
+ def _strip_polite(text):
++    """剥掉开头有限个礼貌前缀，并吃掉紧跟其后的逗号/顿号/空格。
++
++    只剥 _ZH_POLITE 里的词，不做其它改写；剥不掉时原样返回。
++    """
++    out = text
+     for prefix in sorted(_ZH_POLITE, key=len, reverse=True):
+-        if text.startswith(prefix):
+-            return text[len(prefix):]
+-    return text
++        if out.startswith(prefix):
++            out = out[len(prefix):]
++            break
++    return out.lstrip("，,、；;：: 　")
+ 
+ 
+ # ───────────────────────── 中文解析 ─────────────────────────
+@@ -132,6 +143,7 @@
+     if not match:
+         return None
+     inner = match.group(1)
++    inner = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", inner)      # 千位逗号：3,798 → 3798
+     for word, op in sorted(_ZH_OPERATORS.items(), key=lambda kv: -len(kv[0])):
+         inner = inner.replace(word, op)
+     if inner is None or not re.fullmatch(r"[0-9\.\+\-\*/\(\)\s]+", inner):
+@@ -197,12 +209,16 @@
+ 
+ 
+ def _zh_parse(text):
++    # 顺序很关键：**先**剥掉有限礼貌前缀（「请问一下」「帮我算一下」…），**再**做引述/否定/疑问检查。
++    # 否则「请问一下23乘17等于多少」会被 guard 里的「问」误杀（2026-10-13 实测漏命中）。
++    body = _strip_polite(text)
+     for guard in _ZH_UNCERTAIN:
+-        if guard in text:
++        if guard in body:
+             return None
+     for parser in (_zh_countdown, _zh_datetime, _zh_convert, _zh_calc):
+-        got = parser(text)
++        got = parser(body)
+         if got:
++            got["source_text"] = text          # 保留原始识别文本，便于日志/历史对账
+             return got
+     return None
+ 

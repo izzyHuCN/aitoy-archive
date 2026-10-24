@@ -1,0 +1,171 @@
+# R26：单曲上限档位（env `AITOY_MUSIC_MAX_SECONDS`）的端到端管道实证 —— 部署前是死键、部署后才生效
+
+时间：2026-10-16 02:44–02:52 CST。性质：**只读**（宿主两条只读探针 + 本机按冻结候选的函数文本执行）；生产零写入（未改 compose / 未改 .env / 未重启 / 未在容器里落任何文件）。
+对象：冻结候选 `music-batch/code/aitoy_music_route.B7-PAUSE.py`（271,171 B / `a4d907e3…`）↔ 生产在跑的 `/opt/xiaozhi-esp32-server/patches/aitoy_music_route.py`（192,341 B / `96ddf454…`，mtime 2026-10-15 18:05:47）。
+为什么做：R21 只证明了「compose 渲染出的档位值会变」（`RENDER_MAX_DEFAULT` / `RENDER_MAX_180`），**没有**证明这个 env 真的会改变行为、也没证明它在部署前后是否同样有效。档位策略（§6.1）整张决策表都压在这条假设上。
+
+## §0 结论（八条）
+
+1. **部署前档位旋钮是死键**：把 live 文件里那支 `def max_seconds()` 原文抠出来 `exec` 执行（配 live 自己的常量 `DEFAULT_MAX_SECONDS = 30` `:174`、`HARD_MAX_SECONDS = 30` `:175`）⇒ env 设 `180` / `240` / `300` / `600` **全部返回 30.0**。在 B7 上窗之前，改 `/opt/xiaozhi/.env` 或 compose 里的档位**不改变任何行为**。
+2. **部署后档位才生效**：候选常量 `DEFAULT_MAX_SECONDS = 300` `:210`、`HARD_MAX_SECONDS = 600` `:211` ⇒ 未设 env = **300.0**、`=180` → **180.0**、`=240` → **240.0**、`=600` → **600.0**（本机按候选函数文本执行，rc=0）。
+3. **档位改动不需要动接线**：live 与候选的 `max_seconds()` **函数文本 sha 相同**（239 B / `4f4876d4d9f407a21c191b6977ec190c5300495174ff2ac7c4f32ce9e06ac18e`），env 名 `AITOY_MUSIC_MAX_SECONDS` 两边都在（live `:157` / 候选 `:190`）⇒ 30 s → 300 s 是**常量改动**；一次部署同时把「旋钮」接通。
+4. **单一消费点、每次调用现读 env**：候选全文只有一处调用 `max_seconds()`（`:4707` `await trim_to_wav(state, raw, wav, seconds=max_seconds(), …)`；live 对应 `:3408`）；另有第二道夹子 `-t str(int(max(1, min(seconds, HARD_MAX_SECONDS))))`（候选 `:1889` / live `:1646`）⇒ 即使调用方算错也越不过硬上限。改 env 后只需 `--force-recreate` 重建容器，**不需改代码**。
+5. **档位不碰交付面**：该 env 只存在于宿主 compose / `.env`；`SHA256SUMS-B9B7.txt` 的 37 项（35 本机件 + 2 条部署目标标签）**不含** compose 与 `.env` ⇒ 换 180/240 时**零个载荷文件需要重算**，要改的只是「计划里写的档位」与执行单口径。
+6. **当前生产 env 事实**（只读）：容器与 `/opt/xiaozhi/.env` 的 `AITOY_MUSIC*` 分别 5 条 / 3 条，`AITOY_MUSIC=1`（总开关**开**）、`AGENT=ag_rabbit_r26_zh`、`LICENSE_ALLOW=by,by-sa`、`LEDGER`/`DIR` 路径；`COUNT_MAX_SECONDS=0` ⇒ **没有**显式档位行 ⇒ 上窗后按默认 300 s。
+7. **边界值语义**：`0` / 负数 / `nan` / `-inf` → **1.0 s**（不是回落默认值——会变成「1 秒歌」）；`abc` / `1,5` / 空串 / 未设 → 回落默认（部署前 30、部署后 300）；`601` / `9999` / `1e3` / `inf` → 夹到硬上限（部署前 30、部署后 600）；`" 240 "` → 240（`strip()` 生效）；`240.5` 允许小数。
+8. **live 路由件仍是旧版、与部署计划一致**：三件里只有路由件未更新（`96ddf454…` / 192,341 B / mtime 10-15 18:05:47），send/rate 已是候选 sha（`5bb3f075…` / `338cca5f…`）；live 的 `trim_to_wav` docstring（`:1634`）也仍写「截到 <=30s」。
+
+## §1 方法（命令逐字）
+
+- 探针 1 `r26-env.sh`（宿主，只读）：容器状态；`docker inspect` 里 `^AITOY_MUSIC` 键；显式档位行计数；`/opt/xiaozhi/.env` 同名键；三件容器路径 `sha256sum`；**函数文本 sha** `sed -n '/^def max_seconds/,/^    return max(1.0, min(value, HARD_MAX_SECONDS))/p' | sha256sum`；容器内 `python3` 按同一表达式算生效值；调用点 `grep -n 'max_seconds()'`。
+- 探针 2 `r26b-cap.sh`（宿主，只读）：文件 `stat`+sha；`DEFAULT_MAX_SECONDS|HARD_MAX_SECONDS` 行；`trim_to_wav` 头部；**用正则从 live 文件里抠出 `def max_seconds()` 原文并 `exec`**（用 live 常量 + 8 组 env 取值）；其它 30 s 级上限枚举。
+- 本机：`max-seconds-probe.py` 从冻结候选 `:4833-4838` **逐字取函数文本**（非手抄）配常量 300/600,`python -X utf8` 跑 18 组取值，rc=0。
+- 上传执行：`scp.exe -i <key> -o BatchMode=yes <脚本> ecs-user@8.138.210.26:/tmp/` → `ssh.exe … 'bash /tmp/<脚本>'`；跑完 `rm -f /tmp/r26*.sh`（复核 `ls /tmp/r26* | wc -l` = 0）。
+
+## §2 原始输出（逐字）
+
+### §2.1 探针 1（env 管道）
+
+```
+== R26 ENV PLUMBING PROBE  2026-10-16 02:44:30 CST  host=iZ7xv11mdnfom15jxy272gZ
+-- [1] container state
+STATE status=running health=healthy restarts=0
+-- [2] container env keys ^AITOY_MUSIC (non-secret config)
+ENV AITOY_MUSIC=1
+ENV AITOY_MUSIC_AGENT=ag_rabbit_r26_zh
+ENV AITOY_MUSIC_DIR=/opt/xiaozhi-esp32-server/data/aitoy_music
+ENV AITOY_MUSIC_LEDGER=/opt/xiaozhi-esp32-server/data/aitoy_music_ledger.jsonl
+ENV AITOY_MUSIC_LICENSE_ALLOW=by,by-sa
+-- [3] explicit MAX_SECONDS present?
+COUNT_MAX_SECONDS=0
+-- [4] host dotenv ^AITOY_MUSIC (non-secret config)
+DOTENV AITOY_MUSIC=1
+DOTENV AITOY_MUSIC_AGENT=ag_rabbit_r26_zh
+DOTENV AITOY_MUSIC_LICENSE_ALLOW=by,by-sa
+-- [5] live payload shas (container paths)
+SHA 96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df  /opt/xiaozhi-esp32-server/patches/aitoy_music_route.py
+SHA 5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3  /opt/xiaozhi-esp32-server/core/handle/sendAudioHandle.py
+SHA 338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68  /opt/xiaozhi-esp32-server/core/utils/audioRateController.py
+-- [6] live max_seconds() text sha (sed range, compare with local audited slice)
+FNSHA 4f4876d4d9f407a21c191b6977ec190c5300495174ff2ac7c4f32ce9e06ac18e  -
+-- [7] env name constant in live file
+NAME 157:ENV_MAX_SECONDS = "AITOY_MUSIC_MAX_SECONDS"
+-- [8] effective clamp via container python (mirrors audited body)
+EFFECTIVE raw=None max_seconds=300.0
+-- [9] single call site of max_seconds() in live file
+CALL 3408:        await trim_to_wav(state, raw, wav, seconds=max_seconds(),
+CALL 3588:def max_seconds() -> float:
+== PROBE DONE
+```
+
+### §2.2 探针 2（live 常量 + 执行 live 自己的 max_seconds()）
+
+```
+== R26b CAP CONSTANTS PROBE  2026-10-16 02:44:48 CST
+-- [1] live file size/sha/mtime
+FILE SIZE=192341 MTIME=2026-10-15 18:05:47.281086525 +0800
+FILE 96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df  /opt/xiaozhi-esp32-server/patches/aitoy_music_route.py
+-- [2] cap constants in live file
+CONST 174:DEFAULT_MAX_SECONDS = 30
+CONST 175:HARD_MAX_SECONDS = 30  # 需求硬上限：任何配置都不能超过 30 秒
+CONST 1646:        "-t", str(int(max(1, min(seconds, HARD_MAX_SECONDS)))),
+CONST 3590:        value = float((os.environ.get(ENV_MAX_SECONDS) or "").strip() or DEFAULT_MAX_SECONDS)
+CONST 3592:        value = DEFAULT_MAX_SECONDS
+CONST 3593:    return max(1.0, min(value, HARD_MAX_SECONDS))
+-- [3] trim_to_wav signature + ffmpeg -t line in live file
+TRIM 1625:async def trim_to_wav(
+TRIM 1626-    state: Optional[Dict[str, Any]],
+TRIM 1627-    src: Path,
+TRIM 1628-    dst: Path,
+TRIM 1629-    *,
+TRIM 1630-    seconds: float,
+TRIM 1631-    sample_rate: int,
+TRIM 1632-    gain: Optional[float] = None,
+TRIM 1633-) -> None:
+TRIM 1634-    """ffmpeg 截到 <=30s、单声道、目标采样率。子进程登记后 kill+wait，绝不泄漏。
+TRIM 1635-
+TRIM 1636-    gain：**只有音乐这一路**会传（线性衰减，0.0..1.0）。None = 滤镜一个都不加，
+TRIM 1637-    命令与加增益之前逐字节相同 —— 这也让「只有音乐处理路径受影响」可被机械验证：
+TRIM 1638-    对话/引导语/失败提示走 TTS 队列的 TEXT 分支，根本不经过这个函数。
+TRIM 1639-    """
+-- [4] execute the live file's own max_seconds() with the live constants
+LIVE_CONSTS DEFAULT=30.0 HARD=30.0 fn_bytes=239
+LIVE_EFFECTIVE set=None -> 30.0
+LIVE_EFFECTIVE set='30' -> 30.0
+LIVE_EFFECTIVE set='180' -> 30.0
+LIVE_EFFECTIVE set='240' -> 30.0
+LIVE_EFFECTIVE set='300' -> 30.0
+LIVE_EFFECTIVE set='600' -> 30.0
+LIVE_EFFECTIVE set='0' -> 1.0
+LIVE_EFFECTIVE set='abc' -> 30.0
+-- [5] other 30s-ish caps in live file
+CAP 157:ENV_MAX_SECONDS = "AITOY_MUSIC_MAX_SECONDS"
+CAP 174:DEFAULT_MAX_SECONDS = 30
+CAP 175:HARD_MAX_SECONDS = 30  # 需求硬上限：任何配置都不能超过 30 秒
+CAP 240:SLOW_NOTICE_SECONDS = 25.0  # 预估上界之后仍没 ready 才补一句；<= 0 表示关闭这个提示
+CAP 2018:ENV_RELEASE_BOUND = "AITOY_MUSIC_RELEASE_BOUND"
+CAP 2019:ENV_CANCEL_BOUND = "AITOY_MUSIC_CANCEL_BOUND"
+CAP 2020:ENV_STOP_BOUND = "AITOY_MUSIC_STOP_BOUND"
+CAP 2021:ENV_ANNOUNCE_BOUND = "AITOY_MUSIC_ANNOUNCE_BOUND"
+CAP 2022:ENV_SUBTITLE_BOUND = "AITOY_MUSIC_SUBTITLE_BOUND"
+CAP 2023:DEFAULT_RELEASE_BOUND = 20.0     # 交付后等「首帧真的上 WS」的上限（秒）
+CAP 2024:HARD_RELEASE_BOUND = 120.0
+CAP 2025:DEFAULT_CANCEL_BOUND = 5.0       # 有界 cancel_session：只证明取消请求发出
+CAP 2026:HARD_CANCEL_BOUND = 30.0
+CAP 2027:DEFAULT_STOP_BOUND = 5.0         # 有界 stop：send_tts_message 内部会等播放排空，可能长阻塞
+CAP 2028:HARD_STOP_BOUND = 30.0
+CAP 2029:DEFAULT_ANNOUNCE_BOUND = 8.0     # 有界等「失败口播是否真的送达」
+CAP 2030:HARD_ANNOUNCE_BOUND = 60.0
+CAP 2031:DEFAULT_SUBTITLE_BOUND = 30.0    # 字幕 pending 的失效窗口（超时即撤销，绝不跨回合）
+CAP 2032:HARD_SUBTITLE_BOUND = 120.0
+CAP 2033:ENV_INTRO_BOUND = "AITOY_MUSIC_INTRO_BOUND"
+CAP 2034:DEFAULT_INTRO_BOUND = 8.0        # 等「本回合引导字幕真的上屏」的上限；超时**不交付音乐**（见 _await_intro_subtitle）
+CAP 2035:HARD_INTRO_BOUND = 60.0
+CAP 2036:ENV_SETTLE_BOUND = "AITOY_MUSIC_SETTLE_BOUND"
+CAP 2037:DEFAULT_SETTLE_BOUND = 12.0      # 非交付收尾（失败句/停止句）等「设备侧 stop 真的下发」的上限
+CAP 2038:HARD_SETTLE_BOUND = 60.0
+== PROBE DONE
+```
+
+### §2.3 本机（冻结候选 函数文本 + 候选常量）
+
+```
+# 本机：从冻结候选 `code/aitoy_music_route.B7-PAUSE.py` :4833-4838 逐字取函数文本执行（非手抄）
+# 候选常量：DEFAULT_MAX_SECONDS=300（:210） HARD_MAX_SECONDS=600（:211）
+# 命令：python -X utf8 max-seconds-probe.py    rc=0
+[{"set": null, "max_seconds": 300.0}, {"set": "", "max_seconds": 300.0}, {"set": "300", "max_seconds": 300.0},
+ {"set": "180", "max_seconds": 180.0}, {"set": "240", "max_seconds": 240.0}, {"set": "600", "max_seconds": 600.0},
+ {"set": "601", "max_seconds": 600}, {"set": "9999", "max_seconds": 600}, {"set": "0", "max_seconds": 1.0},
+ {"set": "-5", "max_seconds": 1.0}, {"set": "abc", "max_seconds": 300}, {"set": " 240 ", "max_seconds": 240.0},
+ {"set": "240.5", "max_seconds": 240.5}, {"set": "1e3", "max_seconds": 600}, {"set": "nan", "max_seconds": 1.0},
+ {"set": "inf", "max_seconds": 600}, {"set": "-inf", "max_seconds": 1.0}, {"set": "1,5", "max_seconds": 300}]
+```
+
+## §3 live ↔ 候选 档位区域对照
+
+| 项 | 生产 live `96ddf454…`（192,341 B） | 冻结候选 `a4d907e3…`（271,171 B） |
+| --- | --- | --- |
+| env 名常量 | `:157` `ENV_MAX_SECONDS = "AITOY_MUSIC_MAX_SECONDS"` | `:190` 同 |
+| 默认上限 | `:174` `DEFAULT_MAX_SECONDS = 30` | `:210` `DEFAULT_MAX_SECONDS = 300` |
+| 硬上限 | `:175` `HARD_MAX_SECONDS = 30` | `:211` `HARD_MAX_SECONDS = 600` |
+| 读 env + 夹紧 | `:3588-3593`（函数文本 239 B） | `:4833-4838`（**文本 sha 相同** `4f4876d4…`） |
+| 调用点 | `:3408` | `:4707` |
+| ffmpeg 第二道夹子 | `:1646` | `:1889` |
+| 生效值（env 未设） | **30.0** | **300.0** |
+| 生效值（env=180） | **30.0**（被硬上限夹死） | **180.0** |
+
+## §4 档位决策表（照此执行，不必再确认实现细节）
+
+| 选择 | 上窗前要做的事 | 上窗后生效值 | 代价 |
+| --- | --- | --- | --- |
+| **300 s（默认，objective ⑥ 意图）** | 什么都不加 | 300.0 | 无；与 R19/R21 口径、`CAP-POLICY-B4.md` §6.1 一致 |
+| 180 s | `go` **之前**：compose env 块加 `- AITOY_MUSIC_MAX_SECONDS=${AITOY_MUSIC_MAX_SECONDS:-300}`，`.env` 加 `AITOY_MUSIC_MAX_SECONDS=180`；`docker compose … config -q` 期望 rc=0；重跑 `dry` | 180.0 | **改计划**，须负责人点头；载荷零改动 |
+| 240 s | 同上，值换 240 | 240.0 | 同上 |
+| 30 s（回旧行为） | 同上，值填 30 | 30.0 | 部署后仍被夹在 [1,600] 内，合法 |
+
+## §5 边界
+
+- 「部署后」的值是**按候选文件文本执行**得到的（生产里还没装候选）：属「离线证据 + live 只读证据」的组合，不是在生产容器里跑候选。
+- 未测、留给试听：真机 300 s 曲在 **13.0 s 下载墙**下的实际成败（执行单 §4 B1 判据）；板端确认播放时长（云端 `actual_seconds` ≠ 板端确认，B4 §4.3 已记）。
+- 档位行没有守卫：写成 `0` / `nan` 会静默得到 **1 s**（不是回落默认值）——现场写错时台账 `actual_seconds` 会立刻暴露。
+- 本文件与 `evidence/final-deploy/r26/` 下六个原始件**不入交付面**（`SHA256SUMS-B9B7.txt` 未变）。

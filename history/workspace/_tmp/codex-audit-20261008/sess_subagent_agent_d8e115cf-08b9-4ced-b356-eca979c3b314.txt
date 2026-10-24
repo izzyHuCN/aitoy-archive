@@ -1,0 +1,273 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + PowerShell 5.1）。任务：**逐套验证 90 个新 SKU 槽"有云端回复"**（用户口径：每套都拿到云端回复才算通过）。
+
+## 背景
+- 30 个 SKU 角色 × 3 语言 = **90 个新槽**，云端智能体（`ag_<role>_<lang>`）已建好、音色/语速/变调已校准（`check-consistency.ps1` 显示音色/语速/变调/配方全 OK）
+- 工具：`C:\AITOY\tools\loadtest\sweep_variants.ps1`（设备模拟器，不占串口；**用本机 Docker，不要带 `-Server`**）；判定已修好：按**本槽人设首行签名**从日志归属会话（并发下也不会误判）
+- **必须串行跑**：所有 lane 共用同一台模拟设备 MAC，多路并发会抢占绑定、串台成别的语言
+
+## 你要做的
+1. 先看脚本参数（如何指定语言与角色集合：`-Variants` / `-OnlyRoles` 的用法；角色名就是 slug，如 `gnome_r10`）
+2. **逐套跑**（**串行**；建议按语言分组跑：zh 30 套 → en 30 套 → es 30 套）：
+   - 每套判定"通过"的三件套：脚本 `PASS`（含音色一致/语言 OK/后期已应用）＋ **回复文本非空**（记前 40 字）＋ **音频字节 > 0**
+   - 任何一套没过 → **单独重跑该套**（最多 3 次，间隔 5 秒），记"第几次通过"
+   - 3 次仍失败 → 贴原始报错 + `docker logs --since 5m xiaozhi-esp32-server` 相关行 + 你的根因判断
+3. 结束后统计 `docker logs --since 60m xiaozhi-esp32-server 2>&1 | grep -c "HTTP 403"`（火山 403 计数），以及有没有触发补丁的重试日志
+4. CSV 用**独立文件名**（如 `christmas-assets\cloud-sweep-sku90-<lang>.csv`），避免覆盖既有报表
+
+## 汇报
+1. **90 行总表**（按语言分三张表）：`角色 | 语言 | PASS/FAIL | 第几次通过 | 回复前 40 字 | 音频字节`
+2. 失败槽位的原始证据（若有）
+3. 403 计数 + 重试是否触发
+4. 一句话结论：90/90 是否全部拿到云端回复；没拿到的列名
+
+## 硬约束
+- **只读运行**：不改任何脚本/配置/音频/资源包/固件/菜单/DB
+- **不烧录、不碰 COM5**（用户可能正在真机测试）、不 `erase-flash`、不 `docker compose down -v`、**不 `docker restart`**
+- 跑期间不要另外发火山合成请求（抢配额会造 403）
+- 不编造数据
+
+assistant: I'll start by examining the load test script to understand its parameters.
+
+assistant: Now let me identify which 30 roles are the "new SKU" slots and check existing reports.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: All 90 new agents exist (verified below). Now launching the zh group in the background.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Pre-flight: confirm 90 new agents exist in DB, clips/personas present, current binding recorded
+2. [pending] Run zh group (30 new SKU roles) serially, capture log + CSV
+3. [pending] Run en group (30 roles) serially
+4. [pending] Run es group (30 roles) serially
+5. [pending] Collect 403 count + retry evidence, restore original binding
+6. [pending] Build 90-row report (3 tables) + verdict]
+
+assistant: Run in progress (14/30 done, 1 retry). Waiting for the zh group to finish.
+
+user: <task-notification>
+<task-id>exec_2a3dc01e-3759-4ce2-a5ee-248cf5270a53</task-id>
+<tool-use-id>call_00_tZWZGYPpRVt0cWyVAUzG9926</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_d8e115cf-08b9-4ced-b356-eca979c3b314\call_00_tZWZGYPpRVt0cWyVAUzG9926-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Run zh group sweep (30 new roles) in background" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: zh group: 30/30 PASS (1 retry). Launching the en group now.
+
+assistant: zh validated: 30/30 PASS, all replies non-empty, all audio bytes > 0, all attributed to own slot. Waiting on en.
+
+assistant: en is slower (longer replies, ~60s/set). Continuing to wait.
+
+user: <task-notification>
+<task-id>exec_3a80bbe7-c0a5-49ce-917e-51ce3640f1bf</task-id>
+<tool-use-id>call_00_eYclaoxKpNtLS6M3TrZ31866</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_d8e115cf-08b9-4ced-b356-eca979c3b314\call_00_eYclaoxKpNtLS6M3TrZ31866-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Run en group sweep (30 new roles) in background" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: en group: 30/30 PASS. Launching the final es group.
+
+assistant: en validated: 30/30 PASS. Waiting on es (final group).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Pre-flight: confirm 90 new agents exist in DB, clips/personas present, current binding recorded
+2. [in_progress] Run zh group (30 new SKU roles) serially, capture log + CSV
+3. [pending] Run en group (30 roles) serially
+4. [pending] Run es group (30 roles) serially
+5. [pending] Collect 403 count + retry evidence, restore original binding
+6. [pending] Build 90-row report (3 tables) + verdict]
+
+user: <task-notification>
+<task-id>exec_97d51e68-7229-4e7b-a31e-18d9addeb922</task-id>
+<tool-use-id>call_00_p2lbYGOuQVRFsv2ArK0u6717</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_d8e115cf-08b9-4ced-b356-eca979c3b314\call_00_p2lbYGOuQVRFsv2ArK0u6717-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Run es group sweep (30 new roles) in background" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: All three groups complete. Now collecting final evidence.
+
+assistant: Let me pin down the root cause of the two first-attempt retries with raw container logs.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Pre-flight: confirm 90 new agents exist in DB, clips/personas present, current binding recorded
+2. [completed] Run zh group (30 new SKU roles) serially, capture log + CSV
+3. [completed] Run en group (30 roles) serially
+4. [in_progress] Run es group (30 roles) serially
+5. [pending] Collect 403 count + retry evidence, restore original binding
+6. [pending] Build 90-row report (3 tables) + verdict]
+
+assistant: Now let me build the full 90-slot report from the three CSVs.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Pre-flight: confirm 90 new agents exist in DB, clips/personas present, current binding recorded
+2. [completed] Run zh group (30 new SKU roles) serially, capture log + CSV
+3. [completed] Run en group (30 roles) serially
+4. [in_progress] Run es group (30 roles) serially
+5. [pending] Collect 403 count + retry evidence, restore original binding
+6. [pending] Build 90-row report (3 tables) + verdict]
+
+assistant: 90 个新槽全部拿到云端回复，**90/90 PASS**（88 套第 1 次过，2 套第 2 次过，0 套动到第 3 次）。
+
+## 怎么跑的
+- 新增槽 = `voices.json` 里 30 个带 `_rNN` 后缀的角色（`santa_r05 … elf_elder_r14`），非老的 15 套；跑前已确认 90 个 `ag_<角色>_<语言>` 在 DB 齐、90×3 份 `ogg\nose_1.ogg` + `persona.txt` 齐。
+- 三组串行、每组内部逐套串行（不传 `-Server`，走本机 Docker）：
+  - zh `15:48:33 → 16:04:11`（14.4 min，中位 30 s/套）
+  - en `16:06:08 → 16:27:05`（20.4 min，中位 29 s/套）
+  - es `16:29:43 → 16:45:49`（15.4 min，中位 32 s/套）
+- 用脚本自带重试：`-Retries 2 -RetryDelaySec 5`（失败即单独重跑本套、隔 5 s、最多 3 次）；`-RestoreAgent ag_cookie_es` 还原成跑前的原始绑定。
+- 报表（独立文件名，未覆盖任何既有报表）：
+  - `C:\AITOY\christmas-assets\cloud-sweep-sku90-zh.csv` / `-en.csv` / `-es.csv`
+  - 原始控制台日志：`C:\AITOY\tools\loadtest\logs\sku90-zh-20260928-154833.log`、`sku90-en-20260928-160608.log`、`sku90-es-20260928-162943.log`
+
+## 1. 90 行总表
+
+三张表里所有 90 行的 `音色一致=是`、`语言判定=OK`、`后期处理=已应用`、`归属依据=本槽人设签名命中`、`TTS字节>0`、`回复非空` 全部成立（逐行程序化复查，无例外）。en 表里的「，」是脚本写 CSV 时把半角逗号替换成全角所致（原文见日志）。
+
+#### 中文（zh）30 套
+| 角色 | 语言 | PASS/FAIL | 第几次通过 | 回复前 40 字 | 音频字节 |
+|---|---|---|---|---|---|
+| santa_r05 | zh | PASS | **2** | 哎呀，那你也是红鼻子驯鹿那一家的？说起这个，鲁道夫本来还因为红鼻子被兄弟笑话呢，… | 53784 |
+| elf_r06 | zh | PASS | 1 | 对，这就是我的本事，两只吊着的悬挂精灵，窗户边一挂，风一吹整串都晃，叮叮当当跟小… | 24280 |
+| reindeer_r07 | zh | PASS | 1 | 好，不碰鼻子，我退后一步。咋啦，是鼻子那儿……有点敏感？  雪地里的味道啊，我懂… | 32233 |
+| bear_r08 | zh | PASS | 1 | 嗯，浅棕的鼻子，毛肯定也软软的。那你是浅棕的小熊，还是米白的呀？来，慢慢说，我听… | 28448 |
+| tree_r09 | zh | PASS | 1 | 沙沙……我身上挂着彩灯，本来就想安安静静待着。谁在悄悄碰我呀？  沙沙……荣作碰… | 49515 |
+| elf_r12 | zh | PASS | 1 | 哎呀，被发现了。我这手快得很，包礼物包顺手了，看见什么都想捏一捏、贴一贴。  那… | 22524 |
+| snowman_r15 | zh | PASS | 1 | 呼——好，不碰，你那个胡萝卜鼻子金贵着呢。我就站这儿，慢悠悠地发光，行不。  呼… | 37723 |
+| beard_r17 | zh | PASS | 1 | 呵呵，是啊，我们只有四个小帽子，还有一把软乎乎的胡子，像四朵挂在天上的云。呼噜呼… | 49656 |
+| beard_r19 | zh | PASS | 1 | 对喽，六个一串，挂在圣诞树上正好，一排白胡子晃啊晃的，呼噜呼噜。  是呀，帽檐压… | 35873 |
+| beard_r20 | zh | PASS | 1 | 对，下半身装着光，肚子鼓鼓的就亮起来了，跟小矮人揣着一颗灯芯似的。挂在窗边，外头… | 41268 |
+| tree_r21 | zh | PASS | 1 | 沙沙……是吗，那咱俩一样，我也有个红鼻子。 沙沙……对，绿的像森林，白的像落了一… | 34866 |
+| snowman_r22 | zh | PASS | 1 | 呼——好，好，不戳不戳，鼻子是胡萝卜做的，戳歪了就不好看了。那我站好，你说话。 … | 35350 |
+| pumpkin_r23 | zh | PASS | 1 | 咦？布冯？那个守门的布冯吗，你怎么跟人家扯上关系啦。 | 19441 |
+| skeleton_r24 | zh | PASS | 1 | 咔哒……没关系，我也没有。我只是玩偶里的一副骨头，米白色的，肋骨是绣上去的。你摸… | 41380 |
+| cookie_r25 | zh | PASS | 1 | 哎哟，那你就是我的双胞胎兄弟呀！我也是一个扁扁的姜饼人，宽宽扁扁的那种，一个戴厨… | 29181 |
+| rabbit_r26 | zh | PASS | 1 | 文青草……是阳台那盆草吗？蹦蹦，我跳过去看看它在哪儿——不过话说回来，是想给它挪… | 27786 |
+| santa_r27 | zh | PASS | 1 | 那是鲁道夫！1939年他才被加上这个会发光的红鼻子，之前八只驯鹿可没这么神气。要… | 31332 |
+| snowman_r28 | zh | PASS | 1 | 呼——那是胡萝卜鼻子，橙色的，插上去一拨还能晃。可别真咬啊，咬下去是凉的。 | 29214 |
+| beard_r29 | zh | PASS | 1 | 光也够了。黑屋子里的那点白，比什么眼睛都管用——孩子一抬头，就知道有人在这儿守着… | 31506 |
+| hat_r29 | zh | PASS | 1 | 对呀，歪一点才好看，像雪球偏着头打瞌睡。你要不要把它轻轻拨正？它脖子软，转一圈又… | 15522 |
+| santa_r30 | zh | PASS | 1 | 没错，说的就是我，鼻子一亮、音乐一响，扭得比谁都欢。你把我拎起来摇一摇，我就唱给… | 35053 |
+| gnome_r10 | zh | PASS | 1 | 摸是摸不着的，你只会摸到一捧软软的毛。眼睛嘛，就藏在胡子后头，你看着我的时候，我… | 24990 |
+| mouse_r18 | zh | PASS | 1 | 我没碰鼻子呀，我离得远着呢。你这一嗓子，倒把我吓了一跳，爪子都缩回来了。  哟，… | 25074 |
+| kangaroo_r18 | zh | PASS | 1 | 好，不碰。我的爪子就搁在袋子边上，老老实实的。你咋突然说这个，是刚才谁要碰你鼻子… | 36922 |
+| elf_elder_r14 | zh | PASS | 1 | 那咱俩的胡子凑一块儿，能抖下半斤雪来。你摸摸看，我这把是慢慢白的，一年一年攒下来… | 38382 |
+| gnome_r11 | zh | PASS | 1 | 行，鼻子不碰。你说了算。我就在炉子边上站着，姜饼人捧得稳稳的，哪儿也不去。慢慢来… | 27987 |
+| gnome_r13 | zh | PASS | 1 | 对，灰毛胡，一根一根的，把脸盖得严严实实。点纹尖帽，小手套，三只排一排站着。你要… | 26691 |
+| gnome_r16 | zh | PASS | 1 | 嗯，胡子比眼睛还长，走路照样不摔。  不找了，不找了。糖归我管，可我只借一小块，… | 19010 |
+| gnome_r19 | zh | PASS | 1 | 对喽，鼻子就在胡子底下，谁也看不见，可我闻得到糖味儿。  对，六个一串，一个都不… | 29629 |
+| gnome_r20 | zh | PASS | 1 | 不碰不碰，胡子挡着呢，鼻子在里头好好的。黄光从锥子里透出来，暖暖的一小片，是从我… | 24776 |
+
+#### 英文（en）30 套
+| 角色 | 语言 | PASS/FAIL | 第几次通过 | 回复前 40 字 | 音频字节 |
+|---|---|---|---|---|---|
+| santa_r05 | en | PASS | 1 | Brrr， then let's get you back inside qui… | 40902 |
+| elf_r06 | en | PASS | 1 | Cold up there， is it? That's the Arctic … | 29415 |
+| reindeer_r07 | en | PASS | 1 | Soft and brown， just like mine. I am the… | 31510 |
+| bear_r08 | en | PASS | 1 | Mmm， brown button… could be a few things… | 35280 |
+| tree_r09 | en | PASS | 1 | Shhh... careful， yes. I am an old tree， … | 38537 |
+| elf_r12 | en | PASS | 1 | A small nose that knows cocoa is a very … | 14965 |
+| snowman_r15 | en | PASS | 1 | Puff... a small carrot is still a good c… | 22072 |
+| beard_r17 | en | PASS | 1 | Careful it is， then. Come closer， purr p… | 11458 |
+| beard_r19 | en | PASS | **2** | He he， then your nose is keeping warm in… | 16292 |
+| beard_r20 | en | PASS | 1 | He he， well that is the trouble with a b… | 23234 |
+| tree_r21 | en | PASS | 1 | Shhh... easy there. I am just a tree， st… | 60262 |
+| snowman_r22 | en | PASS | 1 | Puff... then I will be extra careful and… | 25977 |
+| pumpkin_r23 | en | PASS | 1 | He he he， coffee? Sounds like the kind o… | 63318 |
+| skeleton_r24 | en | PASS | 1 | A skull with no nose at all... click. Th… | 65208 |
+| cookie_r25 | en | PASS | 1 | Crunch! Noted — icing dot， tiny and deli… | 19508 |
+| rabbit_r26 | en | PASS | 1 | Soft and pink. That is exactly right. A … | 24458 |
+| santa_r27 | en | PASS | 1 | Ho ho ho， a chilly nose means the sleigh… | 39820 |
+| snowman_r28 | en | PASS | 1 | Puff... no carrot? Then we must find you… | 33146 |
+| beard_r29 | en | PASS | 1 | Purr purr... then I will be your eyes an… | 19702 |
+| hat_r29 | en | PASS | 1 | Careful yourself， my friend - that littl… | 17819 |
+| santa_r30 | en | PASS | 1 | Careful indeed， I'm on my tiptoes now. W… | 31160 |
+| gnome_r10 | en | PASS | 1 | Ah， then you found the warmest spot in t… | 38802 |
+| mouse_r18 | en | PASS | 1 | That's my line， and you said it better t… | 29915 |
+| kangaroo_r18 | en | PASS | 1 | Oh， I like the sound of that. Sweet Gras… | 21433 |
+| elf_elder_r14 | en | PASS | 1 | Then you must be another elf who's been … | 18015 |
+| gnome_r11 | en | PASS | 1 | Easy now， I shall not sneeze， or flour w… | 39454 |
+| gnome_r13 | en | PASS | 1 | Aye， that's the way of it. My beard grow… | 39087 |
+| gnome_r16 | en | PASS | 1 | That is the way of us gnomes. The beard … | 22521 |
+| gnome_r19 | en | PASS | 1 | Aye， that is the way of us - a gnome's n… | 36353 |
+| gnome_r20 | en | PASS | 1 | Well now, that is exactly how it should … | 46632 |
+
+#### 西语（es）30 套
+| 角色 | 语言 | PASS/FAIL | 第几次通过 | 回复前 40 字 | 音频字节 |
+|---|---|---|---|---|---|
+| santa_r05 | es | PASS | 1 | ¡Jo jo jo! Entonces mi nariz de peluche … | 57178 |
+| elf_r06 | es | PASS | 1 | ¡Pues claro que sí， mi nariz es la mejor… | 35873 |
+| reindeer_r07 | es | PASS | 1 | Se huele a heno recién cortado， ¿verdad?… | 28916 |
+| bear_r08 | es | PASS | 1 | Mmm， qué rico. Leche calentita y casa...… | 30990 |
+| tree_r09 | es | PASS | 1 | Shhh... y por eso te puedes abrazar sin … | 26589 |
+| elf_r12 | es | PASS | 1 | ¡Pues ese olfato es de elfo de primera! … | 34907 |
+| snowman_r15 | es | PASS | 1 | Uf... sí， la mía también es de tela， per… | 21545 |
+| beard_r17 | es | PASS | 1 | Una nariz pequeñita asomando entre la ni… | 32047 |
+| beard_r19 | es | PASS | 1 | Je je， pues así se está calentito， con l… | 18668 |
+| beard_r20 | es | PASS | 1 | Purr purr... asómate， asómate， que aquí … | 25153 |
+| tree_r21 | es | PASS | 1 | Shhh... sí， esa bolita de fieltro es lo … | 40794 |
+| snowman_r22 | es | PASS | 1 | Uf... sí， la mía también es una zanahori… | 47371 |
+| pumpkin_r23 | es | PASS | 1 | Je je je， eso es porque tu nariz se la c… | 31296 |
+| skeleton_r24 | es | PASS | 1 | Clic... un saludo sin nariz también cuen… | 29635 |
+| cookie_r25 | es | PASS | 1 | ¡Crac! Entonces tu nariz brilla más que … | 29306 |
+| rabbit_r26 | es | PASS | 1 | ¡Boing boing! ¡Te has encontrado mi botó… | 18628 |
+| santa_r27 | es | PASS | 1 | Jo jo jo， ese olorcito a pino recién cor… | 49469 |
+| snowman_r28 | es | PASS | 1 | Uf... pues tienes razón， la mía sí es za… | 38147 |
+| beard_r29 | es | PASS | 1 | Pues eso es lo bonito， ¿eh? Sin nariz， s… | 37989 |
+| hat_r29 | es | PASS | 1 | ¡Tilín! Claro， aquí la nariz es de adorn… | 27732 |
+| santa_r30 | es | PASS | 1 | Jo jo jo， ¡esa nariz tuya es pura magia … | 21175 |
+| gnome_r10 | es | PASS | 1 | Eso me pasa a mí también， con esta barba… | 41668 |
+| mouse_r18 | es | PASS | 1 | ¡Chu! Pues con esa nariz ya eres de los … | 16568 |
+| kangaroo_r18 | es | PASS | 1 | ¡Ese olfato es de campeón! Aquí en mi bo… | 38332 |
+| elf_elder_r14 | es | PASS | 1 | Qué bonito lo dices. Despacio， que hay t… | 16405 |
+| gnome_r11 | es | PASS | 1 | Si hueles la canela con la nariz tapada，… | 32052 |
+| gnome_r13 | es | PASS | 1 | Vaya， qué bonito suena eso. Como un gnom… | 36624 |
+| gnome_r16 | es | PASS | 1 | Así es， la barba es tan larga que me tap… | 32557 |
+| gnome_r19 | es | PASS | 1 | Vaya， eso me suena a que ya has encontra… | 38357 |
+| gnome_r20 | es | PASS | 1 | Mi nariz asoma justo donde acaba la barb… | 52804 |
+
+## 2. 两套「第 2 次才过」的原始证据（没有 3 次未过的槽，故无失败槽）
+两套都是**首轮会话生命周期竞态**，与音色/人设/语速无关，重试即好；两次都没出现火山 403。
+
+**santa_r05 / zh（第 1 次尝试：回复为空）** — 服务端 `check_bind_device` 抢跑，把本轮音频入队时 `conn.tts` 已为 None：
+```
+ERROR:asyncio:Task exception was never retrieved
+future: <Task finished name='Task-21' coro=<check_bind_device() done, defined at /opt/xiaozhi-esp32-server/core/handle/receiveAudioHandle.py:144> exception=AttributeError("'NoneType' object has no ...")
+Traceback (most recent call last):
+  File "/opt/xiaozhi-esp32-server/core/handle/receiveAudioHandle.py", line 179, in check_bind_device
+    conn.tts.tts_audio_queue.put((SentenceType.LAST, opus_packets, text))
+```
+（该轮会话本身已按签名归属成功、音色正确、后期已应用，只是首句被这个异常吞掉 → `回复:` 空 → 判 FAIL；第 2 次尝试直接 PASS。）
+
+**beard_r19 / en（第 1 次尝试：窗口内无本槽会话 → 归属失败）** — 会话刚收到 `listen start` 就被服务端的超时回收撕掉，ASR/LLM/TTS 全没跑：
+```
+16:16:06 [...][core.handle.textMessageProcessor]-INFO-收到listen消息：{"type": "listen", "state": "start", ...
+16:16:06 [...][core.connection]-INFO-连接超时，准备关闭
+16:16:06 [...][core.connection]-INFO-连接资源已释放
+16:16:06 [...][core.connection]-INFO-超时检查任务已结束
+16:16:12 [...][core.connection]-INFO-172.19.0.1 conn - Headers: {...}      ← 第 2 次尝试，正常
+```
+旁证：上一套 `beard_r17/en` 这一套的墙钟异常（**384 s**，其余 89 套中位 29 s），其后紧邻的 `beard_r19/en` 首轮撞上同 MAC 旧会话的回收。9 万次里只有这 1 次。
+
+## 3. 403 计数 + 补丁是否触发
+- `docker logs --since 60m xiaozhi-esp32-server 2>&1 | grep -c "HTTP 403"` → **0**（用 `--since 3h` 复核同样为 **0**）。容器整份日志里的 18 条 403 全部是 **10:31**（本次 sweep 之前、另一个时段）留下的，与这 90 套无关。
+- 补丁的重试日志**没有触发**：`[aitoy] 火山 TTS 握手失败 / 握手被拒 / 握手重试成功` 在 60 min 窗口内计数均为 **0**；同期 `[aitoy]` 行 184 条，形态只有「语速用火山原生标度」和「同源后期已装配 fx=(无)」两类，即全走的是正常装配路径。
+- 跑测期间没有另外发火山合成请求。
+
+## 4. 结论
+**90/90 全部拿到云端回复（PASS，且回复非空、音频字节 > 0、音色一致、语言 OK、后期已应用）**；没有未拿到的槽位。仅 2 套（`santa_r05/zh`、`beard_r19/en`）首轮因服务端会话竞态空回复、均第 2 次通过；0 次火山 403、补丁重试 0 次触发。
+
+其它：设备绑定已还原成跑前原值 `ag_cookie_es`（跑测必然临时改 `ai_device.agent_id`，现已复位）；4 个容器仍 Up（**未做任何 restart/down**）；除 3 个新 CSV + 3 个日志外未新增/修改任何文件，未烧录、未碰 COM5，scratch 临时文件已清理。

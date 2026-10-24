@@ -1,0 +1,229 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + Git Bash + ffmpeg）。任务：**把项目里所有 BGM 打包成一个 zip** 交给用户。
+
+## 数据源（先核清，不要凭猜）
+- BGM 存放布局：**角色级、不分语言** —— `C:\AITOY\doll-voice\<角色>\bgm\bgm_{1,2,3}.ogg`（每个目录还有一份 `来源与许可.txt`）
+- 角色清单以 `C:\AITOY\doll-voice\voices.json` 为准：**45 个角色**（15 个基础 + 30 个 SKU），每个 **3 首**，共 **135 个 ogg**
+- 已知事实（请自己复核一遍并写进清单）：30 个 SKU 角色的 BGM 是从其基线角色**逐字节复制**的，所以 **135 个文件里只有 45 个不同内容（15 个基础角色 × 3 首）**
+
+## 产物：`C:\AITOY\BGM全量_20260928.zip`（单个 zip）
+内含：
+
+1. **`00_说明.txt`**：一句话讲清"BGM 是角色级、中英西三语共用；30 个 SKU 角色的 BGM 与其基线角色完全相同，135 个文件里只有 45 个不同内容；时长均为 30 秒左右"
+2. **`01_清单.csv`**（UTF-8 **带 BOM**，Excel 直开）：列 = `角色 | 中文名(voices.json 的 zh name) | 类型(基础/SKU) | BGM来源角色 | 文件名 | 时长(秒) | 大小(KB) | MD5 | 内容是否唯一(唯一/与<某角色>相同)`，135 行 + 表头，全部**实测**（ffprobe 量时长、文件字节量大小、MD5 用 md5sum）
+3. **`02_ogg原文件\<角色>\bgm_1..3.ogg`**：135 个 ogg 原样打包（保持每个角色一个子目录）
+4. **`02_ogg原文件\<角色>\来源与许可.txt`**：一并带上（版权留档）
+5. **`03_mp3试听\`**：**只放那 45 个"内容唯一"的**（= 15 个基础角色的 3 首），文件名带角色，例如 `santa_bgm_1.mp3`；用 ffmpeg 转（`-codec:a libmp3lame -b:a 96k`，其余参数默认即可），方便用户直接双击听。**不要重复转 30 个 SKU 的相同内容**，在 `00_说明.txt` 里写明"SKU 与下列基础角色同曲，试听见对应基础角色文件"
+
+## 核验（必须给原始证据）
+1. zip 生成后：**重新用 Python 打开 zip 校验**——条目数、`testzip()` 无损坏、ogg 条目数 = 135 + 许可文本 45 + mp3 45 + 2 个说明/清单文件，与你实际打包的文件数一致
+2. **去重统计**：135 个 ogg 的 MD5 唯一值应为 **45**；列出"哪 30 个 SKU 角色 ↔ 哪个基础角色"的对照（例如 `gnome_r10/r11/r13/r16/r19/r20 → beard`、`mouse_r18 → duck`、`kangaroo_r18 → child`、`elf_elder_r14 → santa`、21 个复用型各自的基线）
+3. 抽查 3 首 ffprobe 时长与清单一致（贴原文）
+4. zip 大小与修改时间
+
+## 汇报
+1. **zip 绝对路径 + 大小 + 条目数**
+2. `00_说明.txt` 与 `01_清单.csv` 的表头 + 前 3 行原文
+3. 去重对照表（30 个 SKU → 基线）与"45 个唯一内容"的清单（15 个基础角色 × 3 首，带时长/大小）
+4. 抽查 3 首的 ffprobe 原文
+5. 一句话结论 + 用户拿到 zip 后怎么看（先看 00_说明，试听从 03_mp3试听）
+
+## 硬约束
+- **只读素材 + 只写这一个 zip 与临时目录**（临时目录用系统 temp，跑完删掉）；不改 `doll-voice\` 下任何文件、不打包资源包、不烧录、不碰 COM5、不动 docker、不碰云端
+- 不编造数据：时长/大小/MD5 全部实测
+
+assistant: I'll start by verifying the actual data layout before building anything.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: All 135 measured: 45 unique MD5, 30 SKUs each matching exactly one base role. Now building deliverables.
+
+assistant: Now let me build the package.
+
+assistant: The size-band check failed only due to my rounding tolerance. Let me confirm and run the ffprobe spot checks.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 核实数据源：45 角色 × 3 ogg 布局与 voices.json 一致
+2. [in_progress] 实测 135 ogg 的 MD5/大小/ffprobe 时长
+3. [pending] 去重分析：45 唯一内容 + 30 SKU→基线对照
+4. [pending] 生成 00_说明.txt / 01_清单.csv(UTF-8 BOM)
+5. [pending] ffmpeg 转 45 首 mp3 到 03_mp3试听
+6. [pending] 打包 C:\AITOY\BGM全量_20260928.zip
+7. [pending] Python zipfile 校验条目数/testzip + 抽查 ffprobe
+8. [pending] 清理临时目录]
+
+assistant: Duration is 30.0065s raw — my CSV rounded to 30.006. Let me fix that to be fully faithful and rebuild.
+
+assistant: The two remaining flags are stale thresholds in my verifier. Let me fix them and add MP3 validation.
+
+assistant: All checks pass. Let me collect the raw evidence for the report.
+
+assistant: One inconsistency to fix: the summary line says 30.006 while the measured value is 30.0065.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 核实数据源：45 角色 × 3 ogg 布局与 voices.json 一致
+2. [in_progress] 实测 135 ogg 的 MD5/大小/ffprobe 时长
+3. [pending] 去重分析：45 唯一内容 + 30 SKU→基线对照
+4. [pending] 生成 00_说明.txt / 01_清单.csv(UTF-8 BOM)
+5. [pending] ffmpeg 转 45 首 mp3 到 03_mp3试听
+6. [pending] 打包 C:\AITOY\BGM全量_20260928.zip
+7. [pending] Python zipfile 校验条目数/testzip + 抽查 ffprobe
+8. [pending] 清理临时目录]
+
+assistant: 已完成。临时目录已删除，`doll-voice\` 下文件未被改动（bgm 目录时间戳保持原样），根目录只新增这一个 zip。
+
+## 1. 产物
+
+| 项 | 实测值 |
+|---|---|
+| 绝对路径 | `C:\AITOY\BGM全量_20260928.zip` |
+| 大小 | **28,042,232 字节（26.7 MB）** |
+| 修改时间 | **2026-09-28 19:57:18**（+0800） |
+| 条目数 | **227** = 00_说明(1) + 01_清单(1) + ogg(135) + 来源与许可.txt(45) + mp3(45) |
+
+## 2. `00_说明.txt`（要点原文）与 `01_清单.csv` 表头+前 3 行
+
+**00_说明.txt 关键段原文：**
+```
+【一句话】
+  BGM 是“角色级、不分语言”的素材：同一个角色在中/英/西三语资源包里用的是同一套音乐；
+  30 个 SKU 角色的 BGM 与其基线角色逐字节完全相同，所以 135 个 ogg 文件里只有 45 个不同内容
+  （15 个基础角色 × 3 首）；每首时长均为 30.0065 秒（约 30 秒，掠前奏 + 淡入淡出）。
+...
+【实测关键结论】
+  1. ogg 文件总数 135（45 角色 × 3 首），MD5 唯一值只有 45。
+  2. 15 个基础角色的 45 首内容互不相同（唯一值 45 = 15 × 3）。
+  3. 30 个 SKU 角色的 3 首，全部与其基线角色的 3 首逐字节相同（MD5 完全一致）。
+  4. 每首时长 30.0065 秒（ffprobe 原值，135/135 完全一致）；大小 85226 ~ 90995 字节（约 83 ~ 89 KB）。
+  5. 打包时 build-pack.ps1 会把该角色 bgm\ 里的 3 首并入对应语言的资源包，
+     所以同一个角色的中/英/西三份包里是同一套 BGM —— 这就是“角色级、三语共用”的含义。
+
+【SKU 与下列基础角色同曲，试听见对应基础角色文件】
+  （03_mp3试听 里只放 45 首“内容唯一”的，= 15 个基础角色 × 3 首；SKU 的相同内容不重复转码）
+  santa            圣诞老人：santa_r05、santa_r27、santa_r30、elf_elder_r14
+  ...
+【旁证】SKU 目录里的 来源与许可.txt 也是从基线角色整份复制的，
+        例如 gnome_r10\bgm\来源与许可.txt 第一行写的仍是“beard 的背景音乐……”。
+```
+
+**01_清单.csv（UTF-8 带 BOM 已核验为真）表头 + 前 3 行原文：**
+```
+角色 | 中文名 | 类型 | BGM来源角色 | 文件名 | 时长(秒) | 大小(KB) | MD5 | 内容是否唯一
+santa | 圣诞老人 | 基础 | santa | bgm_1.ogg | 30.0065 | 87.7 | b29ebb9ab884f1acbf1128915b39389e | 唯一
+santa | 圣诞老人 | 基础 | santa | bgm_2.ogg | 30.0065 | 86.3 | fff7e5ccd3659d3a6ab0d637fcda7e6c | 唯一
+santa | 圣诞老人 | 基础 | santa | bgm_3.ogg | 30.0065 | 88.3 | 76eb0012f9134cd01c91e1a7bfb9a5d1 | 唯一
+```
+末 3 行（SKU 部分）：
+```
+gnome_r20 | 圣诞小矮人·黄光锥款 | SKU | beard | bgm_1.ogg | 30.0065 | 87.7 | d8e8cd45fc6b0e6869295881ef72c146 | 与beard相同
+gnome_r20 | 圣诞小矮人·黄光锥款 | SKU | beard | bgm_2.ogg | 30.0065 | 86.3 | 1419b0b243f685343617060df8564040 | 与beard相同
+gnome_r20 | 圣诞小矮人·黄光锥款 | SKU | beard | bgm_3.ogg | 30.0065 | 88.3 | eeb738dba32641a5500f1609f82eb7e1 | 与beard相同
+```
+CSV 行数实测 136（表头 + 135 数据行）；类型计数 `基础=45 / SKU=90`；内容标记 `唯一=45 / 与X相同=90`。
+
+## 3. 去重对照（实测 MD5，非文档推断）
+
+135 个 ogg 的 MD5 **唯一值 = 45**；15 个基础角色内部 **15/15 签名互不相同**（即 45 首内容两两不同）；30 个 SKU **每个都恰好命中一个基础角色**（无歧义、无落空）：
+
+| 基线角色 | 复用它 BGM 的 SKU（30 个） |
+|---|---|
+| santa 圣诞老人 | santa_r05、santa_r27、santa_r30、**elf_elder_r14** |
+| child 圣诞小孩 | **kangaroo_r18** |
+| bear 圣诞小熊 | bear_r08 |
+| reindeer 圣诞麋鹿 | reindeer_r07 |
+| duck 圣诞鸭子 | **mouse_r18** |
+| pumpkin_pillow 万圣幽灵 | （无 SKU 复用，是唯一没被复用的基础角色） |
+| pumpkin_monster 南瓜怪 | pumpkin_r23 |
+| elf 圣诞精灵 | elf_r06、elf_r12 |
+| hat 圣诞帽子 | hat_r29 |
+| snowman 圣诞雪人 | snowman_r15、snowman_r22、snowman_r28 |
+| rabbit 圣诞兔子 | rabbit_r26 |
+| cookie 圣诞饼干 | cookie_r25 |
+| skeleton 骷髅怪 | skeleton_r24 |
+| tree 圣诞树 | tree_r09、tree_r21 |
+| beard 圣诞胡须 | beard_r17、beard_r19、beard_r20、beard_r29、**gnome_r10、gnome_r11、gnome_r13、gnome_r16、gnome_r19、gnome_r20** |
+
+与任务给出的预期完全一致（gnome×6→beard、mouse_r18→duck、kangaroo_r18→child、elf_elder_r14→santa）。
+
+**45 首唯一内容（= 15 基础角色 × 3 首，时长全部 30.0065 s）：**
+
+| 角色 | 中文名 | bgm_1 KB / MD5前8 | bgm_2 KB / MD5前8 | bgm_3 KB / MD5前8 |
+|---|---|---|---|---|
+| santa | 圣诞老人 | 87.7 / b29ebb9a | 86.3 / fff7e5cc | 88.3 / 76eb0012 |
+| child | 圣诞小孩 | 87.7 / 3bce1a4d | 84.2 / 348d8bac | 87.8 / d1aa6ff1 |
+| bear | 圣诞小熊 | 87.7 / 77ed09da | 86.2 / 49742a39 | 88.3 / 758ca1ef |
+| reindeer | 圣诞麋鹿 | 87.7 / 2b479c01 | 88.5 / 422c8c3c | 86.4 / f67e0e34 |
+| duck | 圣诞鸭子 | 87.7 / ac9dad7f | 86.6 / d24f932a | 88.1 / aa97ce48 |
+| pumpkin_pillow | 万圣幽灵 | 83.2 / ab431606 | 88.4 / 96071b20 | 88.9 / 42ff2bba |
+| pumpkin_monster | 南瓜怪 | 83.2 / cc00fefe | 86.3 / 22335abb | 86.3 / 514d94fb |
+| elf | 圣诞精灵 | 87.7 / 0f5c1e37 | 88.5 / 24636cfa | 86.4 / 1aebc54e |
+| hat | 圣诞帽子 | 87.7 / a09eafd5 | 86.2 / 712a4420 | 88.3 / a4961252 |
+| snowman | 圣诞雪人 | 87.7 / 144837a1 | 84.2 / adada20f | 87.8 / 0b3450a5 |
+| rabbit | 圣诞兔子 | 87.7 / b9f4ad16 | 86.6 / 43d6bc77 | 88.1 / e457ccb8 |
+| cookie | 圣诞饼干 | 87.7 / 3e543c78 | 86.2 / 327e9f79 | 88.3 / 7a59783a |
+| skeleton | 骷髅怪 | 83.2 / 3c6fb956 | 86.3 / 34dfaa1d | 86.3 / 583fb72b |
+| tree | 圣诞树 | 87.7 / 8cbe8498 | 86.3 / efd7285a | 88.3 / ebfb8a56 |
+| beard | 圣诞胡须 | 87.7 / d8e8cd45 | 86.3 / 1419b0b2 | 88.3 / eeb738db |
+
+**一个坑（已避开）**：仅看大小会误判同曲 —— bear / hat / cookie / beard / tree / santa / child / snowman 里多首**字节数完全相同但 MD5 不同**（例如 bear_bgm_1、hat_bgm_1、cookie_bgm_1 都是 89784 字节，MD5 却各不相同），所以去重与清单全部用 MD5 判定，未用大小。
+
+## 4. 抽查 3 首 ffprobe 原文（与清单逐项一致）
+
+```
+### 抽查1: santa/bgm/bgm_1.ogg
+duration=30.006500
+size=89784
+b29ebb9ab884f1acbf1128915b39389e *santa/bgm/bgm_1.ogg
+→ CSV: santa | 圣诞老人 | 基础 | santa | bgm_1.ogg | 30.0065 | 87.7 | b29ebb9ab884f1acbf1128915b39389e | 唯一   ✓
+
+### 抽查2: beard/bgm/bgm_3.ogg
+duration=30.006500
+size=90403
+eeb738dba32641a5500f1609f82eb7e1 *beard/bgm/bgm_3.ogg
+→ CSV: beard | 圣诞胡须 | 基础 | beard | bgm_3.ogg | 30.0065 | 88.3 | eeb738dba32641a5500f1609f82eb7e1 | 唯一   ✓
+
+### 抽查3: rabbit_r26/bgm/bgm_2.ogg
+duration=30.006500
+size=88636
+43d6bc77407f2f2d01b3bed4e1358065 *rabbit_r26/bgm/bgm_2.ogg
+(应等于 rabbit/bgm/bgm_2.ogg)
+43d6bc77407f2f2d01b3bed4e1358065 *rabbit/bgm/bgm_2.ogg
+→ CSV: rabbit_r26 | 圣诞兔子·发光款 | SKU | rabbit | bgm_2.ogg | 30.0065 | 86.6 | 43d6bc77407f2f2d01b3bed4e1358065 | 与rabbit相同   ✓
+```
+
+## 5. 打包后独立复校（Python 重开 zip）
+
+```
+total entries          : 227
+testzip() (None=ok)    : None
+counts                 : {'说明': 1, '清单': 1, 'ogg': 135, 'license': 45, 'mp3': 45}   sum: 227
+roles in 02_ogg原文件  : 45 | 与 voices.json 一致: True
+roles in 03_mp3试听    : 15 | 只有 15 个基础角色: True
+zip内ogg MD5 == 源文件 : ok=135 bad=0          （zip 内每个 ogg 逐一与源文件重算 MD5 比对）
+zip内ogg MD5 唯一值    : 45
+01_清单.csv BOM        : True
+CSV 行数(含表头)       : 136 | 数据行: 135
+CSV 内容是否唯一计数   : 唯一=45 与X相同=90
+CSV 大小(KB)落在区间   : ok [83.2, 88.9]
+CSV 时长全为 30.0065   : ok
+CSV MD5 == 实测 MD5    : 全部一致
+MP3 解码失败数         : 0 []
+MP3 时长 min/max       : 30.000 / 30.000 s (n=45)
+每角色条目数均=4       : True | 角色数: 45
+```
+单首 mp3 原样 ffprobe（解出 `santa_bgm_1.mp3`）：`format_name=mp3 / duration=30.000000 / size=360620 / bit_rate=96165`（96 kbps libmp3lame，参数按任务默认）。
+
+## 6. 结论与给用户的指引
+
+**一句话结论**：45 个角色 × 3 首 = 135 个 ogg 已全部打包（含版权留档与 45 首试听），实测其中只有 45 个不同内容 —— 30 个 SKU 的 BGM 与其基线角色逐字节相同（MD5 全等），BGM 为角色级、中英西三语共用，每首 30.0065 秒。
+
+**用户拿到 zip 后怎么看**：解压 → 先看 `00_说明.txt`（含"哪个 SKU 用哪个基础角色的曲子"对照表）→ 试听直接双击 `03_mp3试听\<角色>_bgm_1..3.mp3`（SKU 不重复放，听对应基础角色即可）→ 要原文件/版权留档去 `02_ogg原文件\<角色>\`；批量比对用 `01_清单.csv`（Excel 直开，UTF-8 带 BOM）。
+
+**约束遵守**：全程只读 `doll-voice\`（未改任何文件），只写了 `C:\AITOY\BGM全量_20260928.zip`，临时工作目录 `%TEMP%\bgmzip_20260928` 已删除；未打包资源包、未烧录、未碰 COM5、未动 docker、未碰云端。
+
+**一处需你知晓的差异**：`选品-人设对照表_30套_20260928.csv` 里 gnome 系列的"复用"写的是音色/人设复用 `gnome`，但 **BGM 字节实测是 `beard` 的**（gnome_r10 的 `来源与许可.txt` 首行也写着"beard 的背景音乐"，是整份复制过来的旁证）。说明文件里已注明"本表按 BGM 字节内容统计，与音色复用声明不完全等同"，避免下游误读。

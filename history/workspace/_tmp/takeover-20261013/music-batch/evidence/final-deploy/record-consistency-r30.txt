@@ -1,0 +1,149 @@
+RECORD_CONSISTENCY_R30 -- 记录表/执行单 与冻结载荷、线上实际 的只读一致性核对（2026-10-16 03:03 CST）
+
+目的：窗口前最后一遍「文件级」核对 —— 记录表 `RECORD-LISTEN-B9B7.md` 里每一处命令、标记、文件名、期望值，
+      是否能由冻结载荷/线上实际兑现；不能兑现或方向不对的要**在执行单里**补正（记录表在交付面里，本轮不碰）。
+
+§0 结论（六条）
+1. **记录表每处期望都能在冻结载荷里找到出处**：`FINAL_DEPLOY_OK`（`_host_final_deploy.sh:357/384`）、`FINAL_VERIFY_OK`（`:393`）、`FINAL_PLAN_DONE`（`:358`）、`POSTDEPLOY_OK verdict=`（`_host_post_deploy_check.sh:159`）、`ROLLBACK_OK`（`_host_final_deploy.sh:418`）、`--expect-deployed`（`_host_post_deploy_check.sh:8/16/23`）；子命令形态 `mark <label>` / `snap <label>` / `report <from> [to]` 由 `_host_listen_evidence.sh:162-181` 分派（记录表 §1 ⑧ 用的 `report before after` = 两个真标签，形态正确）。
+2. 记录表 §0「部署命令与结果 / 部署后复核」两行写的是 `apply` 与 `--expect-deployed` 两条**分步**命令；窗口里由 `_host_window_run.sh go` 代跑（第 2、4 步）⇒ 执行单 §1 已把它标成「等价分步」，本轮再补一句「不必手跑、填 `window-<ts>.log` 里的两个标记」。
+3. **本轮唯一发现的实质缺陷（D-R30-1）**：记录表 §4 第二条把 `删 compose 里两条 core mount 行` 标成「只退路由、保留 B9 核心」—— **删 core mount 行退的是核心**（compose 自带 `# [16]` 注记的回滚原文就是「删本两条 mount 行后 up -d」，而 `# [16]` 那两条正是 `sendAudioHandle.py` / `audioRateController.py`）。而「只退路由、保留核心」的现成手段就是 `rollback` 本身：本批 apply 只换**路由件**（宿主核心两件与线上同 sha ⇒ 见 §2 G 段实测），rollback 还原后事实上只有路由 `a4d907e3…` → `96ddf454…` 变化（第 20 轮 R1 实测同形）。
+4. 线上只读实测：`/opt/xiaozhi` 下**只有一份** compose，`docker-compose.cloud.yml` = **12,792 B / `00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58`**（与第 21 轮同值 ⇒ 一小时无漂移）；**运行中容器的 config 文件正是它**（`CFG_FILES=` 一行、`WORKDIR=/opt/xiaozhi`、`PROJECT=xiaozhi`、`SERVICE=xiaozhi-esp32-server`、`STATE=running HEALTH=healthy`）。记录表 §4 给的路径正确。
+5. `--env-file` 之争可以收尾：`.env`（587 B）就在 compose 同目录，compose 会从项目目录自动加载 ⇒ 记录表 §4 那种**不带 `--env-file`** 的写法与脚本口径（`_host_final_deploy.sh:162/278/325/354/367/380` 也**都不带** `--env-file`）等价；两种 `config -q` 实测都 rc=0，只有 `version` 属性过时警告。
+6. 现场三件与预期一致（窗口前应有状态）：宿主 `sendAudioHandle.py` `5bb3f075…`、`audioRateController.py` `338cca5f…`、`aitoy_music_route.py` `96ddf454…`；暂存面闸门复跑 **`STAGE_VERIFY_OK` rc=0**（rows=37 payload_ok=33 bad=0 refs_not_staged=4）、`STAGE_VERIFY_STATE absent`（= 真机还没 apply 过，`go` 才是第一次）；`listen-marks/` 仍是 `boot/t2`（31 B 两行）+ `t0/t1`（11 B 旧格式）。
+   * 记录表 §0 期望的设备 MAC `d0:cf:13:31:63:d4` 在云侧查不到（宿主无该日志文件，日志在容器 `tmp/server.log` 内；容器内 `grep -c` = 0）⇒ MAC 只能现场读设备；这不是缺陷，只是别指望云侧能替它作证。
+
+§1 方法与审计件
+* 本机：逐字读冻结件（`_host_final_deploy.sh` / `_host_post_deploy_check.sh` / `_host_listen_evidence.sh` / `_host_window_run.sh`）与 compose 现场副本 `evidence/final-deploy/r21/compose-live-00102cfc.yml`，把记录表里的期望值逐条对照出处。
+* 宿主：只读探针 `C:\AITOY\_tmp\gate\r30\r30-consistency.sh`（**2348 B / `f0d66cf2a66204e7298397e1bca3e69d6ad4c7c804d596f69843930a023ff0d4`**，47 行）scp 到 `/tmp/r30-consistency.sh` → `ssh … 'bash /tmp/r30-consistency.sh'` → 跑完 `rm -f`（复核 `REMOTE_LEFTOVER_COUNT=0`）。全程只有 `ls` / `sha256sum` / `docker inspect` / `compose config -q` / `grep`，**零写入**（`config -q` 只解析不落盘）。
+* 另跑一次只读闸门：`sudo -n bash /tmp/stage-verify.sh`（宿主已存在，3438 B，mtime 02:34）。
+
+§2 逐字输出
+（A）只读探针（`bash /tmp/r30-consistency.sh`；末尾两行是 ssh 会话 stderr 的 compose 警告，异步插到末尾）
+```
+SCP_OK=0
+== A) /opt/xiaozhi 下的 compose 文件 ==
+ls: cannot access '/opt/xiaozhi/*.yaml': No such file or directory
+-rw-r--r-- 1 root root 12792 Oct 16 00:35 /opt/xiaozhi/docker-compose.cloud.yml
+
+== B) 记录表 §4 指定的那个文件 ==
+-rw-r--r-- 1 root root 12792 Oct 16 00:35 /opt/xiaozhi/docker-compose.cloud.yml
+00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58  /opt/xiaozhi/docker-compose.cloud.yml
+BYTES=12792
+
+== C) 运行中容器的 compose 来源元数据 ==
+CFG_FILES=/opt/xiaozhi/docker-compose.cloud.yml
+WORKDIR=/opt/xiaozhi
+PROJECT=xiaozhi
+SERVICE=xiaozhi-esp32-server
+STATE=running HEALTH=healthy
+
+== D) .env 是否就在 compose 同目录 ==
+-rw------- 1 root root 587 Oct 14 13:36 /opt/xiaozhi/.env
+
+== E) 记录表 §4 的手工命令形态能否被 compose 接受（只读 config -q，两种写法）==
+CONFIG_Q_WITH_ENV_RC=0
+CONFIG_Q_NO_ENV_FLAG_RC=0
+
+== F) 记录表 §0 期望的 MAC 是否出现在日志里（只读 grep，仅作参考）==
+HOSTLOG_ABSENT_TRY_CONTAINER
+MAC_HITS_CONTAINER=0
+MAC_HITS_CONTAINER=0
+
+== G) 三件 core 目标文件在现场的现状 ==
+5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3  /opt/xiaozhi/patches/sendAudioHandle.py
+338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68  /opt/xiaozhi/patches/audioRateController.py
+96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df  /opt/xiaozhi/patches/aitoy_music_route.py
+
+== H) 暂存面与标记目录现状 ==
+total 144
+-rw-r--r-- 1 root     root     31218 Oct 16 01:45 DEPLOY-B9B7.md
+drwxrwxr-x 3 ecs-user ecs-user  4096 Oct 16 01:08 evidence
+-rw-r--r-- 1 root     root     17986 Oct 16 01:42 _host_final_deploy.sh
+-rw-rw-r-- 1 ecs-user ecs-user  8279 Oct 16 01:08 _host_listen_evidence.sh
+-rw-r--r-- 1 ecs-user ecs-user  8446 Oct 16 01:13 _host_post_deploy_check.sh
+-rw-rw-r-- 1 ecs-user ecs-user  4808 Oct 16 01:24 _host_window_run.sh
+-rw-rw-r-- 1 ecs-user ecs-user 11215 Oct 16 01:08 LISTEN-KIT-B9B7.md
+drwxr-xr-x 2 root     root      4096 Oct 16 01:04 listen-marks
+drwxrwxr-x 2 ecs-user ecs-user  4096 Oct 16 00:46 patches
+-rw-rw-r-- 1 ecs-user ecs-user  2280 Oct 16 01:18 production-b9-live-log.txt
+-rw-rw-r-- 1 ecs-user ecs-user  4343 Oct 16 01:08 RECORD-LISTEN-B9B7.md
+-rw-r--r-- 1 root     root      9031 Oct 16 01:45 SHA256SUMS-B9B7.txt
+drwxrwxr-x 3 ecs-user ecs-user  4096 Oct 16 01:11 tests
+-rw-r--r-- 1 root     root      2960 Oct 16 01:25 window-20261016-012527.log
+drwxr-xr-x 2 root     root      4096 Oct 16 01:25 window-steps
+-- marks --
+total 16
+-rw-r--r-- 1 root root 31 Oct 16 01:05 boot.stamp
+-rw-r--r-- 1 root root 11 Oct 16 01:01 t0.stamp
+-rw-r--r-- 1 root root 11 Oct 16 01:02 t1.stamp
+-rw-r--r-- 1 root root 31 Oct 16 01:05 t2.stamp
+R30_PROBE_DONE
+R30_PROBE_RC=0
+REMOTE_LEFTOVER_COUNT=0
+（以下两行是 ssh 会话 stderr 里的 docker compose 警告，异步插到末尾）
+time="2026-10-16T03:03:25+08:00" level=warning msg="/opt/xiaozhi/docker-compose.cloud.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+time="2026-10-16T03:03:25+08:00" level=warning msg="/opt/xiaozhi/docker-compose.cloud.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+```
+（B）暂存面闸门复跑（只列尾部 12 行 + 汇总 + 额外文件；末行 R30 只为标注这条 ssh 的返回码）
+```
+-rw-rw-r-- 1 ecs-user ecs-user 3438 Oct 16 02:34 /tmp/stage-verify.sh
+2
+ROW 26 OK evidence/final-deploy/window-runner-dry-server.txt 4409 mtime=2026-10-16 01:25:53
+ROW 27 OK evidence/final-deploy/deploy-rollback-hardening.txt 40830 mtime=2026-10-16 01:42:50
+ROW 28 OK evidence/final-deploy/listen-kit-selftest.txt 2883 mtime=2026-10-16 01:16:05
+ROW 29 OK evidence/final-deploy/staged-view-server.txt 2330 mtime=2026-10-16 01:16:05
+ROW 30 OK evidence/final-deploy/staged-view-server-0105.txt 3739 mtime=2026-10-16 01:16:05
+ROW 31 OK evidence/final-deploy/staged-view-server-0116.txt 5758 mtime=2026-10-16 01:17:14
+ROW 32 OK evidence/final-deploy/production-b9-live-log.txt 2280 mtime=2026-10-16 01:18:30
+ROW 33 OK evidence/final-deploy/staged-manifest-sweep-0143.txt 8591 mtime=2026-10-16 01:45:08
+ROW 34 REF-not-staged music-batch/CHANGES-B9.md
+ROW 35 REF-not-staged music-batch/CHANGES-B7.md
+ROW 36 REF-not-staged music-batch/DESIGN-S5-INTRO-LATENCY.md
+ROW 37 REF-not-staged music-batch/OPERATE-B6.md
+STAGE_VERIFY_SUMMARY rows=37 payload_ok=33 bad=0 refs_not_staged=4
+STAGE_VERIFY_STATE absent（尚未在真机上 apply 过，go 才是第一次）
+--- extra files（清单未列的暂存面文件：清单自身、运行产物等）---
+EXTRA SHA256SUMS-B9B7.txt 9031 B mtime=2026-10-16 01:45:41
+EXTRA listen-marks/boot.stamp 31 B mtime=2026-10-16 01:05:06
+EXTRA listen-marks/t0.stamp 11 B mtime=2026-10-16 01:01:44
+EXTRA listen-marks/t1.stamp 11 B mtime=2026-10-16 01:02:23
+EXTRA listen-marks/t2.stamp 31 B mtime=2026-10-16 01:05:06
+EXTRA production-b9-live-log.txt 2280 B mtime=2026-10-16 01:18:30
+EXTRA window-20261016-012527.log 2960 B mtime=2026-10-16 01:25:28
+EXTRA window-steps/plan.out 2463 B mtime=2026-10-16 01:25:28
+STAGE_VERIFY_FILES total=41
+STAGE_VERIFY_OK
+STAGE_VERIFY_RC=0
+```
+
+§3 记录表期望 → 出处对照表
+| 记录表处 | 期望值/命令 | 出处（冻结件行号） | 兑现 |
+| --- | --- | --- | --- |
+| §0 部署命令与结果 | `FINAL_DEPLOY_OK` | `_host_final_deploy.sh:357`(plan)/`:384`(apply) | ✅ |
+| §0 部署后复核 | `POSTDEPLOY_OK verdict=DEPLOYED_B9B7` | `_host_post_deploy_check.sh:159`（`--expect-deployed` 于 `:8/16/23`，判定 `:154`） | ✅ |
+| §0 云侧取证 | `mark before` / `mark <label>` / `snap after` / `report before after` | `_host_listen_evidence.sh:162-181` 分派（`mark`/`snap`/`report`/`all`） | ✅ |
+| §1 ⑧ 台账/日志对账 | `LEDGER_WINDOW n=… of …` + `LEDGER_REC …` | 同脚本 `:148/:151`（第 22 轮夹具三窗实测） | ✅ |
+| §4 整批回滚 | `ROLLBACK_OK` | `_host_final_deploy.sh:418`（失败码 `:404/406/411/412/413/414`） | ✅ |
+| §4 只退路由之手工作法 | `docker compose -f /opt/xiaozhi/docker-compose.cloud.yml up -d --no-deps …` | 路径与容器 config 文件一致（§2 C 段）；两种 `config -q` rc=0（§2 E 段） | ⚠ 命令可跑，但**标题与指令方向相反**（D-R30-1） |
+
+§4 缺陷 D-R30-1 详情
+* 原文（记录表 §4 第二条，逐字）：`只退路由、保留 B9 核心：删 compose 里两条 core mount 行后 sudo -n docker compose -f /opt/xiaozhi/docker-compose.cloud.yml up -d --no-deps xiaozhi-esp32-server。`
+* compose 现场副本的事实：`./patches/sendAudioHandle.py:/opt/xiaozhi-esp32-server/core/handle/sendAudioHandle.py:ro`（`:107`）与 `./patches/audioRateController.py:/opt/xiaozhi-esp32-server/core/utils/audioRateController.py:ro`（`:108`）= **本条注释块 `# [16]“核心两件”**（`:37-43`）的两条 mount 行；路由件是 `./patches/aitoy_music_route.py:…`（`:106`，注释块 `# [15]`，`:33-36`）。
+* compose `# [16]` 自己的回滚原文（`:42-43`）：`回滚：删本两条 mount 行后 docker compose up -d xiaozhi-esp32-server` ⇒ **删两条 core mount 行 = 退核心两件**，记录表把它的标题写成「保留 B9 核心」，正好反了。
+* 三档动作对照（已写进执行单 §9）：
+  1. **只退路由、保留核心**（记录表想要的）⇒ 直接 `_host_final_deploy.sh rollback`（apply 只换路由件 ⇒ 事实上只退路由；脚本自己会 `force-recreate` + 五步复核 + `ROLLBACK_OK`）。
+  2. **只退核心两件**（比窗口更早一档）⇒ 删 `:107`/`:108` 两条 mount 行 + `up -d --force-recreate --no-deps`（核心是 00:35 那批 `# [16]`；退掉会让 9.095 s 引导迟到复发）。
+  3. **让路由完全不加载** ⇒ 删 `:106` 那条 route mount 行 + 重建；更稳的是 `# [15]` 注释口径：还原路由件备份 + `patches/receiveAudioHandle.py` 备份并只重建 voice。
+* 为什么本轮不直接改记录表：它在交付面 37 件里（`RECORD-LISTEN-B9B7.md` 4343 B / `e013267a…`，且**已在宿主 `/tmp/final-deploy/` 暂存**）⇒ 改动要重算 `SHA256SUMS-B9B7.txt`、重传暂存面、重跑 `stage-verify.sh`，并让 ≥4 份既有证据变成历史版本（`staged-view-server*` / `staged-manifest-sweep-0143` / `stage-verify-r24` / 本文件）。代价与 R29 那次同构；裁决权留给负责人。**当前用执行单 §9 补正 + §12 冲突规则加例外**（执行单不入交付面，见 §5）。
+
+§5 执行单 §1/§9/§12 四处改动（`music-batch/LISTEN-RUNSHEET-B9B7.md`）
+* 改前：**25,534 B / `8f8a76bf6ebc5d34fb4f72cc66fba6aba9796c8cbf41bfb9e93bfca0da30271a` / 207 行**；改后：**27749 B / `4b952388be6b7b38acd8c4c167cb65c2a8d1dde62afff49bb12e4e4d4c0de44d` / 211 行**（纯 LF）。
+  1. §1（原 :55）：「等价分步」补成「窗口里不必手跑这两条，`go` 已代跑；记录表 §0 两行填 `/tmp/final-deploy/window-<ts>.log` 里的 `FINAL_DEPLOY_OK` 与 `POSTDEPLOY_OK verdict=DEPLOYED_B9B7`」。
+  2. §9 新增四行（表内，插在「`go` 成功后要撤回」与「`ROLLBACK_STATE_MISMATCH`」之间）：只退路由＝`rollback`／只退核心两件＝删两条 core mount 行 + 重建／只退挂载＝删 route mount 行 + 重建／⚠ 记录表 §4 第二条方向写反。
+  3. §12 末行冲突规则加**唯一例外**：记录表 §4 第二条以本单 §9 为准。
+  4. §12 面外证据清单追加本文件（连同上面三处一起，改动落在同一份执行单上）。
+
+§6 边界
+* 全部只读：本文件涉及的本机动作只是读文件与拼字符串；宿主动作只有 `ls/sha256sum/docker inspect/compose config -q/grep` 与闸门脚本（`stage-verify.sh` 自身只做哈希比对与打印）。宿主临时脚本已删（`REMOTE_LEFTOVER_COUNT=0`），生产文件与容器零改动、零重启。
+* 记录表里 MAC 只读不到（§0 第 6 条尾注）⇒ 本文件对 MAC 不做任何肯定或否定判断。
+* 本文件不入交付面、不上传宿主；`SHA256SUMS-B9B7.txt` 与 37 件交付面本轮**零改动**（交付面复核 37/37 相符）。

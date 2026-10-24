@@ -1,0 +1,103 @@
+user: 你是只读勘察代理（Windows + Git Bash）。在 C:\AITOY。任务：**摸清"按产品只保留一部分音频"这件事现在能做到哪一步**（用户下一步要亲自筛掉约一半音频，按不同产品保留不同触摸部位/唤醒词）。只读、不改文件。**输出 ≤130 行**，短句 + 文件:行。
+
+## 背景
+- 每套人设 16 条语音（`boot, wake, nose_1, nose_long, hat_1, belly_1..4, neck_1, hand_1, hand_2, foot_1, foot_2, head_1, head_2`）+ 3 首 BGM；`lines.json` 的键 = 固件查找的文件名
+- 用户会按产品否决掉一部分（例如这款没有帽子 → 不要 `hat_1`），留下的数量可能只有一半；**最终要按产品出一份只含保留音频的资源包**，并让固件把对应触点接到保留的那些条
+
+## 要回答
+1. **资源包怎么打**：`doll-voice\build-pack.ps1`（与 `build-all-packs.ps1`）的参数与实现——它把 `ogg\` 目录**整目录**打进包，还是支持"只打某几条"？（如果支持，参数名是什么；不支持，指出关键行）
+2. **有没有现成的"保留清单"概念**：全项目搜 `keep`/`only`/`subset`/`whitelist`/`include` 之类，看有没有"按清单挑片段"的机制（例如 `make-pack-tts.ps1 -OnlyKeys` 只管**合成**，那**打包**有没有对应物？）
+3. **`lines.json` 是唯一真源吗**：删掉某个键会怎样（对 `verify-packs.ps1` / `make-checklist.ps1` / `make-delivery-audio.ps1` / `show-pack.py` / `check-consistency.ps1` 的分母有什么影响——这些脚本是否已"按键动态"）？给文件:行
+4. **固件侧缺片降级**：`doll_voice.cc` 里 `Play`/`PlayRotating`/`Available()` 遇到包里没有的键名时的分支与日志原文（决定"删掉 hat_1 后摸帽子会怎样"）
+5. **触点映射的可配置性**：`ESP_SPOT_TOUCH_TEST_MAPPING` 这个 Kconfig 现在只能切"生产/测试"两套固定映射；**要按产品任意指定"哪个引脚播哪几条"，现有机制够吗**？列出可扩展的位置（文件:行）
+6. **试听/筛选的现成前端**：`tools\make-slot-audition.ps1`（每套连播成 mp3）、`doll-voice\make-delivery-audio.ps1`（每角色一条一个文件 + mp3 副本 + `音频清单.csv`）、`make-checklist.ps1`——它们能直接当"筛选工作台"用吗？**用户要"逐条听 + 勾保留/舍弃"**，现有产物里哪一步最接近、缺什么（例如缺"带序号的单条 mp3 + 可勾选清单"）
+
+## 汇报（≤130 行）
+- 一句话结论
+- 1~6 逐条作答（短句 + 文件:行）
+- 最后一节：**"要实现按产品筛保留哪些条 + 按产品接触点"还缺哪些能力**（清单，每条注明"改哪个脚本/固件"）
+
+## 硬约束
+只读；不跑合成/打包/烧录；不编造。
+
+assistant: I'll start by exploring the project structure and locating the key files mentioned.
+
+assistant: Let me find the key scripts.
+
+assistant: Q1 answered. Now searching for "keep list" concepts and reading make-pack-tts.ps1.
+
+assistant: Now checking the verification/reporting scripts for dynamic key counting.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: One final check for exact line numbers of a few log strings.
+
+assistant: ## 一句话结论
+"按产品只留一部分音频"目前**做不到**：打包脚本是**整目录 glob**（`build-pack.ps1:94`），全项目**没有片段级保留清单机制**（`-OnlyKeys` 只管合成不管打包）；而删掉 `lines.json` 某个键会让固件分母（写死 16）与脚本分母（动态）**互相打架**，且 `ogg\` 里的旧文件不会被清掉——**筛选工作台也缺"保留/舍弃"这一列**。
+
+---
+
+## 1. 资源包怎么打：整目录打，不支持只打某几条
+- `doll-voice/build-pack.ps1:16-24` 参数只有 `Role / Lang / FirmwareProject / OutDir / Threshold / PythonExe / KeepSdkconfig`——**没有片段级过滤参数**。
+- `doll-voice/build-pack.ps1:94` 关键行：`Copy-Item -Path (Join-Path $oggDir "*.ogg") -Destination $stageDir -Force` → **整个 `ogg\` 目录照单全收**。
+- `doll-voice/build-pack.ps1:87-89` 注释自述："资源包里的音频 = 该语言本套 lines.json 的全部触摸/唤醒音频（现役 16 段）"。
+- 打包后校验只有 4 个固定字符串：`doll-voice/build-pack.ps1:118-128`（`index.json / boot.ogg / wake.ogg / multinet_model`，有 BGM 才加 `bgm_1.ogg`）——**不逐键核对**。
+- `doll-voice/build-all-packs.ps1:11-13,32` 的 `-Only` 是**槽位级**（`santa-zh,duck-en`），不是片段键；`voices.json` 驱动角色清单（`:19-21`）。
+- 结论：要"只打某几条"，唯一现有手段是**手工把不要的 `.ogg` 从 `ogg\` 移走**——没有任何脚本会替你做。
+
+## 2. 有没有"保留清单"概念：没有；`-OnlyKeys` 只作用于合成，而且方向相反
+- `doll-voice/make-pack-tts.ps1:30` `[string[]]$OnlyKeys`；`:117-142` 实现；`:137` 传入不存在的键会报错退出。
+- 它的设计目的**恰恰是"不删"**：`:12` 注释"已定稿的老音频一条都不重渲染"；`:170` "只跑 -OnlyKeys 指定的 N 条，其余一条都不碰"。
+- `doll-voice/make-pack-tts.ps1:458-462` 安装时**明确整目录复制**，注释写"不是本次渲染的那几条"；`:466-467` 闸门还要求 `installed == lines.json 非 _ 键数`（`fullClips` 定义在 `:115`）——**这套闸门天然排斥"子集包"**。
+- 打包侧**没有对应物**。全项目 whitelist 命中均无关：`doll-voice/probe-volc-voices.ps1:129`（音色 ID 形状校验）、`doll-voice/fetch-bgm.ps1:30`（主机白名单）。
+
+## 3. `lines.json` 是唯一真源吗：脚本侧是动态的，但固件侧写死 16，两边会打架
+脚本侧（删键 → 分母自动变小，判"OK"）：
+- `doll-voice/verify-packs.ps1:54-68` `Get-ExpectedClips` 按本套键取（`:57-58` 回退旧固定 10 条）。
+- `doll-voice/make-checklist.ps1:74` `Get-ClipKeys`，用于 `:162-173`；`:120` 文案"N = 该套 lines.json 的条数"。
+- `doll-voice/make-delivery-audio.ps1:29-30,55-70` `Get-ClipList`（`:60` 回退 `CLIP_ORDER[0..9]`）；`:162` 按键复制。
+- `tools/make-slot-audition.ps1:29-36` `Get-ClipOrder`。
+- `C:\AITOY\doll-test-21.ps1:60-61,205-208` `Get-TouchKeys`。
+- `doll-voice/show-pack.py` **完全不读 `lines.json`**：只解析包内文件表 + `index.json`（`:33-46,74-103`）——它是唯一能报"包里实际有什么"的工具，但**不做期望 vs 实际比对**。
+- `tools/check-consistency.ps1` 是**槽位级**：只看包是否存在/大小/唤醒词（`:247-260,372`），**不逐键**。
+
+两个真会踩的坑：
+- **固件分母是硬编码 16**：`main/doll_voice.cc:25-46`（`kClipNames` 16 项）、`:329-333` `LogPackStatus` 打印 `found/total`。删掉 `hat_1` → 日志 `15/16 clips present` → `doll-test-21.ps1:171-176` 判据是"分子==分母"，于是把一个**合法的子集包判成 FAIL(15/16)**。
+- **陈旧 ogg 不会消失**：删键不删文件，`build-pack.ps1:94` 仍会把 `hat_1.ogg` 打进包（包内残留）；而 `make-delivery-audio.ps1:162` 按键走，交付里**没有**它 → 包与交付静默不一致。反向：文件删了键没删，`make-pack-tts.ps1:466-467` 闸门直接 throw。
+
+## 4. 固件缺片降级：静默不出声，有日志，无兜底
+- `main/doll_voice.cc:236-240` `Available()` = `Assets::GetAssetData` 且 `len>0`。
+- `main/doll_voice.cc:215-218`（`PlayTouchClip`）与 `:149-155`（`DoPlay`）同一句原文：`ESP_LOGW(TAG, "clip %s is not in this doll's voice pack", name ? name : "(null)")`，`return false`。
+- 因此摸帽子（IO9）→ `boards/esp-spot/esp_spot_board_push.cc:473-476` 先打 `touch: hat_1.ogg`，紧接着一条 W 级"不在本包"，**完全静音、无替代音、不报错**；`HandleUserActivity()` 已先执行（`:456-459`），唤醒/保持清醒不受影响。
+- `main/doll_voice.cc:250-258` `PlayRotating` 把 `prefix%d.ogg` 拼好直接 `Play`：**缺哪条就只缺哪条**，不会跳到别的槽（belly 只剩 2 条时，第 3/4 次触摸静音）。
+- 旋转条数是**编译期常数**：`esp_spot_board_push.cc:488`（belly 4）、`:511`（hand 2）、`:522`（foot 2）——不来自包。
+- 唯一动态计数是 BGM：`main/doll_voice.cc:283-292` `BgmCount()` 探测 `bgm_1..3`；`PlayRandomBgm` 失败时由 `esp_spot_board_push.cc:537-538` 打 `this pack has no bgm_*.ogg, staying silent`。
+
+## 5. 触点映射可配置性：现有机制只够切两套写死映射，**不够按产品任意指定**
+- `main/Kconfig.projbuild:34-56` `ESP_SPOT_TOUCH_TEST_MAPPING`（bool，default n）；`boards/esp-spot/config.h:72-93` 转成 0/1（**故意不加 #error**，见 `:78-88`）。
+- 实际映射写死在 `esp_spot_board_push.cc:599-608`：`#if ESP_SPOT_TOUCH_TEST_MAPPING` 走 `OnHandTouch/OnFootTouch`，`#else` 走 `OnBellyTouch/OnNeckTouch`。
+- 引脚只有 5 个（`esp_spot_board_push.cc:544-556` `channel_list`，引脚宏来自 `config.h`），且回调里的**片段名是字面量**：`:463-476`（nose_1/nose_long/hat_1）、`:486-493`（`PlayRotating("belly_",4)`/neck_1）、`:510-522`。
+- 可扩展位置（改造点）：`Kconfig.projbuild:34-56`（换成每产品一张表）、`config.h:72-93`、`esp_spot_board_push.cc:455-535`（回调→片段名）、`:544-640`（`InitializeTouch` 注册）、`doll_voice.cc:25-46`（`kClipNames`）+ `:250-258`（按名旋转）。
+- 顺带现成的落脚点：包内已有 `index.json`，而它正是 `build-pack.ps1:55-64` 用**一次性 sdkconfig** 生成的 → "每产品 引脚→键列表"天然适合塞进这里，实现"一份固件跑所有产品"。
+
+## 6. 试听/筛选前端：最接近的是交付包 + 清单，但缺"勾选"这一环
+- `tools/make-slot-audition.ps1`：每槽**连播成一条 mp3**（`:74-96`），`清单.csv` 列 = `槽位/显示名/序号/片段/时长秒/台词`（`:95`）；缺失打 `[缺]`（`:75`）。**顺序听的利器，但一条连续音轨，无法逐条勾**。
+- `doll-voice/make-delivery-audio.ps1` **最接近筛选台**：每条一个 `.ogg`（`:162-170`）+ `mp3/` 副本（`:192-199`）+ `音频清单.csv` 列 = `角色/名称/唤醒词/类别/触发部位/文件名/时长/大小/台词`（`:178-188`），`$CLIP_META` 已带部位/引脚标签（`:34-48`，如"帽子（IO9）""手（触摸点 1）"）。
+- `doll-voice/make-checklist.ps1` → `C:\AITOY\135套验收清单.md`（`:9,14,219`）：这是**真机验收**清单（六项判据 `:120-126`），不是音频筛选表。
+- `tools/clip-audit.ps1`：逐条测尾静音/时长的 CSV（`:83,130`）——逐条粒度对，但是**质检指标**，不是试听勾选。
+- 缺口：没有 `保留/舍弃` 列、没有勾选产物、没有"这个键属于哪个产品"的维度；`app/data/products.json` 里也**没有触点/部位字段**（grep `touch/部位` 无命中）。
+
+---
+
+## 要实现"按产品筛保留哪些条 + 按产品接触点"还缺哪些能力
+1. **保留清单数据模型**（新建，如 `doll-voice/keep/<role>.json` 或按产品）：目前**无任何文件/脚本读它**，是全新能力。
+2. **打包按清单过滤**：改 `doll-voice/build-pack.ps1:94`（glob → 按清单逐条复制）+ `:118-128` 校验改成逐键，并新增 `-KeepKeys` 参数。
+3. **剔除陈旧 ogg**：`doll-voice/make-pack-tts.ps1:458-462`（删旧+整目录复制）需加"按清单 prune"；`:466-467` 闸门要改成"装上去 == 清单条数"；`make-delivery-audio.ps1:192-199` 的 `mp3/` 同理会残留。
+4. **固件分母动态化**：`main/doll_voice.cc:25-46`（16 写死）+ `:329-333`；否则 `doll-test-21.ps1:171-176` 把合法子集包判 FAIL。建议改由包内 `index.json` 清单驱动。
+5. **旋转条数可配 + 跳缺**：`esp_spot_board_push.cc:488,511,522`（写死 4/2/2）+ `doll_voice.cc:250-258`（缺槽不跳）。改成按包内实际存在的键轮换。
+6. **触点映射按产品任意配**：替换 `esp_spot_board_push.cc:599-608` 两套写死分支 + `config.h:72-93` + `Kconfig.projbuild:34-56`，改成"每产品一张 引脚→键列表(+轮换)"表，并让固件从包内读（生成点：`build-pack.ps1:55-64`）。
+7. **筛选工作台 UI**：以 `make-delivery-audio.ps1:178-188` 的 CSV 为底，加 `保留(是/否)` 列 + 按产品分组；需要一个**读回勾选 → 生成第 1 项清单**的脚本（现无）。
+8. **一致性校验升级到片段级**：`tools/check-consistency.ps1:247-260,372` 只比大小/唤醒词；可复用 `show-pack.py:74-103` 的文件表做"期望保留 vs 包内实际"逐键比对（现无）。
+9. **把"缺失"与"故意不要"区分开**：`verify-packs.ps1:132` MISSING、`make-slot-audition.ps1:75` `[缺]`、`make-delivery-audio.ps1:162` 静默跳过都会把"故意舍弃"误报成缺口，需接入第 1 项清单。

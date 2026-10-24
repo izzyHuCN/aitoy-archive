@@ -1,0 +1,54 @@
+# R34 台架板身份闭环 + 窗口「单点前置验收」三态判据（面外证据，不入交付面）
+# 生成：2026-10-16 03:2x CST（第 34 轮）｜手段：工作区只读（grep / read / glob / sha256），**真机零动作、零写入**
+# 目的：①把第 33 轮留给负责人的三问用工作区事实收口 ②把「听了 20–30 min 才发现没声」变成 1 分钟可判
+
+## §0 三问收口（结论先行）
+
+| 第 33 轮的问题 | 本轮结论 | 主要依据 |
+| --- | --- | --- |
+| Q1 白名单 MAC 只是「文件里写的」，没验过设备自己报什么 | **已闭环，不是笔误**：`d0:cf:13:31:63:d4` 就是「音乐线台架板」，云端绑定 `ag_rabbit_r26_zh`，与 compose 的音乐 agent 默认值一致 | `tools/board-registry.csv:5`、`测试板台账.md:14`、`docs/板子联网测试计划_20261015.md:61`、`app/云侧交付_D1_设备归属_20261014/云侧核实_设备归属_20261014.md:59`、`evidence/final-deploy/r21/compose-live-00102cfc.yml:68` |
+| Q2 26 h 无音乐活动＝没人点歌，还是被静默闸门吃掉 | **两者都能只靠日志区分**：新增 §0.5 三态判据（见下）。静默闸门不打印，成功路径打印 `play agent=` / `delivered track=` | 现役件 `:3325` / `:3550`；候选件 `:3989` / `:4547` |
+| Q3 档位只能改 compose 行？会不会「改了不生效」 | **口径确认 + 机制复核**：`.env` 无该键、`.env` 不在回滚还原面 ⇒ 只写 compose 行；apply/rollback 都用 `up -d --force-recreate --no-deps` ⇒ env 改动必然重建生效 | `tasks/_host_final_deploy.sh:162`（+ 注释 `:24-25`）、`:380`、`:83` |
+
+## §1 台架板身份：多源一致（Q1 闭环）
+
+* `tools/board-registry.csv:5`：`d0:cf:13:31:63:d4,rabbit_r26,zh,rabbit_r26,ag_rabbit_r26_zh,yes,圣诞兔子·发光款（音乐线台架板·原姜饼人板；身份 2026-10-15 定案）…`
+* `测试板台账.md:14`：第 4 行 = 圣诞兔子·发光款（**音乐线台架板**·原姜饼人板）/ `d0:cf:13:31:63:d4` / `rabbit_r26` / `ag_rabbit_r26_zh`；`:7` 更新说明同口径。
+* `docs/板子联网测试计划_20261015.md:61`：`63:d4 | rabbit_r26 / ag_rabbit_r26_zh（2026-10-15 定案）| zh | 已联网 | ✅ ag_rabbit_r26_zh（一致）| **protected=yes｜音乐线台架板**`。
+* 云侧会话事实 `app/云侧交付_D1_设备归属_20261014/云侧核实_设备归属_20261014.md:59`：`d0:cf:13:31:63:d4 → 3 个 agent（ag_bear_r08_zh, ag_cookie_r25_zh, ag_rabbit_r26_zh）/ 48 会话 / 506 行`；`:155-156` 一机多 agent；`evidence/_sim_out.txt:13/46/68` 逐行可查。
+* compose 侧默认值 `evidence/final-deploy/r21/compose-live-00102cfc.yml:68`：`AITOY_MUSIC_AGENT=${AITOY_MUSIC_AGENT:-ag_rabbit_r26_zh}`；同一 agent 也是 `:62` / `:64` / `:66` 的默认值（本地路由 / 天气 / 新闻）。⇒ 白名单 MAC、云端绑定、音乐 agent 三者同源。
+* 台账侧佐证（第 33 轮真机只读）：`data/aitoy_music_ledger.jsonl` 9 行，末次 `2026-10-15 01:24:23 Gnarly (feat. Devyn Rush) delivered=True` ⇒ 该通路 26 h 前**用同一白名单**真实交付过。
+* `64:4c` 是**另一台**设备，不是本板别名：`docs/开发稳定性_20261010_冷启动唤醒_IO14_灯圈.md:19`「另一块 64:4c 昨日 skeleton_r31/en 不在场，本次不动它」；`tools/find-board-mac.ps1:42-44` 五块板并列（…63:d4 / 64:48 / 64:4c / 64:f4 / 65:38）。文档与压测脚本里的 `d0:cf:13:31:64:4c` 是**别的板**（`deploy/first-deploy.ps1:195`、`tools/loadtest/README.md:14`、`app/02_接口清单.md:629`）。
+
+## §2 三态判据：判据行在两件里都在（Q2 闭环的基础）
+
+| 现象 | 判据 | 现役件 `96ddf454…`（192,341 B，`_tmp/takeover-20261013/r12-entry-review/aitoy_music_route.ENTRY-CAND.py`） | 候选件 `a4d907e3…`（271,171 B，`music-batch/code/aitoy_music_route.B7-PAUSE.py`） |
+| --- | --- | --- | --- |
+| 静默闸门 1 | 总开关关 ⇒ 直接 return，无日志 | `:3134 if not enabled(): return False` | `:3776` 同 |
+| 静默闸门 2 | MAC 不匹配 ⇒ 直接 return，无日志 | `:3136 if (_mac(conn) or \"\") != TARGET_MAC: return False` | `:3778` 同 |
+| 已进路由（非静默） | agent 不在白名单会打 warning | `:3140 [aitoy music] agent not authorized (source={})` | `:3782` 同 |
+| **请求被受理** | `play agent=… mood=… genre=… sid=…` | `:3325`（INFO） | `:3989`（INFO） |
+| **整链交付** | `delivered track=…` | `:3550`：`offsets={} gain={} bytes={} ready_ms={}` | `:4547`：`segments={} offset_ms={} gain={} bytes={} ready_ms={} ended={}` |
+| 下游失败 | `play failed: {}: {}`（另有 `jamendo fetch failed` / `jamendo status=` / `music withheld`） | `:3564` | `:4812` |
+
+* 两件的字段名**故意不同**（现役 `offsets=`，候选 `segments=/offset_ms=` 且多 `endded=`）——这是「部署后确实换成候选件」的额外指纹，不要当成行为差异。
+* 台账写入：`def ledger_append(record)` 候选件 `:1965`，一行一条 JSON（`sort_keys=True`），字段含 ```delivered```（`:4733` 附近）、`gain`、`timings_ms`、`master_file`；`_host_listen_evidence.sh:61-78` 的 `ledger_block`` 已能读行数/字节/mtime + 末 3 条记录。
+* `_host_listen_evidence.sh:8` 明示：**DEBUG 行不落盘**（如「音频发送完成」「音频发送循环已停止」），所以只用 INFO 行做判据 —— 上表两行都是 `logger.info`。
+
+## §3 部署机制复核：档位改了必然生效（Q3 闭环）
+
+* `tasks/_host_final_deploy.sh:162`：`$DOCKER compose -f \"$COMPOSE\" up -d --force-recreate --no-deps \"$SVC\"`；`:380` 打 `UP_DONE force-recreate --no-deps service=$SVC`。
+* 注释 `:24-25`（原文）：「强制重建：install 会替换 bind-mount 文件的 inode，配置未变化时 up -d 未必重建容器（容器可能继续用旧文件），因此 apply 与回滚都用 `up -d --force-recreate --no-deps`。」⇒ 引入 `AITOY_MUSIC_MAX_SECONDS` 这种**纯 env** 改动也不会「改了不生效」。
+* 健康门 `:83`：`status=… health=… restarts=…`（回滚复核与 `verify` 都读它）；第 32 轮真机 `verify` 的 `GATE_FAIL container sha mismatch` 属**设计如此**（`do_verify() :389-398` 只 `return 1`）。
+
+## §4 本轮改了什么（只有执行单，交付面未动）
+
+* 新增 `§0.5 T−2 min：单点前置验收`（1 分钟；数据面动作：新增 1 行台账 + 1 个音频文件）：1 个 bash 块（`mark pre` → 台架板点歌 → `all pre`）+ 三态判据表 + 4 条注（字段差异 / `go` 后再做一次 / **诚实标注非只读** / 身份四源）。
+* ` 0 末尾加一行指向 `§0.5`（避免被当成「只读六件事」的第 7 件）。执行单：30,691（219 行）→ 32,870（232 行，R33）→ **36,396 B / `4bab2d31382ff6cfbd3e634b689640b14b558e872e9b57a7ee683763592a240d` / 254 行 / 纯 LF / fence 10**；`§1` 及之后行号整体后移 22 行。
+* 未改：任何代码/脚本/compose/交付面 `SHA256SUMS-B9B7.txt`（37 件）。
+
+## §5 边界
+
+* 本轮**没有真机动作**（无 ssh/scp/远程命令），因此没有「零副作用」需要复算——所有结论都来自工作区文件 + 第 33 轮的真机只读快照。
+* 新增的 `§0.5` 会让生产栈真的放一首歌（数据面），**不是**配置/代码写入；窗口期的一切配置写入口径不变（仍只有 `_host_window_run.sh go` 与其回滚）。
+* 本文件是面外证据，不进交付面、不上传 `/tmp/final-deploy/`。

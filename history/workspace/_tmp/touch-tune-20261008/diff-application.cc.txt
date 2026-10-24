@@ -1,0 +1,41 @@
+diff --git "a/C:\\AITOY\\_tmp\\touch-tune-20261008\\application.cc.before" "b/C:\\AITOY\\esp-spot\\example\\xiaozhi_wakeword_up\\main\\application.cc"
+index 89517ff..aa4f26a 100644
+--- "a/C:\\AITOY\\_tmp\\touch-tune-20261008\\application.cc.before"
++++ "b/C:\\AITOY\\esp-spot\\example\\xiaozhi_wakeword_up\\main\\application.cc"
+@@ -664,8 +664,9 @@ void Application::OnWakeWordDetected() {
+     }
+ 
+     if (device_state_ == kDeviceStateIdle) {
+         wake_word_seen_ = true;
++        doll_voice::StopLocalAudio("voice wake");
+         audio_service_.EncodeWakeWord();
+ 
+         if (!protocol_->IsAudioChannelOpened()) {
+             SetDeviceState(kDeviceStateConnecting);
+@@ -852,8 +853,26 @@ bool Application::UpgradeFirmware(Ota& ota, const std::string& url) {
+ void Application::WakeWordInvoke(const std::string& wake_word) {
+     if (!protocol_) {
+         return;
+     }
++#if !CONFIG_SEND_WAKE_WORD_DATA
++    // Motion is a local acknowledgement, never an abort of the cloud session.
++    if (device_state_ != kDeviceStateIdle ||
++        doll_voice::CurrentSource() >= doll_voice::kSrcTouch) {
++        ESP_LOGI(TAG, "motion wake ignored: cloud/busy or touch audio active");
++        return;
++    }
++    static std::atomic<int64_t> s_local_wake_us{0};
++    const int64_t now_us = esp_timer_get_time();
++    const int64_t previous_us = s_local_wake_us.load(std::memory_order_relaxed);
++    if (doll_voice::CurrentSource() == doll_voice::kSrcWake ||
++        (previous_us != 0 && now_us - previous_us < 800000)) return;
++    s_local_wake_us.store(now_us, std::memory_order_relaxed);
++    wake_word_seen_ = true;
++    if (!doll_voice::PlayLocal("wake.ogg")) audio_service_.PlaySound(Lang::Sounds::OGG_POPUP);
++    return;
++#endif
++
+     // Any wake path counts, so an early wake also suppresses the boot greeting.
+     wake_word_seen_ = true;
+ 
+     if (device_state_ == kDeviceStateSpeaking || device_state_ == kDeviceStateListening) { 

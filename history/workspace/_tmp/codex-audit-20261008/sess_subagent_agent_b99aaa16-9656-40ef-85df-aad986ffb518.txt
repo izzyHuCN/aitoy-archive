@@ -1,0 +1,333 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + cmd + PowerShell）。任务：**登记"圣诞饼干·姜饼人款"产品档并编译**（用户之后会插新板，届时烧录）。
+
+## 目标配置（用户已确认）
+- 角色 `cookie_r25` / 语言 `zh` / 灵敏度档 `v1b`
+- **四触点：IO3=belly、IO9=head、IO13=hat、IO14=foot**（注意：**IO13 是 hat**，不是 hand —— 用户明确改过）
+
+## 现状（已核实，别重查）
+- `tools\touch-profiles.txt` 现有 2 行：`santa…`、`bear_teddy|bear_r08|zh|v1b|belly|head|hand|foot|…`
+- 生成器 `build-test-profile.bat` 表驱动、支持任意 tag；档位真源 `tools\touch-levels.txt` 有 `v1b`
+- `cookie_r25` 的素材/资源包/云端 agent 都齐（16 条语音含 belly/foot/hand/head/hat、`cookie_r25-zh-assets.bin`、`ag_cookie_r25_zh`）
+- 现有 `build-bear_teddy\` 可作对照；**注意**：编译组件曾出现"同一 build 目录并发导致清单非法"的故障，**本次务必单线程、不要在编译中打断**；若遇到 `Manifest is not valid`，清 `<build>\*.temp.*`、`<build>\bootloader\*.temp.*`、`<build>\component_manager_run_counter.*` 后重编（**别删 `dependencies.lock`**）
+
+## 要做的
+1. **登记产品档**：在 `C:\AITOY\tools\touch-profiles.txt` **追加一行**（GBK 或原编码照旧、CRLF 保持）：
+   `cookie_r25|cookie_r25|zh|v1b|belly|head|hat|foot|圣诞饼干·姜饼人款（四触点=肚子/头/帽子/脚）`
+   —— **不要改动现有两行**（改前改后各贴一次文件内容）
+2. **跑对账**：`tools\check-profiles.ps1`（应绿）与 `tools\check-touch-levels.ps1`（应绿）；贴输出
+3. **编译**：`cmd /c build-test-profile.bat cookie_r25`（只编）→ 自检应 grep 到：**`touch pads ready (profile): IO3=belly(4) IO9=head(2) IO13=hat(1) IO14=foot(2)`**、`touch sensitivity: threshold=0.05`、`audio volume:` / `volume default=100 pin=1`、`motion desense: …180…`；贴编译原文 + bin 大小 + 分区余量
+4. **回归**：`build-test-profile.bat santa` 与 `build-test-profile.bat bear_teddy` 也应能编过（贴结论）；**生产四变体与其它 build-* 的 bin 必须逐字节未变**（贴对比）
+5. **准备烧录前的材料**（不烧）：把"新板插上后要跑的确切命令"写成一段可复制的清单（菜单第 15 项选 `cookie_r25`；或等价：`build-test-profile.bat cookie_r25 flash <端口>` + `flash-assets.bat cookie_r25 zh <端口> <新板MAC>`），并**把建行/绑定 SQL 备好**（照小熊的模式：`id=`dev_<新MAC去冒号>`、agent=`ag_cookie_r25_zh`、`NOT EXISTS` 幂等），MAC 留占位说明"等板子插上后由 `tools\find-board-mac.ps1` 读出"
+6. **台账**：`批量烧录计划.csv` 加一行（MAC 留占位或先不写，说明等板子插上补）——**别动旧行**
+
+## 汇报
+1. 产品档文件改前/改后原文 + 两个对账脚本输出
+2. 编译原文 + 自检（含那条 `IO3=belly(4) IO9=head(2) IO13=hat(1) IO14=foot(2)`）+ bin 大小/余量
+3. 回归与零影响证据
+4. **新板插上后的操作清单**（可复制）+ 备好的 SQL
+5. 一句话结论
+
+## 硬约束
+- **不烧录、不碰串口**（板子在用户手里）；不 `erase-flash`
+- 不改 `doll-voice\` 素材/资源包/云端/DB（建行 SQL 只备不用）
+- 临时文件只放 `C:\AITOY\_tmp\`；**不在 `C:\AITOY` 之外新建任何文件**
+- `.bat` 保持 **GBK + CRLF**；`.ps1` 保持各自编码与换行；不编造数据
+
+assistant: I'll start by verifying the current state of the key files.
+
+assistant: Now let me verify the file encoding/line endings and check other key files.
+
+assistant: No `build-*` dirs at top level. Let me locate the existing build directories.
+
+assistant: Let me read the generator script to understand where builds go.
+
+assistant: Build dirs live under the xiaozhi project. Let me check existing builds and the v1b level row.
+
+assistant: Now let me examine the reconciliation scripts and how the menu/ledger reference profiles.
+
+assistant: Let me check the test menu item 15, batch-flash mapping, and CSV encodings.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: The menu reads `touch-profiles.txt` dynamically. Let me set up tracking and gather the remaining inputs.
+
+assistant: Now let me find the cloud SQL patterns (device row creation + agent binding) and confirm the cookie agent exists.
+
+assistant: `ag_cookie_r25_zh` is in the seed. Let me do a read-only check against the live DB and verify the assets pack.
+
+assistant: Now let me snapshot a byte-level baseline of all existing binaries before touching anything.
+
+assistant: Baseline captured. Now let me append the `cookie_r25` row (UTF-8 no BOM + CRLF preserved), saving a byte-level backup first.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Recon: profiles table, levels, generator, menu, ledger, SQL pattern
+2. [pending] Append cookie_r25 row to tools\touch-profiles.txt (preserve UTF-8+CRLF, don't touch old rows)
+3. [pending] Run check-profiles.ps1 and check-touch-levels.ps1, capture output
+4. [pending] Build cookie_r25 single-threaded, capture full log + self-check + bin size/margin
+5. [pending] Regression builds santa/bear_teddy + byte-identical proof for other build-* bins
+6. [pending] Prepare flash command checklist + SQL (placeholder MAC)
+7. [pending] Add ledger row to 批量烧录计划.csv (don't touch old rows)]
+
+assistant: Row appended with zero byte changes to the old content. Now running both reconciliation scripts.
+
+assistant: Let me re-run with proper output capture.
+
+assistant: check-profiles is green. Now the touch-levels reconciliation.
+
+assistant: Both reconciliation scripts are green. Now starting the `cookie_r25` build in the background (single-threaded, untouched).
+
+assistant: While the build runs, let me gather the SQL pattern and validate my ledger design (no builds, no writes).
+
+user: <task-notification>
+<task-id>exec_a54e3c62-111b-4ce0-a102-8fda22bcdb55</task-id>
+<tool-use-id>call_01_ZwGiYWBcktAj1cmkVkAD4767</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_b99aaa16-9656-40ef-85df-aad986ffb518\call_01_ZwGiYWBcktAj1cmkVkAD4767-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Build cookie_r25 firmware" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: The build finished with exit code 0. Let me read the full log.
+
+assistant: `cmd /c` got path-mangled by MSYS into an interactive shell — the build never ran. Let me verify the correct invocation and re-run.
+
+assistant: Both forms work. Now starting the real build (fresh build dir, so it takes several minutes).
+
+assistant: While the build runs, let me verify who consumes the plan CSV and prepare the SQL.
+
+assistant: Confirmed: a placeholder MAC row would break the whole plan at parse time. Let me check build progress and prepare the SQL.
+
+assistant: Let me check whether this exact idempotent-insert idiom already exists in the project, and verify MySQL semantics.
+
+assistant: Let me check the MySQL version (read-only) and build progress.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: profiles table, levels, generator, menu, ledger, SQL pattern
+2. [completed] Append cookie_r25 row to tools\touch-profiles.txt (preserve UTF-8+CRLF, don't touch old rows)
+3. [completed] Run check-profiles.ps1 and check-touch-levels.ps1, capture output
+4. [in_progress] Build cookie_r25 single-threaded, capture full log + self-check + bin size/margin
+5. [pending] Regression builds santa/bear_teddy + byte-identical proof for other build-* bins
+6. [pending] Prepare flash command checklist + SQL (placeholder MAC)
+7. [pending] Add ledger row to 批量烧录计划.csv (don't touch old rows)]
+
+assistant: MySQL 8.0.45 confirmed. Let me prepare the SQL file while the build continues.
+
+assistant: Now let me add the ledger row in the file's own documented "not yet inserted" style (a commented template) so it cannot break `batch-flash.ps1`'s parse.
+
+assistant: My simulation mishandled the double-BOM; let me replicate PowerShell's exact trim semantics to confirm the plan still parses.
+
+assistant: Plan parses cleanly (3 boards, all valid; new lines are comments). Let me check the build.
+
+assistant: Let me read the menu's item-15 execution flow so the checklist is exact.
+
+assistant: The menu's item 15 does all four steps. Let me wait for the build to progress.
+
+assistant: Compiling (690/2285). Let me continue waiting.
+
+assistant: Nearly done (2196/2285). Let me wait for completion.
+
+user: <task-notification>
+<task-id>exec_897510aa-cc85-47df-b1a1-1238db50ddc8</task-id>
+<tool-use-id>call_00_Yaq8yMYfAbxadOEbZYei1921</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_b99aaa16-9656-40ef-85df-aad986ffb518\call_00_Yaq8yMYfAbxadOEbZYei1921-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Build cookie_r25 firmware for real" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: profiles table, levels, generator, menu, ledger, SQL pattern
+2. [completed] Append cookie_r25 row to tools\touch-profiles.txt (preserve UTF-8+CRLF, don't touch old rows)
+3. [completed] Run check-profiles.ps1 and check-touch-levels.ps1, capture output
+4. [in_progress] Build cookie_r25 single-threaded, capture full log + self-check + bin size/margin
+5. [pending] Regression builds santa/bear_teddy + byte-identical proof for other build-* bins
+6. [pending] Prepare flash command checklist + SQL (placeholder MAC)
+7. [pending] Add ledger row to 批量烧录计划.csv (don't touch old rows)]
+
+assistant: Build succeeded with all 6 self-checks green. Now the regression builds — one at a time.
+
+assistant: Santa is reconfiguring. Let me wait for it to finish.
+
+user: <task-notification>
+<task-id>exec_abcd0ebd-e5a7-4204-af6b-4a0e1bd3adcc</task-id>
+<tool-use-id>call_01_CFcfFtBgPhJJgan7oVxw9542</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_b99aaa16-9656-40ef-85df-aad986ffb518\call_01_CFcfFtBgPhJJgan7oVxw9542-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Regression build santa" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Santa regression green. Now the bear_teddy regression build.
+
+assistant: Santa's bin rebuilt byte-identical to baseline. Waiting on the bear build.
+
+user: <task-notification>
+<task-id>exec_57cf905f-9595-47d6-9c0a-df5fb1a362e6</task-id>
+<tool-use-id>call_00_G4jpMRdHpaEM9FMwVz8k6235</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_b99aaa16-9656-40ef-85df-aad986ffb518\call_00_G4jpMRdHpaEM9FMwVz8k6235-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Regression build bear_teddy" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Bear green too. Now the full zero-impact comparison against the baseline.
+
+assistant: The summary line miscounted (my substring test matched "UNCHANGED"). Let me redo it correctly and check the other sdkconfigs.
+
+assistant: All 15 pre-existing bins byte-identical. Let me re-run both checkers post-build and independently grep the new bin.
+
+assistant: Let me re-run the levels checker for the record and do a final integrity check of the two edited files.
+
+assistant: Let me verify the menu's row-matching accepts `cookie_r25` (for the checklist).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: profiles table, levels, generator, menu, ledger, SQL pattern
+2. [completed] Append cookie_r25 row to tools\touch-profiles.txt (preserve UTF-8+CRLF, don't touch old rows)
+3. [completed] Run check-profiles.ps1 and check-touch-levels.ps1, capture output
+4. [completed] Build cookie_r25 single-threaded, capture full log + self-check + bin size/margin
+5. [in_progress] Regression builds santa/bear_teddy + byte-identical proof for other build-* bins
+6. [completed] Prepare flash command checklist + SQL (placeholder MAC)
+7. [completed] Add ledger row to 批量烧录计划.csv (don't touch old rows)]
+
+assistant: 「圣诞饼干·姜饼人款」产品档已登记并编译完成，**未烧录、未碰串口**。
+
+---
+
+## 1. 产品档登记
+
+文件：`C:\AITOY\tools\touch-profiles.txt`（UTF-8 无 BOM + CRLF，与原编码一致）
+
+**改前**（数据行部分，其余 36 行注释一字未动）：
+```
+product_tag|role_slug|lang|level_tag|io3|io9|io13|io14|remark
+santa|santa|zh|v1b|nose|hat|hand|foot|圣诞老人·中文（定稿，行为与现网 build-test-v1b 一致）
+bear_teddy|bear_r08|zh|v1b|belly|head|hand|foot|圣诞小熊·泰迪款（四触点=手/脚/肚子/头）
+```
+
+**改后**：
+```
+product_tag|role_slug|lang|level_tag|io3|io9|io13|io14|remark
+santa|santa|zh|v1b|nose|hat|hand|foot|圣诞老人·中文（定稿，行为与现网 build-test-v1b 一致）
+bear_teddy|bear_r08|zh|v1b|belly|head|hand|foot|圣诞小熊·泰迪款（四触点=手/脚/肚子/头）
+cookie_r25|cookie_r25|zh|v1b|belly|head|hat|foot|圣诞饼干·姜饼人款（四触点=肚子/头/帽子/脚）
+```
+字节级校验：3171 → 3285 字节；**旧 3171 字节是逐字节相同前缀**；CRLF 40、无裸 LF、无 BOM、UTF-8 可解码。备份在 `C:\AITOY\_tmp\_touch-profiles.before.txt`。**IO13=hat 已确认写入**（不是 hand）。
+
+### 两个对账脚本（均绿，退出码 0）
+`check-profiles.ps1` 关键行：
+```
+[OK] 真源：3 个产品档，tag 不重复
+[OK] 产品档 cookie_r25：档位 v1b 存在（阈值 0.050 / sens level 9 / sdkconfig sdkconfig.console-test-v1b）
+[OK] 产品档 cookie_r25：角色 cookie_r25 / 语言 zh 存在（圣诞饼干·姜饼人款）
+[OK] 产品档 cookie_r25：生成器解析与真源一致（cookie_r25/zh/v1b 引脚 3,4,6,2）
+[OK] 产品档 cookie_r25：sdkconfig.console-cookie_r25 里四个引脚功能与真源一致，老测试映射开关是关的
+[OK] 产品档 cookie_r25：build-cookie_r25\xiaozhi.bin 里有真实映射串、threshold=0.05 与 sens level 9
+（santa / bear_teddy 各项仍全绿）
+[OK] 产品档真源与生成器、档位表（touch-levels.txt）、角色表（voices.json）全部一致。
+```
+`check-touch-levels.ps1`：全绿（6 档真源、v1b=0.050/sens 9/音量100/pin=1、读数固件、菜单引用、各 sdkconfig 与 bin 全 OK），结尾 `[OK] 档位真源与菜单、build-test-sens.bat、sdkconfig、读数固件全部一致。`
+
+---
+
+## 2. 编译（单线程、未打断、无并发）
+
+`cmd /c build-test-profile.bat cookie_r25` → **退出码 0**。原文摘录：
+```
+=== 产品档 cookie_r25：角色 cookie_r25 / 语言 zh / 档位 v1b（阈值 0.050，sens level 9）===
+=== 触摸映射：IO3=belly(4) IO9=head(2) IO13=hat(1) IO14=foot(2) ===
+       OK: 生成 ...\sdkconfig.console-cookie_r25（底子 sdkconfig.console-test-v1b + 4 个引脚功能 + 关掉老测试映射开关）
+xiaozhi.bin binary size 0x232200 bytes. Smallest app partition is 0x3f0000 bytes. 0x1bde00 bytes (44%) free.
+=== 自检 1/6：配置里四个引脚的功能 ===
+       OK: IO3=3 IO9=4 IO13=6 IO14=2 都进了 sdkconfig.h
+=== 自检 2/6：老测试映射开关必须是关的 ===
+       OK: sdkconfig.h 里没有 CONFIG_ESP_SPOT_TOUCH_TEST_MAPPING 1
+=== 自检 3/6：bin 里的真实映射（整行，含每个引脚的轮播条数）===
+       OK: bin 里有 "touch pads ready (profile): IO3=belly(4) IO9=head(2) IO13=hat(1) IO14=foot(2)"
+=== 自检 4/6：bin 里的阈值串 ===
+       OK: bin 里有 "touch sensitivity: threshold=0.05" 与 "sens level 9"
+=== 自检 5/6：bin 里的摇晃参数 ===
+       OK: bin 里有整行 "motion desense: push_threshold_mg=180 push_min_hold_ms=45 push_gyro_gate_dps=58 shake_threshold_mg=1900 shake_min_peaks=3 shake_cooldown_ms=700 imu_push_cooldown_ms=1200"
+=== 自检 6/6：bin 里的播放音量 ===
+       OK: bin 里有 "audio volume:" 与 "volume default=100 pin=1"
+
+[OK] 产品档 cookie_r25（角色 cookie_r25 / 语言 zh / 档位 v1b）
+     产物: ...\build-cookie_r25\xiaozhi.bin   大小 2302464 字节
+     app 分区 0x3f0000 = 4128768 字节，余 1826304 字节 （44%）
+```
+独立复核（我另跑了一遍 bin 内字节检索，不依赖脚本）：6 条串全部 FOUND；对照串 `IO13=hand(2) IO14=foot(2)`、`IO3=nose(2)` 均**不存在**（证明不是 santa/bear 的 bin）。
+**产物**：`C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\build-cookie_r25\xiaozhi.bin`，2302464 字节，余 1826304 字节（44%），sha256 `325f243268757be3bf50c5b7de52e8c8078192a7565bd1c4f18379741381af4c`。
+没出现 `Manifest is not valid`，未做任何清障，`dependencies.lock` 未动。
+
+---
+
+## 3. 回归与零影响
+
+`santa` 与 `bear_teddy` 重编均**退出码 0、自检 6/6 全绿**（santa = nose/hat/hand/foot；bear_teddy = belly/head/hand/foot），且重编后 bin 与改前**逐字节相同**。
+
+改前 16 个 build 目录快照 vs 改后（基线存 `C:\AITOY\_tmp\_baseline_bins_before.txt`）：
+
+| build 目录 | 大小 | 结果 |
+|---|---|---|
+| build-bear_teddy / build-santa | 2302464 / 2302448 | 逐字节未变（sha256 一致，虽被重编） |
+| build-console / build-console-en / build-en | 2300512 / 2922016 / 2948240 | 逐字节未变 |
+| build-test / -s2 / -s3 / -s4 / -v0 / -v1 / -v1b / -v2 / -v2s / -custom | 2300752…2302208 | 逐字节未变 |
+| build-cookie_r25 | 2302464 | 本次新建 |
+
+统计：**15 个原有 bin 全部逐字节未变 / 0 个改变 / 0 个消失 / 新增 1 个**。其它 sdkconfig（`sdkconfig.console-en/-test/-test-v*` 等）mtime 仍是 9 月的旧时间，未被触碰。
+
+---
+
+## 4. 新板插上后的操作清单（可复制，含 SQL）
+
+**路线 A（推荐，一步到位，菜单第 15 项）**
+```bat
+:: 1) 拔掉别的板子，只插 cookie_r25 这块新板；配网 -> 上电联网跑一次（云端自动建行）
+:: 2) 跑测试菜单，选 15，在"请输入产品档名"处输入：cookie_r25  然后回车
+cmd /c C:\AITOY\ESP-Spot测试菜单.bat
+:: 菜单会自动做四步：[1/4] build-test-profile.bat cookie_r25 flash <口>
+::                    [2/4] 烧资源包  [3/4] 云端绑定 ag_cookie_r25_zh  [4/4] 身份卡
+```
+**路线 B（等价的手工三条）**
+```bat
+:: 读新板 MAC（先插好板子）
+powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\tools\find-board-mac.ps1
+:: ① 编 + 烧固件（不 erase-flash；认不出板子 MAC 会拒绝）
+cmd /c C:\AITOY\build-test-profile.bat cookie_r25 flash COM7
+:: ② 烧资源包 + 自动绑定
+cmd /c C:\AITOY\flash-assets.bat cookie_r25 zh COM7 <新板MAC>
+:: ③ 回读校验（只读）
+docker exec xiaozhi-esp32-server-db mysql -uroot -pREDACTED -N -B --default-character-set=utf8mb4 xiaozhi_esp32_server -e "SELECT agent_id FROM ai_device WHERE mac_address='<新板MAC>'"
+```
+开机日志应出现：`touch pads ready (profile): IO3=belly(4) IO9=head(2) IO13=hat(1) IO14=foot(2)`、`touch sensitivity: threshold=0.05 …(sens level 9)`、`audio volume: … volume default=100 pin=1`、`motion desense: …180…`。摸点顺序 IO3 肚子 / IO9 头 / IO13 帽子 / IO14 脚，IO7 音乐。
+
+**建行/绑定 SQL**（已备好，**未执行**）：`C:\AITOY\_tmp\_cookie_r25-bind.sql`（纯 ASCII，可重复跑）。把 `<MAC>`（小写冒号）/`<MAC_NOCOLON>`（去冒号）替换后执行：
+```sql
+-- 推荐一句：建行+绑定，幂等键 = 主键 id
+INSERT INTO ai_device (id, user_id, mac_address, board, alias, agent_id, app_version, auto_update, sort, create_date, update_date)
+VALUES ('dev_<MAC_NOCOLON>', NULL, '<MAC>', 'esp-spot', NULL, 'ag_cookie_r25_zh', '2.0.5', 0, 0, NOW(), NOW())
+ON DUPLICATE KEY UPDATE agent_id = 'ag_cookie_r25_zh', update_date = NOW();
+
+-- 回读校验（必须是 ag_cookie_r25_zh）
+SELECT id, mac_address, board, agent_id FROM ai_device WHERE mac_address = '<MAC>';
+```
+> ⚠ 一个实测结论：**"NOT EXISTS 一句写法"在 MySQL 8 上不可用** —— `INSERT INTO ai_device … WHERE NOT EXISTS (SELECT 1 FROM ai_device …)` 会因为"在子查询里引用了正在插入的那张表"被拒（错误 1093，官方文档明令）。所以 SQL 里备的是 (a) 上面这条 `ON DUPLICATE KEY UPDATE`（= 小熊那行的原模式，见 `_archive\老文档\seed_agents.backup-20260926.sql`），和 (b) 两步式等价幂等（先 `SELECT` 查在不在 → 不在再纯 `VALUES` 插入）。文件里都有。
+
+只读核对（已确认，未改库）：云端 `ai_agent.id='ag_cookie_r25_zh'` = 圣诞饼干·姜饼人款·中文 / language=zh；同型号参照行 `ai_device.id='dev_d0cf133164f4'`（board=esp-spot / alias=NULL / agent_id='ag_bear_r08_zh' / app_version=2.0.5）。资源包 `doll-voice\packs\cookie_r25-zh-assets.bin`（3092797 字节）在位。
+
+**台账**：`C:\AITOY\批量烧录计划.csv` 已追加（3902 → 4826 字节，BOM + CRLF 保持，旧字节逐字节相同前缀，旧行未动）。行以 `# ` 注释形式给出、MAC 写 `<等板子插上后填>`，等板子插上后去掉行首 `# ` 填真 MAC 即可。**故意不写成活动行**：`batch-flash.ps1` 的 `Import-BatchPlan` 只要任何一行 MAC 不合法就整表拒读（`[失败] 计划表读不了` → 退出码 2），占位 MAC 会连带把其它板的批量烧录一起卡死；而且 `$FwMap` 里没有"产品档"这类固件类型，这块板本来就得走 `build-test-profile.bat` 那条路（备注里已写清）。复算过解析：仍是 3 块板、3 个合法 MAC，新增行被当注释跳过。
+
+---
+
+## 5. 结论
+
+**「圣诞饼干·姜饼人款」产品档已登记（IO3=belly / IO9=head / IO13=hat / IO14=foot，v1b）并对账全绿、编译自检 6/6 全过（bin 2302464 字节，余 44%，sha256 325f2432…af4c），santa/bear_teddy 回归通过且含生产四变体在内的 15 个既有 bin 逐字节未变 —— 全程未烧录、未碰串口，等板子插上后按上面路线 A/B 烧即可。**
+
+附：本次留下的文件（全在 `C:\AITOY` 内）：`_tmp\_cookie_r25-bind.sql`、`_tmp\_build-cookie_r25.log`、`_tmp\_build-santa-regress.log`、`_tmp\_build-bear-regress.log`、`_tmp\_baseline_bins_before.txt`、`_tmp\_touch-profiles.before.txt`、`_tmp\_check-profiles.out.txt` / `.after.txt`、`_tmp\_check-touch-levels.out.txt` / `.after.txt`。另提醒一条环境坑：在 Git Bash 里 `cmd /c "..."` 会被 MSYS 把 `/c` 改写成 `C:/` 而**静默地什么都没跑**（第一次尝试就是这样，退出码还是 0）；要用 `MSYS_NO_PATHCONV=1 cmd /c "..."`。

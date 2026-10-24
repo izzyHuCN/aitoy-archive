@@ -1,0 +1,26 @@
+# 现役（改动前）关键文件 sha256/大小
+2a762669429b67f5570486c7d736352149e0de4dfb19f7edad7094c12e705631  9951  core/handle/receiveAudioHandle.py
+4419df1d2bb0c882488b045e979061f25fe38273da57971411d972cd642f177f  80544  core/connection.py
+ba5bfb455ecf961800ca8b66035bd8fd0f3e1b6e29e23b6732b53456e0d25dd0  19437  core/providers/asr/doubao_stream.py
+aa375cd237c262338b391f8826f35bfe9b3c9e4c77a197bfe75490806d825114  4578  core/providers/vad/silero.py
+2a762669429b67f5570486c7d736352149e0de4dfb19f7edad7094c12e705631  9951  host patches/receiveAudioHandle.py
+
+# 插入点上下文（现役 receiveAudioHandle.py:41-52）
+
+
+async def handleAudioMessage(conn: "ConnectionHandler", pcm_frame):
+    # 当前片段是否有人说话
+    have_voice = conn.vad.is_vad(conn, pcm_frame)
+    # 如果设备刚刚被唤醒，短暂忽略VAD检测
+    if hasattr(conn, "just_woken_up") and conn.just_woken_up:
+        have_voice = False
+        # 设置一个短暂延迟后恢复VAD检测
+        if not hasattr(conn, "vad_resume_task") or conn.vad_resume_task.done():
+            conn.vad_resume_task = asyncio.create_task(resume_vad_detection(conn))
+        return
+
+# 解码格式证据（connection.py）
+557:            conn._connection_opus_decoder = opuslib_next.Decoder(16000, 1)
+
+# 采集窗口 env（部署时才会设；此处列出模板）
+AITOY_AUDIO_CAPTURE_UNTIL / _DIR / _MAX_SECONDS / _MAX_BYTES / _MAX_SESSIONS / _MAC / _LOG

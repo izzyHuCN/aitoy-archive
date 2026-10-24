@@ -1,0 +1,127 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + Git Bash + PowerShell）。任务：**给开发板烧录"固件方案 B"（本地音频播放期间不上行）并做真机验证**。用户已明确授权烧录。
+
+## 背景
+- 方案 B 已实现并编译：`doll_voice.cc` 暴露"本地音频正在播"状态，`audio_service.cc` 的 AFE 输出回调在该状态下**不把音频塞进上行队列**（唤醒音/触摸音/开机音不再被云端当成孩子说话）。日志只在状态翻转时各打一行：`local clip playing -> upstream muted` / `local clip finished -> upstream resumed`
+- 4 个变体已编译：`build\xiaozhi.bin`（默认中文）、`build-en\xiaozhi.bin`、`build-console\xiaozhi.bin`、`build-console-en\xiaozhi.bin`
+- 板子当前记录：`.flashed-firmware.txt` = **console-en**（先按它烧；若实测固件语言与记录不符，用项目既有判据确认后按实测烧对应变体）
+- 固件里 `kClipNames[]` 现在是 16 条，开机日志应为 `voice pack: 16/16 clips present`
+
+## 危险操作红线（交接文档 §5，必须遵守）
+**不 `erase-flash`**、烧录中不拔线、**烧完固件必须再烧一次资源包**、不在配网页保存"自定义 OTA 地址"、监视器窗口开着就别烧录（先 `tools\free-serial-port.ps1` 放串口）。
+
+## 步骤
+1. 先读项目现成流程（`tools\loadtest\prep-group.ps1` / `flash-assets.bat` / `rebuild-idf55.bat` / `.flashed-firmware.txt` 的用法），**用项目已有的脚本烧**，不要自己发明 esptool 命令行
+2. 烧固件（console-en 变体）→ **紧接着烧当前绑定角色的资源包**（查 `ai_device.agent_id` 得到 role/lang；用 `flash-assets.bat` 或菜单第 5 项等价流程）
+3. **真机验证**（每项都要原始证据）：
+   - 开机日志：`voice pack: 16/16 clips present`、OTA 指向自建 8002
+   - **唤醒一次**：串口应出现成对的 `local clip playing -> upstream muted` 与 `local clip finished -> upstream resumed`（各一次，不刷屏）；本地唤醒语**完整播完**（不应在句中被打断）
+   - 同时 `docker logs --since 3m xiaozhi-esp32-server`：**不应出现**与本地台词逐字相同的 ASR 文本（改前是 `我在这呢。`、`哎呀，别挠我的鼻子` 这种一抓一个准）
+   - **触摸一个部位**（例如鼻子）：同样成对日志 + 云端 ASR 无本地台词
+   - **正常对话不受影响**：`upstream resumed` 之后再唤醒一次并说一句「讲个圣诞故事」→ 云端应正常回复（贴 docker logs 里的 ASR/回复片段）
+   - 第 5 触点（IO7）音乐仍正常（若有条件）
+4. 结束后：板子停在合理状态（绑回原来的 agent、资源包与固件一致），并更新 `.flashed-firmware.txt`（用项目既有写法，只有实测确认后才写）
+5. 若日志里看不到 muted/resumed：如实报告，并给出你查到的原因（例如烧的是旧 bin、日志级别不够、`CONFIG_LOG_DEFAULT_LEVEL` 过滤等）
+
+## 汇报
+1. 烧录命令与结果原文（固件 + 资源包两次）
+2. 开机日志片段（voice pack / OTA / 版本）
+3. 唤醒与触摸的串口原文（muted/resumed 成对 + 本地音频完整）
+4. `docker logs` 里"本地台词是否进了 ASR"的前后对照（唤醒前后各一段）
+5. 对话是否仍正常（ASR 与回复片段）
+6. 一句话结论：方案 B 是否在真机上生效
+
+## 硬约束
+- **只烧不改**：不改固件源码/音频/资源包/voices.json/云端；不 `erase-flash`；不在配网页保存自定义 OTA
+- 不要 `docker compose down -v`；不改 DB 结构（绑定切换用项目既有脚本）
+- 不编造数据：看不到 muted/resumed 就说看不到，并给诊断
+
+assistant: I'll start by exploring the project to understand the existing flashing workflows and verification tooling.
+
+assistant: Let me explore the key flashing/verification scripts and project structure in parallel.
+
+assistant: No build dirs at top level, and the record file says `console-cn` (task said console-en). Let me dig deeper.
+
+assistant: The `cat` loop was blocked by plan mode. Let me use Read instead.
+
+assistant: `grep` found no mute strings — that needs investigation. Let me search the firmware source.
+
+assistant: The built binaries need verification. Let me check them individually.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: console-en binary contains the mute code. Let me check the other three variants.
+
+assistant: All 4 binaries contain the mute code. Now let me read the test menu and identity helper.
+
+assistant: Menu item 5 = assets-only; item 1 = full prep. Now let me find recent state: what role/lang the board is currently on.
+
+assistant: The most recent prep is `rabbit_r26-zh` at 17:41. Let me read it.
+
+assistant: Critical finding: the record is `console-cn` and the last prep (17:41-17:44) reflashed console-cn + rabbit_r26-zh. Let me verify the pack contents.
+
+assistant: The pack has all 16 clips. Let me read the post-flash verify log from 17:43.
+
+assistant: Key: the verify log shows `name:mn7_cn` (Chinese firmware) and `10/16` (old pack). Let me check the serial+docker correlation tooling.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Found it: the BOOT button can also trigger a wake. Let me check config flags and button wiring.
+
+assistant: Let me verify the record file bytes and check available rabbit_r26 variants.
+
+assistant: Let me find reference "before" evidence and the exact local lines.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: I have a clear picture now, and there are two blockers worth resolving before I write the plan.
+
+assistant: User chose console-cn + rabbit_r26-zh, and I drive captures while they act. Let me nail down the remaining verification details.
+
+assistant: 研究完成。所有关键事实已核实，下面是可以直接执行的方案。
+
+## 关键发现：任务前提有误（已确认并纠正）
+
+任务说"`.flashed-firmware.txt` = console-en"，**实际文件内容就是 `console-cn`**（`od -c` 确认：`c o n s o l e - c n \r \n`，17:43 写入）。三条独立证据一致指向 console-cn：
+
+| 证据 | 内容 |
+|---|---|
+| `.flashed-firmware.txt`（17:43，仅在实测确认后才写） | `console-cn` |
+| `_serial-prep-verify-20260928-174300.log`（17:43 刷后实测） | `name:mn7_cn`（中文固件）、`voice pack: 10/16`（16 条 = 静音固件已上板） |
+| `tools\loadtest\logs\prep-rabbit_r26-zh-20260928-174124.log`（17:41→17:44） | 刷 console-cn + 包 rabbit_r26-zh + 绑定 `ag_rabbit_r26_zh` |
+
+另外任务引用的两条"改前 ASR"（`我在这呢。`/`哎呀，别挠我的鼻子`）出自 **santa-zh**；当前板子上是 **rabbit_r26-zh**，参考台词应为 `蹦！我在这儿，蹦蹦跳跳的！`（wake）与 `别碰鼻子，它一动一动在闻青草。`（nose_1）。
+
+**板子现在可能已经是静音固件**（13:48 构建的 4 个 bin 全部含 `local clip %s -> upstream %s`，且 17:43 verify 日志的 `10/16` 只可能来自新固件）。所以固件步骤会重新刷一次以拿到完整烧录原文，不是白刷。
+
+## 执行方案
+
+**约束**：只烧不改（源码/音频/包/voices.json/云端一律不动）、不 `erase-flash`、不在配网页存 OTA、烧录前先放串口、烧完固件立刻烧包。全部用项目既有脚本，不自造 esptool 命令行。
+
+**Step 0 预检**：`check-com-port.ps1` + `list-ports.ps1` 确认板子在 COM5（`build-console.bat` 硬编码 COM5）。
+
+**Step 1 基线开机日志**（拿"烧前"原样）
+`tools\free-serial-port.ps1 -Port COM5` → `tools\serial-monitor.ps1 -Port COM5 -Duration 25 -Reset -Out C:\AITOY\_serial-planb-probe-<ts>.log`
+看：`voice pack: N/16`、`OTA server in use:`、`name:mn7_`、唤醒词行、`touch pads ready: nose=IO3 ... bgm=IO7`。
+
+**Step 2 烧固件**：`cmd /c C:\AITOY\build-console.bat cn flash`（= prep-group.ps1 对 console-cn 内部执行的同一条命令），全量存日志。判据 `Hash of data verified` + `[OK] 已烧录：中文唤醒 + 智控台线路`，exit 0。（源码 mtime 13:25/13:46 早于 bin 13:48，增量构建基本是 no-op；若 build 报错就停手上报，不烧。）
+
+**Step 3 紧接着烧资源包**：`cmd /c C:\AITOY\flash-assets.bat rabbit_r26 zh COM5`（= 菜单第 5 项等价流程）。判据 `Hash of data verified` + `[OK] 资源包已写入 rabbit_r26 / zh` + `[OK] 云端绑定 = ag_rabbit_r26_zh（已回读确认）`。绑定本来就是它，等于不改。包已核实含全部 16 个 clip 名 + `bgm_1..3`。
+
+**Step 4 刷后开机验证**：再抓 25 秒 `-Reset` 日志 → 期望 `voice pack: 16/16 clips present` + `3 bgm track(s) present`、`OTA server in use: http://192.168.0.104:8002/xiaozhi/ota/`、`name:mn7_cn`。
+
+**Step 5-7 真机验证（你按提示做动作，我后台抓串口 + 同时取 docker logs 窗口）**
+- **唤醒**：我开 `serial-monitor.ps1 -Duration 60 -Out _serial-planb-wake-<ts>.log`（不带 `-Reset`），提示你说「圣诞兔子」（唤不醒就按 BOOT 键 —— 固件里 BOOT 走 `WakeWordInvoke`，本地同样播 `wake.ogg` 并静音上行）。取证：`local clip playing -> upstream muted` 与 `local clip finished -> upstream resumed` **各一次**、`play wake.ogg (N bytes)`；并**用 ffprobe 量 `wake.ogg` 时长**，要求 `t(resumed)-t(muted) ≥ 时长`、期间无 `Abort speaking`/`ResetDecoder` → 这就是"完整播完"的客观证据（我只能听不到声音，但能用时长+打断事件替代）。
+- **摸鼻子（IO3）**：同样抓取，提示你摸一下鼻子 → `play nose_1.ogg` + 成对 muted/resumed，间隔 ≥ `nose_1.ogg` 时长；docker logs 无逐字本地台词。
+- **对话回归**：`upstream resumed` 之后唤醒并说「讲个圣诞故事」→ docker logs 里取 ASR 原文与 LLM/TTS 回复片段作证。
+- **（可选）第 5 触点 IO7**：摸音乐点 → `bgm bgm_N.ogg requested` + 长间隔的 muted/resumed（BGM 约 30s，注意 `playback still busy after 3000 ms` 这条 WARN 是否出现）。
+- **本地台词是否进 ASR**：按窗口 `docker logs --since <t> xiaozhi-esp32-server`，grep `我在这儿`/`蹦蹦跳跳`/`别碰鼻子` 期望 **0 命中**，并把窗口原文贴出作"改后"；"改前"对照用 santa-zh 那两条历史记录（会明确标注它不是同一次运行的日志）。
+
+**Step 8 收尾**：`tools\check-alignment.ps1 -Role rabbit_r26 -Lang zh` 三向核对（板上本地身份 / 云端绑定 / 固件语言）→ 期望 `[OK]`；`.flashed-firmware.txt` 保持 `console-cn`（已确认值，不造假、不手改）。
+
+**如果你看不到 muted/resumed**：如实报，并给诊断 —— (a) 刷进去的 bin 里有没有该字符串（`grep -a -c`）、(b) `CONFIG_LOG_DEFAULT_LEVEL=3`(INFO) 所以 ESP_LOGI 本就该出、(c) 抓取时间戳是否覆盖你的动作、(d) 是否只出现 `clip X is not in this doll's voice pack`（说明 `Available()` 失败、根本没构造 `UpstreamMute`）、(e) 触发路径是唤醒词还是 BOOT。
+
+**产物**：`C:\AITOY\_serial-planb-*.log`（串口原文）、`C:\AITOY\_flash-*.log`（两次烧录原文），全部按项目既有 `_serial-*` 命名习惯落在仓库根。
+
+**风险与回退**：不 erase-flash → Wi-Fi/NVS 不丢；板子深睡时串口会消失（`flash-assets.bat` 自带最多 5 分钟等口，敲板子/按 KEY 唤醒）；万一固件刷了而包刷失败，板子会是"16 条固件 + 10 条包"，唤醒正常但第 5 触点/6 条保留台词缺失 → 重跑一次包烧录即可，不会变砖。
+
+需要我开始执行吗？可以直接批准这份计划，我会从 Step 0 起逐步做并在每步给出原始输出。

@@ -1,0 +1,57 @@
+=== 5. 宿主 vs 容器 sha（应逐字一致）===
+  receiveAudioHandle.py: host=e9fb72ea9858cb58 container=e9fb72ea9858cb58 -> MATCH
+  aitoy_audio_capture.py: host=4d41994a8990982c container=4d41994a8990982c -> MATCH
+
+=== 6. 容器内探针：hook 绑定 + 关闭态 status + 合成 PCM 观察 ===
+从API读取配置
+  hook_pre : patches.aitoy_audio_capture observe_pre_vad
+  hook_post: patches.aitoy_audio_capture observe_post_vad
+  bound_real_module: True
+  returns(应全 None): [None, None, None, None]
+  status: {"enabled": false, "reason": "unset", "sessions_used": 0, "errors": 0, "last_error": null, "open_failed": false}
+  global: {"first_mono": null, "window_deadline_mono": null, "decoded_ms": 0, "bytes": 0}
+  sessions: []
+  capture_dir_exists: False
+
+=== 7. 健康判据（复用既有格式）===
+  healthz(本机) : 200
+  OTA(本机)     : 200
+  healthz(公网) : 200
+  四容器:
+xiaozhi-esp32-server|Up 38 seconds (healthy)
+xiaozhi-esp32-server-web|Up 4 hours (healthy)
+xiaozhi-esp32-server-redis|Up 2 days (healthy)
+xiaozhi-esp32-server-db|Up 2 days (healthy)
+
+=== 8. voice 启动日志：新增 Traceback / 导入异常 / 采集活动 ===
+  traceback+import 命中: 0
+  audio-capture 日志行: 0
+261013 22:17:42[0.9.6-00000000000000][__main__]-INFO-如想测试websocket请启动digital-human模块，打开浏览器交互测试
+261013 22:17:42[0.9.6-00000000000000][__main__]-INFO-=============================================================
+
+[aitoy-mtrim] trimmed=1 rss=1534628->1534692 kB inuse=994.2->994.2 MB freeblk=1.0->0.6 MB heap=994.8 MB
+
+=== 9. 部署后只读对账（应与部署前一致）===
+  AITOY_ASR_DAILY_MS_CAP=20000000
+  REDACTED23400000
+  AITOY_LLM_DAILY_REQUEST_CAP=3000
+  AITOY_QWEN_ASR_DAILY_MS_CAP=20000000
+  REDACTED200000
+  AITOY_AUDIO_CAPTURE_* 命中数: 0
+  device d0:cf:13:31:63:d4 -> ag_rabbit_r26_zh
+  param 105 device_max_output_size=0
+  param 302 close_connection_no_voice_time=60
+  param 303 tts_timeout=15
+  param 304 enable_wakeup_words_response_cache=true
+  param 305 enable_greeting=true
+  param 311 enable_websocket_ping=true
+  其它现役文件 sha16（应与部署前相同）:
+    REDACTED.py      457fe83695bd972d
+    sitecustomize.py             1893891c3d239cdc
+    aitoy_lighting.py            9f1d194f976f292d
+    aitoy_cost_guard.py          12e2468e36501733
+    aitoy_reply_limit.py         101ad4ce4023df19
+    aitoy_wake_words.json        fee7466f39984973
+    listenMessageHandler.py      89e464233631d455
+    connection.py                4419df1d2bb0c882
+  录音文件数: 0

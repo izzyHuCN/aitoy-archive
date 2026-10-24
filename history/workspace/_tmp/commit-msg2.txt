@@ -1,0 +1,15 @@
+玩偶线 B7：云端告别语/时间口径修复入库（都已在容器里生效并验证）+ 试验档与体检记录
+
+- xiaozhi-server\patches\receiveAudioHandle.py：max_out_size() 里写死的
+  "不好意思，我现在有点事情要忙，明天这个时候我们再聊，约好了哦！明天不见不散，拜拜！"
+  带 close_after_chat=True 一起删掉，换成角色口吻短句且不关会话；no_voice_close_connect()
+  的告别 prompt 分支改成静默关闭 —— 这是用户报"对话到一半突然冒出告别女声、会话被切断"的根因。
+- xiaozhi-server\b3-make-prompt-patch.py + patches\agent-base-prompt.txt：
+  <brevity_directive> 新增 [Time and festivals]（22:00 后提醒很晚并报现在几点、
+  中午可提午饭、早上问好、中美主要节日当天一句祝福、Never end the conversation yourself）。
+- doll-voice\bear_r33\zh\persona.txt：把"晚上21点后往睡觉方向温柔收尾"改成同一口径
+  （按上下文里的时间/日期做小问候、报时间、节日祝福、只有小主人说不聊了才收尾）。
+- xiaozhi-server\b3-apply-server-params.py：sys_params 302 由 20 改 60。
+- tools\touch-levels.txt + tools\touch-profiles.txt：新增试验档 v1c 与 bear_r33t
+  （本机受保护台架板专用；pad 表沿用 bear_r33 的四触点）。
+- christmas-assets\cloud-sweep-20261007.csv：菜单第 2 项体检记录补 3 行。

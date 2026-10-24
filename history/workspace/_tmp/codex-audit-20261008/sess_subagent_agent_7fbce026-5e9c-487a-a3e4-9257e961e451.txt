@@ -1,0 +1,162 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + PowerShell 5.1 + Git Bash）。任务：**给中文 15 套人设合成新增的 6 条部位音频（hand_1, hand_2, foot_1, foot_2, head_1, head_2）**。文案已经写好并落盘，你只负责合成与核验。
+
+## 现成条件（别重复造轮子）
+- `C:\AITOY\doll-voice\make-pack-tts.ps1` 已支持 `-OnlyKeys`：**只渲染指定键，绝不重渲染已定稿的其它 10 条**（已用 MD5 逐条验证过）。
+- 15 个角色：`santa, child, bear, reindeer, duck, pumpkin_pillow, pumpkin_monster, elf, hat, snowman, rabbit, cookie, skeleton, tree, beard`
+- 每个角色的 `C:\AITOY\doll-voice\<角色>\zh\lines.json` 现在都是 **16 键**（原 10 + 新增 6）。
+
+## 你要做的
+对 15 个角色，逐个执行（**串行**，不要并发，避免抢火山配额）：
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\AITOY\doll-voice\make-pack-tts.ps1" -Role <角色> -Lang zh -OnlyKeys hand_1,hand_2,foot_1,foot_2,head_1,head_2
+```
+
+每一步核验（**必须有原始证据**）：
+1. 退出码为 0；输出里有 6 条新片各自的 `有效语音` 秒数与字节数
+2. `over_6s=0`（有效语音 ≤6 秒是闸门；超了要贴出来）与 `tail_bad=0`（尾垫 0.5s 达标，脚本会 throw）
+3. `C:\AITOY\doll-voice\<角色>\zh\ogg\` 下 6 个新 ogg 存在且非空
+4. **老音频没被碰**：对比该目录里原来 10 条 ogg 的 **mtime 与 MD5 与合成前一致**（合第一个角色前先存一份基线快照，之后每套都比对；可用 `Get-FileHash`）
+5. 若某套失败（throw / 火山超时 / 403）→ **间隔 10 秒重试该套**，最多 3 次；仍失败就贴原始报错并继续下一套（不要卡死）
+
+## 汇报格式
+1. **15 行表**：`角色 | 6 条新片字节数 | 各自有效语音秒数 | 退出码 | 重试次数`
+2. **老音频未变**证据：一句结论 + 抽样 2~3 套的 10 条 ogg MD5 前后对照
+3. 失败/超时的原始输出（若有）
+4. **不要在最后跑 verify-packs 判定整体**（另外两语在并行合成，现在跑必然报 MISSING —— 那不是你的问题）；如果你要跑，只截图你这一语 15 套的行
+5. 一句话结论：中文 15 套的 6 条新音频是否全部就位
+
+## 硬约束
+- **不要改 `lines.json`**（文案已定稿）、不要改 `voices.json`、不要打包（不跑 build-pack）、不烧录、不碰 COM5、不动 docker、不碰云端
+- 不要跑 `-Install`
+- 不要动 `en\` / `es\` 目录（另有两路在并行处理）
+- 不编造数据：跑不动/超时就如实说
+
+assistant: I'll start by exploring the environment and understanding the setup before running any synthesis.
+
+assistant: Let me read the rest of the script and check the environment.
+
+assistant: All 15 roles confirmed: 16 keys, 10 existing oggs. Let me read the tail of the script to understand the gate output format.
+
+assistant: Now let me check the environment prerequisites (volc key source, ffmpeg, python) before synthesizing.
+
+assistant: Environment looks good (docker db up for key retrieval, ffmpeg/ffprobe/python present). Now let me create a baseline snapshot helper in TEMP (outside the repo) before touching anything.
+
+assistant: Baseline captured: 150 old clips (15 roles × 10). Now let me synthesize the first role (santa) and time it.
+
+assistant: Santa succeeded in 18s. Now verify santa: 6 new files present + old 10 untouched.
+
+assistant: Santa verified (10/10 old unchanged, 6 new present). Let me create the serial runner with retry logic and run the next batch.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: The `sed` filter deleted output from the marker to end-of-stream, so the last 3 roles' output was swallowed (they likely still ran). Let me check the disk logs and verify them.
+
+assistant: pumpkin_monster/elf/hat all completed successfully. Note pumpkin_pillow flags `over_6s=2` (hand_1 8.67s, foot_1 8.00s) — I'll investigate that. Continuing with the next batch.
+
+assistant: All 15 roles synthesized. Now let me run a comprehensive final verification with independent re-measurement.
+
+assistant: Two bugs in my verification script (native-command stderr treated as fatal, and the probe regex). Let me check the actual ffprobe output and fix.
+
+assistant: ffprobe reports 48000 for Opus. Let me compare against an old approved clip to see if that is the established convention.
+
+assistant: The old approved clips report the same (Opus always decodes at 48 kHz in ffprobe) — so my check criterion was wrong, not the audio. Let me fix the verifier and add a real 16 kHz check via the OpusHead field.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Baseline snapshot of 150 old zh oggs (md5+mtime)
+2. [completed] Synthesize new 6 clips: santa, child, bear, reindeer, duck
+3. [in_progress] Synthesize new 6 clips: pumpkin_pillow, pumpkin_monster, elf, hat
+4. [pending] Synthesize new 6 clips: snowman, rabbit, cookie, skeleton
+5. [pending] Synthesize new 6 clips: tree, beard
+6. [pending] Verify all 15 roles: new oggs present/non-empty, old 10md5+mtime unchanged
+7. [pending] Compile 15-row report table with retries and raw evidence]
+
+assistant: All 15 roles verified OK. Now let me check whether the pre-existing approved clips in the affected packs also exceed 6s (context for the `over_6s` flags).
+
+assistant: Good context found. Let me gather the final evidence: text lengths for the 6 over-6s clips, sampled before/after MD5 tables, and confirm nothing else was touched.
+
+assistant: Let me check whether the firmware imposes a hard limit that `over_6s` clips would hit, and build the sampled MD5 evidence.
+
+assistant: 中文 15 套人设的 6 条新部位音频已全部合成并核验完毕。
+
+## 1. 15 行结果表（全部 exit=0，重试均为 0）
+
+字节数顺序 = `hand_1, hand_2, foot_1, foot_2, head_1, head_2`；秒数 = 各自**有效语音**秒数（总长 − 尾静音，与脚本打印值 + 我独立复测值一致）。
+
+| 角色 | 6 条新片字节数 | 有效语音秒数 | exit | 重试 |
+|---|---|---|---|---|
+| santa | 13066 / 14130 / 13502 / 12340 / 11754 / 13496 | 4.10 / 4.47 / 4.23 / 3.74 / 3.67 / 4.15 | 0 | 0 |
+| child | 14675 / 16283 / 13917 / 16102 / 14013 / 13649 | 4.98 / 5.39 / 4.55 / 5.02 / 4.56 / 4.26 | 0 | 0 |
+| bear | 12590 / 9031 / 11359 / 11862 / 10565 / 9999 | 3.93 / 2.94 / 3.71 / 3.91 / 3.45 / 3.11 | 0 | 0 |
+| reindeer | 9788 / 8881 / 11223 / 10883 / 9242 / 10948 | 2.95 / 2.82 / 3.44 / 3.31 / 2.81 / 3.37 | 0 | 0 |
+| duck | 10007 / 7836 / 11580 / 9194 / 9295 / 10615 | 3.20 / 2.52 / 3.41 / 3.03 / 2.97 / 3.62 | 0 | 0 |
+| pumpkin_pillow | 26073 / 17016 / 24208 / 18921 / 12878 / 18360 | **8.67** / 5.46 / **8.00** / 5.85 / 4.19 / 5.95 | 0 | 0 |
+| pumpkin_monster | 13349 / 14686 / 14061 / 14432 / 13308 / 13893 | 4.18 / 4.50 / 4.34 / 4.45 / 4.09 / 4.24 | 0 | 0 |
+| elf | 9842 / 8924 / 9658 / 8045 / 8419 / 8903 | 3.04 / 2.92 / 3.10 / 2.60 / 2.70 / 2.85 | 0 | 0 |
+| hat | 12059 / 9688 / 9724 / 9779 / 10653 / 10241 | 4.04 / 3.12 / 3.03 / 2.99 / 3.58 / 3.26 | 0 | 0 |
+| snowman | 23536 / 10659 / 12416 / 13817 / 9768 / 9776 | **7.79** / 3.31 / 4.02 / 4.35 / 3.00 / 3.05 | 0 | 0 |
+| rabbit | 9288 / 8015 / 8640 / 8006 / 10249 / 9497 | 2.91 / 2.36 / 2.61 / 2.28 / 3.09 / 2.88 | 0 | 0 |
+| cookie | 9584 / 8131 / 8933 / 8205 / 8992 / 8180 | 3.16 / 2.58 / 2.76 / 2.55 / 2.73 / 2.58 | 0 | 0 |
+| skeleton | 15739 / 15685 / 19082 / 15298 / 14434 / 14123 | 5.09 / 4.63 / **6.27** / 4.78 / 4.67 / 4.44 | 0 | 0 |
+| tree | 20063 / 14704 / 19516 / 18437 / 14680 / 17497 | **6.86** / 4.73 / **6.28** / 5.90 / 4.58 / 5.58 | 0 | 0 |
+| beard | 13549 / 9737 / 11564 / 10780 / 12521 / 12003 | 4.53 / 2.98 / 3.67 / 3.35 / 4.04 / 3.85 | 0 | 0 |
+
+- 15/15 每套都是 `clips=6`、`tail_bad=0  pad=0.50s`，逐条尾垫实测 0.49~1.48s（闸门 ≥0.35s）。
+- 无一次 throw / 火山超时 / 403；每套只有 `.att1.log`（即首次尝试即成功），片段级 retry 行一条都没有。
+
+## 2. 老音频未变证据
+
+**结论：15 套 × 10 条 = 150 个已定稿 ogg，MD5 与 mtime 与合成前**100% 一致**（`UNCHANGED=150, changed=0, missing=0`），且每套 ogg 目录恰好 16 个文件、无残留 `tts\` 目录、无非 ogg 杂文件。**
+
+抽样 3 套的 10 条前后对照（`前后完全相同的 MD5` + mtime）：
+
+```
+santa/zh/ogg    belly_1..4/boot/hat_1/neck_1/nose_1/nose_long/wake
+  527A1BC261CC81DDFDB6827A35A014DC / 172C5BC16F52949D5F2A76DEF0CDCC40 / D8E7C9F934D8E633609139552CAA5D90
+  9FA634EE2F6BB6E3A8914F1FE0ACC9F4 / EDAE4286851B40D18C07E3B754484770 / A60A22CBCFE6F792111C2527E870BD67
+  AF8ED219B58034DE0C0055522D74D307 / 1A9180C0272534B0FC9CE2A5BADC05CA / 4062594856AE75D863702EE16A3B4FAE
+  65C7C5B1B54A7F849CC0F4A768C494EC     全部 → 同名同值，mtime 保持 2026-09-27T09:22~09:24Z
+
+pumpkin_pillow/zh/ogg  belly_1..4/boot/hat_1/neck_1/nose_1/nose_long/wake
+  52E94D9788C4DF2EDEDAE3E3B92564A6 / 21DF8BDFAEAC4E447B3AA2BA158CC240 / 3AD62979F59CD858E20BCA71D4FA759B
+  BD5607D63F305F90F7A8574EDADA0921 / E68C2F4EC4453F18B1653D2168327527 / 1AAE8A41DD82D7785CE59CE701603AF5
+  05D26942D272FC506588D2D71AA4A6BA / 9BDBDFE87DB6AD428F96A7F2FD4F42AD / B4945D8D4C6EA3E3DAFB468721E7E06F
+  C15A9971DA62AD1602159C2017288E8B     全部 SAME，mtime 保持 2026-09-27T16:13~16:14Z
+
+beard/zh/ogg    A447100AF70011CD6CF038C1A63F2391 / 59675B4B49D45D9C2E4A8520AB928AA3 / 6E2D446AD4673613097C63F4F5D48665
+  C1E792F2DF24506AB0AE4CE6BE3901A9 / EB61E1312E456BD1F05165C62BE9A9C9 / 95C604F2FC048DBE6C86D137D8C2002C
+  3C9055D6C23293FA0B5DDCD638F03CDE / 77763AC2F8A9A85FAAFE7BF28EF241F4 / 891B964D04307139180518FDBD9F275D
+  EB74B7C5F6C4FB527C0A59A3000A694D     全部 SAME，mtime 保持 2026-09-27T09:46~09:48Z
+```
+
+新片格式独立复验：全部 `codec_name=opus`、`channels=1`、`format=ogg`，并从 ogg 的 **OpusHead 字段直接读到 input sample rate = 16000**（15×6=90 条全部 16000，非空、可解码）。附带说明：`ffprobe` 对 Opus 一律回报 `sample_rate=48000`，老 10 条同样如此，不是差异。
+
+## 3. 失败/超时
+
+无。没有需要粘贴的 throw / 超时 / 403 原始输出。
+
+## 4. 需要你知道的一个偏差：`over_6s` 不为 0（6 条，4 套）
+
+脚本**只报不拦**（不 throw、exit 0），原文照贴：
+
+- `pumpkin_pillow`：`over_6s=2` → hand_1 **8.67s**（`<-- too long (有效语音)`）、foot_1 **8.00s**
+- `snowman`：`over_6s=1` → hand_1 **7.79s**
+- `skeleton`：`over_6s=1` → foot_1 **6.27s**
+- `tree`：`over_6s=2` → hand_1 **6.86s**、foot_1 **6.28s**
+
+规律很干净：**这 6 条全部以"拟声词 + 省略号"开头**（`呼……` / `咔哒……` / `沙沙……`），且全部落在最慢的 4 把嗓子（pumpkin_pillow rate −24/pitch 0.82、skeleton −20/0.94、snowman −14/0.95、tree −8/0.88）；文案长度（15~18 字）与其它角色一致，不是文本更长所致。
+
+参照系（我实测这 4 套**已审核通过的旧 10 条**有效语音）：
+- pumpkin_pillow 本就带 3 条超 6s（`nose_long` 7.98s、`boot` 8.89s、`belly_2` 6.66s）→ 新片 8.67s 与该包既有水平同量级；
+- snowman 旧包最大 `boot` 6.14s、skeleton 旧包最大 `nose_long` 5.18s、tree 旧包最大 `boot` 5.87s → 这三套的新 hand_1/foot_1 **刷新了各自的包内纪录**。
+
+我没有自行重渲这 6 条：重跑 volc 不可字节复现、时长由音色语速决定，大概率仍超 6s，且任务约定重试只针对 throw/超时/403。要把它们压进 6s，只能动文案（去掉句首"拟声词……"的停顿）或语音参数 —— 两者都超出本次授权（`lines.json` 文案已定稿、`voices.json` 不许改）。另外我确认过固件侧：`doll_voice.cc` 已把这 16 个键名列进 `kClipNames`（注释写明手/脚/头 2 条是"预留、暂无独立触摸脚"），代码里没有 6 秒硬上限；`verify-packs.ps1` 的 `-MaxSeconds 6.0` 会把这 6 条列进 "over limit" 一行。
+
+## 5. 一句话结论
+
+**中文 15 套 × 6 条新部位音频共 90 条已全部就位**（16/16 齐全、16000Hz Opus、尾垫达标、exit 0、零重试），老 150 条 ogg 的 MD5 与 mtime 一字未动；唯一待裁定项是 4 套慢速嗓子上的 6 条新片有效语音超过 6 秒软件闸门（最长 pumpkin_pillow/hand_1 8.67s）。
+
+未跑 `verify-packs.ps1`（按你的要求，另两语并行会必然报 MISSING）。原始日志留在 `C:\Users\26922\AppData\Local\Temp\aitoy_zh_new6\<角色>.att<N>.log`，基线快照在 `...\aitoy_zh_new6_baseline.csv`；未改 `lines.json`/`voices.json`、未打包、未烧录、未碰 COM5/docker/云端，固件 `doll_voice_pack\` 目录时间戳仍是 09-26（证明没被 `-Install` 覆盖）。

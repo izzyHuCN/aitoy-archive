@@ -1,0 +1,307 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + cmd + PowerShell）。用户报两个症状：① **放着不动隔半分钟就自己触发 BGM** ② **摸其他触点时，正在播的触摸语音会被 BGM 强行打断**。**已定位同一根因：音乐点（IO7）在自触发**；而音乐点的处理里带"让路"逻辑（触发即 `AbortSpeaking` + `StopListening` 并开始放音乐）→ 所以它一自触发就打断一切。任务：**给这块板关掉音乐点、重烧、并验证"零自触发 + 不再打断"**。
+
+## 目标板（= 姜饼人那块，现在插着）
+- MAC **`d0:cf:13:31:63:d4`**（端口自动识别；最近 COM10）
+- 现在跑产品档 `cookie_r25`：映射 `IO3=belly(4) IO9=head(2) IO13=hat(1) IO14=foot(2)`，音乐点 IO7 开着，阈值 0.05
+- **不许动**：`…64:4c`（`ag_elf_r06_zh`）、`…64:48`（`ag_santa_r05_zh`）、`…64:f4`（`ag_bear_r08_zh`）
+
+## 证据（我抓到的，供你复现）
+```
+I (15480) esp_spot_s3: touch: bgm pad
+I (16100) esp_spot_s3: touch: bgm pad
+I (16100) DollVoice: play bgm_2.ogg (88254 bytes)
+I (43670) DollVoice: play bgm_1.ogg (89784 bytes)
+（45 秒内 3 次；Wake word=0、IMU push=0）
+```
+
+## A. 让产品档支持"关闭音乐点"（做成通用能力）
+1. 读清音乐点关闭的取值约定：`main\boards\esp-spot\config.h` 的 `CONFIG_ESP_SPOT_BGM_TOUCH_CHANNEL`（代码里有 `bgm pad DISABLED by config` 分支）+ `main\Kconfig.projbuild` 里该选项定义
+2. `tools\touch-profiles.txt` 增加第 10 列 `bgm`（`on|off`，缺省 `on`）；同步改 `build-test-profile.bat`（读该列 → 关闭时把音乐点通道设成"关闭"）与 `tools\check-profiles.ps1`（校验取值合法）
+   - **兼容硬要求**：老行（santa / bear_teddy / cookie_r25 / elf）一律按 `on` 走，行为与现在一致 —— 改完要把这四个档各编一次，证明**自检全过且 bin 与改前逐字节相同**（或给出差异说明）
+3. 把 `cookie_r25` 行改成 **`bgm=off`**；**另加一行备用** `cookie_r25_bgm|cookie_r25|zh|v1b|belly|head|hat|foot|（音乐点待接线修好后启用）|on`（不必编译）
+
+## B. 重编 + 重烧
+4. `MSYS_NO_PATHCONV=1 cmd /c "C:\AITOY\build-test-profile.bat" cookie_r25`（只编）→ 自检里应能看出**音乐点已关**（贴该行原文）+ 四个触点映射/阈值不变
+5. `… build-test-profile.bat cookie_r25 flash <端口>` 与 `… flash-assets.bat cookie_r25 zh <端口> d0:cf:13:31:63:d4`
+   → 判据：两次 `Hash of data verified` + `[OK] 资源包已写入 cookie_r25 / zh` + 绑定回读 `ag_cookie_r25_zh`
+
+## C. 验证（重点）
+6. **静止 90 秒**（建议 `-Reset` 后抓）：`tools\serial-monitor.ps1 -Reset -Duration 90 -Mark "touch:|bgm|play |IMU|Wake word|STATE|E \(" -Out C:\AITOY\_tmp\cookie-nobgm.log`
+   → **判据：`touch: bgm pad` = 0、`play bgm_*.ogg` = 0**；并贴 grep -c 统计
+7. **打断验证（可选但尽量做）**：若用户在场能配合，让他在这 90 秒里摸几下别的触点（例如 IO3 肚子），日志里应看到 **`touch: belly N` + `play belly_N.ogg` 连续播完、期间没有 `bgm`/`Abort speaking`**；若无人配合，就明确写"未做打断实测，需用户验"，并给出**用户自验方法**（一句话）
+8. 记台账：`批量烧录对账.csv` 追加一行（时间/`…63:d4`/cookie_r25/zh/`产品档cookie_r25(bgm=off)`/OK/OK/OK/`音乐点已关：修自触发与打断`｜日志=…）
+
+## 汇报
+1. A 的改动原文 + 四个老档兼容性证明
+2. B 的烧录原文 + "音乐点已关"的证据行
+3. C 的 90 秒统计与关键日志行；打断验证做了/没做（如实）
+4. 台账行原文
+5. **给用户的说明**：四个触点照常、音乐点已关；**以后要恢复音乐**怎么做（一句）
+6. 一句话结论
+
+## 硬约束
+- **不 `erase-flash`、不 `docker compose down -v`**；不改 `doll-voice\` 素材/云端；**不改另外三块板的 DB 行与固件**
+- 临时文件只放 `C:\AITOY\_tmp\`；**不在 `C:\AITOY` 之外新建任何文件**
+- **Git Bash 调 cmd 必须带 `MSYS_NO_PATHCONV=1`**
+- 不编造数据
+
+assistant: I'll start by exploring the project structure and the files mentioned in the task.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now let me check all consumers of the profiles table and the flash/serial tooling.
+
+assistant: Before changes, let me record the baseline state of the four profile bins.
+
+assistant: Now let me make the changes. I'll use Python scripts written to `_tmp` to preserve each file's exact encoding (the .bat is GBK/CRLF, the .ps1 is UTF-8-BOM/LF, the table is UTF-8-no-BOM/CRLF).
+
+assistant: Now let me get exact byte-level context for the .bat edits.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] A1: 读清 BGM 关闭取值约定（config.h + Kconfig）
+2. [in_progress] A2: touch-profiles.txt 加第10列 bgm + 改 build-test-profile.bat + check-profiles.ps1
+3. [pending] A2b: 兼容性证明：四个老档各编一次，bin 逐字节对比
+4. [pending] A3: cookie_r25 改 bgm=off + 新增 cookie_r25_bgm 备用行
+5. [pending] B4: 只编 cookie_r25，确认自检显示音乐点已关
+6. [pending] B5: 烧固件 + 烧资源包（hash verified + 绑定回读）
+7. [pending] C6: 静止 90 秒串口抓取，bgm 触发 = 0
+8. [pending] C7: 打断验证（用户配合或说明自验方法）
+9. [pending] C8: 台账追加一行]
+
+assistant: Now the `.bat` generator edits (GBK/CRLF preserved):
+
+assistant: Now let's test the parsing with the probe path (no compile, no writes) for all five rows:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] A1: 读清 BGM 关闭取值约定（config.h + Kconfig）
+2. [in_progress] A2: touch-profiles.txt 加第10列 bgm + 改 build-test-profile.bat + check-profiles.ps1
+3. [pending] A2b: 兼容性证明：四个老档各编一次，bin 逐字节对比
+4. [pending] A3: cookie_r25 改 bgm=off + 新增 cookie_r25_bgm 备用行
+5. [pending] B4: 只编 cookie_r25，确认自检显示音乐点已关
+6. [pending] B5: 烧固件 + 烧资源包（hash verified + 绑定回读）
+7. [pending] C6: 静止 90 秒串口抓取，bgm 触发 = 0
+8. [pending] C7: 打断验证（用户配合或说明自验方法）
+9. [pending] C8: 台账追加一行]
+
+assistant: Found a real trap: cmd's `for /f` decodes the UTF-8 table as CP936, and a Chinese char's trailing byte *eats* the following `|` delimiter — let me confirm the mechanism precisely.
+
+assistant: Confirmed: any Chinese char before the `|` eats the delimiter under CP936, so the 10th column must be read by PowerShell. Patching the generator:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] A1: 读清 BGM 关闭取值约定（config.h + Kconfig）
+2. [in_progress] A2: touch-profiles.txt 加第10列 bgm + 改 build-test-profile.bat + check-profiles.ps1
+3. [pending] A2b: 兼容性证明：四个老档各编一次，bin 逐字节对比
+4. [pending] A3: cookie_r25 改 bgm=off + 新增 cookie_r25_bgm 备用行
+5. [pending] B4: 只编 cookie_r25，确认自检显示音乐点已关
+6. [pending] B5: 烧固件 + 烧资源包（hash verified + 绑定回读）
+7. [pending] C6: 静止 90 秒串口抓取，bgm 触发 = 0
+8. [pending] C7: 打断验证（用户配合或说明自验方法）
+9. [pending] C8: 台账追加一行]
+
+assistant: Now patch `check-profiles.ps1` (UTF-8 BOM + LF preserved):
+
+assistant: Now the compatibility proof. First record baselines, then rebuild the three untouched rows:
+
+assistant: santa is byte-identical to baseline. Now bear_teddy and elf:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] A1: 读清 BGM 关闭取值约定（config.h + Kconfig）
+2. [in_progress] A2: touch-profiles.txt 加第10列 bgm + 改 build-test-profile.bat + check-profiles.ps1
+3. [pending] A2b: 兼容性证明：四个老档各编一次，bin 逐字节对比
+4. [pending] A3: cookie_r25 改 bgm=off + 新增 cookie_r25_bgm 备用行
+5. [pending] B4: 只编 cookie_r25，确认自检显示音乐点已关
+6. [pending] B5: 烧固件 + 烧资源包（hash verified + 绑定回读）
+7. [pending] C6: 静止 90 秒串口抓取，bgm 触发 = 0
+8. [pending] C7: 打断验证（用户配合或说明自验方法）
+9. [pending] C8: 台账追加一行]
+
+assistant: bear_teddy and elf also byte-identical. Now the cookie_r25 "on-state" proof (temporary flip to `on`, build, compare, then back to `off`):
+
+assistant: cookie_r25's on-state is also byte-identical. Now the final `off` build:
+
+assistant: Final cookie build passes 7/7 with the music pad off. Let me capture the evidence and re-run the cross-checker:
+
+assistant: All checks green. Now flashing — first identify the port and board MAC:
+
+assistant: Firmware flashed with "Hash of data verified". Now the assets pack + cloud binding:
+
+assistant: Now C6 — the 90-second idle capture (with reset, so the boot log is included):
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] A1: 读清 BGM 关闭取值约定（config.h + Kconfig）
+2. [completed] A2: touch-profiles.txt 加第10列 bgm + 改 build-test-profile.bat + check-profiles.ps1
+3. [in_progress] A2b: 兼容性证明：四个老档各编一次，bin 逐字节对比（santa OK / bear OK / elf 待编 / cookie on 态待编）
+4. [completed] A3: cookie_r25 行 bgm=off + cookie_r25_bgm 备用行（已改表，待编 off）
+5. [pending] B4: 只编 cookie_r25(bgm=off)，确认自检 7/7 显示音乐点已关
+6. [pending] B5: 烧固件 + 烧资源包（hash verified + 绑定回读 ag_cookie_r25_zh）
+7. [pending] C6: 静止 90 秒串口抓取，touch: bgm pad = 0 / play bgm_*.ogg = 0
+8. [pending] C7: 打断验证（用户配合或给出自验方法）
+9. [pending] C8: 台账追加一行]
+
+assistant: The `-Out` path lost its backslashes to bash escaping (stray file created). Let me find and remove it, then re-run cleanly:
+
+assistant: Important finding in the capture — let me look at the full timeline before drawing conclusions:
+
+assistant: Critical discovery: the pre-change log `_tmp/elf-idle.log` shows the *same* transient signature (codec power-down at 15430 → pad fire at 15480). Let me pin down the mechanism in code:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] A1: 读清 BGM 关闭取值约定（config.h + Kconfig）
+2. [completed] A2: touch-profiles.txt 加第10列 bgm + 改 build-test-profile.bat + check-profiles.ps1
+3. [completed] A2b: 兼容性证明：四个老档 bin 逐字节对比（santa/bear/elf/cookie(on) 全 OK）
+4. [completed] A3: cookie_r25 行 bgm=off + cookie_r25_bgm 备用行
+5. [completed] B4: 只编 cookie_r25(bgm=off)，自检 7/7 显示音乐点已关
+6. [completed] B5: 烧固件 + 烧资源包（hash verified + 绑定回读 ag_cookie_r25_zh）
+7. [in_progress] C6: 静止 90 秒串口抓取，touch: bgm pad = 0 / play bgm_*.ogg = 0
+8. [pending] C7: 打断验证（用户配合或给出自验方法）
+9. [pending] C8: 台账追加一行]
+
+assistant: The mechanism is fully confirmed. Now for C7 (the interruption test) — it needs a physical touch, which I can't do:
+
+assistant: Understood — no answer, so I'll use the documented fallback. Let me strengthen the runtime evidence with a second, longer idle capture (same conditions, fresh boot):
+
+assistant: Both captures agree. Let me verify no side effects on the other three boards' DB rows and check nothing else changed:
+
+assistant: All three other boards' bindings untouched. Now the ledger row (C8) and the self-check evidence from all four builds:
+
+assistant: Let me smoke-test the new error path and the usage path (then restore the table byte-exactly):
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] A1: 读清 BGM 关闭取值约定（config.h + Kconfig）
+2. [completed] A2: touch-profiles.txt 加第10列 bgm + 改 build-test-profile.bat + check-profiles.ps1
+3. [completed] A2b: 兼容性证明：四个老档 bin 逐字节对比（santa/bear/elf/cookie(on) 全 OK）
+4. [completed] A3: cookie_r25 行 bgm=off + cookie_r25_bgm 备用行
+5. [completed] B4: 只编 cookie_r25(bgm=off)，自检 7/7 显示音乐点已关
+6. [completed] B5: 烧固件 + 烧资源包（hash verified + 绑定回读 ag_cookie_r25_zh）
+7. [in_progress] C6: 静止 90 秒串口抓取，touch: bgm pad = 0 / play bgm_*.ogg = 0
+8. [pending] C7: 打断验证（用户配合或给出自验方法）
+9. [pending] C8: 台账追加一行]
+
+assistant: Found stray files created by shell-quoting accidents of my own grep commands. Let me identify and clean them:
+
+assistant: Let me smoke-test that the two *other* consumers of the table (menu item 15 and item 16 acceptance) still parse the new 10-column rows:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] A1: 读清 BGM 关闭取值约定（config.h + Kconfig）
+2. [completed] A2: touch-profiles.txt 加第10列 bgm + 改 build-test-profile.bat + check-profiles.ps1
+3. [completed] A2b: 兼容性证明：四个老档 bin 逐字节对比（santa/bear/elf/cookie(on) 全 OK）
+4. [completed] A3: cookie_r25 行 bgm=off + cookie_r25_bgm 备用行
+5. [completed] B4: 只编 cookie_r25(bgm=off)，自检 7/7 显示音乐点已关
+6. [completed] B5: 烧固件 + 烧资源包（hash verified + 绑定回读 ag_cookie_r25_zh）
+7. [in_progress] C6: 静止 90 秒串口抓取，touch: bgm pad = 0 / play bgm_*.ogg = 0
+8. [pending] C7: 打断验证（用户配合或给出自验方法）
+9. [pending] C8: 台账追加一行]
+
+assistant: The failure is the classic "`|` inside a REM line" cmd quirk in my own test file (not in the project scripts). Let me fix the test:
+
+assistant: Final verification pass:
+
+assistant: 全部做完了。下面是汇报。
+
+---
+
+## 1) A 的改动原文 + 四个老档的兼容性证明
+
+**`C:\AITOY\tools\touch-profiles.txt`**（UTF-8+CRLF 不变）：表头加第 10 列，cookie_r25 改 `off`，新增备用行：
+
+```
+product_tag|role_slug|lang|level_tag|io3|io9|io13|io14|remark|bgm
+santa|santa|zh|v1b|nose|hat|hand|foot|圣诞老人·中文（定稿，行为与现网 build-test-v1b 一致）
+bear_teddy|bear_r08|zh|v1b|belly|head|hand|foot|圣诞小熊·泰迪款（四触点=手/脚/肚子/头）
+cookie_r25|cookie_r25|zh|v1b|belly|head|hat|foot|圣诞饼干·姜饼人款（四触点=肚子/头/帽子/脚）；音乐点 IO7 已关（2026-10-02：自触发+打断触摸语音）|off
+elf|elf|zh|v1b|belly|hand|hat|foot|圣诞精灵·中文（四触点=肚子/手/帽子/脚）
+cookie_r25_bgm|cookie_r25|zh|v1b|belly|head|hat|foot|（音乐点待接线修好后启用）|on
+```
+（老行 santa/bear_teddy/elf **一个字没动**（仍是 9 列）；第 10 列"可省 = on"的语义写在文件头。）
+
+**`build-test-profile.bat`**（GBK+CRLF 保持）：读第 10 列 → 校验 `on|off`（否则 exit 6）→ `bgm=off` 时生成 sdkconfig 丢掉档位那行并写 `CONFIG_ESP_SPOT_BGM_TOUCH_CHANNEL=0`，`bgm=on` 时**一个字节不改**；新增**自检 7/7**（sdkconfig.h 的 define + bin 里的音乐点开机串）；探针多报 `BGM=`/`BGMEFF=`；新增 `:bad_bgm`。
+
+⚠️ **踩到一个真坑（重要，已实测确认）**：第 10 列**不能用 `for /f` 读**。本表是 UTF-8 而 cmd 按 936 解码，中文备注的 UTF-8 尾字节常在 0x81~0xFE（GBK 前导字节），会把紧跟其后的 `|`（0x7C 正好是合法尾字节）吃掉 —— `…（音乐点待接线修好后启用）|off` 在 `for /f` 眼里只有 9 列、`%%j` 是空的（我专门造表验证了：`a1|中）|off` → 第 3 列变成 `中）off`）。所以这一列改成 `powershell -NoProfile -Command "Get-Content -Encoding UTF8 … $f[-1]"` 读（只回 `on`/`off` 纯 ASCII），并把这个坑写进了脚本注释和 check-profiles 的头注。其余 8 列照旧 `for /f`（全 ASCII，不受影响）；菜单第 15 项与第 16 项的取法我单独跑复刻测试验证过：10 列行取到的四触点仍然正确，第 16 项"按角色+语言回退挑行"仍挑到 `cookie_r25`（不是新行）。
+
+**`tools\check-profiles.ps1`**（UTF-8 BOM+LF 保持）：字段数收 9 **或** 10；第 10 列只能 `on|off`；探针逐项比对加 `BGM`；生成的 sdkconfig 校 BGM 行（off=0 / on=正整数）；bin 校音乐点串。**最终一跑：34 条 OK / 0 条 FAIL，exit 0。**
+
+**兼容性证明（四个老档各编一次，自检 7/7 全过，bin 逐字节相同）**：
+
+| 产品档 | 改前 SHA256 | 改后 SHA256 |
+|---|---|---|
+| santa | `9213c6d07479b67e…ddf4f0cad` | `9213c6d07479b67e…ddf4f0cad` ✅ |
+| bear_teddy | `6f4b4ea981a7ab1b…7c4653cc` | `6f4b4ea981a7ab1b…7c4653cc` ✅ |
+| elf | `85a01f939c28a73d…03fface3` | `85a01f939c28a73d…03fface3` ✅ |
+| cookie_r25（临时把第 10 列写回 `on` 编一次） | `325f243268757be3…1381af4c` | `325f243268757be3…1381af4c` ✅ |
+
+（cookie_r25 的正式档是 `off`，它与基线不同是**预期**的：大小 2302464→2301952 字节，bin 里 `bgm=IO7` 0 次、`bgm=none (BGM pad disabled by config)` 1 次、连 `touch: bgm pad` 这个字符串都没有了——回调被编译器整个消掉。）
+
+## 2) B 的烧录原文 + "音乐点已关"的证据行
+
+```
+=== 自检 7/7：第 5 个 pad（音乐点）的状态（本档第 10 列 bgm=off）===
+       OK: 音乐点已关（bgm=off）：sdkconfig.h 里 CONFIG_ESP_SPOT_BGM_TOUCH_CHANNEL=0，
+           第 5 个 pad 连通道都不注册（不自触发 / 不放 bgm / 不打断别的播放）
+           bin 里有 " bgm=none (BGM pad disabled by config)"（开机日志那一行就是它）
+=== 自检 3/6 OK: bin 里有 "touch pads ready (profile): IO3=belly(4) IO9=head(2) IO13=hat(1) IO14=foot(2)"
+（4/6 阈值 threshold=0.05 + sens level 9、5/6 七个摇晃旋钮、6/6 volume default=100 pin=1 全部 OK，与改前一致）
+```
+```
+保护闸：当前板子 MAC = d0:cf:13:31:63:d4（不是受保护那块 d0:cf:13:31:64:4c）—— 可以继续
+=== flashing 产品档 cookie_r25 to COM10 ===    Hash of data verified ×5
+[OK] 已烧录：产品档 cookie_r25（角色 cookie_r25 / 语言 zh / 档位 v1b）   串口 COM10
+（flash-assets）Hash of data verified.  [OK] 资源包已写入 cookie_r25 / zh
+[OK] 云端绑定 = ag_cookie_r25_zh（已回读确认）  身份卡：本地=圣诞饼干·zh ｜ 云端=ag_cookie_r25_zh
+```
+烧后开机日志（复位后抓）：
+```
+W (1320) esp_spot_s3: touch pads ready (profile): IO3=belly(4) IO9=head(2) IO13=hat(1) IO14=foot(2) bgm=none (BGM pad disabled by config) (threshold 0.05)
+```
+现板固件 bin `7e3452bde3336d21…97e7399a`；日志：`C:\AITOY\_tmp\_flash-cookie-fw.log` / `_flash-cookie-assets.log` / `_build-cookie-off.log`。三块禁改板只读回读确认原样：`64:48=ag_santa_r05_zh`、`64:4c=ag_elf_r06_zh`、`64:f4=ag_bear_r08_zh`；dependencies.lock 未变；未 erase-flash、未动 docker/doll-voice。
+
+## 3) C 的统计与关键日志；打断验证
+
+`tools\serial-monitor.ps1 -Reset -Duration 90 … -Out C:\AITOY\_tmp\cookie-nobgm.log`：
+```
+touch: bgm pad = 0      play bgm_ = 0      Abort speaking = 0      IMU push = 0      Wake word = 0
+touch: belly = 4        local clip finished = 4      touch pads ready = 1
+```
+又加抓 120 秒（`_tmp\cookie-nobgm-120s.log`）：`bgm pad=0 / play bgm_=0 / Abort=0`，`belly=6`。
+
+**打断验证：未做实测**（没人能在旁边摸触点，我问过一次没得到回复）。自验方法一句话：**摸一下肚子，听那条语音念完之前有没有 BGM 冒出来（没有=通过）**；串口上应看到 `touch: belly N` → `play belly_N.ogg` → `local clip finished -> upstream resumed`，其间没有 `touch: bgm pad` / `Abort speaking`。静态侧已封死：BGM pad 根本不在通道表里、回调被编译器消掉，触摸路径上唯一会 `AbortSpeaking+StopListening` 的地方（`doll_voice.cc:318` 的 `PlayRandomBgm`）不可达；运行侧 210 秒里 0 次 Abort，10 条触摸 clip 全部连续播完。
+
+⚠️ **残余发现（必须报）**：**"自触发"的真源头不是那个 pad，是 codec 空闲断电那一下**。`audio_service.cc:678` 到 15 秒（`AUDIO_POWER_TIMEOUT_MS 15000`）就 `EnableOutput(false)` 关功放，这个电源瞬变会打进触摸通道。改前这口气落在**没接线、浮空的 IO7**（= 用户听到的 BGM 自触发；`_tmp\elf-idle.log` 里 15430 断电 → 15480 `touch: bgm pad`，就是用户贴的那份证据）；IO7 编译掉以后它落在 **IO3 肚子**上：90 秒 4 次、120 秒 6 次，周期 19.06 秒 = 15 秒断电 + ~2.5 秒 clip + 开销（每轮都有 `Set output enable to false` → `touch: belly N` → `play belly_N.ogg`）。所以关音乐点**修掉了 BGM 与打断**（用户的两个症状），但没消灭"放着不动会自己响"，只是不再响 BGM、也不再打断。**改前本板没有 A/B 抓 90 秒**（如实说明：没把旧固件重烧回来对照）；要"零自触发"的下一步在阈值（档位表加一档 0.06/0.08）或给断电加消隐窗口（固件改动），这次没动。
+
+## 4) 台账行原文（`C:\AITOY\批量烧录对账.csv`）
+
+```
+2026-10-02 19:38:03,d0:cf:13:31:63:d4,cookie_r25,zh,产品档cookie_r25(bgm=off),OK,OK,OK,音乐点已关（IO7 第 5 个 pad 编译掉）：修自触发与打断；静止 210 秒 touch: bgm pad=0 / play bgm=0 ｜ 残余：codec 断电瞬变仍每 ~19 秒误触 IO3 肚子（改前那口气落在 IO7） ｜ 日志=C:\AITOY\_tmp\cookie-nobgm.log
+```
+
+## 5) 给用户的说明
+
+四个触点**照常**（IO3 肚子 / IO9 头 / IO13 帽子 / IO14 脚，阈值 0.05、摇晃与音量全不变）；**音乐点已关**（第 5 个 pad 连通道都不注册）。**以后要恢复音乐**：先把 IO7 接线接好，再把 `tools\touch-profiles.txt` 里 cookie_r25 那行最后一列 `off` 改成 `on`（或直接用备用行 `cookie_r25_bgm`），跑 `build-test-profile.bat cookie_r25 flash COM10` 重烧即可 —— **资源包不用重烧**（bgm_*.ogg 还在包里）。
+
+## 6) 一句话结论
+
+音乐点已关死（90+120 秒 0 次 bgm 触发、0 次打断，bin 里连那个回调都没有），四个触点与阈值一字未动、四个老档 bin 与改前逐字节相同；但顺带查到"自触发"的真源头是功放 15 秒空闲断电的瞬变，关掉 IO7 后它改落在肚子触点上（每 ~19 秒一次），要真正零自触发还得再动阈值或给断电加消隐。
+
+**落地文件**：`C:\AITOY\tools\touch-profiles.txt`（`c713b09c…`）、`C:\AITOY\build-test-profile.bat`（`eee49eb3…`）、`C:\AITOY\tools\check-profiles.ps1`（`791bc7a4…`）、`C:\AITOY\批量烧录对账.csv`（`eb0bff9d…`）。临时件全在 `C:\AITOY\_tmp\`（含 `cookie-nobgm.log`、`cookie-nobgm-120s.log`、各步日志）；期间我误建在 `C:\AITOY\` 根下的 5 个散落文件（` bgm=IO7`、`7）`、` bgm=none (BGM pad disabled by config)`、`0）`、`nul`）已全部删除，根目录已确认干净。

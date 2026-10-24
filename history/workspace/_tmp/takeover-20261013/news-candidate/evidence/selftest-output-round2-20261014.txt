@@ -1,0 +1,104 @@
+switch_default_off                                   PASS 
+switch_on_truthy                                     PASS 
+default_url_is_chinanews_rss                         PASS https://www.chinanews.com.cn/rss/scroll-news.xml
+ttl_env_parsed                                       PASS 
+ttl_clamped                                          PASS 3600
+ttl_default                                          PASS 
+target_mac_constant                                  PASS d0:cf:13:31:63:d4
+supported_phrases_hit                                PASS bad=[]
+count_capped_at_3                                    PASS 3/3
+count_zero_refused                                   PASS None/None
+unsupported_refused                                  PASS unexpected=[]
+en_template_placeholder                              PASS {'kind': 'news', 'category': None, 'count': 2, 'source_text': 'give me two news', 'language': 'en'}
+es_template_placeholder                              PASS {'kind': 'news', 'category': None, 'count': 2, 'source_text': 'noticias de hoy', 'language': 'es'}
+en_guard_refuses_conditional                         PASS 
+fixture_parses_clean                                 PASS err=None title=中新网即时新闻
+fixture_item_count_30                                PASS n=30
+fixture_newest_is_1014                               PASS date=10月14日 ts=1791907220.0
+fixture_link_kept                                    PASS https://www.chinanews.com.cn/gn/2026/10-14/10714094.shtml
+fixture_title_from_source                            PASS 国考报名今开始：拟招3.57万人，打击“公考围岗”
+parser_no_category_field                             PASS 源无 <category>，故只支持综合要闻
+parser_drops_untitled                                PASS 
+parser_bad_xml_reports_error                         PASS 
+parser_empty_reports_error                           PASS 
+pubdate_rfc2822_parsed                               PASS 
+pubdate_garbage_none                                 PASS 
+fresh_says_today                                     PASS ans='中新网即时新闻，2条要闻，今天 国考报名今开始：拟招3.57万人，打击“公考围岗”；昨天 韩国KOSPI指数收跌超5% 两大半导体股延续跌势。'
+answer_has_source_and_date                           PASS ans='中新网即时新闻，2条要闻，今天 国考报名今开始：拟招3.57万人，打击“公考围岗”；昨天 韩国KOSPI指数收跌超5% 两大半导体股延续跌势。'
+answer_no_url_spoken                                 PASS ans='中新网即时新闻，2条要闻，今天 国考报名今开始：拟招3.57万人，打击“公考围岗”；昨天 韩国KOSPI指数收跌超5% 两大半导体股延续跌势。'
+stale_declares_not_today                             PASS ans='最新一条是10月14日的，不是今天的。中新网即时新闻，2条要闻，10月14日 国考报名今开始：拟招3.57万人，打击“公考围岗”；10月13日 韩国KOSPI指数收跌超5% 两大半导体股延续跌势。'
+three_items_only                                     PASS ans='中新网即时新闻，3条要闻，今天 国考报名今开始：拟招3.57万人，打击“公考围岗”；昨天 韩国KOSPI指数收跌超5% 两大半导体股延续跌势；昨天 2025年欧盟进口纯电动汽车逾四成来自中国。'
+category_short_explanation                           PASS ans='我这儿只有综合要闻，科技分类暂时查不了。'
+category_no_fake_claim                               PASS ans='我这儿只有综合要闻，科技分类暂时查不了。'
+category_answer_short                                PASS len=20
+fetch_once_then_cache                                PASS calls=1 fetch=1 hit=1
+fetch_timeout_le_6s                                  PASS timeout_ms=6000
+cache_expires_after_ttl                              PASS calls=2
+timeout_maps_to_short_line                           PASS 
+http_error_maps                                      PASS 
+network_error_maps                                   PASS 
+empty_body_maps                                      PASS 
+bad_xml_status                                       PASS 
+route_ok_sends_once                                  PASS sent=1 hist=2 dto=3
+route_tts_text_is_answer                             PASS tts='中新网即时新闻，2条要闻，今天 国考报名今开始：拟招3.57万人，打击“公考围岗”；昨天 韩国KOSPI指数收跌超5% 两大半导体股延续跌势。'
+route_history_pairs                                  PASS hist=[('user', '今天有什么新闻')]
+route_category_no_fetch                              PASS calls=0 mids=['我这儿只有综合要闻，科技分类暂时查不了。']
+route_category_one_line                              PASS 
+route_failure_still_answers_once                     PASS dto=3
+route_failure_not_retried                            PASS fetch_counts=2 sent=1
+route_non_news_false                                 PASS 
+route_refuses_negative_story                         PASS 
+route_lang_en_gate                                   PASS 
+route_lang_es_gate                                   PASS 
+route_switch_default_off_false                       PASS 
+route_wrong_mac_false                                PASS 
+route_agent_unknown_false                            PASS 
+route_agent_missing_fail_closed                      PASS 
+route_role_id_mac_fail_closed                        PASS 
+route_agent_env_declared_ok                          PASS 
+route_agent_env_not_whitelisted_false                PASS 
+fault_before_send_returns_true_no_side_effect        PASS ok=True sent=0 dto=0 exc=1
+fault_after_send_returns_true_no_double              PASS sent=1 hist=2
+host_clock_freshness_rule                            PASS ans='中新网即时新闻，2条要闻，今天 国考报名今开始：拟招3.57万人，打击“公考围岗”；昨天 韩国KOSPI指数收跌超5% 两大半导体股延续跌势。'
+load_feed_is_async                                   PASS 
+fetch_path_uses_bounded_thread                       PASS 
+route_sync_fetch_runs_in_thread                      PASS seen=[('thread', 'https://www.chinanews.com.cn/rss/scroll-news.xml', 6000)] sent=1
+route_sync_fetch_timeout_bound                       PASS timeout_ms=6000
+route_sync_fetch_does_not_block_loop                 PASS ticks=9 sleep=0.110s
+route_sync_fetch_off_loop_thread                     PASS await=0.125s dto=3
+route_cache_ttl_no_second_fetch                      PASS calls=1 fetch=1 hit=1 dto=6
+fetch_coroutine_supported                            PASS seen=[('https://www.chinanews.com.cn/rss/scroll-news.xml', 6000)]
+feed_too_large_reports_short_line                    PASS too_large=1
+feed_too_large_discarded_not_cached                  PASS dto=3 cache=0
+feed_at_limit_ok                                     PASS 
+route_slow_fetch_stale_turn_discarded                PASS stale=1 sup=1 sent=0 dto=0
+route_abort_during_fetch_discarded                   PASS stale=1 aborted=1
+stale_discard_keeps_turn_usable                      PASS 
+long_fixture_parses                                  PASS err=None n=3
+long_answer_within_guard                             PASS len=107
+long_answer_item_count_consistent                    PASS spoken=2 text='中新网测试频道，2条要闻，今天 很长的测试标题一，用于验证一百五十字护栏下的完整'
+long_answer_no_partial_sentence                      PASS tail='意拉长的占位…。'
+long_title_truncated_keeps_full_sentence             PASS tail='长的占位…。'
+single_long_title_within_guard                       PASS 
+route_long_tts_within_guard                          PASS len=107 tts='中新网测试频道，2条要闻，今天 很长的测试标题一，用于验证一百五十字护栏下的完整'
+route_long_result_count_matches_tts                  PASS spoken=2 stored=1
+shuffled_fixture_parses                              PASS err=None n=9
+shuffled_sorted_by_timestamp_desc                    PASS ts=[1792024200.0, 1792024200.0, 1792024200.0, 1792008000.0]
+undated_items_go_last                                PASS tail=['无日期条目甲', '坏日期条目', '无日期条目乙']
+undated_items_have_no_date                           PASS 
+newest_is_truly_newest                               PASS 乱序条目C-最新 10月15日
+equal_instants_keep_source_order                     PASS n=9
+naive_pubdate_assumed_asia_shanghai                  PASS ts=1792008000.0 expect=1792008000.0
+undated_item_not_called_newest                       PASS 
+date_field_is_shanghai_calendar_day                  PASS 
+sort_key_flags_undated_last                          PASS 
+route_shuffled_newest_first                          PASS tts='最新一条是10月15日的，不是今天的。中新网测试频道，2条要闻，10月15日 乱序条目C-最新；10月15日 乱序条目D-同刻Z表示。'
+route_shuffled_future_item_not_called_today          PASS tts='最新一条是10月15日的，不是今天的。中新网测试频道，2条要闻，10'
+route_shuffled_freshness_line_matches_newest         PASS tts='最新一条是10月15日的，不是今天的。中新网测试频道，2条要闻，10'
+shuffled_answer_no_url_and_count_ok                  PASS 
+fmt_date_label_matches_parsed_date                   PASS ans='最新一条是10月15日的，不是今天的。中新网测试频道，2条要闻，10月15日 乱'
+cross_month_order_uses_timestamps                    PASS ['本月最新条目', '上个月条目']
+cross_month_freshness_line                           PASS ans='中新网测试频道，2条要闻，今天 本月最新条目；9月15日 上个月条目。'
+
+SUMMARY: 101 checks, 0 FAIL
+SELFTEST_EXIT=0

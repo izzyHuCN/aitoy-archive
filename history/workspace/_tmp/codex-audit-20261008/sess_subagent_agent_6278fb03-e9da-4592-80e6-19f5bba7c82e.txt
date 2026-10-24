@@ -1,0 +1,32 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目）。任务：**用数据回答"云端该走哪条腿"** —— 火山的双向流式（现役）与单向流式（我们本地合成在用的）在被拒（HTTP 403）这件事上谁更稳。
+
+## 已确诊（别重新论证）
+- 容器里的火山 TTS 偶发 `server rejected WebSocket connection: HTTP 403`（同一时刻 `doll-voice\volc_tts.py` 直连却能成功）；DeepSeek 直连 HTTP 200 正常 → 排除"Key 失效/大模型欠费"，指向**该资源的并发/瞬时限流**
+- `doll-voice\volc_tts.py` 现在支持两条腿：`--transport uni`（单向，默认）与 `--transport bi`（双向，云端现役走的那条），用法：
+  `python volc_tts.py --speaker <id> --text-file <txt> --out <prefix> --format mp3 --sample-rate 24000 --speech-rate <n> --transport uni|bi --timeout 40`
+  Key 从 `$env:AITOY_VOLC_KEY` 读，或用 `docker exec xiaozhi-esp32-server-db mysql ... SELECT JSON_UNQUOTE(JSON_EXTRACT(config_json,'$.access_token')) FROM ai_model_config WHERE id='TTS_HuoshanApiKey';`（**绝不打印 key**）
+
+## 你要做的实验（要有重复次数，别只跑一两次）
+1. **单发对照**：同一句、同一音色（建议 `zh_male_tangseng_uranus_bigtts`，speech-rate -8），**uni 与 bi 各连发 20 次**，记录每次的 `ok`、`first_audio_ms`、`total_ms`、失败时的 error 原文。统计各腿的失败率、首包延迟中位数。
+2. **并发对照**：模拟"两个会话同时开"（用两个后台进程各跑 5 次，uni 对 uni、bi 对 bi），看哪条腿更容易被 403。间隔 1.5 秒发一次。
+3. **混跑对照（最贴近现状）**：一条腿跑 bi（模拟云端），同时另一进程跑 uni（模拟本地合成/sweep），各 10 次，看 bi 的失败率是否被挤高。
+4. **时序规律**：把失败点的"距上一次调用过了多少秒"列出来（如果有规律，例如"连续开太快就 403"），给出你看到的阈值。
+
+## 汇报（原始数据优先）
+1. 三组实验的表格：每条腿的 **成功/失败次数、失败率、首包 ms 中位/最大、失败时的服务端原文**
+2. 明确回答：**云端那条腿（bi）是不是更容易被 403？uni 是不是更稳？**（用数字支撑）
+3. 你的建议：云端是否值得改成 uni（说明代价：云端那条腿是"边说边合成"的流式管线，改成 uni 需要按句合成再推流，是本项目 patch 的改动）
+4. 若你发现 403 与并发无关（例如与某个音色/某个参数相关），如实说明并给证据
+
+## 硬约束
+- **不改任何生产文件**（不改 patch / voices.json / 音频 / 资源包 / 固件；只读 + 运行 `volc_tts.py` 合成到临时目录 `C:\AITOY\_tmptts\`）
+- 不跑 sweep、不烧录、**不碰 COM5**、不动 docker 容器（只读 SELECT）
+- 不编造数据；测不出来就说测不出来
+
+assistant: I'll start by exploring the project to understand the setup, then run the experiments.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now let me build the test harness in the allowed temp dir.

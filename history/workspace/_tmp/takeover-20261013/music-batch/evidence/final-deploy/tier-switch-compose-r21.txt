@@ -1,0 +1,146 @@
+# R21：真实生产 compose 上的 compose_ensure 干跑 + 上限档位开关实测（只读）
+
+时间：2026-10-16 02:20:20 → 02:21:08 CST（宿主本地时间）；宿主 uptime 7293 分钟（≈ 5.07 天）。
+方法：把**线上那份 compose 的只读副本**交给**交付脚本里逐字抽出的** `compose_ensure` 代码跑；全程不改 `/opt/xiaozhi/**`、不动容器、不重启；
+临时目录 `/tmp/r21-tier`（只装副本与输出）用后删除。本文件是**面外证据**：不入 `SHA256SUMS-B9B7.txt`、不上传 `/tmp/final-deploy/`。
+
+## §0 结论（八条）
+
+1. 生产 compose（12,792 B / sha `00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58`）**没有 `# [17]` 注记**：`# [16]` 命中 1 条、`# [17]` 命中 0 条。
+   这与假 docker 台里 `core-17` 用例的合成底座不同；**真实形态 = 台的 kind-16**（W 系列窗口脚本演练用的就是 kind-16 ⇒ 窗口整条路径已在该形态上演练过）。
+2. 因此窗口内 apply 的第 2 步会**真的改写 compose**：在 `services:` 前插入 5 行 `# [17]` 注记，12,792 → **13,270 B（+478 B）**，
+   新 sha `703485def1f8b9f93611c932b6d9f7d04ee7732a716cac28eb2baef1bef0917a`。plan 第 2 步原文即「需要时插入 # [17] 注记」⇒ 这是**预期内动作**，不是异常；
+   备份 `.bak.<ts>` 会是 12,792/`00102cfc…`，`rollback` 会把 compose 还原成该字节。
+3. 三条挂载行（route / send / rate）**已在**，且顺序已是 `compose_ensure` 的归一形态（route → send → rate）⇒ 除注记外**零挂载改动**（C1 diff 只有注记 5 行）。
+4. 幂等：对已含 `# [17]` 的文件再跑一次 = 字节完全不变（C3 `same=yes`）。
+5. **宿主有 python3**：`/usr/bin/python3`、Python 3.10.12（此前只在假台上用 shim 验证过 `compose_ensure` 能跑，这是首次在真机确认）。
+6. 锚点缺失会**响亮失败**：把 `- ./patches/` 行全删后 = `ANCHOR_MISSING no ./patches/ mount line to insert next to`、rc=3 且**文件未改**（C4）；
+   部署脚本据此走 `compose_edit_failed` → `auto_rollback 5 compose_edit_failed`。
+7. 上限档位开关**实测可用**（未改生产）：在 env 块加一行 `      - AITOY_MUSIC_MAX_SECONDS=${AITOY_MUSIC_MAX_SECONDS:-300}` 后
+   ① compose 仍合法（`docker compose --env-file /opt/xiaozhi/.env -f <副本> config -q` rc=0，只有既知 `version` obsolete 警告）；
+   ② `.env` 未设时渲染 `AITOY_MUSIC_MAX_SECONDS:"300"`；③ `.env` 副本加 `AITOY_MUSIC_MAX_SECONDS=180` 后渲染 `"180"`。
+8. 复核脚本 `_host_post_deploy_check.sh` **全文零 compose/.env 引用** ⇒ 档位编辑不影响 `POSTDEPLOY_OK verdict=DEPLOYED_B9B7` 判定与回报口径；
+   唯一把关的是部署脚本 preflight 的 `COMPOSE_CONFIG_OK`（`_host_final_deploy.sh:325` 的 `docker compose -f $COMPOSE config -q`）。
+
+## §1 复现（命令与文件 sha）
+
+```bash
+# 1) 交付脚本逐字抽取 compose_ensure 的 python 正文（awk 由 `<<'PY'` 取到独立一行 `PY`）
+sudo -n awk '/<<.PY.$/{f=1;next} /^PY$/{f=0} f' /tmp/final-deploy/_host_final_deploy.sh > /tmp/r21-tier/ensure.py
+# 2) 线上 compose 只读副本
+sudo -n cp /opt/xiaozhi/docker-compose.cloud.yml /tmp/r21-tier/live.yml
+# 3) 用与部署脚本完全相同的 argv 跑（$1 路径 / $2 send 挂载行 / $3 rate 挂载行 / $4 route 标记 / $5 注记标记）
+python3 - /tmp/r21-tier/c1.yml "      - ./patches/sendAudioHandle.py:/opt/xiaozhi-esp32-server/core/handle/sendAudioHandle.py:ro" \
+  "      - ./patches/audioRateController.py:/opt/xiaozhi-esp32-server/core/utils/audioRateController.py:ro" \
+  "aitoy_music_route.py:/opt/xiaozhi-esp32-server/patches/aitoy_music_route.py:ro" "# [17]" < /tmp/r21-tier/ensure.py
+# 4) 校验（只读渲染）
+docker compose --env-file /opt/xiaozhi/.env -f /tmp/r21-tier/c1.yml config -q
+```
+
+驱动脚本（本机 `C:\AITOY\_tmp\gate\`，不入交付面）：`r21-tier-test.sh` 5652 B / sha `0ae504ba268e609bb4fc98df7fef578d8bef6c0082e594ac64f4d15d47c43049`；
+状态复核 `r21-verify.sh` 1444 B / sha `85ed67d0e0e3f9cb9d1795c50510b1a66abd8e14f9d8336a723131fd1b2dcbdd`。
+被跑的交付脚本：`tasks/_host_final_deploy.sh` 17986 B / sha `002965e60d04a9055aa84b5b68331ff9f3ec073d23e72740cb6e84cd5e5c7c07`；抽出的 python 正文 1916 B / 49 行 / sha `fefec7fdca7f14f9a115b6a04e5ffc18442551cd49ba1e6a5595e60c8ceaf992`。
+
+审计包（本目录 `r21/`，均为只读副本、无凭据：compose 里全是 `${...}` 引用）：
+
+| 文件 | 字节 | sha256（前 16） |
+| --- | --- | --- |
+| `r21/ensure-extracted.py` | 1916 | `fefec7fdca7f14f9…` |
+| `r21/compose-live-00102cfc.yml` | 12792 | `00102cfcd5d207c0…` |
+| `r21/compose-after-ensure-703485de.yml` | 13270 | `703485def1f8b9f9…` |
+| `r21/compose-tier-variant-94153ebf.yml` | 13334 | `94153ebfff3f282e…` |
+| `r21/c1.diff` | 1045 | `3822b0e6087bc29e…` |
+| `r21/c2.diff` | 1050 | `9cdbe50dd23903ff…` |
+| `r21/host-run-output.txt` | 3577 | `901137c9803087a8…` |
+
+## §2 宿主原始输出（逐字）
+
+```text
+R21_AT 2026-10-16 02:20:20 CST
+PY3 /usr/bin/python3
+PY3_V Python 3.10.12
+LIVE_SHA 00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58 bytes=12792
+DEPLOY_SHA 002965e60d04a9055aa84b5b68331ff9f3ec073d23e72740cb6e84cd5e5c7c07 bytes=17986
+ENSURE_SHA fefec7fdca7f14f9a115b6a04e5ffc18442551cd49ba1e6a5595e60c8ceaf992 lines=49
+COMPOSE_EDIT mode=insert total_lines=211
+C1 rc=0 before=00102cfcd5d207c0440a5a3e94af456f871b4ad6d90e2cb1fbda284f7b799c58 after=703485def1f8b9f93611c932b6d9f7d04ee7732a716cac28eb2baef1bef0917a same=no
+C1_DIFF_LINES 14
+ENVLINE_AFTER_LINE=71 indent=6
+COMPOSE_EDIT mode=insert total_lines=212
+C2 rc=0 before=0d9a405df8568015943c041f50b9c5cf746cbf8a686c4cabf9c251c4daee4bc2 after=94153ebfff3f282ed024077433e50ba18f71d3d5c209b1cba398853548010b38 envline_kept=1
+C2_DIFF_LINES 14
+COMPOSE_EDIT mode=insert total_lines=212
+C3 rc=0 same=yes
+ANCHOR_MISSING no ./patches/ mount line to insert next to
+C4 rc=3 unchanged=yes
+COMPOSE_EDIT mode=insert total_lines=211
+C5 rc=0 changed=yes mounts=29
+C6_SWAPPED send_line=107 rate_line=108
+COMPOSE_EDIT mode=insert total_lines=211
+C6 rc=0 order=#[17]统一部署（B9核心两件+B7音乐路由；宿主件在/opt/xiaozhi/patches/）：,-./patches/REDACTED.py,-./patches/REDACTED.py,-./patches/receiveAudioHandle.py,-./patches/connection.py,-./patches/aitoy_reply_limit.py,-./patches/aitoy_lighting.py,-./patches/aitoy_audio_capture.py,-./patches/aitoy_cost_guard.py,-./patches/openai_llm_guarded.py,-./patches/qwen3_asr_flash_guarded.py,-./patches/sitecustomize.py,-./patches/aitoy_tts_fx.py,-./patches/edge_tts_postprocess.py,-./patches/dog_r1_edge.py,-./patches/dog_r1_edge731.py,-./patches/voice_fx.json,-./patches/listenMessageHandler.py,-./patches/aitoy_wake_words.json,-./patches/agent-base-prompt.txt,-./patches/health-python.sh,-./patches/aitoy_local_route.py,-./patches/aitoy_calc.py,-./patches/aitoy_datetime.py,-./patches/aitoy_countdown.py,-./patches/aitoy_city_weather.py,-./patches/aitoy_news.py,-./patches/aitoy_music_route.py,-./patches/sendAudioHandle.py,-./patches/audioRateController.py,-./patches/web-start.sh,-./patches/health-java.sh,
+CONFIG live rc=0 out=time="2026-10-16T02:20:20+08:00" level=warning msg="/tmp/r21-tier/live.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+CONFIG c1 rc=0 out=time="2026-10-16T02:20:20+08:00" level=warning msg="/tmp/r21-tier/c1.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+CONFIG c2 rc=0 out=time="2026-10-16T02:20:20+08:00" level=warning msg="/tmp/r21-tier/c2.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+CONFIG c2-before rc=0 out=time="2026-10-16T02:20:20+08:00" level=warning msg="/tmp/r21-tier/c2-before.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+RENDER_MAX_DEFAULT AITOY_MUSIC_MAX_SECONDS:"300"
+ENV_TIER lines=16 has_max=1
+RENDER_MAX_180 AITOY_MUSIC_MAX_SECONDS:"180"
+HEALTH status=running health=healthy restarts=0
+HOST_SHA 5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df,
+CONT_SHA 5bb3f075f5e59ec2cda6a924bea6e4ee1c789681a89e3253aa22796db29e90f3,338cca5ff0fc4599117f78f31029017a65e48392567e187392c79eed3b5c3a68,96ddf454805e4e406795babcd2bc61e1d21db196040b1e77a62dc2a8122ef1df,
+CENV_MAX UNSET
+STAGE_FILES 15
+R21_DONE
+```
+
+## §3 C1 diff：预测的窗口内 compose 改动（逐字，`live.yml` → `c1.yml`）
+
+```diff
+--- /tmp/r21-tier/live.yml	2026-10-16 02:20:20.120274473 +0800
++++ /tmp/r21-tier/c1.yml	2026-10-16 02:20:20.140275057 +0800
+@@ -41,6 +41,11 @@
+ #      无开关、无 env（TTS 全路径生效，与音乐路由开关无关）。
+ #      回滚：删本两条 mount 行后 docker compose up -d xiaozhi-esp32-server；或 sudo -n cp -a
+ #      /opt/xiaozhi/docker-compose.cloud.yml.bak.20261016-003422 /opt/xiaozhi/docker-compose.cloud.yml 后重建。
++# [17] 统一部署（B9 核心两件 + B7 音乐路由；宿主件在 /opt/xiaozhi/patches/）：
++#      三条 :ro 挂载 —— core/handle/sendAudioHandle.py、core/utils/audioRateController.py、
++#      patches/aitoy_music_route.py。
++#      回滚：sudo -n bash /tmp/final-deploy/_host_final_deploy.sh rollback
++#      （或删两条 core mount 行 + 还原本文件备份 + 还原本路由件 + docker compose up -d --force-recreate --no-deps xiaozhi-esp32-server）。
+ services:
+   xiaozhi-esp32-server:
+     image: ghcr.nju.edu.cn/xinnan-tech/xiaozhi-esp32-server:server_latest
+```
+
+即：只在 `services:` 之前多出 5 行 `# [17]` 注记；挂载行/环境块/端口/卷**一字未动**。
+
+## §4 对窗口的影响
+
+- `go` 的 plan 阶段仍会打 `COMPOSE_CONFIG_OK`（`docker compose -f $COMPOSE config -q`，`:325`）——本实验已证明**改后**的 compose 在该校验下 rc=0。
+- apply 的 `COMPOSE_EDIT mode=insert`（`total_lines` = `text.split("\n")` 的元素数，含末尾空元；C1 打印 211、C2 打印 212）⇒ 操作者会看到 compose 字节变化，**属预期**。
+- 回滚口径：`rollback` 用 `.bak.<ts>`（= 无注记的 12,792/`00102cfc…`）覆盖回来，再 force-recreate；三条挂载行在备份里已存在 ⇒ 不会丢挂载。
+- 事后自证：窗口成功后 `sha256sum /opt/xiaozhi/docker-compose.cloud.yml` 应为 `703485de…`、13,270 B；`grep -c '^# \[17\]'` 应为 1。
+
+## §5 档位切换（两行；待负责人点头后、在 `go` **之前**执行；本文件不授权任何生产写入）
+
+1. compose env 块（`:72` 之前）加 `      - AITOY_MUSIC_MAX_SECONDS=${AITOY_MUSIC_MAX_SECONDS:-300}`；
+2. `/opt/xiaozhi/.env` 加 `AITOY_MUSIC_MAX_SECONDS=180`（或 240）；不改则默认 300。
+3. 随后 T−10 的 `dry` 会以 `COMPOSE_CONFIG_OK` 复核；apply 本来就是 `--force-recreate` ⇒ env 生效。
+
+档位编辑**不属于交付面**（compose/.env 不在 `SHA256SUMS-B9B7.txt`，复核脚本也不看它们），但会改变 apply 后的 compose 字节与备份内容 ⇒ 属**改计划**，须点头。
+
+## §6 失败模式与守卫（本实验直接观测）
+
+| 情形 | 观测 | 部署脚本的反应 |
+| --- | --- | --- |
+| 没有任何 `- ./patches/` 行（C4） | `ANCHOR_MISSING …` rc=3，**文件未改** | `compose_ensure` 失败 → `auto_rollback 5 compose_edit_failed` |
+| 只有 route 行、缺两条 core 行（C5） | rc=0，自动补插两条 core 行（`changed=yes`） | 正常路径 |
+| core 两行次序颠倒（C6） | rc=0，归一为 route→send→rate | 正常路径 |
+| 已含注记（C3） | rc=0，**字节不变** | 重跑 `apply` 幂等（但见执行单 §1「只跑一次」规则） |
+
+## §7 边界与清理
+
+- 生产**零扰动**：02:21:08 CST 复核 `status=running health=healthy restarts=0`；宿主与容器三件同为 `[5bb3f075…, 338cca5f…, 96ddf454…]`；
+  compose 仍 12,792/`00102cfc…`（`# [17]` 0 条）；容器 `AITOY_MUSIC_MAX_SECONDS` 仍 `UNSET`；暂存面顶层 15 项、三条 staged 件 = `[5bb3f075…, 338cca5f…, a4d907e3…]`（含 B7 目标）。
+- 清理：`/tmp/r21-tier` 已删（`ls: cannot access '/tmp/r21-tier': No such file or directory`），驱动脚本与输出已从宿主 `/tmp` 删除；只保留 `/tmp/final-deploy`（暂存面）。
+- 未做的事：没有执行任何 `apply`/`install`/`cp` 到 `/opt/xiaozhi/**`、没有 `docker compose up`、没有重启容器、没有改 `.env`；§5 的档位编辑**尚未执行**。

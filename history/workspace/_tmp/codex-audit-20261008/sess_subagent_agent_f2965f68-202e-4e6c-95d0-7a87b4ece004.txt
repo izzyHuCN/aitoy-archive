@@ -1,0 +1,426 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + PowerShell 5.1 + Python）。任务：**两个小修 + 回归**，都是为了让"30 套 SKU 人设"落地过程中工具链不会误报/误删。
+
+## 背景（已发生的事实）
+`C:\AITOY\doll-voice\voices.json` 已从 15 角色扩到 **45 角色 × 3 语 = 135 槽**（30 个 SKU 角色的源目录 `doll-voice\<slug>\` **还没建**，只有 voices.json 里有条目）。这会带来两个问题。
+
+## 修 1：`C:\AITOY\doll-voice\make-voice-fx.py` 的"重复配方键"判定过严
+- 现状：`build()` 对任何重复的 `(volc_voice, speech_rate)` 键**直接报错退出**；`--check` 现在红灯，原因是"复用型 SKU 逐字段复制基线"必然产生重复键（如 `('zh_male_yizhipiannan_uranus_bigtts', -6)` 同时属于 `santa/zh` 与 `santa_r05/zh`）
+- 事实依据（已核代码）：云端两条腿查找配方都是**线性扫、首个命中即用**（`xiaozhi-server\patches\REDACTED.py:114`、`deploy\out\patches\edge_tts_postprocess.py:41`），**同键多条且 pitch/fx 相同 ⇒ 完全等价**；`tools\check-consistency.ps1:153` 的 recipeMap 本身就是"键→列表"，容忍重复
+- **要改成**：同键且 **pitch 与 fx 都相同** → 视为等价，**跳过不报错**（可打一条 INFO 说明"同键 N 条，参数一致"）；同键但 **pitch 或 fx 不同** → 仍然**报冲突并退出**（保住抓真二义的能力）
+- 验证：
+  1. `python C:\AITOY\doll-voice\make-voice-fx.py --check` → 应**变绿**（贴原文）
+  2. **反向验证**：临时在 `voice_fx.json` 里加一条与某键同名但 pitch 不同的配方 → `--check` 应**报冲突、非零退出**；**然后立刻还原**并用哈希证明 `voice_fx.json` 与改动前逐字节一致
+  3. 确认 `voice_fx.json` 本体**没有被重新生成**（除非参数真变；现在 135 槽全部命中已有配方，**不该动它**）
+
+## 修 2：交付脚本在"有 voices.json 条目但无源目录"时会**先删后崩**
+- 现象（另一个 agent 实测风险）：`C:\AITOY\make-delivery-all.bat` → `C:\AITOY\doll-voice\make-delivery-audio.ps1` 会**先 `Remove-Item -Recurse -Force` 删掉现有交付目录**，然后遍历角色；遇到没有 `lines.json` 的新 slug 就抛错中断，而 .bat 的 zip 步骤照样执行 → **可能把好包换成残缺包**
+- **要改成**：
+  1. 遍历角色时**跳过没有 `lines.json` 的角色**（或没有 `ogg` 目录的角色），并在末尾打印一行"跳过 N 套（尚未开工：无 lines.json）"
+  2. **在没有可交付角色时，必须在删除任何目录之前就退出**（把"先算清单、再删、再写"的顺序理顺：先收集要处理的角色，为空则直接报错退出）
+- 同样的"跳过未开工"口径，请一并加到这两个脚本（它们现在会因为 90 个新槽没有包而报缺失，长期红灯）：
+  - `C:\AITOY\doll-voice\verify-packs.ps1`：只校验**有 `lines.json` 的套**，末尾额外打印"另有 N 套尚未开工（无 lines.json），未纳入校验"
+  - `C:\AITOY\doll-voice\make-checklist.ps1`：同上（清单只出已开工的套 + 末尾一行未开工计数）
+  - `C:\AITOY\tools\check-consistency.ps1`：同上（对无 lines.json 的槽位**跳过并计数**，不要判"不一致"）
+- **注意**：跳过逻辑必须**只**基于"源目录/`lines.json` 是否存在"，**绝不能**把"有源但缺音频/缺包"的套也跳过（那才是要抓的真缺失）
+
+## 验证（必须给原始输出）
+1. 修 1 的两项（`--check` 变绿 + 反向验证冲突仍被抓 + 还原哈希）
+2. 修 2 后：
+   - `powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\doll-voice\verify-packs.ps1` → 45 套仍全绿 + 末尾"未开工 N 套"（N 应为 15 个新角色 × 3 = 45 套语言包，即 15 个 slug × 3 语；按脚本实际口径说明）
+   - `powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\doll-voice\make-checklist.ps1 -OutFile %TEMP%\ck.md`（**输出到 temp，不要覆盖仓库里的清单**）→ 能正常生成、含未开工计数
+   - `powershell -NoProfile -ExecutionPolicy Bypass -File C:\AITOY\tools\check-consistency.ps1` → 能正常跑完，未开工槽位是"跳过+计数"而不是"不一致"
+   - **交付脚本实跑一次**（会重出三语包，属预期）：`C:\AITOY\make-delivery-all.bat` → 应报"角色 15 个"、跳过 15 套、zip 正常生成；贴输出末尾原文与产物统计（285 音频/语）
+   - 对每个改过的 `.ps1` 做 AST 语法自检 0 错误
+3. **不要**真的去创建那 30 个 slug 的源目录（另有三路在写其中 21 个的中/英/西文案，你别和它们抢文件）
+
+## 汇报
+1. 每个文件的改动：文件:行 + 改前/改后原文
+2. 上面全部验证的原始输出
+3. 一句话结论：工具链在"部分 SKU 未开工"状态下是否还会误报/误删
+
+## 硬约束
+- 只改这 4 个脚本：`make-voice-fx.py`、`make-delivery-audio.ps1`、`verify-packs.ps1`、`make-checklist.ps1`、`tools\check-consistency.ps1`（以及必要时的 `make-delivery-all.bat`）
+- **不改** `voices.json`、任何 `lines.json`、音频素材、`voice_fx.json`（除反向验证的临时改动并还原）、固件、云端
+- 不合成、不烧录、不碰 COM5、不动 docker
+- 保持各文件原有编码与换行（有的 LF、有的 CRLF，先查再改）
+- 不编造数据
+
+assistant: I'll start by exploring the relevant files to understand the current state.
+
+assistant: Now let me examine the current state of voices.json and which source directories exist.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Excellent — key insight confirmed. Let me verify the deduped build would reproduce the existing file byte-for-byte.
+
+assistant: Now let me check encodings/line endings of target files and confirm the cloud-side linear-scan behavior.
+
+assistant: Docker DB is up. Let me capture a baseline of verify-packs while I prepare the edits.
+
+assistant: Let me verify the exact line boundaries before patching.
+
+assistant: Now let me apply the fix to `make-voice-fx.py` using a byte-exact line splice.
+
+user: <task-notification>
+<task-id>exec_5073b850-8f9e-4151-9a80-c3799bfca3d1</task-id>
+<tool-use-id>call_00_YDdKt1yq3DzMRuBWEMU82321</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_f2965f68-202e-4e6c-95d0-7a87b4ece004\call_00_YDdKt1yq3DzMRuBWEMU82321-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Baseline verify-packs run" completed (exit code 0)</summary>
+</task-notification>
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: The patch is in place. Let me run the `--check` verification.
+
+assistant: `--check` is green and the file is untouched. Now the reverse verification — temporarily inject a conflicting recipe key.
+
+assistant: Fix 1 is verified. Let me check the baseline run and set up progress tracking.
+
+assistant: Now fix 2a. Let me map all the anchor points in `make-delivery-audio.ps1`.
+
+assistant: Good catch — that file is LF, not CRLF. Let me redo the patch with the correct newline handling.
+
+assistant: Now fix 2b — `verify-packs.ps1` (LF + BOM).
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 修 1: make-voice-fx.py 同键等价合并 + 反向验证
+2. [in_progress] 修 2a: make-delivery-audio.ps1 跳过未开工 + 先算清单再删
+3. [pending] 修 2b: verify-packs.ps1 只校验已开工套 + 未开工计数
+4. [pending] 修 2c: make-checklist.ps1 同上
+5. [pending] 修 2d: tools/check-consistency.ps1 未开工槽跳过+计数
+6. [pending] 全部验证: 4 脚本实跑 + AST 自检 + 交付脚本实跑]
+
+assistant: Now `make-checklist.ps1` (CRLF + BOM).
+
+assistant: I introduced mixed line endings in that file — let me fix it by normalizing back to pure CRLF.
+
+assistant: Now the last script: `tools\check-consistency.ps1` (LF + BOM).
+
+assistant: Now guard the zip step in `make-delivery-all.bat`.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 修 1: make-voice-fx.py 同键等价合并 + 反向验证
+2. [in_progress] 修 2a: make-delivery-audio.ps1 跳过未开工 + 先算清单再删
+3. [pending] 修 2b: verify-packs.ps1 只校验已开工套 + 未开工计数
+4. [pending] 修 2c: make-checklist.ps1 同上
+5. [pending] 修 2d: tools/check-consistency.ps1 未开工槽跳过+计数
+6. [pending] 全部验证: 4 脚本实跑 + AST 自检 + 交付脚本实跑]
+
+assistant: The .bat is GBK-encoded, not UTF-8. Let me redo with the correct codec.
+
+assistant: Now let me run AST syntax self-checks on all patched scripts.
+
+assistant: Those errors are at lines I never touched — let me check if they pre-exist in unmodified files.
+
+assistant: Found it — double BOM. Let me strip the extra BOM from all four files.
+
+assistant: My strip logic was wrong (it kept both BOMs). Fixing properly:
+
+assistant: All 4 PS1 files pass AST with 0 errors. Now the functional verification — first `make-checklist.ps1` and line-ending integrity.
+
+assistant: Another agent has started creating source dirs concurrently. Let me re-check the current state.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 修 1: make-voice-fx.py 同键等价合并 + 反向验证
+2. [in_progress] 修 2a: make-delivery-audio.ps1 跳过未开工 + 先算清单再删
+3. [pending] 修 2b: verify-packs.ps1 只校验已开工套 + 未开工计数
+4. [pending] 修 2c: make-checklist.ps1 同上
+5. [pending] 修 2d: tools/check-consistency.ps1 未开工槽跳过+计数
+6. [pending] 全部验证: 4 脚本实跑 + AST 自检 + 交付脚本实跑]
+
+assistant: Let me check whether the concurrent writers are still adding audio before deciding on the delivery run.
+
+assistant: The concurrent writers are still active. Let me finish the non-destructive verifications first — starting with the output encoding test.
+
+assistant: Default encoding works. Let me run verify-packs in the background and check-consistency in the foreground.
+
+assistant: Found a real bug in my own patch: `check-consistency.ps1` uses `$Root = C:\AITOY` (not the doll-voice dir), so every slot looked "un-started". Fixing.
+
+user: <task-notification>
+<task-id>exec_d52564bc-2ce4-4d53-ba9a-9c811d622745</task-id>
+<tool-use-id>call_00_M4MjxyUoQubsvnkhuzXQ3195</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_f2965f68-202e-4e6c-95d0-7a87b4ece004\call_00_M4MjxyUoQubsvnkhuzXQ3195-stdout.log</output-file>
+<status>failed</status>
+<summary>Background command "Run verify-packs.ps1 after fix (background)" failed with exit code 1</summary>
+</task-notification>
+
+assistant: The verify-packs run finished (exit 1). Let me decode its output.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 修 1: make-voice-fx.py 同键等价合并 + 反向验证
+2. [in_progress] 修 2a: make-delivery-audio.ps1 跳过未开工 + 先算清单再删
+3. [pending] 修 2b: verify-packs.ps1 只校验已开工套 + 未开工计数
+4. [pending] 修 2c: make-checklist.ps1 同上
+5. [pending] 修 2d: tools/check-consistency.ps1 未开工槽跳过+计数
+6. [pending] 全部验证: 4 脚本实跑 + AST 自检 + 交付脚本实跑]
+
+assistant: Everything else is verified. Now I need a decision on the one destructive step — the concurrent writers changed the facts on the ground.
+
+assistant: Running the real delivery script as requested. First a snapshot of the current state.
+
+assistant: While the delivery runs, let me confirm the protected files are untouched.
+
+user: <task-notification>
+<task-id>exec_863f4066-2e61-4728-aef8-ed5fe0ebc269</task-id>
+<tool-use-id>call_00_ET_m8HijL2wVuezWQEUCbW57715</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_f2965f68-202e-4e6c-95d0-7a87b4ece004\call_00_ET_m8HijL2wVuezWQEUCbW57715-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Run make-delivery-all.bat (background)" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: The delivery run completed (exit 0). Let me decode its full output.
+
+assistant: The delivery run is done. Let me verify the remaining un-tested requirement: refusing **before** deleting anything when there are no deliverable roles.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] 修 1: make-voice-fx.py 同键等价合并 + 反向验证
+2. [completed] 修 2a: make-delivery-audio.ps1 跳过未开工 + 先算清单再删
+3. [completed] 修 2b: verify-packs.ps1 只校验已开工套 + 未开工计数
+4. [completed] 修 2c: make-checklist.ps1 同上
+5. [completed] 修 2d: tools/check-consistency.ps1 未开工槽跳过+计数（含 SlotsDir 根路径自测 bug 修复）
+6. [in_progress] 交付脚本实跑 make-delivery-all.bat（用户选 A）
+7. [pending] 汇总报告：改动清单 + 原始输出 + 结论]
+
+assistant: Test passed — refused with exit 1 and nothing was deleted. Let me clean up the harness and do final state checks.
+
+assistant: All work is complete. Here is the report.
+
+---
+
+# 修完 + 回归报告
+
+## 0. 先说一个改变结论的事实（并发写入）
+
+任务开始时状态：45 角色 / **15 套已开工**（45 槽有 `lines.json`）/ 30 slug 无源目录（90 槽）。
+**我打补丁期间（14:12–14:16），另三路给其中 21 个 slug 写入了 `lines.json`**（`doll-voice\<slug>\<lang>\lines.json` + `persona.txt`，16 键齐全，**但一条 ogg 都没有**）。
+所以现在的真实口径是：**108 槽已开工 / 27 槽未开工（剩下 9 个 slug：gnome_r10、mouse_r18、kangaroo_r18、elf_elder_r14、gnome_r11、gnome_r13、gnome_r16、gnome_r19、gnome_r20）**。
+任务里预期的数字（“跳过 15 套 / N=15×3”“45 套全绿”）是静态假设下的，已不成立——下面所有数字都是按脚本实际口径算的。
+
+## 1. 改动清单（文件:行 + 改前/改后原文）
+
+### ① `C:\AITOY\doll-voice\make-voice-fx.py`（no BOM + CRLF，保持不变）
+**a) 原 68–75 行 → 现 106–111 行**（build() 结尾）
+```python
+# 改前
+    # 键不能重复（同一音色+语速只能有一条，否则云端匹配到的可能是另一套）
+    seen = {}
+    for r in recipes:
+        key = (r["voice"], r["rate"])
+        if key in seen:
+            raise SystemExit(f"配方键冲突：{key} 同时属于 {seen[key]} 与 {r['role']}/{r['lang']}（云端会二义）")
+        seen[key] = f"{r['role']}/{r['lang']}"
+    return {"_comment": COMMENT, "loudness": -18, "recipes": recipes}
+# 改后
+    # 键必须唯一**且参数一致**。云端两条腿查配方都是线性扫、首个命中即用
+    # （xiaozhi-server\patches\REDACTED.py、deploy\out\patches\edge_tts_postprocess.py），
+    # 所以 (voice, rate) 相同 + pitch/fx 也相同 = 两条配方完全等价，合并成一条即可
+    # （复用型 SKU「逐字段复制基线」必然产生这种同键条目，那不是错误，不该让 --check 红灯）。
+    # 只有同键而 pitch 或 fx 不同，才是真二义：仍然报冲突并退出（保住抓真二义的能力）。
+    recipes = collapse_equivalent(recipes, "voices.json 派生")
+    return {"_comment": COMMENT, "loudness": -18, "recipes": recipes}
+```
+**b) 新增 32–67 行** `collapse_equivalent(recipes, where)`：同键且 `pitch/fx` 一致 → 只留第一条并打 `[INFO]`；同键而 `pitch` 或 `fx` 不同 → `raise SystemExit("配方键冲突：… 且参数不同（pitch X vs Y、fx '..' vs '..'）")`。
+**c) main() 的 `--check`（现 123–131 行）**：除文本比对外，还把**现有 `voice_fx.json` 自身**丢给同一套判定（手改/合并冲突留下的真二义也能抓）。
+> 关键验证：合并后生成的 90 条配方与磁盘上现有 `voice_fx.json` **逐字节相同**（sha1 都是 `370211da…`）——所以 `--check` 转绿且**不需要重生成文件**（原 270 条里有 180 条是 84 组同键等价条目）。
+
+### ② `C:\AITOY\doll-voice\make-delivery-audio.ps1`（BOM + LF，保持不变）
+- **现 86–107 行**：新增预检块（在**删除任何目录之前**）——读 voices/roles → 逐角色判 `lines.json` 是否存在 → 分入 `$deliverable` / `$pending` → `if ($deliverable.Count -eq 0) { throw "没有可交付的角色：… 拒绝删除/覆盖 …" }`。原来的 `Remove-Item $OutFull -Recurse -Force` 与 `New-Item`（现 109–115 行）整块挪到预检之后。
+  > 改前顺序是「先 `Remove-Item` 删干净 → 再 `Get-Content` voices.json → 再逐角色读 lines.json」；现在顺序是「先算清单 →（为空则直接抛错）→ 再删 → 再写」。
+- **137 / 265 行**：`foreach ($role in $roles)` → `foreach ($role in $deliverable)`（主循环 + README 表）
+- **312 / 325 行**：`$roles.Count` → `$deliverable.Count`（README 合计行 + 末尾汇总行）
+- **326–328 行**（新增）：
+```powershell
+if ($pending.Count -gt 0) {
+    Write-Host ("跳过 {0} 套（尚未开工：无 lines.json）：{1}" -f $pending.Count, ($pending -join "、"))
+}
+```
+- 未开工判定**只认 `lines.json` 是否存在**；有 `lines.json` 却缺音频的套照常走完整流程（逐条 `Write-Warning 缺文件`）→ 真缺失不会被静默放过。
+
+### ③ `C:\AITOY\doll-voice\verify-packs.ps1`（BOM + LF）
+- 11–13 行：头注释补口径说明
+- 79 行：新增 `$skipped = @()`
+- **88–94 行**（新增，循环内 ogg 检查之前）：
+```powershell
+        # 还没开工的套（源目录里没有 lines.json）：跳过不校验，只计数。
+        # 判定只认 lines.json 是否存在 —— 有 lines.json 却缺 ogg / 缺片段的套
+        # 仍然照常报错（那才是要抓的真缺失），绝不因为「缺音频」而放过。
+        if (-not (Test-Path (Join-Path $Root (Join-Path $role (Join-Path $lang "lines.json"))))) {
+            $skipped += "$role/$lang"
+            continue
+        }
+```
+- 205–208 行（末尾，`PROBLEMS:` 之前）：`另有 {0} 套尚未开工（无 lines.json），未纳入校验`
+
+### ④ `C:\AITOY\doll-voice\make-checklist.ps1`（BOM + CRLF）
+- **32–45 行**：新增 `$slotStarted` / `$pending` 扫描（只按 `lines.json` 判定）
+- 104 行：标题由写死 `"# 45 套…"` → `("# {0} 套角色/语言交付验收清单" -f $slotStarted.Count)`（现输出 `# 108 套…`）
+- **148 / 159 行**：总表与逐套详情两个 `foreach ($l in $langs)` 内各插一行 `if (-not $slotStarted["$($r.key)/$l"]) { continue }`
+- **213–215 行**（末尾一行）：
+```powershell
+Add-Line ("另有 {0} 套尚未开工（无 lines.json），未纳入本清单：{1}" -f `
+         $pending.Count, (($pending | ForEach-Object { ($_ -split "/")[0] } | Select-Object -Unique) -join "、"))
+```
+- 223 行：收尾打印 `未开工 {0} 套（无 lines.json），未纳入清单`
+
+### ⑤ `C:\AITOY\tools\check-consistency.ps1`（BOM + LF）
+- 11–14 / 29 行：头注释与退出码口径补充
+- **45 行**：新增 `$SlotsDir = Join-Path $Root "doll-voice"` —— 本脚本 `$Root = C:\AITOY`（不是脚本目录），**我第一版把槽位路径拼成 `C:\AITOY\<角色>\…`，结果“已开工 0 套、全部跳过、假绿 exit 0”**；跑实跑抓出来后改成显式变量（这是本轮唯一一次自测抓到的自身 bug）
+- **123–132 行**：`$slotStarted` / `$pendingSlots` 扫描；134 行首屏改成 `… = 135 槽（已开工 {3} 槽，未开工 {4} 槽）`
+- 206 行：`$stat` 增加 `skipped = 0`
+- **212–219 行**（循环内，`$stat.slots++` 之前）：
+```powershell
+        $slot = "{0}-{1}" -f $role, $lang
+        # 未开工的槽位（无 lines.json）：跳过 + 计数，绝不判「不一致」
+        if (-not $slotStarted.ContainsKey($slot)) {
+            $stat.skipped++
+            Write-Host ("  {0,-16} 跳过（未开工：无 lines.json）" -f $slot)
+            continue
+        }
+```
+- 429 / 433 行：结论处补 `另有 {0} 套尚未开工（无 lines.json），已跳过、未纳入预检`（CSV 只含已开工槽位）
+
+### ⑥ `C:\AITOY\make-delivery-all.bat`（GBK + CRLF，**是 GBK 不是 UTF-8**）
+- 21 / 27 行：`set FAILED=0` + 失败时 `set FAILED=1`
+- **33–36 行**：zip 前加闸 `if "%FAILED%"=="1" ( … goto :done )` —— 有语言失败就不重做 zip（防止把上一版好包换成残缺包）
+- 39 / 43 行：`:done` 标签 + `if "%FAILED%"=="1" exit /b 1`
+
+> 硬约束遵守：只动了这 6 个脚本。`voices.json`（md5 `f13a497b…`）、所有 `lines.json`、音频素材、固件、云端、docker、COM5 均未触碰；**没有**创建任何 slug 源目录。
+
+## 2. 验证原始输出
+
+### 修 1-1：`--check` 变绿
+```
+> python C:\AITOY\doll-voice\make-voice-fx.py --check
+[INFO] voices.json 派生：同键 180 条（84 组）参数一致（pitch/fx 相同），已合并为 1 条（云端首个命中即用，完全等价）
+[OK] voice_fx.json 与 voices.json 一致（90 条配方）
+EXITCODE=0
+```
+
+### 修 1-2：反向验证（注入同键但 pitch 不同）+ 还原哈希
+```
+=== 临时注入：同键 (zh_male_yizhipiannan_uranus_bigtts, -6) 但 pitch=1.1 ===
+EXITCODE = 1
+STDOUT: [INFO] voices.json 派生：同键 180 条（84 组）参数一致（pitch/fx 相同），已合并为 1 条（云端首个命中即用，完全等价）
+STDERR: 配方键冲突：('zh_male_yizhipiannan_uranus_bigtts', -6) 同时属于 santa_r05/zh 与 santa/zh，且参数不同（pitch 1.1 vs 1.0、fx '' vs ''）—— 云端按 (voice, rate) 首个命中即用，会二义
+=== 已还原 ===
+sha256 before: b7ac8721d59cc144e498b332f06b6d6235fa70f532113fb75394bb6e5d8a920a
+sha256 after : b7ac8721d59cc144e498b332f06b6d6235fa70f532113fb75394bb6e5d8a920a
+md5    before: 60fae4b683c9340e20c64525cc008cac
+md5    after : 60fae4b683c9340e20c64525cc008cac
+逐字节一致: True  bytes: 17353 == 17353
+```
+
+### 修 1-3：`voice_fx.json` 本体没有被重新生成
+md5 全程 `60fae4b683c9340e20c64525cc008cac`、17353 字节不变，**内容逐字节一致**。
+（唯一变化：mtime 因反向验证的“注入→还原”写回变成 14:13；内容哈希与大小未变，属预期。）
+
+### 修 2-1：`verify-packs.ps1`（exit 1）
+```
+clips checked: 720
+structure check (16 kHz / 60 ms frames)...
+  structure OK for 720 of 720 clips
+另有 27 套尚未开工（无 lines.json），未纳入校验
+PROBLEMS:
+  - …（63 条，形如 santa_r30/es: no ogg folder）
+```
+逐槽位行统计：**45 行 `OK`**（= 原 15 角色 × 3，全绿）/ **63 行 `MISSING PACK`**（= 刚写文案的 21 角色 × 3，**真缺失，按你的「注意」必须报**）/ 27 槽跳过计数。
+> 不是「45 套全绿 + 别的都不报」：那 63 套是**有 lines.json、没 ogg**（真缺失），不能被当未开工跳过——这正是你要抓的。
+
+### 修 2-2：`make-checklist.ps1 -OutFile %TEMP%\ck.md`（exit 0）
+```
+checklist written: C:\Users\26922\AppData\Local\Temp\ck.md
+variants: 108  (45 roles x zh/en/es)
+未开工 27 套（无 lines.json），未纳入清单
+```
+`ck.md` 本体：总行 4931、标题 `# 108 套角色/语言交付验收清单`、逐套小节 **108** 个、总表 **108** 行；未开工角色（gnome_r10、mouse_r18…）全文只出现 1 次（就在末尾那行）。
+> 仓库里的 `21套验收清单.md` **没被覆盖**（输出到 temp）。
+
+### 修 2-3：`tools\check-consistency.ps1`（exit 1）
+```
+  voices.json：45 角色 x 3 语言 = 135 槽（已开工 108 槽，未开工 27 槽）
+  voice_fx.json：90 条配方
+  云端读回 45 个 ag_ 智能体
+
+  santa-zh         pack    3.03MB 唤醒词OK 音色OK 语速OK 变调OK(0) 配方OK
+  …（原 15 角色 × 3 = 45 槽全 OK）
+  跳过行数: 27          ← 未开工槽位：跳过 + 计数，不是「不一致」
+  不一致行数: 189 处     ← 全在 21 个新角色（资源包文件不存在 / show-pack 里没这个包 / 库里没有 ag_*），即真缺失
+  配方表：命中 0/90 …（因为已开工的 45 槽的配方命中在 189 处不一致时未累计）
+有 189 处不一致（见上）
+另有 27 套尚未开工（无 lines.json），已跳过、未纳入预检
+```
+
+### 修 2-4：交付脚本实跑 `C:\AITOY\make-delivery-all.bat`（exit 0，你选的 A）
+```
+=== 打包 zh ===
+输出目录: C:\AITOY\交付素材_方案一_中文音频
+角色 36 个 / 片段 285 段 / 总时长 2,447.0 秒 / 共 6.5 MB / mp3 285 个
+跳过 9 套（尚未开工：无 lines.json）：gnome_r10、mouse_r18、kangaroo_r18、elf_elder_r14、gnome_r11、gnome_r13、gnome_r16、gnome_r19、gnome_r20
+清单: C:\AITOY\交付素材_方案一_中文音频\音频清单.csv
+（en / es 同构：2,362.8 秒 / 2,298.0 秒，均 285 段、mp3 285 个、跳过同样 9 套）
+=== 压缩成 zip ===
+   C:\AITOY\交付素材_方案一_中文音频.zip  20.41 MB
+   C:\AITOY\交付素材_方案一_英文音频.zip  19.84 MB
+   C:\AITOY\交付素材_方案一_西语音频.zip  19.24 MB
+完成。交付件在 C:\AITOY\交付素材_方案一_*（目录 + zip）
+```
+产物统计（跑前 → 跑后，三语一致）：
+| | 文件 | 角色目录 | **空角色目录** | ogg | mp3 | csv 数据行 | zip |
+|---|---|---|---|---|---|---|---|
+| 跑前 | 587 | 15 | 0 | 285 | 285 | 285 | 20.4/19.83/19.24 MB (13:58) |
+| 跑后 | 587 | 36 | **21** | 285 | 285 | 285 | 20.41/19.84/19.24 MB (14:25) |
+- `285 音频/语` ✅（`片段 285 段`，csv 285 行、15 个角色、45 条 bgm）；`跳过 9 套` 是**按“角色×单语言”口径**（每次只跑一种语言），三语合计 27 槽。
+- **残留代价（如实说明）**：21 个音频未落地的新角色在包里是被建了空目录（0 文件），README 主表 36 行里 21 行是 `0 | 0 | 0.0 秒`、段数文案是 `0~16 段`；`音频清单.csv` 不受影响（只有 15 个有音频的角色）。zip 里也含这些空目录。等这 21 套音频落地后重跑 `.bat` 即恢复干净。
+- 逐条 `Write-Warning 缺文件` 共 1008 行（21 角色 × 16 片段 × 3 语）—— 即“有源缺音频”被如实叫出来，没有被静默吞掉。
+
+### 修 2-5：无交付角色时“先算清单、再删”验证（隔离 sandbox，已清理）
+用 `%TEMP%\_dvtest\` 造了个假素材树（`voices.json` 45 角色、一条 `lines.json` 都没有）+ 已有输出的目录（含金丝雀文件），脚本副本只改 `$HERE`：
+```
+> powershell -File ...\make-delivery-audio-test.ps1 -Lang zh -Out ...\_dvtest\out -Force
+EXITCODE=1
+没有可交付的角色：45 个角色都还没有 lines.json（尚未开工），拒绝删除/覆盖 C:\…\_dvtest\out
+（错误指向脚本第 106 行 = throw 那一行）
+=== 跑后：假输出目录内容（金丝雀必须还在）===
+-rw-r--r-- README.md
+-rw-r--r-- canary-不要删.txt      ← 两个文件都在，什么都没删
+```
+
+### 修 2-6：AST 自检 + 编码/换行
+```
+AST errors=0  C:\AITOY\doll-voice\make-delivery-audio.ps1
+AST errors=0  C:\AITOY\doll-voice\verify-packs.ps1
+AST errors=0  C:\AITOY\doll-voice\make-checklist.ps1
+AST errors=0  C:\AITOY\tools\check-consistency.ps1
+AST errors=0  make-voice-fx.py
+doll-voice\make-voice-fx.py         bom=False CRLF=148  loneLF=0  bytes=7576
+doll-voice\make-delivery-audio.ps1  bom=True  CRLF=0    loneLF=329 bytes=18891
+doll-voice\verify-packs.ps1         bom=True  CRLF=0    loneLF=215 bytes=11368
+doll-voice\make-checklist.ps1       bom=True  CRLF=224  loneLF=0  bytes=12803
+tools\check-consistency.ps1         bom=True  CRLF=0    loneLF=436 bytes=22179
+make-delivery-all.bat               bom=False CRLF=43   loneLF=0  bytes=1775
+```
+（各自编码/换行与改前一致；中途一次插入把 `make-checklist.ps1` 混进孤立 LF、以及四个 PS1 一度出现双 BOM，都由实跑/AST 抓出并修回——见上面数字为最终态。）
+
+## 3. 一句话结论
+
+**在“部分 SKU 未开工”状态下工具链不再误报、也不再可能误删**：未开工（无 `lines.json`）一律跳过+计数，真缺失（有 `lines.json` 却缺音频/缺包）仍被如实报出，交付脚本“先算清单、再删、再写”且无可交付角色时在删除前就退出，`--check` 因同键等价合并转绿而真二义仍会被抓、`voice_fx.json` 一字未动。
+
+**两点需要你知道的**：
+1. 交付包现在含 21 个空角色目录 + README 里 21 行 `0 段`——这是当前 `lines.json 已写、音频未合成` 的如实投影，不是脚本 bug；这些角色音频落地后重跑 `.bat` 即恢复。若你希望脚本在这种情况下**拒绝成包**（而不是成包+告警），我可以再加一道“已开工但 0 音频 → 删除前报错退出”的硬闸（60 秒的改动，本轮未做，避免超出你给的改动范围）。
+2. 验证用的原始日志留在 `C:\Users\26922\AppData\Local\Temp\_delivery-run.txt`（GBK，1041 行）与 `_consistency2.txt`；`ck.md` 也在同目录（按你要求输出到 temp，仓库清单未被覆盖）。

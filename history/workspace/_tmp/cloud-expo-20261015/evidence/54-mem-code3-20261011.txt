@@ -1,0 +1,179 @@
+#### 1) _save_and_close 本体 (278-330) ####
+    async def _save_and_close(self, ws):
+        """保存记忆并关闭连接"""
+        try:
+            # 守护线程1：独立生成标题（不依赖记忆模型）
+            # 仅在服务端开启 chat_history 上报时才触发标题生成，
+            # 否则服务端无法按 session_id 反查到对应的 agent/chat_history，
+            # 会抛出"智能体未找到"错误
+            if self.session_id and self.chat_history_conf != 0:
+                def generate_title_task():
+                    try:
+                        loop = asyncio.new_event_loop()
+                        asyncio.set_event_loop(loop)
+                        loop.run_until_complete(
+                            generate_and_save_chat_title(self.session_id)
+                        )
+                    except Exception as e:
+                        self.logger.bind(tag=TAG).error(f"生成标题失败: {e}")
+                    finally:
+                        try:
+                            loop.close()
+                        except Exception:
+                            pass
+
+                threading.Thread(target=generate_title_task, daemon=True).start()
+
+            # 守护线程2：走老流程记忆保存（仅记忆，不含标题）
+            if self.memory:
+                # 使用线程池异步保存记忆
+                def save_memory_task():
+                    try:
+                        # 创建新事件循环（避免与主循环冲突）
+                        loop = asyncio.new_event_loop()
+                        asyncio.set_event_loop(loop)
+                        loop.run_until_complete(
+                            self.memory.save_memory(
+                                self.dialogue.dialogue, self.session_id
+                            )
+                        )
+                    except Exception as e:
+                        self.logger.bind(tag=TAG).error(f"保存记忆失败: {e}")
+                    finally:
+                        try:
+                            loop.close()
+                        except Exception:
+                            pass
+
+                # 启动线程保存记忆，不等待完成
+                threading.Thread(target=save_memory_task, daemon=True).start()
+        except Exception as e:
+            self.logger.bind(tag=TAG).error(f"保存记忆失败: {e}")
+        finally:
+            # 立即关闭连接，不等待记忆保存完成
+            try:
+
+#### 2) close() 本体 (1540-1605) ####
+            asyncio.run(report(self, type, text, audio_data, report_time))
+        except Exception as e:
+            self.logger.bind(tag=TAG).error(f"上报处理异常: {e}")
+        finally:
+            # 标记任务完成
+            self.report_queue.task_done()
+
+    def clearSpeakStatus(self):
+        self.client_is_speaking = False
+        self.logger.bind(tag=TAG).debug(f"清除服务端讲话状态")
+
+    async def close(self, ws=None):
+        """资源清理方法"""
+        try:
+            # 清理 VAD 连接资源
+            if (
+                    hasattr(self, "vad")
+                    and self.vad
+                    and hasattr(self.vad, "release_conn_resources")
+            ):
+                self.vad.release_conn_resources(self)
+
+            # 清理opus解码器
+            if hasattr(self, "_connection_opus_decoder"):
+                try:
+                    delattr(self, "_connection_opus_decoder")
+                except Exception:
+                    pass
+
+            # 清理音频缓冲区
+            if hasattr(self, "audio_buffer"):
+                self.audio_buffer.clear()
+
+            # 取消超时任务
+            if self.timeout_task and not self.timeout_task.done():
+                self.timeout_task.cancel()
+                try:
+                    await self.timeout_task
+                except asyncio.CancelledError:
+                    pass
+                self.timeout_task = None
+
+            # 取消AEC缓存清理任务
+            if hasattr(self, "_aec_cache_cleanup_task") and self._aec_cache_cleanup_task and not self._aec_cache_cleanup_task.done():
+                self._aec_cache_cleanup_task.cancel()
+                try:
+                    await self._aec_cache_cleanup_task
+                except asyncio.CancelledError:
+                    pass
+                self._aec_cache_cleanup_task = None
+
+            # 清理AEC缓存
+            if hasattr(self, "aec_audio_cache"):
+                self.aec_audio_cache.clear()
+                self.aec_audio_cache_time.clear()
+
+            # 清理工具处理器资源
+            if hasattr(self, "func_handler") and self.func_handler:
+                try:
+                    await self.func_handler.cleanup()
+                except Exception as cleanup_error:
+                    self.logger.bind(tag=TAG).error(
+                        f"清理工具处理器时出错: {cleanup_error}"
+                    )
+
+            # 触发停止事件
+
+#### 3) connection.py 里所有 close 调用点 ####
+267:                await self._save_and_close(ws)
+272:                    await self.close(ws)
+278:    async def _save_and_close(self, ws):
+297:                            loop.close()
+320:                            loop.close()
+331:                await self.close(ws)
+1551:    async def close(self, ws=None):
+1618:                            await ws.close()
+1620:                            await ws.close()
+1623:                            await ws.close()
+1633:                            await self.websocket.close()
+1638:                            await self.websocket.close()
+1641:                            await self.websocket.close()
+1649:                await self.tts.close()
+1651:                await self.asr.close()
+1717:    def chat_and_close(self, text):
+1746:                                await self.close(self.websocket)
+
+#### 4) websocket_server.py 是否有连接注册表 ####
+16:            "connection closed while reading HTTP request",
+27:        logger.addFilter(filter_instance)
+33:from core.connection import ConnectionHandler
+43:    def __init__(self, config: dict):
+77:            self._handle_connection,
+85:    async def _handle_connection(self, websocket: websockets.ServerConnection):
+86:        headers = dict(websocket.request.headers)
+131:            await handler.handle_connection(websocket)
+152:        if request_headers.headers.get("connection", "").lower() == "upgrade":
+213:            headers = dict(websocket.request.headers)
+
+#### 5) asr_audio 生命周期 ####
+159:        self.asr_audio = []  # 存储PCM帧列表，供VAD和ASR共享
+160:        self.asr_audio_queue = queue.Queue()
+383:                self.asr_audio_queue.put(pcm_frame)
+409:            self.asr_audio_queue.put(pcm_frame)
+1713:        self.asr_audio.clear()
+
+#### 6) 容器内进程内存明细 ####
+VmSize:	 4785632 kB
+VmRSS:	 1526084 kB
+Threads:	12
+---
+Rss:             1526400 kB
+Pss:             1525191 kB
+Pss_Anon:        1289124 kB
+Pss_File:         236059 kB
+Pss_Shmem:             8 kB
+Anonymous:       1289124 kB
+AnonHugePages:         0 kB
+SwapPss:               0 kB
+---
+12
+
+#### 7) malloc 环境与 glibc 版本（判断 arena 是否可能不归还） ####
+ldd (Debian GLIBC 2.41-12+deb13u4) 2.41

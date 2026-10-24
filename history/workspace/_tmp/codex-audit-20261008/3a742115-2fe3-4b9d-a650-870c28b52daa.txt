@@ -1,0 +1,42 @@
+user: 你在 C:\AITOY 工作区执行一次**只读**通读任务，范围：C:\AITOY\xiaozhi-server\、C:\AITOY\deploy\、C:\AITOY\_dist\。
+
+【只读契约 · 必须遵守】
+1) 严禁任何写操作：不得创建/修改/删除/移动文件，不得启动 docker、不得跑部署脚本、不得 git 写命令、不得联网。只允许 read / grep / glob / 只读 PowerShell。
+2) **凭据纪律**：deploy\keys\ 下若有私钥/证书，只列文件名与大小，**绝不打印私钥内容**；如发现明文密码/token，只写"某文件含疑似凭据（第 N 行，已隐去）"，不要复制值。
+3) 结论带证据：绝对路径 + 行号/原文短句。
+4) 不要调用 skill 工具加载任何技能，直接按本契约执行。
+
+【要做的】
+A. xiaozhi-server\：
+   - docker-compose.yml、docker-compose.full.yml：服务清单、端口、镜像、挂载卷、依赖关系
+   - server-config-template.yaml：关键配置项（模型/ASR/TTS/记忆/DB/Redis/端口）
+   - patches\ 里有什么补丁、改了什么
+   - make-seed-sql.ps1：做什么
+   - seed_agents.sql 与 3 个 seed_agents.backup-*.sql：表结构 + agent 数量 + 与备份的差异（行数/内容层面，不要打印全量）
+   - data\、models\、mysql\、redis\、uploadfile\ 的体积与内容类型盘点（models 里是什么模型、多大）
+B. deploy\：README.md、01-init-server.sh、02-deploy-stack.sh、backup.sh、restore.sh、update.sh、verify-dump-import.sh、docker-compose.cloud.yml、export-local.ps1、first-deploy.ps1、set-cloud-address.ps1、sync-to-cloud.ps1、上云第一步_买服务器.md、keys\（只列名）、out\（盘点什么）
+C. _dist\xingyou-app-v0.1.0-release-20261003.apk：大小、修改时间（不要尝试解析内部，可用只读方式报 SHA256 若命令可用，不可用就跳过）。
+
+【汇报格式，≤1400 字】
+① 服务与部署拓扑（文字版架构图：App ↔ 云端 ↔ 设备）
+② 配置与端口/模型关键项
+③ seed SQL 与 agent 数据现状
+④ 各目录体积盘点
+⑤ 部署流程步骤（脚本串起来的顺序）
+⑥ 未读/跳过 + 原因、风险与待办（尤其是凭据与备份）
+Your parent agent id is "session-9c303005-d739-418c-8d48-49641e4c08ff". Before you finish, send your result to that agent with send_message({ agent_id: "session-9c303005-d739-418c-8d48-49641e4c08ff", message: "<self-contained result>" }). The parent shares your workspace but does not automatically receive your transcript, tool output, or reasoning. Send earlier messages as well when a finding changes what the parent should do next; sending a message does not end your turn.
+
+assistant: I'll start by surveying the three directory trees read-only.
+
+assistant: 只读通读任务已完成，结果已通过 send_message 发给父 agent（`session-9c303005-d739-418c-8d48-49641e4c08ff`，投递成功）。
+
+过程遵守契约：全程零写入、未启动 docker、未跑部署脚本、未联网、未做 git 写；`deploy\keys\` 与 mysql TLS 材料只记文件名与字节数，未打印任何私钥内容；发现明文口令处只标注文件与行号、值一律隐去。
+
+汇报（≤1400 字，六节）要点：
+
+- **拓扑**：云端单机 4 容器（`server_latest` 8000/8003、`web_latest` 8002、mysql:8.0、redis:7-alpine，后两个不映射宿主端口）；设备经 8002 OTA 取 `ws://<IP>:8000/xiaozhi/v1/`，再按 device-id 向智控台换取各自智能体。
+- **配置**：现役 `xiaozhi-server\data\.config.yaml`（906 B）只是智控台模式最小配置，模型/音色/密钥全在 MySQL；实际选中 DoubaoStreamASRV2 / HuoshanDoubleStreamTTSV2 / DeepSeekLLM；`patches\` 四文件 + 135 条配方表。
+- **数据**：现役库 135 智能体 / 295 音色 / 1 设备绑定；`seed_agents.sql` 735,619 B；三份备份为 21/45 智能体两代；`deploy\out\db.sql` 仍是 21 智能体旧快照。
+- **体积**：`xiaozhi-server\` ≈292 MB（models 57.5 MB 仅 Vosk 西语小模型、mysql 219 MB）；`deploy\out\` 57.8 MiB；APK 54.45 MiB，SHA256 `AEEA25DD…F942B`。
+- **流程**：export-local → first-deploy → set-cloud-address → device_sim 自检；日常 sync-to-cloud + `update.sh cache|all`；回滚 backup→restore→pull。
+- **风险**：`first-deploy.ps1` L158-159 硬断言 `ai_agent == "21"` 会误判失败；`out\` 补丁与编排过期（voice_fx 仅 10/135 条，上云会静默丢变调/回声）；明文口令散落 6 处文件；备份只在本机、云端无 cron/无异地副本；README 与脚本注释的「21 智能体 / 242 音色」全部过时。

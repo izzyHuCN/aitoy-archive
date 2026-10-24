@@ -1,0 +1,98 @@
+user: 你在 C:\AITOY（ESP-Spot 毛绒玩偶项目，Windows + PowerShell 5.1）。任务：**给 9 个新角色的西语语言包合成全部 16 条音频**。
+
+## 9 个 slug
+`gnome_r10 / gnome_r11 / gnome_r13 / gnome_r16 / gnome_r19 / gnome_r20 / mouse_r18 / kangaroo_r18 / elf_elder_r14`
+
+## 现成条件
+- 每套 `C:\AITOY\doll-voice\<slug>\es\lines.json` 已写好（16 键）；`voices.json` 里音色/语速已定稿
+- **BGM 由另一路（中文路）统一复制**，你不要碰 `bgm\` 目录
+
+## 步骤（**串行**）
+1. 合成 16 条：`powershell -NoProfile -ExecutionPolicy Bypass -File "C:\AITOY\doll-voice\make-pack-tts.ps1" -Role <slug> -Lang es`
+2. 核验：退出码 0；`clips=16`；`tail_bad=0`；**逐条"有效语音" ≤6.0s**（超的列 角色/键/秒数）；`<slug>\es\ogg\` 恰 16 个 ogg
+3. 失败 → 间隔 10 秒重试该套（最多 3 次）；仍失败贴原始报错继续
+
+## 汇报
+1. **9 行表**：`slug | clips | over_6s 的键与秒数 | exit | 重试 | 最长有效语音`
+2. 失败/超时原始输出（若有）
+3. 一句话结论
+
+## 硬约束
+- **不改任何 `lines.json` / `persona.txt` / `voices.json`**；**不要动 `bgm\`**；不打包、不跑 `-Install`、不烧录、不碰 COM5、不动 docker、不碰云端
+- 不要动 21 套复用型 SKU 与 15 套基线目录；**不要碰 zh/en**
+- 不编造数据
+
+assistant: I'll start by exploring the project structure to understand the setup before running any synthesis.
+
+assistant: Let me examine the synthesis script and the input files.
+
+assistant: Now let me verify all 9 role directories and their configs.
+
+assistant: Let me run preflight checks on the toolchain, key availability, and verify all lines.json key counts.
+
+assistant: Preflight looks good: all 9 have 16 keys, no pre-existing ogg dirs, ffmpeg/ffprobe present. Let me verify the Volc key lookup path the script uses.
+
+assistant: Key is readable (36 chars). Setting up the task plan and starting serial synthesis.
+
+assistant: Now synthesizing the first role, gnome_r10.
+
+assistant: gnome_r10 passed (clips=16, over_6s=0, tail_bad=0, exit=0). Continuing with gnome_r11.
+
+assistant: gnome_r11 passed. Continuing with gnome_r13.
+
+assistant: gnome_r13 passed. Continuing with gnome_r16.
+
+assistant: gnome_r16 passed. Continuing with gnome_r19.
+
+assistant: gnome_r19 passed. Continuing with gnome_r20.
+
+assistant: gnome_r20 passed. Continuing with mouse_r18.
+
+assistant: mouse_r18 passed. Continuing with kangaroo_r18.
+
+assistant: kangaroo_r18 passed. Synthesizing the final role, elf_elder_r14.
+
+assistant: All 9 roles completed. Now running an independent verification pass over all 144 ogg files.
+
+assistant: Verification passed. Final integrity check on the hard constraints.
+
+assistant: 9/9 角色西语语言包全部合成成功，144/144 条音频通过核验。
+
+## 1. 逐套结果表
+
+| slug | clips | over_6s 的键与秒数 | exit | 重试 | 最长有效语音 |
+|---|---|---|---|---|---|
+| gnome_r10 | 16 | 无 | 0 | 0 | 4.51s (wake) |
+| gnome_r11 | 16 | 无 | 0 | 0 | 4.63s (wake) |
+| gnome_r13 | 16 | 无 | 0 | 0 | 4.53s (nose_long) |
+| gnome_r16 | 16 | 无 | 0 | 0 | 4.35s (nose_long) |
+| gnome_r19 | 16 | 无 | 0 | 0 | 4.84s (boot) |
+| gnome_r20 | 16 | 无 | 0 | 0 | 4.59s (belly_3) |
+| mouse_r18 | 16 | 无 | 0 | 0 | 4.33s (head_2) |
+| kangaroo_r18 | 16 | 无 | 0 | 0 | 4.39s (belly_2) |
+| elf_elder_r14 | 16 | 无 | 0 | 0 | 3.65s (wake) |
+
+每套均为 `clips=16`、`tail_bad=0`、`exit 0`；全程 9 次调用**零重试**（无一条 `retry N on <key>`，故 10 秒退避重试路径未触发）。
+
+## 2. 失败/超时原始输出
+
+无。9 套命令均一次通过，无失败、无超时、无闸门拦截。
+
+运行中出现的 `[响度补偿]` 行属脚本正常的响度收敛修复（非报错），共 7 条：gnome_r11 `nose_long`/`head_2`、gnome_r19 `wake`、mouse_r18 `belly_3`/`hand_2`、kangaroo_r18 `hand_2`、elf_elder_r14 `head_2`。
+
+## 3. 独立复核（未依赖脚本自报）
+
+对 144 个 ogg 逐个用 ffprobe 量时长 + `silencedetect=n=-45dB:d=0.03` 量尾垫，独立算出"有效语音 = 总长 − 末尾静音"：
+
+- 每个 `<slug>\es\ogg\` 恰 **16 个 ogg**，文件名集合与各自 `lines.json` 非 `_` 键**完全一致**（无缺无多）
+- 全部 **144 条有效语音 ≤ 4.84s**，离 6.0s 上限最近的是 gnome_r19/boot 的 4.84s，余量充足
+- 每条尾垫均 ≥ 0.35s（实测最小 0.61s），`apad` 尾垫确实生效
+- 独立实测值与脚本自报值一致（个别键相差 0.01s，系 silencedetect 边界取整），结论不受影响
+
+## 4. 约束遵守
+
+- `voices.json`（09-28 15:27）、9 套 `lines.json`/`persona.txt`（09-28 15:32–15:36）mtime 均未变化，未做任何修改
+- 未传 `-Install`/`-KeepTts`：固件包目录 `C:\AITOY\esp-spot\example\xiaozhi_wakeup...\doll_voice_pack` 保持 09-26 旧 mtime，未被写入；各套临时 `tts\` 目录已由脚本自动清理
+- 未碰 `bgm\`（`doll-voice\` 下无该目录）、未碰 zh/en（`elf_elder_r14\zh\tts` 于 15:45 正在被中文路写入，我未触碰）、未碰 21 套复用型 SKU 与 15 套基线、未打包/未烧录/未碰 COM5、未启停 docker（脚本仅按原设计做了一次只读 `SELECT` 取 Key，容器列表未变动）
+
+**一句话结论**：9 个新角色的西语 16 条音频全部一次合成成功并通过独立复核，144/144 条有效语音均远低于 6.0s 上限且尾垫完整，可直接交给后续打包流程。

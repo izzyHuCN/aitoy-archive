@@ -1,0 +1,42 @@
+BASE kind=pristine compose=16 route=96ddf454 compose_lines=1 note17=0
+BASE kind=core compose=16 route=96ddf454 compose_lines=1 note17=0
+BASE kind=core compose=17 route=96ddf454 compose_lines=1 note17=1
+--- H1 门禁失败 -> 回滚验证通过 ---
+CASE H1-gate-fail base=pristine-16 setup=FAKE_RECREATE upn=1 force=no FAKE_MOUNTS_SYNCED 3 upn=1 modes= pre_compose=60dd2d73 pre_host=[9b9dba36 f0869f1f 96ddf454] pre_cont=[9b9dba36 f0869f1f 96ddf454]
+RUN H1-gate-fail mode=apply fail='sha' gate_wait=8 rc=9
+H1 rc=9 want=9 gatemismatch=1 skip=1 rb_begin=1 rb_ok=1 rb_fail=0 compose_back=yes note17=0 host=[9b9dba36 f0869f1f 96ddf454] cont=[9b9dba36 f0869f1f 96ddf454]
+--- H2 回滚后 healthy 失败 ---
+CASE H2-rb-health base=core-16 setup=FAKE_RECREATE upn=1 force=no FAKE_MOUNTS_SYNCED 3 upn=1 modes= pre_compose=60dd2d73 pre_host=[5bb3f075 338cca5f 96ddf454] pre_cont=[5bb3f075 338cca5f 96ddf454]
+RUN H2-rb-health mode=apply fail='health' gate_wait=4 rc=11
+H2 rc=11 want=11 step_healthy=1 rb_ok=0 gate_fail=1 restore_health=1 compose_back=yes send_back=yes host=[5bb3f075 338cca5f 96ddf454] cont=[5bb3f075 338cca5f 96ddf454]
+--- H3 回滚后容器 SHA 不等 ---
+CASE H3-rb-state base=core-16 setup=FAKE_RECREATE upn=1 force=no FAKE_MOUNTS_SYNCED 3 upn=1 modes= pre_compose=60dd2d73 pre_host=[5bb3f075 338cca5f 96ddf454] pre_cont=[5bb3f075 338cca5f 96ddf454]
+RUN H3-rb-state mode=apply fail='sha2' gate_wait=8 rc=11
+H3 rc=11 want=11 step_state=1 state_diff=1 rb_ok=0 skip_n=2 compose_back=yes host=[5bb3f075 338cca5f 96ddf454] cont=[5bb3f075 f0869f1f 96ddf454]
+--- H4 回滚重建失败 ---
+CASE H4-rb-recreate base=core-16 setup=FAKE_RECREATE upn=1 force=no FAKE_MOUNTS_SYNCED 3 upn=1 modes= pre_compose=60dd2d73 pre_host=[5bb3f075 338cca5f 96ddf454] pre_cont=[5bb3f075 338cca5f 96ddf454]
+RUN H4-rb-recreate mode=apply fail='sha,up2' gate_wait=8 rc=11
+H4 rc=11 want=11 step_recreate=1 up_fail=1 rb_ok=0 compose_back=yes host=[5bb3f075 338cca5f 96ddf454] cont=[5bb3f075 f0869f1f a4d907e3]
+--- H5 install 中途失败（第 2 件） ---
+CASE H5-install-fail base=pristine-16 setup=FAKE_RECREATE upn=1 force=no FAKE_MOUNTS_SYNCED 3 upn=1 modes= pre_compose=60dd2d73 pre_host=[9b9dba36 f0869f1f 96ddf454] pre_cont=[9b9dba36 f0869f1f 96ddf454]
+RUN H5-install-fail mode=apply fail='install2' gate_wait=8 rc=5
+H5 rc=5 want=5 install_failed=1 rb_reason=1 rb_ok=1 rb_fail=0 compose_back=yes send_back=yes host=[9b9dba36 f0869f1f 96ddf454] cont=[9b9dba36 f0869f1f 96ddf454]
+--- H6 compose_ensure 失败 ---
+CASE H6-compose-edit base=core-16 setup=FAKE_RECREATE upn=1 force=no FAKE_MOUNTS_SYNCED 3 upn=1 modes= pre_compose=60dd2d73 pre_host=[5bb3f075 338cca5f 96ddf454] pre_cont=[5bb3f075 338cca5f 96ddf454]
+RUN H6-compose-edit mode=apply fail='compose_edit' gate_wait=8 rc=5
+H6 rc=5 want=5 py_fail=1 rb_reason=1 rb_ok=1 compose_untouched=yes host_untouched=yes host=[5bb3f075 338cca5f 96ddf454] cont=[5bb3f075 338cca5f 96ddf454]
+--- H7a 配置不变 + 宿主件换 inode：v2 用 force-recreate 才能生效 ---
+CASE H7-force base=core-17 setup=FAKE_RECREATE upn=1 force=no FAKE_MOUNTS_SYNCED 3 upn=1 modes= pre_compose=498365cd pre_host=[5bb3f075 338cca5f 96ddf454] pre_cont=[5bb3f075 338cca5f 96ddf454]
+RUN H7-force mode=apply fail='' gate_wait=8 rc=0
+H7a rc=0 want=0 apply_ok=1 compose_mode=COMPOSE_EDIT mode=insert compose_content_same=yes recreate=1 no_recreate=0 host=[5bb3f075 338cca5f a4d907e3] cont=[5bb3f075 338cca5f a4d907e3]
+--- H7b 对照：配置不变、宿主件已换，但 up 不带 --force-recreate 时不重建（容器持旧路由） ---
+CASE H7-control base=core-17 setup=FAKE_RECREATE upn=1 force=no FAKE_MOUNTS_SYNCED 3 upn=1 modes= pre_compose=498365cd pre_host=[5bb3f075 338cca5f 96ddf454] pre_cont=[5bb3f075 338cca5f 96ddf454]
+H7b host=[5bb3f075 338cca5f a4d907e3] cont=[5bb3f075 338cca5f 96ddf454] no_recreate=1
+H7c 加 --force-recreate 后 cont=[5bb3f075 338cca5f a4d907e3] recreate=1
+--- H8 连续两次 apply 的恢复点（第二次失败回滚到第一次后的已部署态） ---
+CASE H8-two-applies base=pristine-16 setup=FAKE_RECREATE upn=1 force=no FAKE_MOUNTS_SYNCED 3 upn=1 modes= pre_compose=60dd2d73 pre_host=[9b9dba36 f0869f1f 96ddf454] pre_cont=[9b9dba36 f0869f1f 96ddf454]
+RUN H8-two-applies mode=apply fail='' gate_wait=8 rc=0
+H8a rc=0 want=0 ok=1 TS=20261016-013847 HOST_BACKUP_DIR=C:/AITOY/_tmp/gate/final-deploy-test/run/H8-two-applies/state/bak/backup-20261016-013847 host=[5bb3f075 338cca5f a4d907e3] cont=[5bb3f075 338cca5f a4d907e3]
+RUN H8-two-applies mode=apply fail='install2' gate_wait=8 rc=5
+H8b rc=5 want=5 TS=20261016-013854 HOST_BACKUP_DIR=C:/AITOY/_tmp/gate/final-deploy-test/run/H8-two-applies/state/bak/backup-20261016-013854 ts_changed=yes rb_ok=1 host=[5bb3f075 338cca5f a4d907e3] cont=[5bb3f075 338cca5f a4d907e3] note17=1
+H8c bak1=[9b9dba36 f0869f1f 96ddf454] bak2=[5bb3f075 338cca5f a4d907e3]

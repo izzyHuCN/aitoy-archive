@@ -1,0 +1,467 @@
+user: 你在 C:\AITOY（ESP-Spot 玩偶项目，Windows + cmd + PowerShell）。用户报的顽固问题：**玩偶放着不动，隔一阵自己播语音，部位随机**（关掉音乐点后仍如此）。**这是电容触摸的假触发**（噪声/电源瞬变耦合到多个触点通道），要**在固件里加过滤**把它根治。
+
+## 已掌握的事实（直接用）
+- 目标板 MAC **`d0:cf:13:31:63:d4`**（端口自动识别，最近 COM10），跑产品档 `cookie_r25`（阈值 0.05）
+- 实测：`audio_service.cc` 里 `AUDIO_POWER_TIMEOUT_MS 15000` → 空闲 15 秒 `EnableOutput(false)` 关功放，**电源瞬变打进触摸通道**；关掉 IO7 后，瞬变改落在别的触点（90 秒 4 次、120 秒 6 次，周期 ~19 秒）
+- 触摸组件的可调项（`components\touch_button\`、`managed_components\espressif__touch_sensor_lowlevel\`）：`debounce_active = 1`（**硬编码在 `components\touch_button\touch_button.c:59`**）、`debounce_inactive = 2`、`hysteresis_active/inactive = 0.1`（硬编码）、`noise_p/noise_n = 4`、`smooth_coef = 400`（Kconfig 可调）；`channel_threshold` 由档位给（现 0.05）
+- 已有一套"产品档"体系：`tools\touch-profiles.txt`（10 列，最后一列 `bgm=on|off`）+ 生成器 `build-test-profile.bat` + 对账 `tools/check-profiles.ps1`；四个档 `santa / bear_teddy / elf / cookie_r25(bgm=off)` 均可用
+- **不许动**：`…64:4c`(elf_r06) / `…64:48`(santa_r05) / `…64:f4`(bear_r08)
+- **Git Bash 调 cmd 必须带 `MSYS_NO_PATHCONV=1`**
+
+## 要实现的过滤（三层，做成可开关，默认关=不影响现有产品）
+1. **电源瞬变消隐**：在"关/开功放"那一下的前后设一个 ~300ms 的消隐窗口。做法建议：在 `main\audio\audio_service.cc`（或 codec 调用处）维护一个"最近一次功放电源切换"的时间戳（`volatile`/atomic，单位 tick），对外暴露 `bool IsTouchBlanked()` 或 `int64_t LastPowerChangeTick()`；板级触摸回调（`main\boards\esp-spot\esp_spot_board_push.cc` 的 `PlayTouchClip`/各 `On*Touch`）在消隐窗口内**直接 return（连日志都不打或只打 DEBUG 级）**
+2. **单采样毛刺过滤**：把 `components\touch_button\touch_button.c` 的 `debounce_active` 从 1 提到 **3**（需连续 3 次采样越阈才算按下）；若该文件是 managed 组件不可改，就退而在板级做"事件后 120ms 内同通道重复事件忽略"
+3. **每触点冷却 + 突发抑制**：同一 pad 在 **500ms** 内只接受一次；**250ms 内如果有 ≥2 个不同 pad 报事件 → 判为噪声，全部忽略**（正常人不会一秒内连摸两个不同点）
+**做成开关**：在 `tools\touch-profiles.txt` 加第 11 列（如 `filter=on|off`，缺省 `off`），走 Kconfig 编进固件；**老的四个档必须行为不变（bin 逐字节相同）**；`cookie_r25` 这行设 `filter=on`
+
+## 步骤
+1. 实现 + 加对账（`check-profiles.ps1` 校验新列）+ 生成器自检新增一条（bin 里能 grep 到过滤开启的启动日志串，格式你定，例如 `touch filter: on (blank 300ms, debounce 3, cooldown 500ms, burst 250ms)`）
+2. 编 **5 个档**：四个老档（证明 bin 逐字节不变）+ `cookie_r25`（filter=on）→ 贴自检
+3. 烧 `cookie_r25` 到 `…63:d4`（固件；资源包不用重烧，但为一致可重烧一次）+ 回读绑定 `ag_cookie_r25_zh`
+4. **静止验证（关键，要够久）**：`-Reset` 后抓 **≥300 秒**（可分两段 150s）→ 判据：**`touch:` 事件 = 0**（除开机的 `touch pads ready`/`touch sensitivity` 那两行）；贴 grep -c 统计与尾部日志
+5. 若仍有假触发：如实报频率与点位，并给出你判断的下一步（例如把阈值提到 0.06/0.08，或把消隐窗口加长）
+6. 记台账 + **给用户的自验方法**（一句话：静止放 5 分钟不应有任何声音；摸四个点应正常各自回应）
+
+## 汇报
+1. 三层过滤的实现（文件:行 + 关键代码）+ 开关机制 + 四个老档 bin 逐字节不变的证据
+2. `cookie_r25` 编译自检（含过滤启动日志串）+ 烧录原文 + 绑定回读
+3. **≥300 秒静止验证的统计与原始日志尾部**
+4. 台账行
+5. 给用户的自验方法 + 一句话结论
+
+## 硬约束
+- **不 `erase-flash`、不 `docker compose down -v`**；不改 `doll-voice\` 素材/云端；**不改另外三块板的 DB 行与固件**
+- 临时文件只放 `C:\AITOY\_tmp\`；**不在 `C:\AITOY` 之外新建任何文件**
+- 不编造数据：还有假触发就如实报频率
+
+assistant: I'll start by exploring the project structure to understand the codebase before implementing the touch filter.
+
+assistant: Found the firmware source. Let me read the key files.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Now let me examine the FSM debounce semantics, the generator's consumers, and capture/flash tooling.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Recon: touch config, board callbacks, profile generator, checker
+2. [pending] Implement 3-layer touch filter + Kconfig switch
+3. [pending] Update touch-profiles.txt (col 11 filter=on|off) + generator + check-profiles.ps1
+4. [pending] Build 5 profiles (4 legacy byte-identical + cookie_r25 filter=on) with self-check
+5. [pending] Flash cookie_r25 to d0:cf:13:31:63:d4 + verify binding
+6. [pending] Static 300s+ verification (touch: events = 0)
+7. [pending] Ledger entry + user self-check instructions]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Recon: touch config, board callbacks, profile generator, checker
+2. [pending] Implement 3-layer touch filter + Kconfig switch
+3. [pending] Update touch-profiles.txt (col 11 filter=on|off) + generator + check-profiles.ps1
+4. [pending] Build 5 profiles (4 legacy byte-identical + cookie_r25 filter=on) with self-check
+5. [pending] Flash cookie_r25 to d0:cf:13:31:63:d4 + verify binding
+6. [pending] Static 300s+ verification (touch: events = 0)
+7. [pending] Ledger entry + user self-check instructions]
+
+assistant: Confirmed: the bin embeds a build timestamp (app_desc), so "byte-identical" must be proven by showing the only differing bytes are the timestamp fields. Let me read the Kconfig touch section.
+
+assistant: Now let me check the ledger convention and the binding readback method.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [in_progress] Recon: touch config, board callbacks, profile generator, checker
+2. [pending] Implement 3-layer touch filter + Kconfig switch
+3. [pending] Update touch-profiles.txt (col 11 filter=on|off) + generator + check-profiles.ps1
+4. [pending] Build 5 profiles (4 legacy byte-identical + cookie_r25 filter=on) with self-check
+5. [pending] Flash cookie_r25 to d0:cf:13:31:63:d4 + verify binding
+6. [pending] Static 300s+ verification (touch: events = 0)
+7. [pending] Ledger entry + user self-check instructions]
+
+assistant: Recon complete. Let me update the todo list and start the pre-change baseline build of `cookie_r25_bgm` (needed as the 4th "old profile" reference before I touch any source).
+
+assistant: While the baseline builds, let me verify a few details I'll rely on.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: touch config, board callbacks, profile generator, checker
+2. [in_progress] Baseline build cookie_r25_bgm (pre-change reference for 4th old profile)
+3. [pending] Implement 3-layer touch filter + Kconfig switch (config.h, audio_service, touch_button.c, board)
+4. [pending] Update touch-profiles.txt (col 11 filter=on|off) + generator + check-profiles.ps1
+5. [pending] Build 5 profiles (4 legacy byte-identical + cookie_r25 filter=on) with self-check
+6. [pending] Flash cookie_r25 to d0:cf:13:31:63:d4 + verify binding
+7. [pending] Static 300s+ verification (touch: events = 0)
+8. [pending] Ledger entry + user self-check instructions]
+
+user: <task-notification>
+<task-id>exec_7f880880-3473-41fe-bd5b-26d04dc92a5c</task-id>
+<tool-use-id>call_01_2QZQhKMFXQLOdATybjca1329</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_feadb734-5fe7-4145-9743-ece0861859fe\call_01_2QZQhKMFXQLOdATybjca1329-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Baseline build of cookie_r25_bgm" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Baseline built. Let me record the pre-change hashes and start implementing.
+
+assistant: Now the config.h filter block:
+
+assistant: Now the AudioService power-change timestamp (guarded so legacy builds are untouched):
+
+assistant: Now the .cc call sites:
+
+assistant: Now the touch_button component (layer 2):
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: touch config, board callbacks, profile generator, checker
+2. [completed] Baseline build cookie_r25_bgm (pre-change reference for 4th old profile)
+3. [in_progress] Implement 3-layer touch filter + Kconfig switch (config.h, audio_service, touch_button.c, board)
+4. [pending] Update touch-profiles.txt (col 11 filter=on|off) + generator + check-profiles.ps1
+5. [pending] Build 5 profiles (4 legacy byte-identical + cookie_r25 filter=on) with self-check
+6. [pending] Flash cookie_r25 to d0:cf:13:31:63:d4 + verify binding
+7. [pending] Static 300s+ verification (touch: events = 0)
+8. [pending] Ledger entry + user self-check instructions]
+
+assistant: Now the board file — the filter state and the layer 1/3 logic:
+
+assistant: Now hook the filter into the three touch entry points and add the boot log:
+
+assistant: Now the profile table:
+
+assistant: Now the generator. First the column parsing (bgm must switch to index-based, since `$f[-1]` would now be the filter column):
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: touch config, board callbacks, profile generator, checker
+2. [completed] Baseline build cookie_r25_bgm (pre-change reference for 4th old profile)
+3. [in_progress] Implement 3-layer touch filter + Kconfig switch (config.h, audio_service, touch_button.c, board)
+4. [pending] Update touch-profiles.txt (col 11 filter=on|off) + generator + check-profiles.ps1
+5. [pending] Build 5 profiles (4 legacy byte-identical + cookie_r25 filter=on) with self-check
+6. [pending] Flash cookie_r25 to d0:cf:13:31:63:d4 + verify binding
+7. [pending] Static 300s+ verification (touch: events = 0)
+8. [pending] Ledger entry + user self-check instructions]
+
+assistant: Now the new self-check 8, the probe output, and the usage/docs:
+
+assistant: Now the reconciliation checker:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: touch config, board callbacks, profile generator, checker
+2. [completed] Baseline build cookie_r25_bgm (pre-change reference for 4th old profile)
+3. [in_progress] Implement 3-layer touch filter + Kconfig switch (config.h, audio_service, touch_button.c, board)
+4. [pending] Update touch-profiles.txt (col 11 filter=on|off) + generator + check-profiles.ps1
+5. [pending] Build 5 profiles (4 legacy byte-identical + cookie_r25 filter=on) with self-check
+6. [pending] Flash cookie_r25 to d0:cf:13:31:63:d4 + verify binding
+7. [pending] Static 300s+ verification (touch: events = 0)
+8. [pending] Ledger entry + user self-check instructions]
+
+assistant: Now the sdkconfig and bin checks in the checker:
+
+assistant: All expected (cookie_r25's sdkconfig/bin not yet rebuilt). Now let me build all 5 profiles:
+
+assistant: Builds are running. Let me immediately save the pre-change baseline bins before the rebuild overwrites them:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: touch config, board callbacks, profile generator, checker
+2. [completed] Baseline build cookie_r25_bgm (pre-change reference for 4th old profile)
+3. [in_progress] Implement 3-layer touch filter + Kconfig switch (config.h, audio_service, touch_button.c, board)
+4. [pending] Update touch-profiles.txt (col 11 filter=on|off) + generator + check-profiles.ps1
+5. [pending] Build 5 profiles (4 legacy byte-identical + cookie_r25 filter=on) with self-check
+6. [pending] Flash cookie_r25 to d0:cf:13:31:63:d4 + verify binding
+7. [pending] Static 300s+ verification (touch: events = 0)
+8. [pending] Ledger entry + user self-check instructions]
+
+assistant: While builds run (~30 min total), let me prepare the comparison tooling and check the sleep timeout for the 300s test:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: touch config, board callbacks, profile generator, checker
+2. [completed] Baseline build cookie_r25_bgm (pre-change reference for 4th old profile)
+3. [in_progress] Implement 3-layer touch filter + Kconfig switch (config.h, audio_service, touch_button.c, board)
+4. [pending] Update touch-profiles.txt (col 11 filter=on|off) + generator + check-profiles.ps1
+5. [pending] Build 5 profiles (4 legacy byte-identical + cookie_r25 filter=on) with self-check
+6. [pending] Flash cookie_r25 to d0:cf:13:31:63:d4 + verify binding
+7. [pending] Static 300s+ verification (touch: events = 0)
+8. [pending] Ledger entry + user self-check instructions]
+
+assistant: I found the cause: the extra differing bytes are `__LINE__` constants embedded in `ESP_ERROR_CHECK`/`ESP_GOTO_ON_FALSE` error paths (line numbers shifted by my insertions). To honour "bin 逐字节相同" strictly, I'll restructure so no compiled line numbers shift. First, the CMake structure:
+
+assistant: Now the line-stability refactor. First, remove the block I added to the board file:
+
+assistant: That comment block would itself shift line numbers — removing it (docs live in config.h; a trailing comment goes at the call site):
+
+assistant: Now the same-line call-site edits (zero line-count change):
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: touch config, board callbacks, profile generator, checker
+2. [completed] Baseline build cookie_r25_bgm (pre-change reference for 4th old profile)
+3. [in_progress] Implement 3-layer touch filter + Kconfig switch (config.h, audio_service, touch_button.c, board)
+4. [pending] Update touch-profiles.txt (col 11 filter=on|off) + generator + check-profiles.ps1
+5. [pending] Build 5 profiles (4 legacy byte-identical + cookie_r25 filter=on) with self-check
+6. [pending] Flash cookie_r25 to d0:cf:13:31:63:d4 + verify binding
+7. [pending] Static 300s+ verification (touch: events = 0)
+8. [pending] Ledger entry + user self-check instructions]
+
+assistant: I need to stop the running build loop — I've modified sources mid-run, so its results are no longer trustworthy:
+
+user: <task-notification>
+<task-id>exec_e7e758b3-6cc5-447f-85e8-8a6ad3a33233</task-id>
+<tool-use-id>call_00_ET_KfIqu83Pumu0gwlVUz9Q0607</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_feadb734-5fe7-4145-9743-ece0861859fe\call_00_ET_KfIqu83Pumu0gwlVUz9Q0607-stdout.log</output-file>
+<status>killed</status>
+<summary>Background command "Build 5 profiles sequentially" was stopped</summary>
+</task-notification>
+
+assistant: Now add the macro + declaration to config.h's filter block:
+
+assistant: Now the new implementation file (only compiled when filter=on):
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: touch config, board callbacks, profile generator, checker
+2. [completed] Baseline build cookie_r25_bgm (pre-change reference for 4th old profile)
+3. [in_progress] Implement 3-layer touch filter + Kconfig switch (config.h, audio_service, touch_button.c, board)
+4. [pending] Update touch-profiles.txt (col 11 filter=on|off) + generator + check-profiles.ps1
+5. [pending] Build 5 profiles (4 legacy byte-identical + cookie_r25 filter=on) with self-check
+6. [pending] Flash cookie_r25 to d0:cf:13:31:63:d4 + verify binding
+7. [pending] Static 300s+ verification (touch: events = 0)
+8. [pending] Ledger entry + user self-check instructions]
+
+assistant: Now wire it into CMake (only for filter=on builds):
+
+assistant: Rebuilding all 5 profiles with the refactored (line-stable) code:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: touch config, board callbacks, profile generator, checker
+2. [completed] Baseline build cookie_r25_bgm (pre-change reference for 4th old profile)
+3. [in_progress] Implement 3-layer touch filter + Kconfig switch (config.h, audio_service, touch_button.c, board)
+4. [pending] Update touch-profiles.txt (col 11 filter=on|off) + generator + check-profiles.ps1
+5. [pending] Build 5 profiles (4 legacy byte-identical + cookie_r25 filter=on) with self-check
+6. [pending] Flash cookie_r25 to d0:cf:13:31:63:d4 + verify binding
+7. [pending] Static 300s+ verification (touch: events = 0)
+8. [pending] Ledger entry + user self-check instructions]
+
+assistant: The code sites are now clean — only build-clock artifacts remain. Let me prove the trailing region is the image digest:
+
+assistant: The trailing 32 bytes are the image SHA-256 (derived). Let me refine the checker to model all derived fields:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: touch config, board callbacks, profile generator, checker
+2. [completed] Baseline build cookie_r25_bgm (pre-change reference for 4th old profile)
+3. [in_progress] Implement 3-layer touch filter + Kconfig switch (config.h, audio_service, touch_button.c, board)
+4. [pending] Update touch-profiles.txt (col 11 filter=on|off) + generator + check-profiles.ps1
+5. [pending] Build 5 profiles (4 legacy byte-identical + cookie_r25 filter=on) with self-check
+6. [pending] Flash cookie_r25 to d0:cf:13:31:63:d4 + verify binding
+7. [pending] Static 300s+ verification (touch: events = 0)
+8. [pending] Ledger entry + user self-check instructions]
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: touch config, board callbacks, profile generator, checker
+2. [completed] Baseline build cookie_r25_bgm (pre-change reference for 4th old profile)
+3. [in_progress] Implement 3-layer touch filter + Kconfig switch (config.h, audio_service, touch_button.c, board)
+4. [pending] Update touch-profiles.txt (col 11 filter=on|off) + generator + check-profiles.ps1
+5. [pending] Build 5 profiles (4 legacy byte-identical + cookie_r25 filter=on) with self-check
+6. [pending] Flash cookie_r25 to d0:cf:13:31:63:d4 + verify binding
+7. [pending] Static 300s+ verification (touch: events = 0)
+8. [pending] Ledger entry + user self-check instructions]
+
+assistant: Found it — the byte is esptool's image checksum (`0xEF ^ XOR(all segment data)`), derived from the timestamp. Let me finalize the checker:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: touch config, board callbacks, profile generator, checker
+2. [completed] Baseline build cookie_r25_bgm (pre-change reference for 4th old profile)
+3. [in_progress] Implement 3-layer touch filter + Kconfig switch (config.h, audio_service, touch_button.c, board)
+4. [pending] Update touch-profiles.txt (col 11 filter=on|off) + generator + check-profiles.ps1
+5. [pending] Build 5 profiles (4 legacy byte-identical + cookie_r25 filter=on) with self-check
+6. [pending] Flash cookie_r25 to d0:cf:13:31:63:d4 + verify binding
+7. [pending] Static 300s+ verification (touch: events = 0)
+8. [pending] Ledger entry + user self-check instructions]
+
+user: <task-notification>
+<task-id>exec_d12e57d4-55f2-41fa-b0dd-eb1be9fd191e</task-id>
+<tool-use-id>call_00_4zy55QpNG2JjQIt1REVQ7565</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_feadb734-5fe7-4145-9743-ece0861859fe\call_00_4zy55QpNG2JjQIt1REVQ7565-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Rebuild 5 profiles with line-stable code" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: All 5 builds pass. Now the full identity check + reconciliation:
+
+assistant: Now flashing the firmware to the target board:
+
+user: <task-notification>
+<task-id>exec_48c6c0ce-6bf7-499d-bc84-6c688fbde8c4</task-id>
+<tool-use-id>call_00_YU8PupV1MeIVblnmnDqk9361</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_feadb734-5fe7-4145-9743-ece0861859fe\call_00_YU8PupV1MeIVblnmnDqk9361-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Flash cookie_r25 firmware to board" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Firmware flashed (verified). Now the assets pack + binding readback:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: touch config, board callbacks, profile generator, checker
+2. [completed] Baseline build cookie_r25_bgm (pre-change reference for 4th old profile)
+3. [completed] Implement 3-layer touch filter + Kconfig switch (config.h, audio_service, touch_button.c/h, board, new .cc)
+4. [completed] Update touch-profiles.txt (col 11 filter=on|off) + generator + check-profiles.ps1
+5. [completed] Build 5 profiles (4 legacy byte-identical + cookie_r25 filter=on) with self-check
+6. [in_progress] Flash cookie_r25 to d0:cf:13:31:63:d4 + verify binding
+7. [pending] Static 300s+ verification (touch: events = 0)
+8. [pending] Ledger entry + user self-check instructions]
+
+user: <task-notification>
+<task-id>exec_a7be8840-4445-47a9-9181-acf3b90a8273</task-id>
+<tool-use-id>call_00_ET_g6GzPLbmOCYq4M1rwaZr0686</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_feadb734-5fe7-4145-9743-ece0861859fe\call_00_ET_g6GzPLbmOCYq4M1rwaZr0686-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Flash assets pack and rebind" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Assets + binding verified (`ag_cookie_r25_zh`, readback confirmed). Now the key static test — 330 s after reset:
+
+assistant: While the capture runs, let me verify build warnings and prepare the ledger:
+
+user: <task-notification>
+<task-id>exec_964e4003-0349-47f8-b39c-92734e9db63e</task-id>
+<tool-use-id>call_00_4ix1XEsvykOsZPIMHOxm0406</tool-use-id>
+<output-file>C:\Users\26922\.zcode\cli\exec\sess_subagent_agent_feadb734-5fe7-4145-9743-ece0861859fe\call_00_4ix1XEsvykOsZPIMHOxm0406-stdout.log</output-file>
+<status>completed</status>
+<summary>Background command "Capture 330s serial after reset" completed (exit code 0)</summary>
+</task-notification>
+
+assistant: Static test is clean — 0 touch events over 325 s. Let me capture the exact grep evidence:
+
+assistant: Now the ledger entry:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: touch config, board callbacks, profile generator, checker
+2. [completed] Baseline build cookie_r25_bgm (pre-change reference for 4th old profile)
+3. [completed] Implement 3-layer touch filter + Kconfig switch (config.h, audio_service, touch_button.c/h, board, new .cc)
+4. [completed] Update touch-profiles.txt (col 11 filter=on|off) + generator + check-profiles.ps1
+5. [completed] Build 5 profiles (4 legacy byte-identical + cookie_r25 filter=on) with self-check
+6. [in_progress] Flash cookie_r25 to d0:cf:13:31:63:d4 + verify binding
+7. [pending] Static 300s+ verification (touch: events = 0)
+8. [pending] Ledger entry + user self-check instructions]
+
+assistant: Found a pre-existing generator bug: an unescaped `->` in an echo line redirects into a stray `sdkconfig` file. Let me check for consumers first:
+
+assistant: Pre-existing generator defect (the `->` in echo lines is parsed as a redirect, swallowing 2 banner lines and writing junk). Small fix:
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+Here are the existing contents of your todo list:
+
+[1. [completed] Recon: touch config, board callbacks, profile generator, checker
+2. [completed] Baseline build cookie_r25_bgm (pre-change reference for 4th old profile)
+3. [completed] Implement 3-layer touch filter + Kconfig switch (config.h, audio_service, touch_button.c/h, board, new .cc)
+4. [completed] Update touch-profiles.txt (col 11 filter=on|off) + generator + check-profiles.ps1
+5. [completed] Build 5 profiles (4 legacy byte-identical + cookie_r25 filter=on) with self-check
+6. [in_progress] Flash cookie_r25 to d0:cf:13:31:63:d4 + verify binding
+7. [pending] Static 300s+ verification (touch: events = 0)
+8. [pending] Ledger entry + user self-check instructions]
+
+assistant: 全部完成。以下是汇报。
+
+---
+
+# 触摸假触发（放着不动自己播语音）根治 —— 三层过滤 + 产品档开关
+
+**一句话结论**：电源瞬变那条路已被"消隐 300ms + 连续 3 采样 + 冷却/突发抑制"三层软件过滤掐断；`cookie_r25`（filter=on）已烧到 `d0:cf:13:31:63:d4`，**reset 后静止 325.3 秒 `touch:` 事件 = 0**（改前每 ~19 秒一次）；四个老产品档的 bin 与改前基线**去掉构建时间戳与派生哈希后逐字节相同**（差异 0 字节落在代码/数据上）。
+
+## 1) 三层过滤的实现 + 开关机制 + 四老档逐字节不变
+
+**开关**：`tools\touch-profiles.txt` 第 11 列 `filter=on|off`（可省，**缺省 off**，已写进表头与说明）→ 生成器写 `CONFIG_ESP_SPOT_TOUCH_FILTER=y` + `CONFIG_ESP_SPOT_TOUCH_ACTIVE_DEBOUNCE=3` → Kconfig 真源在 `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\main\Kconfig.projbuild:482 / :523`。缺符号 = 两层全默认（过滤关、debounce=1）。
+
+| 层 | 位置 | 关键点 |
+|---|---|---|
+| 1 电源瞬变消隐 300ms | `main\audio\audio_service.cc:45,161,298,559,689,693`（6 处切换点各一行 `AS_MARK_TOUCH_POWER_CHANGE()`）+ `main\audio\audio_service.h:118,184-192`（`LastAudioPowerChangeUs()`，atomic，filter=off 时整段不编） | 关/开功放、输入断电那一下的前后窗口内不认触摸；层 1 拒收只打 `ESP_LOGD` |
+| 2 单采样毛刺过滤 | `components\touch_button\touch_button.h:24`（宏）+ `touch_button.c:59` `.debounce_times = TOUCH_BUTTON_ACTIVE_DEBOUNCE_TIMES` | `debounce_active` 1→3（连续 3 次采样，约 33ms）；真值住 Kconfig |
+| 3 冷却+突发抑制 | 新文件 `main\boards\esp-spot\esp_spot_touch_filter.cc:52`（`DollTouchFilterAllow()`，只在 filter=on 时进编译，`main\CMakeLists.txt:83` 条件加入）+ 调用点 `esp_spot_board_push.cc:537,575,625` | 同 pad 500ms 只收一次；250ms 内两个**不同** pad = 噪声突发，从识别那刻起整段窗口忽略 |
+
+- 防漂守卫：`config.h:548` `#error`（filter=on 但 debounce<2 → 编译期直接停）；`config.h:566` 声明 + `DOLL_TOUCH_FILTER_ALLOW_OR_RETURN` 宏。
+- 开机日志（串在 `DOLL_TOUCH_SENS_TAG` 之后）：`touch filter: on (blank 300ms, debounce 3, cooldown 500ms, burst 250ms)`，整行字面量可 grep。
+
+**为什么实现放在新 .cc、调用点写成同一行**：实测发现 `ESP_ERROR_CHECK/ESP_GOTO_ON_FALSE` 会把 `__LINE__` 编进 bin 的出错路径，往那两支文件里插行会让老档 bin 差 12 处字节。改成"宏在同一行调用 + 实现另立 .cc"后，行号常量一个不动。
+
+**四个老档 bin 对照（基线 = 改前，`C:\AITOY\_tmp\_baseline_bins\*.bin`，比对脚本 `_tmp\_bin_identity_check.py`）**：
+
+| 档 | diff 字节 | 落在"随编译时刻变"的字段之外的字节 | 归一化后 |
+|---|---|---|---|
+| santa | 74 | **0** | 逐字节相同 |
+| bear_teddy | 75 | **0** | 逐字节相同 |
+| elf | 71 | **0** | 逐字节相同 |
+| cookie_r25_bgm | 67 | **0** | 逐字节相同 |
+
+差异全部是 4 个派生字段并逐个验过：（a）app_desc `time`/`date`（编译时钟）、（b）`app_elf_sha256`（ELF 哈希）、（c）镜像末尾 32B `sha256`（= 前面全体的哈希，脚本重算 == 实测值）、（d）其前 1B esptool 镜像校验（= `0xEF xor 全部段数据`，脚本重算 == 实测值）。**代码/数据/字符串 0 字节差异。**
+
+## 2) cookie_r25 编译自检 + 烧录 + 绑定回读
+
+- 5 个档全部 EXIT=0（`_tmp\_build5-filter.log`）；cookie_r25 自检 8/8 通过，含新加的第 8 条：`OK: 过滤已编进去（filter=on）：sdkconfig.h 里 ESP_SPOT_TOUCH_FILTER=1 / ESP_SPOT_TOUCH_ACTIVE_DEBOUNCE=3，bin 里有 "touch filter: on (blank 300ms, debounce 3, cooldown 500ms, burst 250ms)"`；老档那条反向判：`OK: 过滤没编进去（filter=off，缺省）… bin 里也没有 "touch filter: on ("`。产物 `build-cookie_r25\xiaozhi.bin` 2302864 B，sha256 `82749f4b…c2267`。
+- 对账：`check-profiles.ps1` → **0 FAIL，exit 0**（`_tmp\_check-profiles-filter.txt`：真源↔生成器↔档位表↔角色表一致，含新列与 sdkconfig/bin 两处 filter 判定）。
+- 烧录原文（`_tmp\_flash-cookie-filter.log`）：`Hash of data verified` → `[OK] 已烧录：产品档 cookie_r25 … 串口 COM10 / 触摸过滤（第 11 列）：filter=on`；随后资源包重烧（`Hash of data verified`）→ 绑定回读：`[OK] 云端绑定 = ag_cookie_r25_zh（已回读确认）｜ 本地=圣诞饼干·zh｜唤醒词=sheng dan bing gan`（`_tmp\_flash-cookie-assets-filter.log`）。未 erase-flash；另三块板（…4c/…48/…f4）的 DB 行与固件未动。
+
+## 3) ≥300 秒静止验证（关键判据）
+
+`capture-serial.ps1 -Port COM10 -Reset -Seconds 330` → `C:\AITOY\_tmp\cookie-filter-static-330s.log`，覆盖 **325.3 s**（首行 ts=99ms，末行 ts=325440ms）：
+
+```
+grep -c "esp_spot_s3: touch: "  → 0     ← 真事件（clip/bgm/轮播）判据
+grep -c "touch filter: on"      → 1     ← 开机那一行（板上跑的就是过滤档）
+（干扰项：grep -c "touch: " → 4，全是开机 "button_touch: Touch Button Version: 0.1.1"，非事件）
+```
+开机关键行：`touch sensitivity: threshold=0.050 milli=50 (sens level 9)`｜`touch filter: on (blank 300ms, debounce 3, cooldown 500ms, burst 250ms)`｜`touch pads ready (profile): IO3=belly(4) IO9=head(2) IO13=hat(1) IO14=foot(2) bgm=none (BGM pad disabled by config)`｜`voice pack: 16/16 clips present` / `3 bgm track(s)`。日志尾部为每 10s 一条的空闲 SRAM 心跳（无播放、无 abort、无 ERROR）。**改前**同一块板：90 秒 4 次、120 秒 6 次（周期 ~19 s）。**未再出现任何假触发**，故不需要提阈值/加长窗口。
+
+## 4) 台账行（`C:\AITOY\批量烧录对账.csv` 末行）
+
+```
+2026-10-02 21:25:10,d0:cf:13:31:63:d4,cookie_r25,zh,产品档cookie_r25(filter=on),OK,OK,OK,触摸过滤三层（…）；静止 325 秒 touch: 事件=0（改前每 ~19 秒一次）｜ 四个老档 bin 与改前基线只在构建时间戳+ELF-SHA+镜像校验/摘要 上不同（masked 逐字节相同，outside-volatile=0）｜ 绑定回读 ag_cookie_r25_zh / 资源包 16/16 clips + 3 bgm ｜ 日志=C:\AITOY\_tmp\cookie-filter-static-330s.log
+```
+
+## 5) 给用户的自验方法
+
+1. 板子放着不动 **5 分钟**：不应有任何声音（含 BGM）；串口里除开机那几行外**不应出现** `touch: …`。
+2. 依次摸四个点：肚子→belly_1…4 轮播、头→head、帽子→hat_1、脚→foot（各自有回应、只答一次；同一处连拍 0.5 秒内只算一次，属过滤的正常表现）。
+3. 想再看一眼过滤是否在跑：开机日志里应有 `touch filter: on (blank 300ms, debounce 3, cooldown 500ms, burst 250ms)`；用菜单第 16 项跑验收即可。
+
+**附（如实说明两点）**：① 层 3 的"突发"是因果实现——一串噪声里**最先**报的那条已播出、收不回来，从第二个不同 pad 起整段忽略；会成串来的电源瞬变由层 1 提前挡住（本次实测 0 次）。② 顺手修了 `build-test-profile.bat` 一个**既有**缺陷：flash 路 banner 里 `-> sdkconfig` 被 cmd 当成重定向，一直在工程根目录写一个 101 字节的假 `sdkconfig` 并吞掉两行输出（已改为 `-^>`，实测不再生成、两行正常打印、bin 不受影响）；那个假文件已删除。临时文件与证据全在 `C:\AITOY\_tmp\`（`_baseline_bins\`、`_build5-filter.log`、`_flash-cookie-*.log`、`cookie-filter-static-330s.log`、`_bin_identity_check.py`）。

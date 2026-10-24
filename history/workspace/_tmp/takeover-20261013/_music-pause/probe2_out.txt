@@ -1,0 +1,618 @@
+=== base.py handle_opus ===
+119:    def handle_opus(self, opus_data: bytes):
+120-        logger.bind(tag=TAG).debug(f"推送数据到队列里面帧数～～ {len(opus_data)}")
+121-        self.tts_audio_queue.put((SentenceType.MIDDLE, opus_data, None, getattr(self, 'current_sentence_id', None)))
+122-
+123-    def handle_audio_file(self, file_audio: bytes, text):
+124-        self.before_stop_play_files.append((file_audio, text))
+125-
+126-    def to_tts_stream(self, text, opus_handler: Callable[[bytes], None] = None) -> None:
+127-        # 保留原始文本用于显示/上报
+128-        original_text = text
+129-        text = MarkdownCleaner.clean_markdown(text)
+130-        # 使用正则一次性替换，避免重复遍历和部分匹配问题
+131-        if self._correct_words_pattern:
+132-            text = self._correct_words_pattern.sub(lambda m: self.correct_words[m.group(0)], text)
+133-        max_repeat_time = 5
+134-        if self.delete_audio_file:
+135-            # 需要删除文件的直接转为音频数据
+136-            while max_repeat_time > 0:
+137-                try:
+138-                    audio_bytes = asyncio.run(self.text_to_speak(text, None))
+139-                    if audio_bytes:
+140-                        # 使用原始文本用于显示/上报
+141-                        self.tts_audio_queue.put((SentenceType.FIRST, None, original_text, getattr(self, 'current_sentence_id', None)))
+142-                        audio_bytes_to_data_stream(
+143-                            audio_bytes,
+144-                            file_type=self.audio_file_type,
+145-                            is_opus=True,
+146-                            callback=opus_handler,
+147-                            sample_rate=self.conn.sample_rate,
+148-                            opus_encoder=self.opus_encoder,
+149-                        )
+=== base.py _audio_play_priority_thread + sendAudioMessage use ===
+324:            target=self._audio_play_priority_thread, daemon=True
+325-        )
+326-        self.audio_play_priority_thread.start()
+327-
+328-    def store_tts_text(self, sentence_id, text):
+329-        """存储指定 sentence_id 对应的文本，用于流式TTS获取正确的字幕文本
+330-
+331-        Args:
+332-            sentence_id: 会话ID
+333-            text: 要存储的文本
+334-        """
+335-        if sentence_id and text:
+336-            self._sentence_text_map[sentence_id] = text
+337-            # 只保留最近 5 个，防止内存泄漏
+338-            if len(self._sentence_text_map) > 5:
+339-                oldest = next(iter(self._sentence_text_map))
+340-                del self._sentence_text_map[oldest]
+341-
+342-    def get_tts_text(self, sentence_id):
+343-        """获取指定 sentence_id 对应的文本
+344-
+345-        Args:
+346-            sentence_id: 会话ID
+347-
+348-        Returns:
+349-            str: 对应的文本，如果不存在返回 None
+350-        """
+351-        return self._sentence_text_map.get(sentence_id)
+352-
+353-    def clear_tts_text(self, sentence_id):
+354-        """清除指定 sentence_id 的文本
+355-
+356-        Args:
+357-            sentence_id: 会话ID
+358-        """
+359-        if sentence_id in self._sentence_text_map:
+360-            del self._sentence_text_map[sentence_id]
+361-
+362-    def _restore_original_text(self, text):
+363-        if not self._reverse_words_pattern or not text:
+364-            return text
+365-        return self._reverse_words_pattern.sub(
+366-            lambda m: self._reverse_words_map[m.group(0)], text
+367-        )
+368-
+369-    # 这里默认是非流式的处理方式
+370-    # 流式处理方式请在子类中重写
+371-    def tts_text_priority_thread(self):
+372-        while not self.conn.stop_event.is_set():
+373-            try:
+374-                message = self.tts_text_queue.get(timeout=1)
+375-                if self.conn.client_abort:
+376-                    logger.bind(tag=TAG).info("收到打断信息，终止TTS文本处理线程")
+377-                    continue
+378-                # 过滤旧消息：检查sentence_id是否匹配
+379-                if message.sentence_id != self.conn.sentence_id:
+380-                    continue
+381-                if message.sentence_type == SentenceType.FIRST:
+382-                    self.current_sentence_id = message.sentence_id
+383-                    self.tts_stop_request = False
+384-                    self.processed_chars = 0
+--
+414:    def _audio_play_priority_thread(self):
+415-        # 需要上报的文本和音频列表
+416-        enqueue_text = None
+417-        enqueue_audio = []
+418-        while not self.conn.stop_event.is_set():
+419-            text = None
+420-            try:
+421-                try:
+422-                    item = self.tts_audio_queue.get(timeout=0.1)
+423-                    if len(item) == 4:
+424-                        sentence_type, audio_datas, text, sentence_id = item
+425-                    else:
+426-                        sentence_type, audio_datas, text = item
+427-                        sentence_id = None
+428-                except queue.Empty:
+429-                    if self.conn.stop_event.is_set():
+430-                        break
+431-                    continue
+432-
+433-                if self.conn.client_abort:
+434-                    logger.bind(tag=TAG).debug("收到打断信号，跳过当前音频数据")
+435-                    enqueue_text, enqueue_audio = None, []
+436-                    continue
+437-
+438-                # 收到下一个文本开始或会话结束时进行上报
+439-                if sentence_type is not SentenceType.MIDDLE:
+440-                    if self.report_on_last:
+441-                        # 累积模式：适用于全程只有一个语音流的TTS（如REDACTED）
+=== base.py attrs 1-120 (queue/first/stop flags) ===
+import os
+import re
+import math
+import uuid
+import queue
+import asyncio
+import threading
+import traceback
+import concurrent.futures
+
+from core.utils import p3
+from datetime import datetime
+from core.utils import textUtils
+from typing import Callable, Any
+from abc import ABC, abstractmethod
+from config.logger import setup_logging
+from core.utils import opus_encoder_utils
+from core.utils.tts import MarkdownCleaner, convert_percentage_to_range
+from core.utils.output_counter import add_device_output
+from core.handle.reportHandle import enqueue_tts_report
+from core.handle.sendAudioHandle import sendAudioMessage
+from core.utils.util import audio_bytes_to_data_stream, audio_to_data_stream
+from core.providers.tts.dto.dto import (
+    TTSMessageDTO,
+    SentenceType,
+    ContentType,
+    InterfaceType,
+)
+
+TAG = __name__
+logger = setup_logging()
+
+
+class TTSProviderBase(ABC):
+    def __init__(self, config, delete_audio_file):
+        self.interface_type = InterfaceType.NON_STREAM
+        self.conn = None
+        self.delete_audio_file = delete_audio_file
+        self.audio_file_type = "wav"
+        self.output_file = config.get("output_dir", "tmp/")
+        self.tts_timeout = float(config.get("tts_timeout", 15))
+        if not math.isfinite(self.tts_timeout) or self.tts_timeout <= 0:
+            raise ValueError("tts_timeout must be a positive finite number")
+        self.tts_text_queue = queue.Queue()
+        self.tts_audio_queue = queue.Queue()
+        self.tts_audio_first_sentence = True
+        self.before_stop_play_files = []
+        self.report_on_last = False
+        # sentence_id 到文本的映射，用于流式TTS获取正确的字幕文本
+        self._sentence_text_map = {}
+        # 加载替换词，用于一次性正则替换
+        raw_words = config.get("correct_words", [])
+        self.correct_words = {}
+        for item in raw_words:
+            parts = item.split("|", 1)
+            if len(parts) == 2:
+                self.correct_words[parts[0]] = parts[1]
+        # 构建正则表达式，使用最长匹配优先（排序后转义拼接）
+        if self.correct_words:
+            # 按key长度降序排列，长的先匹配，避免短词部分干扰
+            sorted_keys = sorted(self.correct_words.keys(), key=len, reverse=True)
+            pattern_str = "|".join(re.escape(k) for k in sorted_keys)
+            self._correct_words_pattern = re.compile(pattern_str)
+            # 构建反向替换正则，用于将TTS服务返回的替换后文本还原为原始文本（字幕显示）
+            reverse_map = {v: k for k, v in self.correct_words.items()}
+            sorted_reverse_keys = sorted(reverse_map.keys(), key=len, reverse=True)
+            reverse_pattern_str = "|".join(re.escape(k) for k in sorted_reverse_keys)
+            self._reverse_words_pattern = re.compile(reverse_pattern_str)
+            self._reverse_words_map = reverse_map
+            # 流式滑动窗口：按首字分组的替换词字典，用于快速查找
+            self._words_by_first_char = {}
+            for key in sorted_keys:  # 使用已按长度降序排列的keys，确保长词优先匹配
+                first_char = key[0] if key else ""
+                if first_char not in self._words_by_first_char:
+                    self._words_by_first_char[first_char] = []
+                self._words_by_first_char[first_char].append(key)
+        else:
+            self._correct_words_pattern = None
+            self._reverse_words_pattern = None
+            self._reverse_words_map = None
+
+        # 流式滑动窗口：待匹配的缓存文本
+        self._pending_prefix = ""
+        self.tts_text_buff = []
+        self.punctuations = (
+            "。",
+            "？",
+            "?",
+            "！",
+            "!",
+            "；",
+            ";",
+            "：",
+        )
+        self.first_sentence_punctuations = (
+            "，",
+            "~",
+            "、",
+            ",",
+            "。",
+            "？",
+            "?",
+            "！",
+            "!",
+            "；",
+            ";",
+            "：",
+        )
+        self.tts_stop_request = False
+        self.processed_chars = 0
+        self.is_first_sentence = True
+
+    def generate_filename(self, extension=".wav"):
+        return os.path.join(
+            self.output_file,
+            f"tts-{datetime.now().date()}@{uuid.uuid4().hex}{extension}",
+        )
+
+    def handle_opus(self, opus_data: bytes):
+        logger.bind(tag=TAG).debug(f"推送数据到队列里面帧数～～ {len(opus_data)}")
+=== sendAudioHandle.py sendAudio/_wait_for_audio_completion (40-end) ===
+            )
+        else:
+            # 新句子或流控器未初始化，立即发送
+            await send_tts_message(conn, "sentence_start", text)
+
+    await sendAudio(conn, audios)
+    # 发送句子开始消息
+    if sentenceType is not SentenceType.MIDDLE:
+        conn.logger.bind(tag=TAG).info(f"发送音频消息: {sentenceType}, {text}")
+
+    # 发送结束消息（如果是最后一个文本）
+    # 通话需要维持speaking状态
+    if not conn.calling and sentenceType == SentenceType.LAST:
+        await send_tts_message(conn, "stop", None)
+        if conn.close_after_chat:
+            await conn.close()
+
+
+async def _wait_for_audio_completion(conn: "ConnectionHandler"):
+    """
+    等待音频队列清空并等待预缓冲包播放完成
+
+    Args:
+        conn: 连接对象
+    """
+    if hasattr(conn, "audio_rate_controller") and conn.audio_rate_controller:
+        rate_controller = conn.audio_rate_controller
+        send_delay_ms = conn.config.get("tts_audio_send_delay", 0)
+        conn.logger.bind(tag=TAG).debug(
+            f"等待音频发送完成，队列中还有 {len(rate_controller.queue)} 个包"
+        )
+        await rate_controller.queue_empty_event.wait()
+
+        if send_delay_ms > 0:
+            # 自定义节奏：等待最后帧在客户端播放完成
+            playback_time = 2 * rate_controller.interval_ms / 1000.0
+        else:
+            # 默认节奏：前 N 帧预缓冲已直接发出，需要等待它们播放完成
+            playback_time = (PRE_BUFFER_COUNT + 2) * rate_controller.interval_ms / 1000.0
+        await asyncio.sleep(playback_time)
+
+        conn.logger.bind(tag=TAG).debug("音频发送完成")
+
+
+async def _send_to_mqtt_gateway(
+    conn: "ConnectionHandler", opus_packet, timestamp, sequence
+):
+    """
+    发送带16字节头部的opus数据包给mqtt_gateway，同时缓存音频用于AEC处理
+    Args:
+        conn: 连接对象
+        opus_packet: opus数据包
+        timestamp: 时间戳
+        sequence: 序列号
+    """
+    # 如果启用了服务端AEC，缓存PCM数据用于后续AEC处理
+    if conn.client_aec and timestamp > 0:
+        if not hasattr(conn, "aec_audio_cache"):
+            conn.aec_audio_cache = {}
+            conn.aec_audio_cache_time = {}
+            conn._send_opus_decoder = opuslib_next.Decoder(16000, 1)
+        # 解码opus为PCM后缓存
+        pcm_data = conn._send_opus_decoder.decode(bytes(opus_packet), 960)
+        conn.aec_audio_cache[timestamp] = bytes(pcm_data)
+        conn.aec_audio_cache_time[timestamp] = time.time()
+
+    # 为opus数据包添加16字节头部
+    header = bytearray(16)
+    header[0] = 1  # type
+    header[2:4] = len(opus_packet).to_bytes(2, "big")  # payload length
+    header[4:8] = sequence.to_bytes(4, "big")  # sequence
+    header[8:12] = timestamp.to_bytes(4, "big")  # 时间戳
+    header[12:16] = len(opus_packet).to_bytes(4, "big")  # opus长度
+
+    # 发送包含头部的完整数据包
+    complete_packet = bytes(header) + opus_packet
+    await conn.websocket.send(complete_packet)
+
+
+async def sendAudio(
+    conn: "ConnectionHandler", audios, frame_duration=AUDIO_FRAME_DURATION
+):
+    """
+    发送音频包，使用 AudioRateController 进行精确的流量控制
+
+    Args:
+        conn: 连接对象
+        audios: 单个opus包(bytes) 或 opus包列表
+        frame_duration: 帧时长（毫秒），默认使用全局常量AUDIO_FRAME_DURATION
+    """
+    if audios is None or len(audios) == 0:
+        return
+
+    send_delay_ms = conn.config.get("tts_audio_send_delay", 0)
+    is_single_packet = isinstance(audios, bytes)
+
+    # 初始化或获取 RateController
+    rate_controller, flow_control = _get_or_create_rate_controller(
+        conn, frame_duration, is_single_packet, send_delay_ms
+    )
+
+=== audioRateController.py ===
+import time
+import asyncio
+from collections import deque
+from config.logger import setup_logging
+
+TAG = __name__
+logger = setup_logging()
+
+
+class AudioRateController:
+    """
+    音频速率控制器 - 按照60ms帧时长精确控制音频发送
+    解决高并发下的时间累积误差问题
+    """
+
+    def __init__(self, frame_duration=60, send_delay=0):
+        """
+        Args:
+            frame_duration: 单个音频帧时长（毫秒），默认60ms
+            send_delay: 自定义发送间隔（毫秒）。
+                        0 = 按 frame_duration 节奏发；
+                        >0 = 按 send_delay 节奏发（主线程不入队延迟，无预缓冲）
+        """
+        # 流控间隔（毫秒）：send_delay > 0 时用配置值，否则用 frame_duration
+        self.interval_ms = send_delay if send_delay > 0 else frame_duration
+        self.queue = deque()
+        self.play_position = 0  # 虚拟播放位置（毫秒）
+        self.start_timestamp = None  # 开始时间戳（只读，不修改）
+        self.pending_send_task = None
+        self.logger = logger
+        self.queue_empty_event = asyncio.Event()  # 队列清空事件
+        self.queue_empty_event.set()  # 初始为空状态
+        self.queue_has_data_event = asyncio.Event()  # 队列数据事件
+        self._last_queue_empty_time = 0  # 上次队列清空的时间（秒）
+
+    def reset(self):
+        """重置控制器状态"""
+        if self.pending_send_task and not self.pending_send_task.done():
+            self.pending_send_task.cancel()
+            # 取消任务后，任务会在下次事件循环时清理，无需阻塞等待
+
+        self.queue.clear()
+        self.play_position = 0
+        self.start_timestamp = None  # 由首个音频包设置
+        self._last_queue_empty_time = 0  # 重置时间
+        # 相关事件处理
+        self.queue_empty_event.set()
+        self.queue_has_data_event.clear()
+
+    def add_audio(self, opus_packet):
+        """添加音频包到队列"""
+        # 如果队列之前为空，需要调整时间戳以保持播放时间连续
+        # 这样工具调用等待期间，新加入的音频不会提前播放
+        # 如果间隔很短（<1帧），说明是正常的流式传输，不需要重置
+        if len(self.queue) == 0 and self.play_position > 0:
+            elapsed_since_empty = (time.monotonic() - self._last_queue_empty_time) * 1000
+            # 只有间隔超过1帧时长，才认为是真正的"暂停恢复"
+            if elapsed_since_empty >= self.interval_ms:
+                self.start_timestamp = time.monotonic() - (self.play_position / 1000)
+                self.logger.bind(tag=TAG).debug(
+                    f"队列从空恢复，重置时间戳，当前播放位置: {self.play_position}ms，间隔: {elapsed_since_empty:.0f}ms"
+                )
+
+        self.queue.append(("audio", opus_packet))
+        # 相关事件处理
+        self.queue_empty_event.clear()
+        self.queue_has_data_event.set()
+
+    def add_message(self, message_callback):
+        """
+        添加消息到队列（立即发送，不占用播放时间）
+
+        Args:
+            message_callback: 消息发送回调函数 async def()
+        """
+        if len(self.queue) == 0 and self.play_position > 0:
+            elapsed_since_empty = (time.monotonic() - self._last_queue_empty_time) * 1000
+            if elapsed_since_empty >= self.interval_ms:
+                self.start_timestamp = time.monotonic() - (self.play_position / 1000)
+                self.logger.bind(tag=TAG).debug(
+                    f"队列从空恢复，重置时间戳，当前播放位置: {self.play_position}ms，间隔: {elapsed_since_empty:.0f}ms"
+                )
+
+        self.queue.append(("message", message_callback))
+        # 相关事件处理
+        self.queue_empty_event.clear()
+        self.queue_has_data_event.set()
+
+    def _get_elapsed_ms(self):
+        """获取已经过的时间（毫秒）"""
+        if self.start_timestamp is None:
+            return 0
+        return (time.monotonic() - self.start_timestamp) * 1000
+
+    async def check_queue(self, send_audio_callback):
+        """
+        检查队列并按时发送音频/消息
+
+        Args:
+            send_audio_callback: 发送音频的回调函数 async def(opus_packet)
+        """
+        while self.queue:
+            item = self.queue[0]
+            item_type = item[0]
+
+            if item_type == "message":
+                # 消息类型：立即发送，不占用播放时间
+                _, message_callback = item
+                self.queue.popleft()
+                try:
+                    await message_callback()
+                except Exception as e:
+                    self.logger.bind(tag=TAG).error(f"发送消息失败: {e}")
+                    raise
+
+            elif item_type == "audio":
+                if self.start_timestamp is None:
+                    self.start_timestamp = time.monotonic()
+
+                _, opus_packet = item
+
+                # 循环等待直到时间到达
+                while True:
+                    # 计算时间差
+                    elapsed_ms = self._get_elapsed_ms()
+                    output_ms = self.play_position
+
+                    if elapsed_ms < output_ms:
+                        # 还不到发送时间，计算等待时长
+                        wait_ms = output_ms - elapsed_ms
+
+                        # 等待后继续检查（允许被中断）
+                        try:
+                            await asyncio.sleep(wait_ms / 1000)
+                        except asyncio.CancelledError:
+                            self.logger.bind(tag=TAG).debug("音频发送任务被取消")
+                            raise
+                        # 等待结束后重新检查时间（循环回到 while True）
+                    else:
+                        # 时间已到，跳出等待循环
+                        break
+
+                # 时间已到，从队列移除并发送
+                self.queue.popleft()
+                self.play_position += self.interval_ms
+                try:
+                    await send_audio_callback(opus_packet)
+                except Exception as e:
+                    self.logger.bind(tag=TAG).error(f"发送音频失败: {e}")
+                    raise
+
+        # 队列处理完后清除事件
+        self.queue_empty_event.set()
+        self.queue_has_data_event.clear()
+        self._last_queue_empty_time = time.monotonic()  # 记录队列清空时间
+
+    def start_sending(self, send_audio_callback):
+        """
+        启动异步发送任务
+
+        Args:
+            send_audio_callback: 发送音频的回调函数
+
+        Returns:
+            asyncio.Task: 发送任务
+        """
+
+        async def _send_loop():
+            try:
+                while True:
+                    # 等待队列数据事件，不轮询等待占用CPU
+                    await self.queue_has_data_event.wait()
+
+                    await self.check_queue(send_audio_callback)
+            except asyncio.CancelledError:
+                self.logger.bind(tag=TAG).debug("音频发送循环已停止")
+            except Exception as e:
+                self.logger.bind(tag=TAG).error(f"音频发送循环异常: {e}")
+
+        self.pending_send_task = asyncio.create_task(_send_loop())
+        return self.pending_send_task
+
+    def stop_sending(self):
+        """停止发送任务"""
+        if self.pending_send_task and not self.pending_send_task.done():
+            self.pending_send_task.cancel()
+            self.logger.bind(tag=TAG).debug("已取消音频发送任务")
+=== util.py audio_to_opus_data_stream / audio_to_data ===
+----
+229:def audio_to_data_stream(
+230-    audio_file_path, is_opus=True, callback: Callable[[Any], Any] = None, sample_rate=16000, opus_encoder=None
+231-) -> None:
+232-    # 获取文件后缀名
+233-    file_type = os.path.splitext(audio_file_path)[1]
+234-    if file_type:
+235-        file_type = file_type.lstrip(".")
+236-    # 读取音频文件，-nostdin 参数：不要从标准输入读取数据，否则FFmpeg会阻塞
+237-    audio = AudioSegment.from_file(
+238-        audio_file_path, format=file_type, parameters=["-nostdin"]
+239-    )
+240-
+241-    # 转换为单声道/指定采样率/16位小端编码（确保与编码器匹配）
+242-    audio = audio.set_channels(1).set_frame_rate(sample_rate).set_sample_width(2)
+243-
+244-    # 获取原始PCM数据（16位小端）
+245-    raw_data = audio.raw_data
+246-    pcm_to_data_stream(raw_data, is_opus, callback, sample_rate, opus_encoder)
+247-
+248-
+249:async def audio_to_data(
+250-    audio_file_path: str, is_opus: bool = True, use_cache: bool = True
+251-) -> list[bytes]:
+252-    """
+253-    将音频文件转换为Opus/PCM编码的帧列表
+254-    Args:
+255-        audio_file_path: 音频文件路径
+256-        is_opus: 是否进行Opus编码
+257-        use_cache: 是否使用缓存
+258-    """
+259-    from core.utils.cache.manager import cache_manager
+260-    from core.utils.cache.config import CacheType
+261-
+262-    # 生成缓存键，包含文件路径和编码类型
+263-    cache_key = f"{audio_file_path}:{is_opus}"
+264-
+265-    # 尝试从缓存获取结果
+266-    if use_cache:
+267-        cached_result = cache_manager.get(CacheType.AUDIO_DATA, cache_key)
+268-        if cached_result is not None:
+269-            return cached_result
+270-
+271-    def _sync_audio_to_data():
+272-        # 获取文件后缀名
+273-        file_type = os.path.splitext(audio_file_path)[1]
+274-        if file_type:
+275-            file_type = file_type.lstrip(".")
+276-        # 读取音频文件，-nostdin 参数：不要从标准输入读取数据，否则FFmpeg会阻塞
+277-        audio = AudioSegment.from_file(
+278-            audio_file_path, format=file_type, parameters=["-nostdin"]
+279-        )
+280-
+281-        # 转换为单声道/16kHz采样率/16位小端编码（确保与编码器匹配）
+282-        audio = audio.set_channels(1).set_frame_rate(16000).set_sample_width(2)
+283-
+284-        # 获取原始PCM数据（16位小端）
+285-        raw_data = audio.raw_data
+286-
+287-        # 初始化Opus编码器
+288-        encoder = opuslib_next.Encoder(16000, 1, opuslib_next.APPLICATION_AUDIO)
+289-
+290-        # 编码参数
+291-        frame_duration = 60  # 60ms per frame
+292-        frame_size = int(16000 * frame_duration / 1000)  # 960 samples/frame
+293-
+294-        datas = []
+295-        # 按帧处理所有音频数据（包括最后一帧可能补零）
+296-        for i in range(0, len(raw_data), frame_size * 2):  # 16bit=2bytes/sample
+297-            # 获取当前帧的二进制数据
+298-            chunk = raw_data[i : i + frame_size * 2]
+299-
+300-            # 如果最后一帧不足，补零
+301-            if len(chunk) < frame_size * 2:
+302-                chunk += b"\x00" * (frame_size * 2 - len(chunk))
+303-
+304-            if is_opus:
+305-                # 转换为numpy数组处理
+306-                np_frame = np.frombuffer(chunk, dtype=np.int16)
+307-                # 编码Opus数据
+308-                frame_data = encoder.encode(np_frame.tobytes(), frame_size)
+309-            else:
+PROBE2_DONE

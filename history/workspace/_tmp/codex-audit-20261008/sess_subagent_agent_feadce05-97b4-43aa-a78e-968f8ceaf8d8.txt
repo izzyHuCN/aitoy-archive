@@ -1,0 +1,252 @@
+user: Read-only reconnaissance in C:\AITOY (Windows). Do NOT modify anything. Search breadth: thorough. Report exact file paths + line numbers + verbatim line text (Chinese OK) for everything below. Note: `.bat` files are GBK/CRLF — read them with PowerShell (e.g. `powershell -NoProfile -Command "Get-Content -LiteralPath 'C:\AITOY\ESP-Spot测试菜单.bat' -Encoding Default | Select-Object -Skip 400 -First 30"`) or the Read tool if it renders OK; report what you actually saw.
+
+Context: I must change the "santa" product profile so that (a) its role_slug changes from `santa` to `santa_r05` (to preserve the cloud agent binding `ag_santa_r05_zh`), and (b) its IO3 touch function changes from `nose` to `belly`. I need every place that would need text/logic synchronization.
+
+Questions:
+1. In `C:\AITOY\doll-voice\voices.json` — does role slug `santa_r05` exist? Does `santa` exist? List all role slugs starting with `santa` (just the keys, don't dump the file). Also state the file size / structure (top-level keys) briefly.
+2. `C:\AITOY\flash-assets.bat` (or similar flash/asset script) — how are asset packs named/derived from `<role_slug> <lang>`? What is the exact pack directory or file naming for zh, and does a pack for `santa_r05-zh` (or similar) already exist on disk? Where do the 135 packs live (path)? Does `santa_r05` have one?
+3. `C:\AITOY\ESP-Spot测试菜单.bat` — find every line mentioning `santa` (and item 15's product-profile picker list + item 16 acceptance text). Report the lines around :410, :425, :504, :520, :839, :1273 (exact line numbers may have shifted — locate by content). Specifically: where is `nose` mentioned for santa? What is the special-case at ~:839 (I was told a `santa` tag exception exists — quote it and its surrounding block)? Is there a hardcoded list of profile tags in item 15?
+4. `C:\AITOY\tools\touch-test-verify.ps1` — quote line ~:270 (fallback default `$Pf.Io3 = "nose"`?) and all lines mentioning santa or nose (with line numbers).
+5. `C:\AITOY\批量烧录计划.csv` and `C:\AITOY\批量烧录对账.csv` — quote any rows mentioning santa (and note the column headers). Which column holds the product tag / role?
+6. `C:\AITOY\135套验收清单.md` (+ its generator, maybe `tools\make-checklist.ps1`) — quote santa-related sections/labels and the mapping text (IO3=nose?) with line numbers.
+7. `C:\AITOY\人设最终版.csv` + `C:\AITOY\tools\check-final-personas.ps1` + `C:\AITOY\tools\list-roles.ps1` — how is santa keyed (role slug or product tag)? Would renaming the profile's role_slug to `santa_r05` break any of these? Quote relevant lines.
+8. Any other file (scripts, docs, csv) that hardcodes the santa profile tag or its `nose` mapping (search for `santa` and `nose` under C:\AITOY\tools, C:\AITOY\*.bat, C:\AITOY\*.csv, C:\AITOY\*.md — skip build*/, _tmp/, esp-spot/ subtrees). Give a concise list: file:line — what it says.
+
+Output: a structured report grouped by question, each item as `path:line — verbatim text`. Flag anything that would BREAK if role_slug `santa` → `santa_r05` (e.g. missing voices.json key, missing asset pack).
+
+assistant: I'll start by mapping the top-level directory and kicking off the key searches in parallel.
+
+assistant: Now let me check the key files in parallel.
+
+assistant: The PowerShell `$` got eaten by bash. Let me fix that and continue searches in parallel.
+
+assistant: Excellent findings so far. Now let me examine packs for santa, voices.json entries, CSV headers, and the menu bat.
+
+assistant: voices.json has `santa_r05` already, and the pack `santa_r05-zh-assets.bin` exists. Now the bat files (GBK) and remaining scripts.
+
+assistant: Now let me extract the exact menu bat blocks (item 15/16, the ~839 special case) and check touch-profiles.txt.
+
+assistant: Now the remaining menu blocks, the profile builder, and the checklist generator.
+
+assistant: Now let me read touch-test-verify.ps1 key regions and the persona scripts in full.
+
+assistant: Now let me examine check-profiles.ps1, build-test-profile.bat internals, the CSVs, and the checklist generator.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: Final verification round: products/voice FX references, santa vs santa_r05 line differences, and exact line numbers.
+
+assistant: One last sweep to make sure nothing is missed in tools.
+
+user: The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.
+
+assistant: # Read-only reconnaissance report — C:\AITOY (santa profile: role_slug `santa`→`santa_r05`, IO3 `nose`→`belly`)
+
+Method note: all `.bat` files are GBK/CRLF; I decoded them with `iconv -f GBK -t UTF-8` and verified key lines with PowerShell. Line numbers are 1-based for the decoded text (same as cmd line numbers). `.ps1`/`.md`/`.csv`/`.json` were read as UTF-8.
+
+---
+
+## Q1. C:\AITOY\doll-voice\voices.json
+
+- File: `C:\AITOY\doll-voice\voices.json` — 52,850 bytes, UTF-8 JSON. Structure: **top level = 45 role-slug keys plus `_comment` and `_todo`** (47 keys total). Every role key holds `{zh, en, es}` and each language holds `engine, volc_voice, speech_rate, pitch, fx, voice, rate, name, wake, wake_display, lang_code`.
+- **`santa` EXISTS** and **`santa_r05` EXISTS**. Role keys starting with santa (4): `santa`, `santa_r05`, `santa_r27`, `santa_r30`.
+- The two entries (top-level keys, so no line numbers):
+  - `santa.zh`: `name` = 圣诞老人, `wake` = `sheng dan lao ren`, `wake_display` = 圣诞老人, `volc_voice` = `zh_male_yizhipiannan_uranus_bigtts`, `speech_rate` = -6, `pitch` = 1.0
+  - `santa_r05.zh`: `name` = 圣诞老人·立式摆件, `wake` = `sheng dan lao ren`, `wake_display` = 圣诞老人, same voice/rate/pitch as `santa` (all three langs mirror `santa`'s voice matrix except display name)
+
+**Verdict: renaming the product profile's role_slug to `santa_r05` does not require a new voices.json key — it already exists.**
+
+---
+
+## Q2. Asset pack naming / flash-assets.bat
+
+- `C:\AITOY\flash-assets.bat:54` — `set PACK=C:\AITOY\doll-voice\packs\%ROLE%-%LANG%-assets.bin`
+- `C:\AITOY\flash-assets.bat:71` — `set AGENT=ag_%ROLE%_%LANG%`
+- `C:\AITOY\flash-assets.bat:7` — `REM     flash-assets.bat santa zh COM7 d0:cf:13:31:64:48   端口与 MAC 都显式指定`
+- `C:\AITOY\flash-assets.bat:12` — `REM  8 MB assets partition at 0x800000 with packs\<role>-<lang>-assets.bin`
+- `C:\AITOY\doll-voice\build-pack.ps1:67` — `$outBin = Join-Path $OutDir ("{0}-{1}-assets.bin" -f $Role, $Lang)`
+- Packs live in `C:\AITOY\doll-voice\packs\` — **135 files** = 45 roles × zh/en/es, named `<role_slug>-<lang>-assets.bin`.
+- **A `santa_r05` pack already exists on disk, all three languages:**
+  - `C:\AITOY\doll-voice\packs\santa_r05-zh-assets.bin` — 3,176,747 bytes, Sep 28 15:51
+  - `santa_r05-en-assets.bin` — 3,234,825 bytes; `santa_r05-es-assets.bin` — 3,189,781 bytes
+  - (`santa-zh-assets.bin` — 3,173,221 bytes also exists)
+- **Warning: the two packs are NOT byte/text-identical.** `santa/zh/lines.json` vs `santa_r05/zh/lines.json` differ (`cmp` = DIFFERENT). Sample:
+  - `boot` identical: `呵呵呵，圣诞老人来啦！小朋友，今天想聊点什么呀？`
+  - `nose_1`: santa = `哎呀，别挠我的鼻子，好痒呀！` / santa_r05 = `我的鼻子又大又红，六个兄弟都这样。`
+  - `belly_1`: santa = `肚子圆圆的，装得下全世界的饼干。` / santa_r05 = `我们六个站成一排，肚子一个比一个圆。`
+  - `hat_1`: santa = `圣诞帽，戴上它，就听得见所有小朋友的心愿。` / santa_r05 = `高高的锥帽，六个并排一站就是一支队伍。`
+  - So changing role_slug also changes every spoken line the doll plays (same 16 clip keys, different text). Flag if that is unintended.
+
+---
+
+## Q3. C:\AITOY\ESP-Spot测试菜单.bat
+
+The picker is **NOT a hardcoded list** — item 15 prints the source table `C:\AITOY\tools\touch-profiles.txt` dynamically:
+
+- `:793-795` — `for /f "usebackq tokens=1-8 delims=|" %%a in (` + backtick `findstr /v /b /c:"#" "%HERE%tools\touch-profiles.txt"` + backtick `) do (` / `    if not "%%a"=="product_tag" echo     %%a   角色 %%b / 语言 %%c / 档位 %%d / IO3=%%e IO9=%%f IO13=%%g`
+- Hardcoded only as *default/fallback* (`santa`):
+  - `:797` — `set /p PVTAGIN=请输入产品档名后回车（直接回车=santa 定稿档）: `
+  - `:798` — `if not defined PVTAGIN set "PVTAGIN=santa"`
+  - `:801` — `echo   [提示] "!PVTAGIN!" 不在产品档表里 —— 按默认 santa 处理。`
+  - `:802` — `call :profile_row santa`
+  - `:805` — `echo   [失败] 产品档表读不到 / 默认 santa 也取不到 —— 修好 tools\touch-profiles.txt 再跑第 15 项。`
+  - `:1224` — `call :profile_row santa` (item 15 sub-window fallback)
+- Main-menu description (hardcoded prose): `:131` — `echo   15. 玩偶触摸测试              （先选产品档：回车=santa·zh，另有 bear_teddy 小熊；固件走真实映射 + 资源包 + 绑 ag_角色_语言；再选档 v1b定稿/v1/v2/v2s/基线/自定义）`
+
+Item 15 header text around :406-425 (the `nose` mentions for santa):
+- `:406` — `echo     0a. 选产品档（回车 = santa 定稿档；表 = tools\touch-profiles.txt 唯一真源）：`
+- `:410` — `echo         回车 = santa（圣诞老人·中文，四个触点 = nose/hat/hand/foot，= 现网定稿档）。`
+- `:424` — `echo        触点答哪几条 clip 由产品档那一行说了算；santa 档 = IO13 肚子点 hand_1/2、`
+- `:425` — `echo        IO14 脖子点 foot_1/2、IO3 鼻子点 ^(短按 nose_1 / 长按 nose_long^)、IO9 帽子点 hat_1`
+
+Item 16 acceptance text (around :494-524 and :1270-1274):
+- `:494` — `echo   本次产品档：第 15 项还没记录（没有 _tmp\touch-profile.txt）—— 验收脚本按 santa 产品档判。`
+- `:504` — `echo        并要求见到**产品档那一行**（touch pads ready ^(profile^): IO3=... ...）；santa 档另认老测试映射那两行`
+- `:519` — `echo     （本项还没记录产品档 —— 按 santa 档的动作表；第 15 项选完产品档后这里会换成那一档）`
+- `:520` — `echo       santa 档 = IO13 肚子 hand / IO14 脖子 foot / IO3 鼻子 nose / IO9 帽子 hat）`
+- `:521` — `echo     1 说唤醒词（santa 档 =「圣诞老人」）   2 IO13 摸两下`
+- `:524` — `echo     7 摇一摇                   8 唤醒后说一句话（santa 档 =「讲个圣诞故事」）`
+- `:1270` — `echo   本产品档的四个触点：IO3=!PVIO3! ｜ IO9=!PVIO9! ｜ IO13=!PVIO13! ｜ IO14=!PVIO14! ｜ bgm=IO7 音乐点`
+- `:1273` — `echo                 （老测试映射固件那两行 TOUCH TEST MAPPING 只有 santa 档才等价 ——`
+- `:1274` — `echo                  产品档固件打的是上面那行真实映射，第 16 项按产品档判 A1b）`
+
+**The special case at ~:839 (quote + surrounding block):**
+- `:833` — `:level_applyprofile`
+- `:834` — `rem  产品档的档位 > 刚选的档位：第 15 项烧的是**产品档固件**，档位住在产品档那一行里。`
+- `:835` — `rem  例外：产品档的四个触点正好是 nose/hat/hand/foot（= santa 定稿档）时，老测试映射固件`
+- `:836` — `rem  （build-test-sens.bat <档>）的那套映射与它**逐字相同**，所以那条老路照旧可用（档位 A/B 不丢）。`
+- `:837` — `if not defined PVLEVEL exit /b 0`
+- `:838` — `if /i "!LVTAG!"=="!PVLEVEL!" exit /b 0`
+- `:839` — `if /i "!PVTAG!"=="santa" exit /b 0`  ← **keyed on the product TAG `santa`, not on the pad functions**
+- `:840-841` — hint lines that non-santa profiles force the profile's level.
+- Related pads-based gate (self-adapting): `:849-854`
+  - `:850` — `rem  4 号"自定义阈值"走的是 build-test-sens.bat（= 老**测试映射**固件：IO3=nose IO9=hat`
+  - `:851` — `rem  IO13=hand IO14=foot）。只有产品档的四个触点与它逐字相同时，这个选项才验得对。`
+  - `:853` — `if /i "!PVIO3!"=="nose" if /i "!PVIO9!"=="hat" if /i "!PVIO13!"=="hand" if /i "!PVIO14!"=="foot" exit /b 0`
+  - `:854` — `exit /b 1`
+  - Caller at `:965-975` (item 15 "4=自定义阈值" refuses and falls back to the profile's level for mismatched mappings).
+- Other santa lines in the file: `:14` (a-1-1=santa、a-1-2=santa_r05 example), `:16`, `:28` (`资源包 santa-zh-assets.bin、云端绑定 ag_santa_zh，三项都复用现成脚本。`), `:39` (protected board d0:cf:13:31:64:4c 绑 ag_santa_zh), `:79` (`第 15 项开头先选**产品档**（回车 = santa 定稿档，行为与现网 build-test-v1b 一致）`), `:191/207/307/321/355/369` (santa_r05 as input example), `:266/1143` (第 4 轮 21 槽 list), `:446` (`call :level_pick`), `:584/588/619` (:check_role help, `a-1-2   santa_r05        圣诞老人·立式摆件      [SKU]`), `:731` (profile_load fallback comment), `:757/763` (`nose` count = 2 in :pincnt), `:783/791` (profile_pick comments), `:988` (`产品档优先：本项烧的是产品档固件，它的档位在产品档那一行里（santa 档例外，见子程序）。`), `:1205` (`REM    2) flash-assets.bat santa zh <口> —— 写 santa-zh 资源包 + 云端绑定切到 ag_santa_zh`), `:1223/1224`, `:1361` (`echo   产品档：没有 _tmp\touch-profile.txt —— 先跑第 15 项选产品档；脚本会按默认 santa 档判。`).
+
+---
+
+## Q4. C:\AITOY\tools\touch-test-verify.ps1
+
+Line ~270 (confirmed): the fallback default is real and explicit:
+- `:268` — `        $Pf.Src = "（没有 $ProfileFile，真源表 $ProfileTable 也读不到 -> 按默认 santa 档判）"`
+- `:269` — `        $Pf.Tag = "santa"; $Pf.Role = "santa"; $Pf.Lang = "zh"; $Pf.Level = "v1b"`
+- `:270` — `        $Pf.Io3 = "nose"; $Pf.Io9 = "hat"; $Pf.Io13 = "hand"; $Pf.Io14 = "foot"`  ← **yes, `$Pf.Io3 = "nose"`**
+
+All other santa/nose lines:
+- `:8` — `#     ... -Role santa -Lang zh    要验收的那一套（默认 santa·zh）`
+- `:19` — `#          （santa 档的四个触点 = nose/hat/hand/foot，与老 build-test 的**测试映射**逐字相同，`
+- `:42` — `#          （nose 短按 + 长按拆成两条）。santa 档生成出来的就是原来的 A3a~A3e。`
+- `:54` — `#          （默认就是这个路径，由菜单第 15 项写；不写 = 按默认 santa 产品档判定并说明）`
+- `:65` — `    [string]$Role = "santa",` (default parameter)
+- `:215` — `#  没有这个文件 = 第 15 项还没选过产品档：按默认 santa 产品档判定，并且明说。`
+- `:259` — `    # 没有记录 / 记录不可用 -> 从真源表里按"要验收的那一套（角色+语言）"找那一行；找不到用 santa。`
+- `:263` — `    if ($null -eq $hit) { foreach ($r in $profRows) { if ($r.Tag -eq "santa") { $hit = $r; break } } }` (tag-based fallback — picks up the row even if its role changed)
+- `:273` — `# 角色/语言没显式给 = 用产品档那一套（第 16 项按产品档验收，不再默认写死 santa·zh）`
+- `:310` — `        nose  = [pscustomobject]@{ Name = "nose";  Prefix = "";       Fixed = "nose_1.ogg"; Long = "nose_long.ogg"; Cnt = 2 }` (built-in mirror of config.h, fallback only)
+- `:318` — `$fnCn = @{ hand = "手"; foot = "脚"; belly = "肚子"; head = "头"; nose = "鼻子"; hat = "帽子"; neck = "脖子"; off = "关掉" }`
+- `:346` — `# santa 档（nose/hat/hand/foot）与老 build-test 的测试映射逐字相同 -> A1b 也认老那两行`
+- `:347` — `$legacyMapOk = ($Pf.Io3 -eq "nose" -and $Pf.Io9 -eq "hat" -and $Pf.Io13 -eq "hand" -and $Pf.Io14 -eq "foot")` (pads-based, self-adapting — will become false for the new mapping)
+- `:539` — `    Add-Check "A1b" $nameA1b "PASS" $evA1bLegacy "（板上是**老测试映射**固件 build-test-sens.bat；它的四个触点 nose/hat/hand/foot 与产品档 santa 逐字相同，所以这条算过。产品档固件本身打的是上面那句 (profile)）"`
+- `:567` — `    #  同一句唤醒词与同一个显示名，45 套里 39 组如此：bear/bear_r08、santa/santa_r05...）。`
+- `:761-762` — `# A3a..：四个触点**按产品档生成**（引脚顺序沿用 IO13 / IO14 / IO3 / IO9；santa 档生成出来的` / `# 与原 A3a~A3e 一一对应）。轮播触点要求见到前 min(条数, 2) 条；nose 拆成短按 + 长按两条。`
+- `:907` — `    Say "    5) 包没烧对：重跑菜单第 15 项（build-test 固件 + santa-zh 包 + 绑 ag_santa_zh）。"`
+
+---
+
+## Q5. CSVs
+
+`C:\AITOY\批量烧录对账.csv` — headers:
+- `:1` — `时间,板子MAC,角色,语言,固件类型,固件结果,资源包结果,绑定结果,备注`  ← **role is column 3 (角色)**
+- `:2` — `2026-09-29 11:37:37,d0:cf:13:31:64:48,santa,zh,测试触摸,OK,OK,OK,首块新板 ｜ 日志=_tmp\batch\d0cf13316448-20260929-113737.log` (the only row whose role = santa)
+- santa also appears in remarks of rows `:7/:8/:9/:10` (all role=cookie_r25; e.g. `:7` `...四个老档 santa/bear_teddy/elf/cookie_r25_bgm 的 bin 与改前基线...`).
+
+`C:\AITOY\批量烧录计划.csv` — headers:
+- `:41` — `板子MAC,角色slug,语言,固件类型,备注`  ← **role is column 2 (角色slug); there is no product-tag column**
+- `:42` — `d0:cf:13:31:64:48,santa,zh,测试触摸,首块新板`
+- `:43` — `d0:cf:13:31:64:4c,santa,zh,生产中文,【受保护·勿动】插回来继续测用`
+- `:40` (template comment) — `# d0:cf:13:31:64:49,santa,zh,测试触摸,第二块新板`
+- `:10` — `#    角色slug    见 tools\list-roles.ps1 的清单（如 santa / elf / tree / bear / pumpkin_pillow）`
+- `:53` — product-profile precedent in the plan: `d0:cf:13:31:63:d4,cookie_r25,zh,产品档cookie_r25,圣诞饼干·姜饼人款（四触点=肚子/头/帽子/脚）`; `:50-51` note product-profile firmware is not a batch-flash.ps1 firmware type.
+- `C:\AITOY\tools\batch-flash.ps1` has **no santa logic** except the protected-board warning at `:385` — `Write-Line "  这块是你插回来继续测的那台（DB 里 dev_d0cf1331644c，现绑 ag_santa_zh）："`.
+
+---
+
+## Q6. 135套验收清单.md + generator
+
+Generator: `C:\AITOY\doll-voice\make-checklist.ps1` (writes `C:\AITOY\135套验收清单.md`, reads voices.json + each slot's lines.json).
+- `:49-67` `$clipLabels` hardcodes the pad numbers per clip key: `:52` `"nose_1"    = "摸鼻子 IO3（短按）"`, `:53` `"nose_long" = "长按鼻子 IO3"`, `:54` `"hat_1"     = "摸帽子 IO9"`, `:55-58` `"belly_1"..."belly_4" = "摸肚子 IO13（第 N 次）"`, `:59` `"neck_1"    = "摸脖子 IO14"`, `:61-66` hand/foot/head = `手/脚/头（预留键：不对应独立引脚）`.
+- `:70-72` `$clipOrder = @("boot", "wake", "nose_1", "nose_long", "hat_1", "belly_1", ... "head_2")`.
+- There is no single "IO3=nose" sentence; the IO numbers are baked into these labels.
+
+Checklist md (`C:\AITOY\135套验收清单.md`, 358,655 bytes):
+- `:41` — `| 1 | 圣诞老人 | zh | `sheng dan lao ren` | 圣诞老人 | `santa-zh-assets.bin` | |`
+- `:179` — `## 1. 圣诞老人 · zh（圣诞老人）`
+- `:182` — `- **烧录**：`C:\AITOY\flash-assets.bat santa zh`　资源包：`packs\santa-zh-assets.bin``
+- `:191` — `| 摸鼻子 IO3（短按） | 哎呀，别挠我的鼻子，好痒呀！ |`
+- `:192` — `| 长按鼻子 IO3 | 哈哈，鼻子都让你按红啦，它可是要认路的！ |`
+- `:193-197` — `| 摸帽子 IO9 | ...`, `| 摸肚子 IO13（第 1..4 次） | ...`
+- `:198` — `| 摸脖子 IO14 | 这里挂着我的小铃铛，叮当响，圣诞快乐！ |` (santa zh)
+- `:217` — `- 来源与许可：`doll-voice\santa\bgm\来源与许可.txt`...`
+- `:225/228/274` — en/es sections (`flash-assets.bat santa en` / `santa es`)
+- `:2249` — `## 46. 圣诞老人·立式摆件 · zh（圣诞老人·立式摆件）`; `:2252` — `- **烧录**：`C:\AITOY\flash-assets.bat santa_r05 zh`　资源包：`packs\santa_r05-zh-assets.bin``; `:2261-2262` — `| 摸鼻子 IO3（短按） | 我的鼻子又大又红，六个兄弟都这样。 |` etc.
+- Judgment table `:20` — `| 4 | 触摸语音 | 摸鼻子/长按鼻子/帽子/肚子×4/脖子 → 各自出声，且不与云端抢话 | 人工 |`
+
+---
+
+## Q7. 人设最终版.csv + check-final-personas.ps1 + list-roles.ps1
+
+`C:\AITOY\人设最终版.csv` (**keyed by role slug = voices.json top-level key**):
+- `:9` — `#    角色slug  voices.json 的一级键（如 santa / santa_r05）`
+- `:21` — `角色slug,语言,最终版,依据记录,登记时间,备注`
+- `:22` — `santa,zh,是,touch-test-verify-20260929-114050.md,2026-09-30,圣诞老人·中文（真机验收通过，四触点=手/脚/鼻/帽）｜FAIL已复核：...A1c=4 个 santa 系 SKU 共用唤醒词...`
+
+`C:\AITOY\tools\check-final-personas.ps1`:
+- `:13` — `#    1) 登记表格式：每行 6 列（多出的空列容忍）；角色slug 必须在 voices.json 里存在；`
+- `:115-118` — `if ($slugs -notcontains $r.Slug) { Bad ("$where 角色slug「$($r.Slug)」在 voices.json 里不存在...")`
+- `:231-236`, `:244-263` — requires the mark to appear in `list-roles.ps1 -Numbered` output; slug regex at `:232` `'^\s*([ab]-\d+-\d+)\s+([a-z0-9_]{1,24})\s+(\S*)\s*\[(基础|SKU)\]\s*$'` (allows `santa_r05`).
+
+`C:\AITOY\tools\list-roles.ps1`:
+- `:4` — `#  The menu used to hard-code "santa(圣诞老人) child(圣诞小孩) ..." in three`
+- `:20` — `#      例：a-1-1 = santa，a-1-2 = santa_r05，a-1-3 = santa_r27，a-1-4 = santa_r30`
+- `:44-61` — reads only `..\doll-voice\voices.json` (all keys; `_`-prefixed skipped), `:51` comment `# slug 顺序 = voices.json 里的顺序`
+- `:116` — `    'santa'           = 'a-1'    # 圣诞老人：santa / santa_r05 / santa_r27 / santa_r30` (family key derived by `-replace '_r\d+$'`, so `santa_r05` → family `santa` → a-1)
+- Nothing here reads the product-profile table.
+
+**Would the rename break these three? No.** All three are keyed by voices.json keys; both `santa` and `santa_r05` exist, and `a-1-2 = santa_r05` numbering is already defined. Caveats: (a) the `（最终版·zh）` mark stays on the `santa` (a-1-1) line while the shipped product becomes `santa_r05` (a-1-2) — a semantic mismatch, not a check failure; (b) if you also move the CSV row to `santa_r05`, checks still pass *only because* the 依据记录 `christmas-assets\touch-test-verify-20260929-114050.md` exists and the 备注 keeps `FAIL已复核` (the record does contain `[FAIL]`s — e.g. record `:22-23` `| A3c | IO3 鼻子点短按 -> nose_1 | [PASS] |`, `| A3d | IO3 鼻子点长按 -> nose_long | [未观察到] |`), so the renamed row would cite a record that tested the old mapping.
+
+---
+
+## Q8. Other files hardcoding the santa tag / nose mapping (tools, *.bat, *.csv, *.md; build*/_tmp/esp-spot excluded)
+
+- `C:\AITOY\tools\touch-profiles.txt:100` — `santa|santa|zh|v1b|nose|hat|hand|foot|圣诞老人·中文（定稿，行为与现网 build-test-v1b 一致）` ← **the row to edit**; header `:99` `product_tag|role_slug|lang|level_tag|io3|io9|io13|io14|remark|bgm|filter`; comments `:81`, `:97`, `:107` name santa as a reference variant. Precedent for tag≠role already exists: `:101` `bear_teddy|bear_r08|...`, `:108` `cookie_r25_bgm|cookie_r25|...`.
+- `C:\AITOY\tools\check-profiles.ps1:69-70` — pin enum/count maps incl. `nose = 5` / `nose` cnt 2, `belly = 3` / cnt 4; `:73` — `$pinDefault = @{ "3" = "nose"; "9" = "hat"; "13" = "belly"; "14" = "neck" }` (production default, only used for `default` keyword); `:187-191` validates role against voices.json (passes for santa_r05); `:237-282` probes the generator; `:286-396` re-checks generated `sdkconfig.console-<tag>` and `build-<tag>\xiaozhi.bin`.
+- `C:\AITOY\build-test-profile.bat` (GBK) — reads `tools\touch-profiles.txt` at `:77`, pads parsed at `:98`, probe/echoes at `:155/624/681`; nose-related comments at `:202-204`, `:614`, `:645-656` (`if "%~1"=="3" ( set "PM_NUM=0" & set "PM_NAME=nose" & set "PM_CNT=2" )` is the `default`→IO3=nose production mapping, not santa). No hardcoded santa row.
+- `C:\AITOY\build-test.bat:12` — `REM     IO3  鼻子点  -> 短按 nose_1 / 长按 nose_long   与生产一致` (old test-mapping firmware).
+- `C:\AITOY\doll-test-21.ps1:5` (`doll-test-21.bat santa zh  run one variant directly`), `:277-278` (`& cmd /c "`"$FLASH`" santa zh $Port"` / `已恢复 santa/zh` — hardcoded restore target), `:365` (`"7" { foreach ($l in $langs) { $list += , @("santa", $l) } }` — menu 7 = santa × 3 langs), `:62/66` clip labels `nose_1`/`nose_long`.
+- `C:\AITOY\tools\tail-ab.ps1:5` (`-Cases "reindeer-en:nose_1","santa-zh:wake"`), `:19` default cases `@("reindeer-en:nose_1", "santa-es:belly_2", "santa-zh:wake")`.
+- `C:\AITOY\tools\clip-audit.ps1:6`, `C:\AITOY\tools\make-slot-audition.ps1:6/9/27`, `C:\AITOY\tools\doll-identity.ps1:106` — santa/nose only as examples; `doll-identity.ps1` reads voices.json by role slug (menu item 15 step 4 calls it with `-DollRole !PVROLE!`, so it will follow the rename to `santa_r05`).
+- `C:\AITOY\tools\loadtest\*.ps1` — `setup-vosk-es.ps1:78/81`, `set-es-asr.ps1:77/79`, `add-agents.ps1:10`, `apply-voice-matrix.ps1:263-268`, `prep-group.ps1:5/7`, `enable-groq-asr.ps1:69` — hardcode `ag_santa_es`/`--role santa` (load-test fixtures; not product path).
+- Top-level docs: `C:\AITOY\ESP-Spot开发指南.md:71` — `② 摸 4 个语音点（IO3 鼻子 / IO9 帽子 / IO13 肚子 / IO14 脖子）...鼻子长按 nose_long`; `C:\AITOY\ESP-Spot玩偶_交接文档_20260926.md:185` — `| `nose_1` / `nose_long` | **IO3 鼻子**（短按 / 长按） | |` (plus `:167-174`, `:200` santa family/SKU notes); `C:\AITOY\批量烧录_怎么用.md:41/130`.
+- `C:\AITOY\app\data\products.json:33-36` — `"agents": { "zh": "ag_santa_r05_zh", ... }`, `:48` `"slug": "santa_r05"` (model `a-1-2` 圣诞老人·立式摆件). There is **no base `"slug": "santa"` product** in products.json — the rename target matches the app catalog.
+- `C:\AITOY\xiaozhi-server\patches\voice_fx.json:6/15/24/33/42/51` — `"role": "santa"` FX recipes; file is auto-derived from voices.json and keyed by `(volc_voice, speech_rate)`, which `santa_r05` shares — no edit needed (do not hand-edit; regenerate via `doll-voice\make-voice-fx.py`).
+- `C:\AITOY\doll-voice\build-all-packs.bat:21` / `make-all-packs.bat:16` (`set ROLES=santa child bear ...`), `doll-voice\make-bgm.ps1:36` (`santa = @(...)` BGM list), `make-voice-audition*.ps1` — build-side defaults/examples only.
+
+### Stale build artifacts (checked, will trip check-profiles.ps1 until rebuilt)
+- `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\sdkconfig.console-santa` (Oct 3 00:24) currently encodes the OLD mapping: `:716` `CONFIG_ESP_SPOT_PAD_IO3_FUNC=5` (nose), `:717` `=6` (hat), `:718` `=1` (hand), `:719` `=2` (foot); `:609` `# CONFIG_ESP_SPOT_TOUCH_TEST_MAPPING is not set`; `:607` `CONFIG_ESP_SPOT_BGM_TOUCH_CHANNEL=7`.
+- `C:\AITOY\esp-spot\example\xiaozhi_wakeword_up\build-santa` exists (Oct 3 00:25). `check-profiles.ps1` section 5 will report Bad for the stale sdkconfig/bin (`:296-297`, `:356-395`) until `build-test-profile.bat santa` + `check-profiles.ps1` are re-run.
+
+---
+
+## Breakage flags (would BREAK / would go stale if role_slug `santa`→`santa_r05`, IO3 `nose`→`belly`)
+
+1. **No hard breakage in the data layer**: `santa_r05` exists in `voices.json` (Q1), `santa_r05-zh/en/es-assets.bin` exist in `doll-voice\packs\` (Q2), role validation in `check-profiles.ps1:187-191` and `check-final-personas.ps1:115-118` passes, and `list-roles.ps1` numbering (`a-1-2`) is unaffected (Q7).
+2. **Stale firmware artifacts will FAIL `check-profiles.ps1`** until rebuilt: `sdkconfig.console-santa` (IO3_FUNC=5) and `build-santa\` (esp-spot subtree, Q8). Must re-run `build-test-profile.bat santa` then `tools\check-profiles.ps1`.
+3. **Menu special case `:839` (`PVTAG=="santa"`) is keyed on the product TAG, not on the pads** — its justification comment (`:835-836`) silently becomes false once IO3=belly; the pads-based gate `:853` and `touch-test-verify.ps1:347/539` will correctly self-adapt (and `A1b` will then only accept the `(profile)` boot line, which is what the new firmware prints).
+4. **The flashed pack changes content**: role change makes menu item 15 flash `santa_r05-<lang>-assets.bin` and bind `ag_santa_r05_<lang>` (`flash-assets.bat:54/71`); the spoken lines differ from the `santa` pack (Q2 samples) — the checklist/your acceptance record from 2026-09-29 describes the old `santa` texts.
+5. **Text/doc sync needed (non-fatal but misleading)**: `ESP-Spot测试菜单.bat:410/424-425/519-520/504/1273`, `touch-test-verify.ps1:8/19/42/54/65/215/259/268-270/273/346/539/761-762/907`, `tools\check-profiles.ps1:68/72`, `tools\touch-profiles.txt:81/97/100`, `doll-voice\make-checklist.ps1:52-59` + resulting `135套验收清单.md:20/191-198` (labels `摸鼻子 IO3` / `摸肚子 IO13`), `ESP-Spot开发指南.md:71`, `ESP-Spot玩偶_交接文档_20260926.md:185`.
+6. **Do NOT rename the product tag unless intended**: if `touch-profiles.txt` tag `santa` also becomes `santa_r05`, the fallbacks `ESP-Spot测试菜单.bat:797-798/801-802/805/1224/1361` and `touch-test-verify.ps1:263/269` that hardcode `santa` stop matching (they would fall to "unknown → 未观察到"/defaults). Keeping the tag `santa` and changing only column 2 (role_slug) is the pattern already used by `bear_teddy|bear_r08` and `cookie_r25_bgm|cookie_r25`.
+7. **`人设最终版.csv:22` remains keyed `santa`** — the `（最终版·zh）` mark will keep showing on the `santa`/a-1-1 line, not on `santa_r05`/a-1-2. No script fails, but the "已验收" marker no longer points at the shipped product; if you re-point it, `check-final-personas.ps1` will pass only with the `FAIL已复核` waiver intact (the cited record contains `[FAIL]`s).
